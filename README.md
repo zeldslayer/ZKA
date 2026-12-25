@@ -2,7 +2,7 @@
 
 Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
 
-**Estado:** U1 (núcleo de referencia) aceptada; U2 (lectura de archivos) en curso. Ver [docs/U1.md](docs/U1.md).
+**Estado:** U1 (núcleo de referencia) aceptada; U2 (lectura de archivos) en curso. Ver [docs/U1.md](docs/U1.md) y [docs/U2.md](docs/U2.md).
 
 ## Probar
 
@@ -21,6 +21,8 @@ Requiere Rust 1.100.1; `rustup` lo selecciona solo.
 | `src/statistics.rs` | Conteos exactos, disponibilidad y razones |
 | `src/bin/zka-experimental.rs` | CLI experimental, no es la CLI de V1 |
 | `docs/U1.md` | Contrato, evidencia y límites de U1 |
+| `src/import.rs` | Lectura de archivos y codificaciones |
+| `docs/U2.md` | Estado de U2 |
 | `docs/APROBACIONES.md` | Decisiones de la reconstrucción, desde Q49 |
 | `docs/OBJETIVOS.md` | Objetivos del propietario y su cobertura |
 | `docs/norma/` | Especificación v1.2, copia sin modificar |
