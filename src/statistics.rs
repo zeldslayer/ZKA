@@ -90,6 +90,9 @@ impl Counts {
     }
 
     /// Estadísticas de un patrón, distinguiendo cero, desconocido e indefinido.
+    ///
+    /// Cada elemento debe ser un grafema ya normalizado (NFC); en otro caso no
+    /// coincide con ningún patrón y su conteo es cero.
     pub fn pattern(
         &self,
         family: Family,
