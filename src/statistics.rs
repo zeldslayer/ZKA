@@ -275,6 +275,17 @@ impl Accumulator {
         self.recent.clear();
     }
 
+    /// Patrones distintos de todas las familias más los grafemas de la ventana en curso.
+    pub(crate) fn entries(&self) -> usize {
+        let patterns: usize = self
+            .counts
+            .families
+            .values()
+            .map(|f| f.patterns.len())
+            .sum();
+        patterns + self.recent.len()
+    }
+
     pub(crate) fn finish(self) -> Counts {
         self.counts
     }

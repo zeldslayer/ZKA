@@ -5,8 +5,10 @@ use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read};
 
 use unicode_normalization::char::canonical_combining_class;
+use unicode_segmentation::UnicodeSegmentation;
 
-use crate::corpus::base_chars;
+use crate::corpus::{base_chars, Action, Profile};
+use crate::statistics::{Accumulator, CountOverflow, Counts, Family};
 
 /// Codificación que el usuario indica al importar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -131,6 +133,13 @@ pub enum ImportError {
         /// Límite solicitado.
         max_text_bytes: usize,
     },
+    /// Hay más patrones distintos de los permitidos.
+    TooManyEntries {
+        /// Límite aplicado.
+        max_entries: usize,
+    },
+    /// Un conteo superaría 64 bits.
+    CountOverflow,
     /// Un grafema supera el límite: ninguna escritura real se acerca.
     GraphemeTooLong {
         /// Límite aplicado.
@@ -169,6 +178,10 @@ impl std::fmt::Display for ImportError {
                     "se eligió {chosen}, pero la marca inicial indica {marked}"
                 )
             }
+            Self::TooManyEntries { max_entries } => {
+                write!(f, "hay más de {max_entries} patrones distintos")
+            }
+            Self::CountOverflow => CountOverflow.fmt(f),
             Self::GraphemeTooLong { max_grapheme_bytes } => {
                 write!(
                     f,
@@ -229,6 +242,229 @@ pub fn manual(segments: &[&str]) -> Result<ManualText, ImportError> {
     })
 }
 
+/// Memoria que puede usar un análisis. Superarla es un error, nunca un recorte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Bytes de un único grafema.
+    pub max_grapheme_bytes: usize,
+    /// Patrones distintos, sumando todas las familias, más los grafemas de la
+    /// ventana en curso.
+    pub max_entries: usize,
+}
+
+/// Lo observado al leer un documento.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentReport {
+    /// Codificación utilizada.
+    pub encoding: Encoding,
+    /// Se retiró una marca de orden de bytes inicial.
+    pub had_byte_order_mark: bool,
+    /// Sustituciones realizadas, si las hubo.
+    pub replaced: Option<Replaced>,
+    /// Caracteres invisibles presentes en el texto base, antes de aplicar reglas.
+    pub invisible: Invisible,
+}
+
+/// Resultado del análisis de todos los documentos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Analysis {
+    /// Conteos sumados, iguales a los de `corpus::process` y `statistics::count`.
+    pub counts: Counts,
+    /// Un informe por documento, en orden.
+    pub documents: Vec<DocumentReport>,
+}
+
+/// Un documento impidió el análisis. No hay resultado parcial.
+#[derive(Debug)]
+pub struct AnalysisError {
+    /// Posición del documento, desde cero.
+    pub document: usize,
+    /// Motivo.
+    pub cause: ImportError,
+}
+
+/// Analiza archivos literales sin retener su texto ni usar archivos temporales.
+///
+/// Para cancelar, la fuente puede devolver un error de lectura.
+pub fn analyze<R: Read>(
+    sources: impl IntoIterator<Item = (R, Options)>,
+    profile: &Profile,
+    families: &[Family],
+    limits: &Limits,
+) -> Result<Analysis, AnalysisError> {
+    let mut accumulator = Accumulator::new(families);
+    let mut documents = Vec::new();
+    for (document, (source, options)) in sources.into_iter().enumerate() {
+        let report = analyze_document(source, &options, profile, limits, &mut accumulator)
+            .map_err(|cause| AnalysisError { document, cause })?;
+        documents.push(report);
+    }
+    Ok(Analysis {
+        counts: accumulator.finish(),
+        documents,
+    })
+}
+
+fn analyze_document(
+    source: impl Read,
+    options: &Options,
+    profile: &Profile,
+    limits: &Limits,
+    accumulator: &mut Accumulator,
+) -> Result<DocumentReport, ImportError> {
+    let monitor = Monitor::new(options.max_text_bytes, limits.max_grapheme_bytes);
+    let opened = open(source, options, &monitor)?;
+    let (encoding, had_byte_order_mark) = (opened.encoding, opened.had_byte_order_mark);
+    let mut graphemes = Graphemes::new(monitor.base_text(opened), &monitor);
+    let mut finished = false;
+    while !finished {
+        // Cada tramo superviviente se normaliza y segmenta de nuevo (Q11).
+        let survivors = Survivors {
+            graphemes: &mut graphemes,
+            profile,
+            current: Vec::new().into_iter(),
+            finished: &mut finished,
+            run_ended: false,
+        };
+        let run = base_chars(monitor.bounded_marks(survivors));
+        for grapheme in Graphemes::new(run, &monitor) {
+            if accumulator.push(grapheme).is_err() {
+                monitor.fail(ImportError::CountOverflow);
+            } else if accumulator.entries() > limits.max_entries {
+                monitor.fail(ImportError::TooManyEntries {
+                    max_entries: limits.max_entries,
+                });
+            }
+            if monitor.failed() {
+                break;
+            }
+        }
+        accumulator.end_run();
+        finished |= monitor.failed();
+    }
+    drop(graphemes);
+    let (replaced, invisible) = monitor.finish()?;
+    Ok(DocumentReport {
+        encoding,
+        had_byte_order_mark,
+        replaced,
+        invisible,
+    })
+}
+
+/// Caracteres de un tramo tras una única pasada de reglas.
+struct Survivors<'a, G> {
+    graphemes: &'a mut G,
+    profile: &'a Profile,
+    current: std::vec::IntoIter<char>,
+    /// Se agotó el documento, no solo el tramo.
+    finished: &'a mut bool,
+    run_ended: bool,
+}
+
+impl<G: Iterator<Item = String>> Iterator for Survivors<'_, G> {
+    type Item = char;
+
+    fn next(&mut self) -> Option<char> {
+        loop {
+            if let Some(c) = self.current.next() {
+                return Some(c);
+            }
+            if self.run_ended {
+                return None;
+            }
+            match self.graphemes.next() {
+                None => {
+                    *self.finished = true;
+                    self.run_ended = true;
+                }
+                Some(grapheme) => match self.profile.action_for(&grapheme) {
+                    Action::Preserve => {
+                        self.current = grapheme.chars().collect::<Vec<_>>().into_iter();
+                    }
+                    Action::Remove => {}
+                    Action::Boundary => self.run_ended = true,
+                },
+            }
+        }
+    }
+}
+
+/// Grafemas extendidos de un flujo de caracteres.
+///
+/// Una frontera ya encontrada es definitiva: las reglas de UAX #29 solo miran el
+/// carácter siguiente, y hacia atrás nunca más allá del inicio del grafema. Por
+/// eso basta con retener el último grafema del búfer, que aún puede crecer.
+struct Graphemes<'a, I> {
+    chars: I,
+    monitor: &'a Monitor,
+    buffer: String,
+    ready: std::vec::IntoIter<String>,
+    ended: bool,
+}
+
+impl<'a, I: Iterator<Item = char>> Graphemes<'a, I> {
+    const BUFFER: usize = 4096;
+
+    fn new(chars: I, monitor: &'a Monitor) -> Self {
+        Self {
+            chars,
+            monitor,
+            buffer: String::new(),
+            ready: Vec::new().into_iter(),
+            ended: false,
+        }
+    }
+
+    fn refill(&mut self) {
+        // Duplicar evita volver a recorrer muchas veces un grafema muy largo.
+        let target = Self::BUFFER.max(self.buffer.len() * 2);
+        while self.buffer.len() < target {
+            match self.chars.next() {
+                Some(c) => self.buffer.push(c),
+                None => {
+                    self.ended = true;
+                    break;
+                }
+            }
+        }
+        let mut clusters: Vec<String> = self.buffer.graphemes(true).map(str::to_owned).collect();
+        self.buffer.clear();
+        if !self.ended {
+            self.buffer = clusters.pop().unwrap_or_default();
+            if self.buffer.len() > self.monitor.max_grapheme_bytes {
+                clusters.push(std::mem::take(&mut self.buffer));
+                self.ended = true;
+            }
+        }
+        self.ready = clusters.into_iter();
+    }
+}
+
+impl<I: Iterator<Item = char>> Iterator for Graphemes<'_, I> {
+    type Item = String;
+
+    fn next(&mut self) -> Option<String> {
+        loop {
+            if let Some(grapheme) = self.ready.next() {
+                if grapheme.len() > self.monitor.max_grapheme_bytes {
+                    self.monitor.fail(ImportError::GraphemeTooLong {
+                        max_grapheme_bytes: self.monitor.max_grapheme_bytes,
+                    });
+                    self.ended = true;
+                    self.ready = Vec::new().into_iter();
+                    return None;
+                }
+                return Some(grapheme);
+            }
+            if self.ended {
+                return None;
+            }
+            self.refill();
+        }
+    }
+}
+
 /// Controles (salvo tabulación y LF), formatos sin trazo, selectores de variación
 /// y espacios distintos de U+0020.
 fn is_invisible(c: char) -> bool {
@@ -281,6 +517,10 @@ impl Monitor {
 
     fn fail(&self, error: ImportError) {
         self.failure.borrow_mut().get_or_insert(error);
+    }
+
+    fn failed(&self) -> bool {
+        self.failure.borrow().is_some()
     }
 
     fn note_replacement(&self, offset: u64) {
