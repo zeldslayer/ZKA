@@ -166,3 +166,20 @@ fn profile_keys_are_normalized_and_validated() {
     );
     assert!(Profile::new([("\u{e9}", Remove), ("e\u{301}", Remove)]).is_ok());
 }
+
+/// D-012: grafemas extendidos, no los antiguos, con la regla GB9c de Unicode 18.
+#[test]
+fn extended_clusters_follow_unicode_18() {
+    assert_eq!(unicode_normalization::UNICODE_VERSION, (18, 0, 0));
+    assert_eq!(unicode_segmentation::UNICODE_VERSION, (18, 0, 0));
+    assert_eq!(
+        runs(&["\u{915}\u{93f}"]),
+        [[["\u{915}\u{93f}"]]],
+        "marca espaciadora"
+    );
+    assert_eq!(
+        runs(&["\u{94d}\u{915}"]),
+        [[["\u{94d}\u{915}"]]],
+        "virama inicial: Unicode 17 lo separaba"
+    );
+}

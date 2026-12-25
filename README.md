@@ -1,0 +1,27 @@
+# Zeldslayer Keyboard Analyzer (ZKA)
+
+Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
+
+**Estado:** U1 (núcleo de referencia) implementada y pendiente de aceptación. Ver [docs/U1.md](docs/U1.md).
+
+## Probar
+
+```
+cargo test
+cargo run --bin zka-experimental -- "banana" n1 n2 n3 s1
+```
+
+Requiere Rust 1.100.1; `rustup` lo selecciona solo.
+
+## Dónde está cada cosa
+
+| Ruta | Contenido |
+|---|---|
+| `src/corpus.rs` | Normalización, grafemas y reglas Preserve/Remove/Boundary |
+| `src/statistics.rs` | Conteos exactos, disponibilidad y razones |
+| `src/bin/zka-experimental.rs` | CLI experimental, no es la CLI de V1 |
+| `docs/U1.md` | Contrato, evidencia y límites de U1 |
+| `docs/APROBACIONES.md` | Decisiones de la reconstrucción, desde Q49 |
+| `docs/norma/` | Especificación v1.2, copia sin modificar |
+
+Este código se escribió sin abrir el código histórico. No añadas a este repositorio corpus privados ni la carpeta `vendor/`.
