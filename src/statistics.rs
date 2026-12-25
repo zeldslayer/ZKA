@@ -1,5 +1,6 @@
 //! Conteos exactos de ventanas de grafemas y su disponibilidad.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 
@@ -144,8 +145,30 @@ impl Ratio {
     }
 }
 
+impl PartialEq for Ratio {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Ratio {}
+
+impl PartialOrd for Ratio {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Ratio {
+    /// Producto cruzado en `u128`: exacto para cualquier par de `u64`.
+    fn cmp(&self, other: &Self) -> Ordering {
+        let cross = |a: u64, b: u64| u128::from(a) * u128::from(b);
+        cross(self.numerator, other.denominator).cmp(&cross(other.numerator, self.denominator))
+    }
+}
+
 /// Estadísticas de un patrón dentro de su familia.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PatternStatistics {
     /// Ocurrencias (C).
     pub count: Result<u64, Unavailable>,
@@ -167,6 +190,26 @@ pub struct WrongPatternLength {
 /// Un conteo superaría `u64`. No se publica ningún resultado parcial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CountOverflow;
+
+impl std::fmt::Display for CountOverflow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("un conteo supera el máximo de 64 bits")
+    }
+}
+
+impl std::error::Error for CountOverflow {}
+
+impl std::fmt::Display for WrongPatternLength {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "la familia exige {} grafemas y el patrón tiene {}",
+            self.expected, self.found
+        )
+    }
+}
+
+impl std::error::Error for WrongPatternLength {}
 
 /// Cuenta las familias solicitadas; repetir una familia no la cuenta dos veces.
 pub fn count(corpus: &ProcessedCorpus, families: &[Family]) -> Result<Counts, CountOverflow> {
@@ -191,4 +234,29 @@ pub fn count(corpus: &ProcessedCorpus, families: &[Family]) -> Result<Counts, Co
 fn increment(counter: &mut u64) -> Result<(), CountOverflow> {
     *counter = counter.checked_add(1).ok_or(CountOverflow)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! Extremos aritméticos que ningún corpus real puede alcanzar por la interfaz pública.
+    use super::*;
+
+    #[test]
+    fn counting_past_the_maximum_fails_without_wrapping() {
+        let mut counter = u64::MAX - 1;
+        assert_eq!(increment(&mut counter), Ok(()));
+        assert_eq!(increment(&mut counter), Err(CountOverflow));
+        assert_eq!(counter, u64::MAX);
+    }
+
+    #[test]
+    fn ratios_compare_exactly_where_floating_point_cannot() {
+        let ratio = |n, d| Ratio::new(n, d).unwrap();
+        assert_eq!(ratio(1, 2), ratio(2, 4));
+        assert_eq!(ratio(0, 5), ratio(0, 9));
+        let (below, one) = (ratio(u64::MAX - 1, u64::MAX), ratio(u64::MAX, u64::MAX));
+        assert_eq!((u64::MAX - 1) as f64 / u64::MAX as f64, 1.0);
+        assert!(below < one);
+        assert!(ratio(1, u64::MAX) > ratio(0, 1));
+    }
 }
