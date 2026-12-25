@@ -1,8 +1,11 @@
 //! Bytes de una fuente convertidos en texto base, sin adivinar ni perder nada.
 
+use std::cell::RefCell;
 use std::io::{ErrorKind, Read};
 
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::canonical_combining_class;
+
+use crate::corpus::base_chars;
 
 /// Codificación que el usuario indica al importar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -86,6 +89,11 @@ pub enum ImportError {
         /// Límite solicitado.
         max_text_bytes: usize,
     },
+    /// Un grafema supera el límite: ninguna escritura real se acerca.
+    GraphemeTooLong {
+        /// Límite aplicado.
+        max_grapheme_bytes: usize,
+    },
     /// El archivo termina en medio de un carácter.
     Truncated {
         /// Codificación utilizada.
@@ -118,6 +126,12 @@ impl std::fmt::Display for ImportError {
                     "se eligió {chosen}, pero la marca inicial indica {marked}"
                 )
             }
+            Self::GraphemeTooLong { max_grapheme_bytes } => {
+                write!(
+                    f,
+                    "un grafema supera el límite de {max_grapheme_bytes} bytes"
+                )
+            }
             Self::TooLarge { max_text_bytes } => {
                 write!(f, "el texto supera el límite de {max_text_bytes} bytes")
             }
@@ -136,35 +150,17 @@ impl std::error::Error for ImportError {
 
 /// Extrae un archivo literal (TXT, Markdown o código) sin interpretar su sintaxis.
 ///
-/// El resultado no depende de cómo se repartan los bytes entre lecturas.
-pub fn extract(mut source: impl Read, options: &Options) -> Result<Extraction, ImportError> {
-    let mut block = vec![0; BLOCK];
-    let mut head = Vec::new();
-    while head.len() < LONGEST_MARK {
-        match read_block(&mut source, &mut block)? {
-            0 => break,
-            length => head.extend_from_slice(&block[..length]),
-        }
-    }
-    let (encoding, mark) = identify(&head, options.encoding)?;
-    let mut decoder = Decoder::new(encoding, mark as u64, options.max_text_bytes);
-    decoder.push(&head[mark..])?;
-    loop {
-        match read_block(&mut source, &mut block)? {
-            0 => break,
-            length => decoder.push(&block[..length])?,
-        }
-    }
-    let text = base(&decoder.finish()?);
-    if text.len() > options.max_text_bytes {
-        return Err(ImportError::TooLarge {
-            max_text_bytes: options.max_text_bytes,
-        });
-    }
+/// El resultado y el error no dependen de cómo se repartan los bytes entre lecturas.
+pub fn extract(source: impl Read, options: &Options) -> Result<Extraction, ImportError> {
+    let monitor = Monitor::new(options.max_text_bytes, options.max_text_bytes);
+    let opened = open(source, options, &monitor)?;
+    let (encoding, had_byte_order_mark) = (opened.encoding, opened.had_byte_order_mark);
+    let text = monitor.base_text(opened).collect();
+    monitor.into_result()?;
     Ok(Extraction {
         segments: vec![text],
         encoding,
-        had_byte_order_mark: mark > 0,
+        had_byte_order_mark,
     })
 }
 
@@ -179,8 +175,73 @@ const BLOCK: usize = 64 * 1024;
 
 /// Un texto nunca ocupa más de ocho veces lo que ocupa normalizado: cada carácter
 /// canónico viene como mucho de 4 bytes, y uno compuesto (2 bytes o más) reúne
-/// como mucho cuatro. Permite rechazar pronto sin rechazar textos que caben.
+/// como mucho cuatro.
 const MAX_SHRINKAGE: usize = 8;
+
+/// Estado compartido por las etapas de una importación. Las etapas son iteradores
+/// que terminan antes de tiempo si hay un fallo; el primero queda registrado aquí.
+struct Monitor {
+    max_text_bytes: usize,
+    max_grapheme_bytes: usize,
+    failure: RefCell<Option<ImportError>>,
+}
+
+impl Monitor {
+    fn new(max_text_bytes: usize, max_grapheme_bytes: usize) -> Self {
+        Self {
+            max_text_bytes,
+            max_grapheme_bytes,
+            failure: RefCell::new(None),
+        }
+    }
+
+    fn fail(&self, error: ImportError) {
+        self.failure.borrow_mut().get_or_insert(error);
+    }
+
+    fn into_result(self) -> Result<(), ImportError> {
+        self.failure.into_inner().map_or(Ok(()), Err)
+    }
+
+    /// Texto en normalización base, limitado a `max_text_bytes`.
+    fn base_text<'a>(
+        &'a self,
+        chars: impl Iterator<Item = char> + 'a,
+    ) -> impl Iterator<Item = char> + 'a {
+        let mut length = 0;
+        base_chars(self.bounded_marks(chars)).map_while(move |c| {
+            length += c.len_utf8();
+            if length > self.max_text_bytes {
+                self.fail(ImportError::TooLarge {
+                    max_text_bytes: self.max_text_bytes,
+                });
+                return None;
+            }
+            Some(c)
+        })
+    }
+
+    /// Limita las marcas combinantes seguidas, que NFC debe retener para ordenarlas.
+    fn bounded_marks<'a>(
+        &'a self,
+        chars: impl Iterator<Item = char> + 'a,
+    ) -> impl Iterator<Item = char> + 'a {
+        let mut marks = 0;
+        chars.map_while(move |c| {
+            marks = match canonical_combining_class(c) {
+                0 => 0,
+                _ => marks + c.len_utf8(),
+            };
+            if marks > self.max_grapheme_bytes.saturating_mul(MAX_SHRINKAGE) {
+                self.fail(ImportError::GraphemeTooLong {
+                    max_grapheme_bytes: self.max_grapheme_bytes,
+                });
+                return None;
+            }
+            Some(c)
+        })
+    }
+}
 
 /// Codificación que se usará y longitud de la marca inicial que hay que retirar.
 fn identify(head: &[u8], choice: EncodingChoice) -> Result<(Encoding, usize), ImportError> {
@@ -217,29 +278,58 @@ fn read_block(source: &mut impl Read, block: &mut [u8]) -> Result<usize, ImportE
     }
 }
 
-/// Decodificador estricto que conserva las secuencias partidas entre bloques.
-struct Decoder {
+/// Fuente abierta: caracteres decodificados, leídos por bloques.
+struct SourceChars<'a, R> {
+    source: R,
     encoding: Encoding,
+    had_byte_order_mark: bool,
+    monitor: &'a Monitor,
+    block: Vec<u8>,
     /// Posición de `pending[0]` en el archivo.
     offset: u64,
     pending: Vec<u8>,
     text: String,
-    max_text_bytes: usize,
+    /// Bytes de `text` ya entregados.
+    delivered: usize,
+    /// Cómo termina la fuente una vez entregado `text`; `None` si queda por leer.
+    end: Option<Result<(), ImportError>>,
 }
 
-impl Decoder {
-    fn new(encoding: Encoding, offset: u64, max_text_bytes: usize) -> Self {
-        Self {
-            encoding,
-            offset,
-            pending: Vec::new(),
-            text: String::new(),
-            max_text_bytes,
+/// Identifica la codificación, retira la marca y prepara la lectura.
+fn open<'a, R: Read>(
+    mut source: R,
+    options: &Options,
+    monitor: &'a Monitor,
+) -> Result<SourceChars<'a, R>, ImportError> {
+    let mut block = vec![0; BLOCK];
+    let mut head = Vec::new();
+    while head.len() < LONGEST_MARK {
+        match read_block(&mut source, &mut block)? {
+            0 => break,
+            length => head.extend_from_slice(&block[..length]),
         }
     }
+    let (encoding, mark) = identify(&head, options.encoding)?;
+    head.drain(..mark);
+    let mut chars = SourceChars {
+        source,
+        encoding,
+        had_byte_order_mark: mark > 0,
+        monitor,
+        block,
+        offset: mark as u64,
+        pending: head,
+        text: String::new(),
+        delivered: 0,
+        end: None,
+    };
+    chars.decode_pending();
+    Ok(chars)
+}
 
-    fn push(&mut self, bytes: &[u8]) -> Result<(), ImportError> {
-        self.pending.extend_from_slice(bytes);
+impl<R: Read> SourceChars<'_, R> {
+    /// Decodifica `pending` y conserva la secuencia incompleta del final.
+    fn decode_pending(&mut self) {
         let (consumed, invalid) = match self.encoding {
             Encoding::Utf8 => decode_utf8(&self.pending, &mut self.text),
             Encoding::Utf16Le => decode_utf16(&self.pending, &mut self.text, u16::from_le_bytes),
@@ -248,29 +338,55 @@ impl Decoder {
         };
         self.pending.drain(..consumed);
         self.offset += consumed as u64;
-        // Antes que `invalid`, para que el error no dependa del tamaño de los bloques.
-        if self.text.len() > self.max_text_bytes.saturating_mul(MAX_SHRINKAGE) {
-            return Err(ImportError::TooLarge {
-                max_text_bytes: self.max_text_bytes,
-            });
-        }
         if invalid {
-            return Err(ImportError::Invalid {
+            self.end = Some(Err(ImportError::Invalid {
                 encoding: self.encoding,
                 offset: self.offset,
-            });
+            }));
         }
-        Ok(())
     }
 
-    fn finish(self) -> Result<String, ImportError> {
-        if !self.pending.is_empty() {
-            return Err(ImportError::Truncated {
-                encoding: self.encoding,
-                offset: self.offset,
-            });
+    fn read_more(&mut self) {
+        match read_block(&mut self.source, &mut self.block) {
+            Err(error) => self.end = Some(Err(error)),
+            Ok(0) if self.pending.is_empty() => self.end = Some(Ok(())),
+            Ok(0) => {
+                self.end = Some(Err(ImportError::Truncated {
+                    encoding: self.encoding,
+                    offset: self.offset,
+                }))
+            }
+            Ok(length) => {
+                self.pending.extend_from_slice(&self.block[..length]);
+                self.decode_pending();
+            }
         }
-        Ok(self.text)
+    }
+}
+
+impl<R: Read> Iterator for SourceChars<'_, R> {
+    type Item = char;
+
+    /// Entrega todo lo válido antes de señalar un fallo: así el orden de los
+    /// errores no depende del tamaño de las lecturas.
+    fn next(&mut self) -> Option<char> {
+        loop {
+            if let Some(c) = self.text[self.delivered..].chars().next() {
+                self.delivered += c.len_utf8();
+                return Some(c);
+            }
+            match self.end.replace(Ok(())) {
+                Some(Err(error)) => {
+                    self.monitor.fail(error);
+                    return None;
+                }
+                Some(Ok(())) => return None,
+                None => self.end = None,
+            }
+            self.text.clear();
+            self.delivered = 0;
+            self.read_more();
+        }
     }
 }
 
@@ -330,12 +446,4 @@ fn decode_windows_1252(bytes: &[u8], text: &mut String) -> Progress {
         }
     }
     (bytes.len(), false)
-}
-
-/// Normalización base: CRLF y CR a LF, y NFC. Debe coincidir con la de `corpus`.
-fn base(text: &str) -> String {
-    text.replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .nfc()
-        .collect()
 }
