@@ -280,3 +280,41 @@ fn memory_limits_are_errors_and_exact() {
         "0: TooManyEntries { max_entries: 9 }"
     );
 }
+
+/// Los límites detienen la lectura de una fuente que no termina nunca.
+#[test]
+fn memory_limits_stop_endless_sources() {
+    struct Endless(&'static [u8], usize);
+    impl Read for Endless {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            for byte in buffer.iter_mut() {
+                *byte = self.0[self.1 % self.0.len()];
+                self.1 += 1;
+            }
+            Ok(buffer.len())
+        }
+    }
+    let endless = Options {
+        max_text_bytes: usize::MAX,
+        ..OPTIONS
+    };
+    let limits = Limits {
+        max_grapheme_bytes: 1000,
+        max_entries: 8,
+    };
+    for (unit, expected) in [
+        ("\u{301}", "GraphemeTooLong { max_grapheme_bytes: 1000 }"),
+        ("\u{200d}", "GraphemeTooLong { max_grapheme_bytes: 1000 }"),
+        ("abcde", "TooManyEntries { max_entries: 8 }"),
+    ] {
+        let source = Endless(unit.as_bytes(), 0);
+        let error = analyze(
+            [(source, endless)],
+            &Profile::default(),
+            &families(),
+            &limits,
+        )
+        .unwrap_err();
+        assert_eq!(format!("{:?}", error.cause), expected, "{unit:?}");
+    }
+}

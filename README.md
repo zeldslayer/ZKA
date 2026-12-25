@@ -2,13 +2,14 @@
 
 Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
 
-**Estado:** U1 (núcleo de referencia) aceptada; U2 (lectura de archivos) en curso. Ver [docs/U1.md](docs/U1.md) y [docs/U2.md](docs/U2.md).
+**Estado:** U1 (núcleo de referencia) aceptada; U2 (lectura de archivos) pendiente de aceptación. Ver [docs/U1.md](docs/U1.md) y [docs/U2.md](docs/U2.md).
 
 ## Probar
 
 ```
 cargo test
 cargo run --bin zka-experimental -- "banana" n1 n2 n3 s1
+cargo run --release --example medir -- ARCHIVO
 ```
 
 Requiere Rust 1.100.1; `rustup` lo selecciona solo.
@@ -20,6 +21,7 @@ Requiere Rust 1.100.1; `rustup` lo selecciona solo.
 | `src/corpus.rs` | Normalización, grafemas y reglas Preserve/Remove/Boundary |
 | `src/statistics.rs` | Conteos exactos, disponibilidad y razones |
 | `src/bin/zka-experimental.rs` | CLI experimental, no es la CLI de V1 |
+| `examples/medir.rs` | Medición de tiempo y memoria |
 | `docs/U1.md` | Contrato, evidencia y límites de U1 |
 | `src/import.rs` | Lectura de archivos y codificaciones |
 | `docs/U2.md` | Estado de U2 |

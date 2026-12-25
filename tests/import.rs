@@ -486,3 +486,16 @@ fn manual_text_matches_the_same_text_read_from_a_file() {
     assert_eq!(manual(&[""]).unwrap().segments, [""]);
     assert_eq!(format!("{:?}", manual(&[]).unwrap_err()), "NoSegments");
 }
+
+/// Un carácter de cada grupo del catálogo de invisibles, y vecinos visibles.
+#[test]
+fn the_invisible_catalogue_covers_each_group() {
+    let invisible = "\u{1}\u{7f}\u{85}\u{34f}\u{61c}\u{115f}\u{1160}\u{1680}\u{17b4}\u{180b}\u{180e}\
+        \u{2002}\u{200e}\u{2028}\u{2029}\u{202f}\u{205f}\u{2060}\u{2066}\u{206f}\u{3164}\u{fe00}\u{fe0f}\
+        \u{ffa0}\u{fff9}\u{1bca0}\u{1d173}\u{e0001}\u{e007f}\u{e01ef}";
+    let expected = invisible.chars().map(|c| (c, 1)).collect();
+    assert_eq!(manual(&[invisible]).unwrap().invisible, expected);
+    let visible =
+        "~\u{a1}\u{ac}\u{ae}\u{1100}\u{2010}\u{2030}\u{3001}\u{fe10}\u{fffc}\u{fffd}\u{600}";
+    assert!(manual(&[visible]).unwrap().invisible.is_empty());
+}
