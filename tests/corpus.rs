@@ -87,3 +87,22 @@ fn rules_are_not_applied_to_graphemes_created_by_removal() {
     assert_eq!(with_rules("e\n\u{301}", &rules), ["\u{e9}"], "la é nace del filtro");
     assert_eq!(with_rules("x\u{e9}y", &rules), ["x·y"], "la é original sí se elimina");
 }
+
+/// La clave de una regla se normaliza como el texto y debe ser un único grafema.
+#[test]
+fn profile_keys_are_normalized_and_validated() {
+    use Action::*;
+    assert_eq!(with_rules("x\u{e9}y", &[("e\u{301}", Remove)]), ["x·y"]);
+    assert_eq!(with_rules("a\r\nb", &[("\r\n", Boundary)]), ["a", "b"]);
+    for invalid in ["", "ab"] {
+        assert_eq!(
+            Profile::new([(invalid, Remove)]),
+            Err(ProfileError::NotASingleGrapheme(invalid.into()))
+        );
+    }
+    assert_eq!(
+        Profile::new([("\u{e9}", Remove), ("e\u{301}", Boundary)]),
+        Err(ProfileError::ConflictingRules("\u{e9}".into()))
+    );
+    assert!(Profile::new([("\u{e9}", Remove), ("e\u{301}", Remove)]).is_ok());
+}

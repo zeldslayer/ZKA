@@ -52,15 +52,42 @@ pub enum ProfileError {
     ConflictingRules(String),
 }
 
+impl std::fmt::Display for ProfileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotASingleGrapheme(key) => {
+                write!(f, "la regla {key:?} no es exactamente un grafema")
+            }
+            Self::ConflictingRules(key) => {
+                write!(f, "reglas contradictorias para el grafema {key:?}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ProfileError {}
+
 impl Profile {
     /// Crea un perfil. Las claves reciben la misma normalización que el texto.
     pub fn new<'a, I>(rules: I) -> Result<Self, ProfileError>
     where
         I: IntoIterator<Item = (&'a str, Action)>,
     {
-        Ok(Self {
-            rules: rules.into_iter().map(|(g, a)| (g.to_owned(), a)).collect(),
-        })
+        let mut accepted = BTreeMap::new();
+        for (key, action) in rules {
+            let mut key = graphemes(key);
+            if key.len() != 1 {
+                return Err(ProfileError::NotASingleGrapheme(key.concat()));
+            }
+            let grapheme = key.remove(0);
+            match accepted.get(&grapheme) {
+                Some(previous) if *previous != action => {
+                    return Err(ProfileError::ConflictingRules(grapheme));
+                }
+                _ => accepted.insert(grapheme, action),
+            };
+        }
+        Ok(Self { rules: accepted })
     }
 
     /// Acción aplicable a un grafema normalizado.
