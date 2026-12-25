@@ -31,3 +31,21 @@ fn line_endings_are_normalized_to_a_single_line_feed() {
     assert_eq!(runs(&["\r\r\n\n"]), [[["\n", "\n", "\n"]]], "CR, CRLF, LF");
     assert_eq!(runs(&["a\u{2028}b\u{85}"]), [[["a", "\u{2028}", "b", "\u{85}"]]]);
 }
+
+/// D-015, D-083: documentos y segmentos son límites, incluso ante marcas combinantes o CRLF partido.
+#[test]
+fn documents_and_segments_never_merge() {
+    let documents = [
+        Document::from_segments(["ab", "", "cd"]),
+        Document::from_segments(Vec::<String>::new()),
+        Document::from_segments(["e", "\u{301}"]),
+        Document::from_segments(["x\r", "\ny"]),
+    ];
+    let processed = process(&documents);
+    let actual = processed.documents();
+    assert_eq!(actual.len(), 4, "un documento vacío sigue siendo un documento");
+    assert_eq!(actual[0], [["a", "b"], ["c", "d"]]);
+    assert!(actual[1].is_empty());
+    assert_eq!(actual[2], [["e"], ["\u{301}"]]);
+    assert_eq!(actual[3], [["x", "\n"], ["\n", "y"]]);
+}
