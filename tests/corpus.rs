@@ -1,11 +1,11 @@
 //! Comportamiento observable de `corpus::process`.
 
-use zka_core::corpus::{process, Document};
+use zka_core::corpus::{process, Action, Document, Profile, ProfileError};
 
 /// Procesa un documento por elemento, con un único segmento.
 fn runs(texts: &[&str]) -> Vec<Vec<Vec<String>>> {
     let documents: Vec<_> = texts.iter().map(|t| Document::from_segments([*t])).collect();
-    process(&documents).documents().to_vec()
+    process(&documents, &Profile::default()).documents().to_vec()
 }
 
 /// D-012, D-085: NFC y grafemas extendidos, sin alterar caso, acentos ni espacios.
@@ -41,11 +41,49 @@ fn documents_and_segments_never_merge() {
         Document::from_segments(["e", "\u{301}"]),
         Document::from_segments(["x\r", "\ny"]),
     ];
-    let processed = process(&documents);
+    let processed = process(&documents, &Profile::default());
     let actual = processed.documents();
     assert_eq!(actual.len(), 4, "un documento vacío sigue siendo un documento");
     assert_eq!(actual[0], [["a", "b"], ["c", "d"]]);
     assert!(actual[1].is_empty());
     assert_eq!(actual[2], [["e"], ["\u{301}"]]);
     assert_eq!(actual[3], [["x", "\n"], ["\n", "y"]]);
+}
+
+/// Procesa un texto con las reglas indicadas y une los grafemas con `·` para leerlos mejor.
+fn with_rules(text: &str, rules: &[(&str, Action)]) -> Vec<String> {
+    let profile = Profile::new(rules.iter().copied()).unwrap();
+    let processed = process(&[Document::from_segments([text])], &profile);
+    processed.documents()[0].iter().map(|run| run.join("·")).collect()
+}
+
+/// ACCEPTANCE V1 (D-083): `a,b` con cada tratamiento de la coma.
+#[test]
+fn comma_is_preserved_removed_or_turned_into_a_boundary() {
+    use Action::*;
+    assert_eq!(with_rules("a,b", &[(",", Preserve)]), ["a·,·b"]);
+    assert_eq!(with_rules("a,b", &[(",", Remove)]), ["a·b"]);
+    assert_eq!(with_rules("a,b", &[(",", Boundary)]), ["a", "b"]);
+    assert_eq!(with_rules(",,a,,b,", &[(",", Boundary)]), ["a", "b"], "sin tramos vacíos");
+    assert!(with_rules(",,", &[(",", Remove)]).is_empty());
+    assert_eq!(with_rules("a,;b", &[(",", Remove), (";", Boundary)]), ["a", "b"]);
+}
+
+/// Q11: tras Remove se reaplica NFC y se segmenta de nuevo; Boundary nunca une.
+#[test]
+fn removal_recomposes_each_run_and_boundary_does_not() {
+    use Action::*;
+    assert_eq!(with_rules("e\n\u{301}", &[("\n", Remove)]), ["\u{e9}"]);
+    assert_eq!(with_rules("e\n\u{301}", &[("\n", Boundary)]), ["e", "\u{301}"]);
+    assert_eq!(with_rules("\u{1f1f5},\u{1f1ea}", &[(",", Remove)]), ["\u{1f1f5}\u{1f1ea}"]);
+    assert_eq!(with_rules("\u{1f1f5},\u{1f1ea}", &[(",", Boundary)]), ["\u{1f1f5}", "\u{1f1ea}"]);
+}
+
+/// Q11: las reglas se aplican una sola vez, sobre los grafemas originales.
+#[test]
+fn rules_are_not_applied_to_graphemes_created_by_removal() {
+    use Action::*;
+    let rules = [("\n", Remove), ("\u{e9}", Remove)];
+    assert_eq!(with_rules("e\n\u{301}", &rules), ["\u{e9}"], "la é nace del filtro");
+    assert_eq!(with_rules("x\u{e9}y", &rules), ["x·y"], "la é original sí se elimina");
 }

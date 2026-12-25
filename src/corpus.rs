@@ -1,5 +1,7 @@
 //! Texto ya decodificado convertido en grafemas procesados.
 
+use std::collections::BTreeMap;
+
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -23,6 +25,50 @@ impl Document {
     }
 }
 
+/// Tratamiento de un grafema al procesar el texto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Action {
+    /// Conserva el grafema.
+    #[default]
+    Preserve,
+    /// Elimina el grafema y une a sus vecinos.
+    Remove,
+    /// Elimina el grafema e interrumpe la continuidad.
+    Boundary,
+}
+
+/// Perfil de procesamiento: acción por grafema. Lo no mencionado se conserva.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Profile {
+    rules: BTreeMap<String, Action>,
+}
+
+/// Motivo por el que un perfil no es válido.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileError {
+    /// La clave de la regla, ya normalizada, no es exactamente un grafema.
+    NotASingleGrapheme(String),
+    /// Dos reglas asignan acciones distintas al mismo grafema normalizado.
+    ConflictingRules(String),
+}
+
+impl Profile {
+    /// Crea un perfil. Las claves reciben la misma normalización que el texto.
+    pub fn new<'a, I>(rules: I) -> Result<Self, ProfileError>
+    where
+        I: IntoIterator<Item = (&'a str, Action)>,
+    {
+        Ok(Self {
+            rules: rules.into_iter().map(|(g, a)| (g.to_owned(), a)).collect(),
+        })
+    }
+
+    /// Acción aplicable a un grafema normalizado.
+    pub fn action_for(&self, grapheme: &str) -> Action {
+        self.rules.get(grapheme).copied().unwrap_or_default()
+    }
+}
+
 /// Tramo continuo de grafemas procesados.
 pub type Run = Vec<String>;
 
@@ -40,19 +86,41 @@ impl ProcessedCorpus {
 }
 
 /// Procesa documentos y devuelve sus grafemas sin fusionar límites.
-pub fn process(documents: &[Document]) -> ProcessedCorpus {
+///
+/// Por segmento: CRLF y CR a LF, NFC, división en grafemas extendidos y una
+/// única pasada de reglas. Cada tramo superviviente se normaliza y segmenta de
+/// nuevo, sin volver a filtrar (Q11). Los tramos vacíos no se emiten.
+pub fn process(documents: &[Document], profile: &Profile) -> ProcessedCorpus {
     let documents = documents
         .iter()
         .map(|document| {
             document
                 .segments
                 .iter()
-                .map(|segment| graphemes(segment))
-                .filter(|run| !run.is_empty())
+                .flat_map(|segment| process_segment(segment, profile))
                 .collect()
         })
         .collect();
     ProcessedCorpus { documents }
+}
+
+fn process_segment(segment: &str, profile: &Profile) -> Vec<Run> {
+    let mut surviving = vec![String::new()];
+    for grapheme in graphemes(segment) {
+        match profile.action_for(&grapheme) {
+            Action::Preserve => surviving
+                .last_mut()
+                .expect("siempre hay un tramo abierto")
+                .push_str(&grapheme),
+            Action::Remove => {}
+            Action::Boundary => surviving.push(String::new()),
+        }
+    }
+    surviving
+        .iter()
+        .map(|run| graphemes(run))
+        .filter(|run| !run.is_empty())
+        .collect()
 }
 
 /// Normalización base de un segmento: CRLF y CR a LF, y después NFC.
