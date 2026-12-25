@@ -1,0 +1,18 @@
+[package]
+name = "zka-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.100"
+description = "Zeldslayer Keyboard Analyzer: núcleo estadístico"
+publish = false
+
+[lib]
+name = "zka_core"
+
+[dependencies]
+unicode-normalization = "=0.1.26"
+unicode-segmentation = "=1.14.0"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
