@@ -19,12 +19,22 @@ pub enum Family {
 }
 
 impl Family {
-    fn size(self) -> usize {
+    /// Patrones de esta familia en un tramo, uno por ventana y en orden.
+    fn patterns_in(self, run: &[String]) -> Box<dyn Iterator<Item = Pattern> + '_> {
+        let consecutive = |size| Box::new(run.windows(size).map(<[String]>::to_vec));
         match self {
-            Self::Unigrams => 1,
-            Self::Bigrams => 2,
-            Self::Trigrams => 3,
-            Self::Skipgrams(_) => todo!("U1.7"),
+            Self::Unigrams => consecutive(1),
+            Self::Bigrams => consecutive(2),
+            Self::Trigrams => consecutive(3),
+            Self::Skipgrams(between) => {
+                // Los extremos distan `between + 1`; si no cabe en `usize`, no hay ventanas.
+                let last = between.get().checked_add(1).and_then(|gap| run.get(gap..));
+                Box::new(
+                    run.iter()
+                        .zip(last.unwrap_or_default())
+                        .map(|(first, last)| vec![first.clone(), last.clone()]),
+                )
+            }
         }
     }
 }
@@ -85,9 +95,9 @@ pub fn count(corpus: &ProcessedCorpus, families: &[Family]) -> Result<Counts, Co
             increment(&mut counts.graphemes)?;
         }
         for (family, counted) in &mut counts.families {
-            for window in run.windows(family.size()) {
+            for pattern in family.patterns_in(run) {
                 increment(&mut counted.windows)?;
-                increment(counted.patterns.entry(window.to_vec()).or_default())?;
+                increment(counted.patterns.entry(pattern).or_default())?;
             }
         }
     }

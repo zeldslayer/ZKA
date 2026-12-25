@@ -54,3 +54,23 @@ fn ngrams_never_cross_documents_or_segments() {
     let duplicated = counted(&["ab", "ab"], &[Bigrams]);
     assert_eq!(map(&duplicated, Bigrams), (2, "ab:2".into()), "no se deduplica");
 }
+
+/// METRICS §1: skipgrams de `banana` por distancia; d4 y el límite sin ventanas.
+#[test]
+fn banana_skipgrams_match_the_specification() {
+    let counts = counted(&["banana"], &[skip(1), skip(2), skip(3), skip(4), skip(5)]);
+    assert_eq!(map(&counts, skip(1)), (4, "aa:2 bn:1 nn:1".into()));
+    assert_eq!(map(&counts, skip(2)), (3, "an:1 ba:1 na:1".into()));
+    assert_eq!(map(&counts, skip(3)), (2, "aa:1 bn:1".into()));
+    assert_eq!(map(&counts, skip(4)), (1, "ba:1".into()));
+    assert_eq!(map(&counts, skip(5)), (0, "".into()));
+}
+
+/// Los skipgrams tampoco cruzan límites, y las distancias extremas no desbordan.
+#[test]
+fn skipgrams_respect_boundaries_and_extreme_distances() {
+    let counts = counted(&["ab|c", "axb"], &[skip(1), skip(usize::MAX), skip(usize::MAX - 1)]);
+    assert_eq!(map(&counts, skip(1)), (1, "ab:1".into()));
+    assert_eq!(map(&counts, skip(usize::MAX)), (0, "".into()));
+    assert_eq!(map(&counts, skip(usize::MAX - 1)), (0, "".into()));
+}
