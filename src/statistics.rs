@@ -1,7 +1,7 @@
 //! Conteos exactos de ventanas de grafemas y su disponibilidad.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::num::NonZeroUsize;
 
 use crate::corpus::ProcessedCorpus;
@@ -29,23 +29,21 @@ impl Family {
         }
     }
 
-    /// Patrones de esta familia en un tramo, uno por ventana y en orden.
-    fn patterns_in(self, run: &[String]) -> Box<dyn Iterator<Item = Pattern> + '_> {
-        let consecutive = |size| Box::new(run.windows(size).map(<[String]>::to_vec));
+    /// Grafemas que abarca una ventana, o `None` si no cabe en `usize`.
+    fn span(self) -> Option<usize> {
         match self {
-            Self::Unigrams => consecutive(1),
-            Self::Bigrams => consecutive(2),
-            Self::Trigrams => consecutive(3),
-            Self::Skipgrams(between) => {
-                // Los extremos distan `between + 1`; si no cabe en `usize`, no hay ventanas.
-                let last = between.get().checked_add(1).and_then(|gap| run.get(gap..));
-                Box::new(
-                    run.iter()
-                        .zip(last.unwrap_or_default())
-                        .map(|(first, last)| vec![first.clone(), last.clone()]),
-                )
-            }
+            Self::Skipgrams(between) => between.get().checked_add(2),
+            _ => Some(self.pattern_length()),
         }
+    }
+
+    /// Patrón de la ventana que termina en el último grafema de `recent`, si cabe.
+    fn pattern_ending(self, recent: &VecDeque<String>) -> Option<Pattern> {
+        let start = recent.len().checked_sub(self.span()?)?;
+        Some(match self {
+            Self::Skipgrams(_) => vec![recent[start].clone(), recent[recent.len() - 1].clone()],
+            _ => recent.range(start..).cloned().collect(),
+        })
     }
 }
 
@@ -222,22 +220,64 @@ impl std::error::Error for WrongPatternLength {}
 
 /// Cuenta las familias solicitadas; repetir una familia no la cuenta dos veces.
 pub fn count(corpus: &ProcessedCorpus, families: &[Family]) -> Result<Counts, CountOverflow> {
-    let mut counts = Counts::default();
-    for family in families {
-        counts.families.entry(*family).or_default();
-    }
+    let mut accumulator = Accumulator::new(families);
     for run in corpus.documents().iter().flatten() {
-        for _ in run {
-            increment(&mut counts.graphemes)?;
+        for grapheme in run {
+            accumulator.push(grapheme.clone())?;
         }
-        for (family, counted) in &mut counts.families {
-            for pattern in family.patterns_in(run) {
+        accumulator.end_run();
+    }
+    Ok(accumulator.finish())
+}
+
+/// Contador grafema a grafema. Único lugar del núcleo donde se forman ventanas.
+pub(crate) struct Accumulator {
+    counts: Counts,
+    /// Últimos grafemas del tramo en curso, los que aún pueden iniciar una ventana.
+    recent: VecDeque<String>,
+    /// Ventana más larga entre las familias solicitadas.
+    longest_span: usize,
+}
+
+impl Accumulator {
+    pub(crate) fn new(families: &[Family]) -> Self {
+        let families: BTreeMap<_, _> = families
+            .iter()
+            .map(|family| (*family, FamilyCounts::default()))
+            .collect();
+        Self {
+            longest_span: families.keys().filter_map(|f| f.span()).max().unwrap_or(1),
+            counts: Counts {
+                graphemes: 0,
+                families,
+            },
+            recent: VecDeque::new(),
+        }
+    }
+
+    pub(crate) fn push(&mut self, grapheme: String) -> Result<(), CountOverflow> {
+        increment(&mut self.counts.graphemes)?;
+        if self.recent.len() == self.longest_span {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(grapheme);
+        for (family, counted) in &mut self.counts.families {
+            if let Some(pattern) = family.pattern_ending(&self.recent) {
                 increment(&mut counted.windows)?;
                 increment(counted.patterns.entry(pattern).or_default())?;
             }
         }
+        Ok(())
     }
-    Ok(counts)
+
+    /// Termina el tramo: ninguna ventana posterior lo cruza.
+    pub(crate) fn end_run(&mut self) {
+        self.recent.clear();
+    }
+
+    pub(crate) fn finish(self) -> Counts {
+        self.counts
+    }
 }
 
 fn increment(counter: &mut u64) -> Result<(), CountOverflow> {

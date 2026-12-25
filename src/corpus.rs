@@ -150,15 +150,26 @@ fn process_segment(segment: &str, profile: &Profile) -> Vec<Run> {
         .collect()
 }
 
-/// Normalización base de un segmento: CRLF y CR a LF, y después NFC.
-fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n")
-        .replace('\r', "\n")
+/// Normalización base: CRLF y CR a LF, y después NFC. Única definición del núcleo.
+///
+/// Es perezosa: solo retiene la secuencia combinante en curso.
+pub(crate) fn base_chars(chars: impl Iterator<Item = char>) -> impl Iterator<Item = char> {
+    let mut after_carriage_return = false;
+    chars
+        .filter_map(move |c| {
+            let completes_pair = after_carriage_return && c == '\n';
+            after_carriage_return = c == '\r';
+            match c {
+                _ if completes_pair => None,
+                '\r' => Some('\n'),
+                _ => Some(c),
+            }
+        })
         .nfc()
-        .collect()
 }
 
 /// Normaliza y divide en grafemas extendidos.
 fn graphemes(text: &str) -> Run {
-    normalize(text).graphemes(true).map(str::to_owned).collect()
+    let base: String = base_chars(text.chars()).collect();
+    base.graphemes(true).map(str::to_owned).collect()
 }
