@@ -2,7 +2,7 @@
 
 Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
 
-**Estado:** U1 (núcleo de referencia) implementada y pendiente de aceptación. Ver [docs/U1.md](docs/U1.md).
+**Estado:** U1 (núcleo de referencia) aceptada; U2 (lectura de archivos) en curso. Ver [docs/U1.md](docs/U1.md).
 
 ## Probar
 
