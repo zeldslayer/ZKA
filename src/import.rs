@@ -72,7 +72,6 @@ pub enum ImportError {
 ///
 /// El resultado no depende de cómo se repartan los bytes entre lecturas.
 pub fn extract(mut source: impl Read, options: &Options) -> Result<Extraction, ImportError> {
-    let _ = options;
     let mut block = vec![0; BLOCK];
     let mut head = Vec::new();
     while head.len() < LONGEST_MARK {
@@ -81,13 +80,8 @@ pub fn extract(mut source: impl Read, options: &Options) -> Result<Extraction, I
             length => head.extend_from_slice(&block[..length]),
         }
     }
-    let had_byte_order_mark = head.starts_with(UTF8_MARK);
-    let mark = if had_byte_order_mark {
-        UTF8_MARK.len()
-    } else {
-        0
-    };
-    let mut decoder = Decoder::new(Encoding::Utf8, mark as u64);
+    let (encoding, mark) = identify(&head, options.encoding);
+    let mut decoder = Decoder::new(encoding, mark as u64);
     decoder.push(&head[mark..])?;
     loop {
         match read_block(&mut source, &mut block)? {
@@ -97,14 +91,32 @@ pub fn extract(mut source: impl Read, options: &Options) -> Result<Extraction, I
     }
     Ok(Extraction {
         segments: vec![base(&decoder.finish()?)],
-        encoding: Encoding::Utf8,
-        had_byte_order_mark,
+        encoding,
+        had_byte_order_mark: mark > 0,
     })
 }
 
-const UTF8_MARK: &[u8] = b"\xEF\xBB\xBF";
+/// Marcas de orden de bytes que identifican una codificación admitida.
+const MARKS: [(&[u8], Encoding); 3] = [
+    (b"\xEF\xBB\xBF", Encoding::Utf8),
+    (b"\xFF\xFE", Encoding::Utf16Le),
+    (b"\xFE\xFF", Encoding::Utf16Be),
+];
 const LONGEST_MARK: usize = 4;
 const BLOCK: usize = 64 * 1024;
+
+/// Codificación que se usará y longitud de la marca inicial que hay que retirar.
+fn identify(head: &[u8], choice: EncodingChoice) -> (Encoding, usize) {
+    let marked = MARKS.iter().find(|(mark, _)| head.starts_with(mark));
+    match (choice, marked) {
+        (EncodingChoice::Automatic, Some((mark, encoding))) => (*encoding, mark.len()),
+        (EncodingChoice::Automatic, None) => (Encoding::Utf8, 0),
+        (EncodingChoice::Explicit(chosen), Some((mark, marked))) if chosen == *marked => {
+            (chosen, mark.len())
+        }
+        (EncodingChoice::Explicit(chosen), _) => (chosen, 0),
+    }
+}
 
 /// Lee un bloque, reintentando si la lectura se interrumpe. Cero es el final.
 fn read_block(source: &mut impl Read, block: &mut [u8]) -> Result<usize, ImportError> {
@@ -137,7 +149,12 @@ impl Decoder {
 
     fn push(&mut self, bytes: &[u8]) -> Result<(), ImportError> {
         self.pending.extend_from_slice(bytes);
-        let (consumed, invalid) = decode_utf8(&self.pending, &mut self.text);
+        let (consumed, invalid) = match self.encoding {
+            Encoding::Utf8 => decode_utf8(&self.pending, &mut self.text),
+            Encoding::Utf16Le => decode_utf16(&self.pending, &mut self.text, u16::from_le_bytes),
+            Encoding::Utf16Be => decode_utf16(&self.pending, &mut self.text, u16::from_be_bytes),
+            Encoding::Windows1252 => decode_windows_1252(&self.pending, &mut self.text),
+        };
         self.pending.drain(..consumed);
         self.offset += consumed as u64;
         if invalid {
@@ -170,6 +187,52 @@ fn decode_utf8(bytes: &[u8], text: &mut String) -> Progress {
     };
     text.push_str(std::str::from_utf8(&bytes[..valid]).expect("prefijo ya validado"));
     (valid, invalid)
+}
+
+fn decode_utf16(bytes: &[u8], text: &mut String, unit: fn([u8; 2]) -> u16) -> Progress {
+    let mut consumed = 0;
+    let unit_at = |at: usize| Some(unit([*bytes.get(at)?, *bytes.get(at + 1)?]));
+    while let Some(first) = unit_at(consumed) {
+        let (scalar, length) = match first {
+            0xD800..=0xDBFF => match unit_at(consumed + 2) {
+                Some(second @ 0xDC00..=0xDFFF) => {
+                    let high = u32::from(first) - 0xD800;
+                    let low = u32::from(second) - 0xDC00;
+                    (0x10000 + (high << 10) + low, 4)
+                }
+                Some(_) => return (consumed, true),
+                None => return (consumed, false),
+            },
+            0xDC00..=0xDFFF => return (consumed, true),
+            _ => (u32::from(first), 2),
+        };
+        text.push(char::from_u32(scalar).expect("sustitutos ya resueltos"));
+        consumed += length;
+    }
+    (consumed, false)
+}
+
+/// Bytes 0x80–0x9F de Windows-1252. Los cinco sin asignar valen `None`.
+#[rustfmt::skip]
+const WINDOWS_1252_HIGH: [Option<char>; 32] = [
+    Some('€'), None, Some('‚'), Some('ƒ'), Some('„'), Some('…'), Some('†'), Some('‡'),
+    Some('ˆ'), Some('‰'), Some('Š'), Some('‹'), Some('Œ'), None, Some('Ž'), None,
+    None, Some('‘'), Some('’'), Some('“'), Some('”'), Some('•'), Some('–'), Some('—'),
+    Some('˜'), Some('™'), Some('š'), Some('›'), Some('œ'), None, Some('ž'), Some('Ÿ'),
+];
+
+fn decode_windows_1252(bytes: &[u8], text: &mut String) -> Progress {
+    for (at, byte) in bytes.iter().enumerate() {
+        let decoded = match byte {
+            0x80..=0x9F => WINDOWS_1252_HIGH[usize::from(byte - 0x80)],
+            _ => Some(char::from(*byte)),
+        };
+        match decoded {
+            Some(c) => text.push(c),
+            None => return (at, true),
+        }
+    }
+    (bytes.len(), false)
 }
 
 /// Normalización base: CRLF y CR a LF, y NFC. Debe coincidir con la de `corpus`.

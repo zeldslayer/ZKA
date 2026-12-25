@@ -112,3 +112,104 @@ fn invalid_and_truncated_utf8_are_rejected_with_their_offset() {
         "Invalid { encoding: Utf8, offset: 200000 }"
     );
 }
+
+fn utf16(text: &str, to_bytes: fn(u16) -> [u8; 2]) -> Vec<u8> {
+    text.encode_utf16().flat_map(to_bytes).collect()
+}
+
+/// Q12: UTF-16 por marca inicial o por elección explícita, en ambos órdenes.
+#[test]
+fn utf16_matches_utf8_for_every_scalar() {
+    use Encoding::*;
+    let text = every_scalar();
+    for (encoding, to_bytes) in [
+        (Utf16Le, u16::to_le_bytes as fn(u16) -> [u8; 2]),
+        (Utf16Be, u16::to_be_bytes),
+    ] {
+        let marked = automatic(&utf16(&format!("\u{feff}{text}"), to_bytes));
+        assert_eq!(marked.segments, [base(&text)]);
+        assert_eq!(
+            (marked.encoding, marked.had_byte_order_mark),
+            (encoding, true)
+        );
+
+        let choice = EncodingChoice::Explicit(encoding);
+        let plain = extract_with(&utf16("a\u{f1}\r\n\u{feff}😀", to_bytes), choice).unwrap();
+        assert_eq!(plain.segments, ["a\u{f1}\n\u{feff}😀"]);
+        assert_eq!(
+            (plain.encoding, plain.had_byte_order_mark),
+            (encoding, false)
+        );
+
+        let redundant = extract_with(&utf16("\u{feff}\u{feff}a", to_bytes), choice).unwrap();
+        assert_eq!(
+            redundant.segments,
+            ["\u{feff}a"],
+            "solo se retira una marca"
+        );
+        assert!(redundant.had_byte_order_mark);
+    }
+}
+
+#[test]
+fn unpaired_surrogates_and_odd_lengths_are_rejected() {
+    use Encoding::*;
+    let little = EncodingChoice::Explicit(Utf16Le);
+    let big = EncodingChoice::Explicit(Utf16Be);
+    for (bytes, choice, expected) in [
+        (
+            &b"a\0\x00\xDCb\0"[..],
+            little,
+            "Invalid { encoding: Utf16Le, offset: 2 }",
+        ),
+        (
+            b"a\0\x3D\xD8b\0",
+            little,
+            "Invalid { encoding: Utf16Le, offset: 2 }",
+        ),
+        (
+            b"\0a\xD8\x3D\xD8\x3D",
+            big,
+            "Invalid { encoding: Utf16Be, offset: 2 }",
+        ),
+        (
+            b"a\0\x3D\xD8",
+            little,
+            "Truncated { encoding: Utf16Le, offset: 2 }",
+        ),
+        (
+            b"a\0\x3D\xD8\x00",
+            little,
+            "Truncated { encoding: Utf16Le, offset: 2 }",
+        ),
+        (
+            b"\xFF\xFEa\0b",
+            EncodingChoice::Automatic,
+            "Truncated { encoding: Utf16Le, offset: 4 }",
+        ),
+    ] {
+        assert_eq!(failure(bytes, choice), expected, "{bytes:x?}");
+    }
+}
+
+/// Q12: Windows-1252 solo por elección explícita. Tabla obtenida del códec cp1252 de Python.
+#[test]
+fn windows_1252_matches_its_table_and_is_never_guessed() {
+    let choice = EncodingChoice::Explicit(Encoding::Windows1252);
+    let assigned = |b: &u8| ![0x81, 0x8D, 0x8F, 0x90, 0x9D].contains(b);
+    let high: Vec<u8> = (0x80..=0xFF).filter(assigned).collect();
+    let found = extract_with(&high, choice).unwrap();
+    assert_eq!(found.segments, ["€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ\u{a0}¡¢£¤¥¦§¨©ª«¬\u{ad}®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"]);
+    assert_eq!(
+        (found.encoding, found.had_byte_order_mark),
+        (Encoding::Windows1252, false)
+    );
+    let ascii: Vec<u8> = (0..0x80).collect();
+    let text = std::str::from_utf8(&ascii).unwrap();
+    assert_eq!(extract_with(&ascii, choice).unwrap().segments, [base(text)]);
+    assert_eq!(
+        failure(b"a\xF1o", EncodingChoice::Automatic),
+        "Invalid { encoding: Utf8, offset: 1 }",
+        "no se cambia de codificación por fallar UTF-8"
+    );
+}
