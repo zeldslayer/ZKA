@@ -83,3 +83,32 @@ fn only_one_leading_utf8_mark_is_removed() {
     assert!(found.had_byte_order_mark);
     assert_eq!(automatic("\u{feff}".as_bytes()).segments, [""]);
 }
+
+/// Mensaje de error con la codificación automática.
+fn failure(bytes: &[u8], encoding: EncodingChoice) -> String {
+    extract_with(bytes, encoding).unwrap_err()
+}
+
+/// Q12: lo inválido y lo truncado se rechazan, distinguidos y con su posición en el archivo.
+#[test]
+fn invalid_and_truncated_utf8_are_rejected_with_their_offset() {
+    use EncodingChoice::Automatic;
+    for (bytes, expected) in [
+        (&b"ab\xFFcd"[..], "Invalid { encoding: Utf8, offset: 2 }"),
+        (
+            b"\xEF\xBB\xBFa\xC0\x80",
+            "Invalid { encoding: Utf8, offset: 4 }",
+        ),
+        (b"a\xED\xA0\x80", "Invalid { encoding: Utf8, offset: 1 }"),
+        (b"ab\xF0\x9F\x98", "Truncated { encoding: Utf8, offset: 2 }"),
+        (b"\xEF\xBB", "Truncated { encoding: Utf8, offset: 0 }"),
+    ] {
+        assert_eq!(failure(bytes, Automatic), expected, "{bytes:x?}");
+    }
+    let mut late = "ñ".repeat(100_000).into_bytes();
+    late.push(0x80);
+    assert_eq!(
+        failure(&late, Automatic),
+        "Invalid { encoding: Utf8, offset: 200000 }"
+    );
+}
