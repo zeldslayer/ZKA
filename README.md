@@ -22,6 +22,7 @@ Requiere Rust 1.100.1; `rustup` lo selecciona solo.
 | `src/bin/zka-experimental.rs` | CLI experimental, no es la CLI de V1 |
 | `docs/U1.md` | Contrato, evidencia y límites de U1 |
 | `docs/APROBACIONES.md` | Decisiones de la reconstrucción, desde Q49 |
+| `docs/OBJETIVOS.md` | Objetivos del propietario y su cobertura |
 | `docs/norma/` | Especificación v1.2, copia sin modificar |
 
 Este código se escribió sin abrir el código histórico. No añadas a este repositorio corpus privados ni la carpeta `vendor/`.
