@@ -8,7 +8,8 @@ use std::process::ExitCode;
 use zka_core::corpus::{process, Document, Profile};
 use zka_core::statistics::{count, Counts, Family};
 
-const USAGE: &str = "uso: zka-experimental TEXTO [n1|n2|n3|sD ...]  (D: grafemas intermedios, desde 1)";
+const USAGE: &str =
+    "uso: zka-experimental TEXTO [n1|n2|n3|sD ...]  (D: grafemas intermedios, desde 1)";
 
 fn main() -> ExitCode {
     let (text, families) = match parse(std::env::args_os().skip(1)) {
@@ -30,9 +31,13 @@ fn fail(code: u8, message: &str) -> ExitCode {
     ExitCode::from(code)
 }
 
-fn parse(arguments: impl Iterator<Item = std::ffi::OsString>) -> Result<(String, Vec<Family>), String> {
+fn parse(
+    arguments: impl Iterator<Item = std::ffi::OsString>,
+) -> Result<(String, Vec<Family>), String> {
     let mut arguments = arguments.map(|argument| {
-        argument.into_string().map_err(|_| "un argumento no es Unicode válido".to_owned())
+        argument
+            .into_string()
+            .map_err(|_| "un argumento no es Unicode válido".to_owned())
     });
     let text = arguments.next().ok_or("falta el texto")??;
     let mut families = arguments
@@ -67,7 +72,11 @@ fn table(counts: &Counts, families: &[Family]) -> String {
         let counted = counts.family(*family).expect("la familia se solicitó");
         for (pattern, count) in counted.patterns() {
             let graphemes: Vec<_> = pattern.iter().map(|grapheme| escape(grapheme)).collect();
-            output += &format!("{name}\t{count}\t{}\t{}\n", counted.windows(), graphemes.join("\t"));
+            output += &format!(
+                "{name}\t{count}\t{}\t{}\n",
+                counted.windows(),
+                graphemes.join("\t")
+            );
         }
     }
     output

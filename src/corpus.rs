@@ -152,7 +152,10 @@ fn process_segment(segment: &str, profile: &Profile) -> Vec<Run> {
 
 /// Normalización base de un segmento: CRLF y CR a LF, y después NFC.
 fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n").nfc().collect()
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .nfc()
+        .collect()
 }
 
 /// Normaliza y divide en grafemas extendidos.

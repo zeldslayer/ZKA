@@ -52,7 +52,11 @@ fn ngrams_never_cross_documents_or_segments() {
         assert_eq!(map(&counts, Trigrams), (0, "".into()));
     }
     let duplicated = counted(&["ab", "ab"], &[Bigrams]);
-    assert_eq!(map(&duplicated, Bigrams), (2, "ab:2".into()), "no se deduplica");
+    assert_eq!(
+        map(&duplicated, Bigrams),
+        (2, "ab:2".into()),
+        "no se deduplica"
+    );
 }
 
 /// METRICS §1: skipgrams de `banana` por distancia; d4 y el límite sin ventanas.
@@ -69,7 +73,10 @@ fn banana_skipgrams_match_the_specification() {
 /// Los skipgrams tampoco cruzan límites, y las distancias extremas no desbordan.
 #[test]
 fn skipgrams_respect_boundaries_and_extreme_distances() {
-    let counts = counted(&["ab|c", "axb"], &[skip(1), skip(usize::MAX), skip(usize::MAX - 1)]);
+    let counts = counted(
+        &["ab|c", "axb"],
+        &[skip(1), skip(usize::MAX), skip(usize::MAX - 1)],
+    );
     assert_eq!(map(&counts, skip(1)), (1, "ab:1".into()));
     assert_eq!(map(&counts, skip(usize::MAX)), (0, "".into()));
     assert_eq!(map(&counts, skip(usize::MAX - 1)), (0, "".into()));
@@ -85,7 +92,11 @@ type Row = (
 fn row(counts: &Counts, family: Family, pattern: &[&str]) -> Row {
     let found = counts.pattern(family, pattern).unwrap();
     let pair = |r: zka_core::statistics::Ratio| (r.numerator(), r.denominator());
-    (found.count, found.per_grapheme.map(pair), found.share.map(pair))
+    (
+        found.count,
+        found.per_grapheme.map(pair),
+        found.share.map(pair),
+    )
 }
 
 /// D-084 y ticket 03: las cinco situaciones de disponibilidad son distinguibles.
@@ -94,17 +105,33 @@ fn zero_unknown_and_undefined_are_distinct() {
     use Family::*;
     use Unavailable::*;
     let banana = counted(&["banana"], &[Bigrams]);
-    assert_eq!(row(&banana, Bigrams, &["a", "n"]), (Ok(2), Ok((2, 6)), Ok((2, 5))));
-    assert_eq!(row(&banana, Bigrams, &["b", "n"]), (Ok(0), Ok((0, 6)), Ok((0, 5))));
-    let unknown = (Err(FamilyNotCounted), Err(FamilyNotCounted), Err(FamilyNotCounted));
+    assert_eq!(
+        row(&banana, Bigrams, &["a", "n"]),
+        (Ok(2), Ok((2, 6)), Ok((2, 5)))
+    );
+    assert_eq!(
+        row(&banana, Bigrams, &["b", "n"]),
+        (Ok(0), Ok((0, 6)), Ok((0, 5)))
+    );
+    let unknown = (
+        Err(FamilyNotCounted),
+        Err(FamilyNotCounted),
+        Err(FamilyNotCounted),
+    );
     assert_eq!(row(&banana, Trigrams, &["b", "a", "n"]), unknown);
 
     let single = counted(&["a"], &[Bigrams]);
-    assert_eq!(row(&single, Bigrams, &["a", "a"]), (Ok(0), Ok((0, 1)), Err(ZeroDenominator)));
+    assert_eq!(
+        row(&single, Bigrams, &["a", "a"]),
+        (Ok(0), Ok((0, 1)), Err(ZeroDenominator))
+    );
 
     let empty = counted(&[""], &[Unigrams]);
     assert_eq!(empty.graphemes(), 0);
-    assert_eq!(row(&empty, Unigrams, &["a"]), (Ok(0), Err(ZeroDenominator), Err(ZeroDenominator)));
+    assert_eq!(
+        row(&empty, Unigrams, &["a"]),
+        (Ok(0), Err(ZeroDenominator), Err(ZeroDenominator))
+    );
     assert_eq!(row(&counted(&[], &[]), Unigrams, &["a"]), unknown);
 }
 

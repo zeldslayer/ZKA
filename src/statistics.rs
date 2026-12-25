@@ -100,7 +100,10 @@ impl Counts {
             return Err(WrongPatternLength { expected, found });
         }
         let family = self.family(family).ok_or(Unavailable::FamilyNotCounted);
-        let key: Pattern = pattern.iter().map(|grapheme| (*grapheme).to_owned()).collect();
+        let key: Pattern = pattern
+            .iter()
+            .map(|grapheme| (*grapheme).to_owned())
+            .collect();
         let count = family.map(|counted| counted.patterns.get(&key).copied().unwrap_or(0));
         Ok(PatternStatistics {
             count,
@@ -131,7 +134,10 @@ impl Ratio {
         if denominator == 0 {
             return Err(Unavailable::ZeroDenominator);
         }
-        Ok(Self { numerator, denominator })
+        Ok(Self {
+            numerator,
+            denominator,
+        })
     }
 
     /// Numerador sin simplificar.

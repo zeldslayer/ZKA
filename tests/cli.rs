@@ -11,7 +11,11 @@ fn run(arguments: &[&str]) -> Output {
 
 fn table(arguments: &[&str]) -> String {
     let output = run(arguments);
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert!(output.stderr.is_empty());
     String::from_utf8(output.stdout).unwrap()
 }
@@ -36,7 +40,11 @@ fn counts_the_requested_families() {
 #[test]
 fn control_characters_and_backslashes_are_escaped() {
     let output = table(&["e\u{301}\t\n\\\u{200d}"]);
-    let patterns: Vec<_> = output.lines().skip(1).map(|l| l.split('\t').nth(3).unwrap()).collect();
+    let patterns: Vec<_> = output
+        .lines()
+        .skip(1)
+        .map(|l| l.split('\t').nth(3).unwrap())
+        .collect();
     assert_eq!(patterns, ["\\u{9}", "\\u{a}", "\\\\\u{200d}", "\u{e9}"]);
 }
 
@@ -47,7 +55,14 @@ fn empty_text_is_a_valid_corpus_without_patterns() {
 
 #[test]
 fn invalid_invocations_exit_with_code_two_and_no_data() {
-    for arguments in [&[][..], &["a", "n4"], &["a", "s0"], &["a", "s"], &["a", "s-1"], &["a", "S1"]] {
+    for arguments in [
+        &[][..],
+        &["a", "n4"],
+        &["a", "s0"],
+        &["a", "s"],
+        &["a", "s-1"],
+        &["a", "S1"],
+    ] {
         let output = run(arguments);
         assert_eq!(output.status.code(), Some(2), "{arguments:?}");
         assert!(output.stdout.is_empty(), "{arguments:?}");
