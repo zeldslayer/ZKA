@@ -2,7 +2,9 @@
 
 use std::io::{self, Read};
 
-use zka_core::import::{extract, Encoding, EncodingChoice, Extraction, Options};
+use zka_core::import::{
+    extract, manual, Encoding, EncodingChoice, Extraction, InvalidPolicy, Options, Replaced,
+};
 
 /// Fuente que entrega como mucho `step` bytes por lectura y se interrumpe en medio.
 struct Dripping<'a> {
@@ -24,8 +26,17 @@ impl Read for Dripping<'_> {
 
 /// Extrae con todas las particiones de lectura y exige el mismo resultado.
 fn extract_with(bytes: &[u8], encoding: EncodingChoice) -> Result<Extraction, String> {
+    extract_under(InvalidPolicy::Reject, bytes, encoding)
+}
+
+fn extract_under(
+    invalid: InvalidPolicy,
+    bytes: &[u8],
+    encoding: EncodingChoice,
+) -> Result<Extraction, String> {
     let options = Options {
         encoding,
+        invalid,
         max_text_bytes: 1 << 24,
     };
     let whole = extract(bytes, &options).map_err(|error| format!("{error:?}"));
@@ -260,6 +271,7 @@ fn read_failures_and_the_size_limit_are_errors() {
     }
     let options = |max_text_bytes| Options {
         encoding: EncodingChoice::Automatic,
+        invalid: InvalidPolicy::Reject,
         max_text_bytes,
     };
     let source = b"abcdefgh".chain(Failing);
@@ -303,6 +315,7 @@ fn the_reported_error_does_not_depend_on_read_sizes() {
     bytes.push(0xFF);
     let options = Options {
         encoding: EncodingChoice::Automatic,
+        invalid: InvalidPolicy::Reject,
         max_text_bytes: 10,
     };
     for step in [1, 7, 2000] {
@@ -316,4 +329,160 @@ fn the_reported_error_does_not_depend_on_read_sizes() {
             "TooLarge { max_text_bytes: 10 }"
         );
     }
+}
+
+fn repaired(bytes: &[u8], encoding: EncodingChoice) -> (String, Option<Replaced>) {
+    let mut found = extract_under(InvalidPolicy::Replace, bytes, encoding).unwrap();
+    (found.segments.remove(0), found.replaced)
+}
+
+/// Q55.5: con autorización, un U+FFFD por fragmento inválido, contado y localizado.
+#[test]
+fn authorized_repair_replaces_each_invalid_fragment_once() {
+    use EncodingChoice::*;
+    let some = |count, first_offset| {
+        Some(Replaced {
+            count,
+            first_offset,
+        })
+    };
+    for (bytes, choice, text, replaced) in [
+        (&b"sano"[..], Automatic, "sano", None),
+        ("ya \u{fffd}".as_bytes(), Automatic, "ya \u{fffd}", None),
+        (
+            b"a\xFFb\xC0\x80",
+            Automatic,
+            "a\u{fffd}b\u{fffd}\u{fffd}",
+            some(3, 1),
+        ),
+        (b"a\xF0\x9F\x98b", Automatic, "a\u{fffd}b", some(1, 1)),
+        (
+            b"\xEF\xBB\xBFab\xF0\x9F",
+            Automatic,
+            "ab\u{fffd}",
+            some(1, 5),
+        ),
+        (
+            b"a\0\x3D\xD8b\0",
+            Explicit(Encoding::Utf16Le),
+            "a\u{fffd}b",
+            some(1, 2),
+        ),
+        (
+            b"\0a\xDC\x00\xD8\x3D",
+            Explicit(Encoding::Utf16Be),
+            "a\u{fffd}\u{fffd}",
+            some(2, 2),
+        ),
+        (
+            b"a\0b",
+            Explicit(Encoding::Utf16Le),
+            "a\u{fffd}",
+            some(1, 2),
+        ),
+        (
+            b"\x80\x81\x9D",
+            Explicit(Encoding::Windows1252),
+            "€\u{fffd}\u{fffd}",
+            some(2, 1),
+        ),
+    ] {
+        assert_eq!(
+            repaired(bytes, choice),
+            (text.into(), replaced),
+            "{bytes:x?}"
+        );
+    }
+    let contradictory = extract_under(
+        InvalidPolicy::Replace,
+        b"\xFF\xFEa\0",
+        Explicit(Encoding::Utf16Be),
+    );
+    assert!(
+        contradictory.is_err(),
+        "reparar no autoriza a cambiar de codificación"
+    );
+}
+
+/// La sustitución coincide con la de la biblioteca estándar para cualquier entrada.
+#[test]
+fn repair_matches_the_standard_library_on_arbitrary_bytes() {
+    let interesting = [
+        0x00, b'a', 0x80, 0x9F, 0xBF, 0xC2, 0xD8, 0xDC, 0xE0, 0xED, 0xF0, 0xF4, 0xFF,
+    ];
+    let mut state = 20_261_225_u64;
+    for _ in 0..5_000 {
+        let bytes: Vec<u8> = (0..12)
+            .map(|_| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                interesting[(state >> 33) as usize % interesting.len()]
+            })
+            .collect();
+        let with_x = [b"x".as_slice(), &bytes].concat();
+        let expected = String::from_utf8_lossy(&with_x).into_owned();
+        assert_eq!(
+            repaired(&with_x, EncodingChoice::Automatic).0,
+            base(&expected),
+            "{bytes:x?}"
+        );
+        let units = [0x78]
+            .into_iter()
+            .chain(bytes.chunks(2).map(|b| u16::from_be_bytes([b[0], b[1]])));
+        let expected: String = char::decode_utf16(units)
+            .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect();
+        let with_x = [b"\0x".as_slice(), &bytes].concat();
+        let choice = EncodingChoice::Explicit(Encoding::Utf16Be);
+        assert_eq!(repaired(&with_x, choice).0, base(&expected), "{bytes:x?}");
+    }
+}
+
+/// Q55.6: los invisibles se cuentan y se conservan.
+#[test]
+fn invisible_characters_are_reported_and_kept() {
+    let text = "a\tb\r\n c\u{a0}\u{200b}\u{200b}\u{feff}\u{ad}\u{202e}\0\u{3000}";
+    let found = automatic(text.as_bytes());
+    assert_eq!(found.segments, [base(text)]);
+    let expected = [
+        ('\0', 1),
+        ('\u{a0}', 1),
+        ('\u{ad}', 1),
+        ('\u{200b}', 2),
+        ('\u{202e}', 1),
+        ('\u{3000}', 1),
+        ('\u{feff}', 1),
+    ];
+    assert_eq!(
+        found.invisible,
+        expected.into(),
+        "ni espacio, ni tabulación, ni LF"
+    );
+    assert!(automatic("**Hola** ñ 한 \u{601}".as_bytes())
+        .invisible
+        .is_empty());
+}
+
+/// Q55.1: el mismo texto escrito a mano o leído de un archivo da los mismos segmentos.
+#[test]
+fn manual_text_matches_the_same_text_read_from_a_file() {
+    let text = "\u{feff}\u{feff}e\u{301}\r\n\u{200b}";
+    let typed = manual(&[text]).unwrap();
+    let read = automatic(text.as_bytes());
+    assert_eq!(typed.segments, read.segments);
+    assert_eq!(typed.segments, ["\u{feff}\u{e9}\n\u{200b}"]);
+    assert!(typed.had_byte_order_mark && read.had_byte_order_mark);
+    assert_eq!(typed.invisible, read.invisible);
+    assert_eq!(typed.invisible, [('\u{200b}', 1), ('\u{feff}', 1)].into());
+
+    let several = manual(&["e", "\u{301}", "", "\u{feff}x\r", "\n"]).unwrap();
+    assert_eq!(
+        several.segments,
+        ["e", "\u{301}", "", "\u{feff}x\n", "\n"],
+        "límites reales"
+    );
+    assert!(!several.had_byte_order_mark);
+    assert_eq!(manual(&[""]).unwrap().segments, [""]);
+    assert_eq!(format!("{:?}", manual(&[]).unwrap_err()), "NoSegments");
 }

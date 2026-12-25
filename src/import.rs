@@ -1,6 +1,7 @@
 //! Bytes de una fuente convertidos en texto base, sin adivinar ni perder nada.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read};
 
 use unicode_normalization::char::canonical_combining_class;
@@ -41,11 +42,46 @@ impl std::fmt::Display for Encoding {
     }
 }
 
+/// Qué hacer con las secuencias que la codificación no admite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InvalidPolicy {
+    /// Rechazar el documento.
+    #[default]
+    Reject,
+    /// Sustituir cada fragmento inválido por un U+FFFD y registrarlo.
+    Replace,
+}
+
+/// Fragmentos inválidos sustituidos por U+FFFD con autorización explícita.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Replaced {
+    /// Fragmentos sustituidos.
+    pub count: u64,
+    /// Posición del primero, desde el inicio del archivo.
+    pub first_offset: u64,
+}
+
+/// Apariciones de cada carácter invisible en el texto base. Es un aviso: nada se elimina.
+pub type Invisible = BTreeMap<char, u64>;
+
+/// Texto introducido a mano, en normalización base.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManualText {
+    /// Segmentos indicados por el usuario, en orden.
+    pub segments: Vec<String>,
+    /// Se retiró un U+FEFF al inicio del texto.
+    pub had_byte_order_mark: bool,
+    /// Caracteres invisibles presentes.
+    pub invisible: Invisible,
+}
+
 /// Opciones de extracción.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
     /// Codificación solicitada.
     pub encoding: EncodingChoice,
+    /// Tratamiento de las secuencias inválidas.
+    pub invalid: InvalidPolicy,
     /// Máximo de bytes UTF-8 del texto resultante. Superarlo es un error, nunca un recorte.
     pub max_text_bytes: usize,
 }
@@ -59,6 +95,10 @@ pub struct Extraction {
     pub encoding: Encoding,
     /// Se retiró una marca de orden de bytes inicial.
     pub had_byte_order_mark: bool,
+    /// Sustituciones realizadas, si las hubo.
+    pub replaced: Option<Replaced>,
+    /// Caracteres invisibles presentes.
+    pub invisible: Invisible,
 }
 
 /// Motivo por el que no se extrajo el documento. No hay resultado parcial.
@@ -73,6 +113,8 @@ pub enum ImportError {
         /// Posición del primer byte de la secuencia, desde el inicio del archivo.
         offset: u64,
     },
+    /// El texto manual no tiene ningún segmento. Un texto vacío es un segmento vacío.
+    NoSegments,
     /// El archivo es UTF-32, que no se admite.
     UnsupportedUtf32,
     /// La marca `FF FE 00 00` puede ser UTF-32 o UTF-16 seguido de NUL.
@@ -116,6 +158,7 @@ impl std::fmt::Display for ImportError {
                     "carácter incompleto al final en {encoding} (byte {offset})"
                 )
             }
+            Self::NoSegments => f.write_str("falta el texto"),
             Self::UnsupportedUtf32 => f.write_str("UTF-32 no se admite"),
             Self::AmbiguousMark => {
                 f.write_str("la marca inicial puede ser UTF-32 o UTF-16 LE; indica la codificación")
@@ -156,12 +199,49 @@ pub fn extract(source: impl Read, options: &Options) -> Result<Extraction, Impor
     let opened = open(source, options, &monitor)?;
     let (encoding, had_byte_order_mark) = (opened.encoding, opened.had_byte_order_mark);
     let text = monitor.base_text(opened).collect();
-    monitor.into_result()?;
+    let (replaced, invisible) = monitor.finish()?;
     Ok(Extraction {
         segments: vec![text],
         encoding,
         had_byte_order_mark,
+        replaced,
+        invisible,
     })
+}
+
+/// Normaliza texto introducido a mano. Cada elemento es un segmento: un límite real.
+///
+/// Retira un único U+FEFF al inicio del texto, como al leer un archivo (Q55).
+pub fn manual(segments: &[&str]) -> Result<ManualText, ImportError> {
+    let (first, rest) = segments.split_first().ok_or(ImportError::NoSegments)?;
+    let unmarked = first.strip_prefix('\u{feff}');
+    let monitor = Monitor::new(usize::MAX, usize::MAX);
+    let segments = [unmarked.unwrap_or(first)]
+        .iter()
+        .chain(rest)
+        .map(|segment| monitor.base_text(segment.chars()).collect())
+        .collect();
+    let (_, invisible) = monitor.finish()?;
+    Ok(ManualText {
+        segments,
+        had_byte_order_mark: unmarked.is_some(),
+        invisible,
+    })
+}
+
+/// Controles (salvo tabulación y LF), formatos sin trazo, selectores de variación
+/// y espacios distintos de U+0020.
+fn is_invisible(c: char) -> bool {
+    match c {
+        '\t' | '\n' => false,
+        '\u{a0}' | '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' => true,
+        '\u{1680}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}' => true,
+        '\u{2000}'..='\u{200f}' | '\u{2028}'..='\u{202f}' | '\u{205f}'..='\u{206f}' => true,
+        '\u{3000}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' => true,
+        '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}' => true,
+        '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}' => true,
+        _ => c.is_control(),
+    }
 }
 
 /// Marcas de orden de bytes que identifican una codificación admitida.
@@ -184,6 +264,8 @@ struct Monitor {
     max_text_bytes: usize,
     max_grapheme_bytes: usize,
     failure: RefCell<Option<ImportError>>,
+    replaced: Cell<Option<Replaced>>,
+    invisible: RefCell<Invisible>,
 }
 
 impl Monitor {
@@ -192,6 +274,8 @@ impl Monitor {
             max_text_bytes,
             max_grapheme_bytes,
             failure: RefCell::new(None),
+            replaced: Cell::new(None),
+            invisible: RefCell::default(),
         }
     }
 
@@ -199,8 +283,23 @@ impl Monitor {
         self.failure.borrow_mut().get_or_insert(error);
     }
 
-    fn into_result(self) -> Result<(), ImportError> {
-        self.failure.into_inner().map_or(Ok(()), Err)
+    fn note_replacement(&self, offset: u64) {
+        let (count, first_offset) = match self.replaced.get() {
+            Some(previous) => (previous.count + 1, previous.first_offset),
+            None => (1, offset),
+        };
+        self.replaced.set(Some(Replaced {
+            count,
+            first_offset,
+        }));
+    }
+
+    /// Termina la importación: el primer fallo, o los avisos si no lo hubo.
+    fn finish(self) -> Result<(Option<Replaced>, Invisible), ImportError> {
+        match self.failure.into_inner() {
+            Some(error) => Err(error),
+            None => Ok((self.replaced.get(), self.invisible.into_inner())),
+        }
     }
 
     /// Texto en normalización base, limitado a `max_text_bytes`.
@@ -216,6 +315,9 @@ impl Monitor {
                     max_text_bytes: self.max_text_bytes,
                 });
                 return None;
+            }
+            if is_invisible(c) {
+                *self.invisible.borrow_mut().entry(c).or_default() += 1;
             }
             Some(c)
         })
@@ -283,6 +385,7 @@ struct SourceChars<'a, R> {
     source: R,
     encoding: Encoding,
     had_byte_order_mark: bool,
+    invalid: InvalidPolicy,
     monitor: &'a Monitor,
     block: Vec<u8>,
     /// Posición de `pending[0]` en el archivo.
@@ -315,6 +418,7 @@ fn open<'a, R: Read>(
         source,
         encoding,
         had_byte_order_mark: mark > 0,
+        invalid: options.invalid,
         monitor,
         block,
         offset: mark as u64,
@@ -330,31 +434,54 @@ fn open<'a, R: Read>(
 impl<R: Read> SourceChars<'_, R> {
     /// Decodifica `pending` y conserva la secuencia incompleta del final.
     fn decode_pending(&mut self) {
-        let (consumed, invalid) = match self.encoding {
-            Encoding::Utf8 => decode_utf8(&self.pending, &mut self.text),
-            Encoding::Utf16Le => decode_utf16(&self.pending, &mut self.text, u16::from_le_bytes),
-            Encoding::Utf16Be => decode_utf16(&self.pending, &mut self.text, u16::from_be_bytes),
-            Encoding::Windows1252 => decode_windows_1252(&self.pending, &mut self.text),
-        };
+        let mut consumed = 0;
+        loop {
+            let bytes = &self.pending[consumed..];
+            let (valid, invalid) = match self.encoding {
+                Encoding::Utf8 => decode_utf8(bytes, &mut self.text),
+                Encoding::Utf16Le => decode_utf16(bytes, &mut self.text, u16::from_le_bytes),
+                Encoding::Utf16Be => decode_utf16(bytes, &mut self.text, u16::from_be_bytes),
+                Encoding::Windows1252 => decode_windows_1252(bytes, &mut self.text),
+            };
+            consumed += valid;
+            let Some(length) = invalid else { break };
+            let offset = self.offset + consumed as u64;
+            if !self.replace_invalid(offset) {
+                self.end = Some(Err(ImportError::Invalid {
+                    encoding: self.encoding,
+                    offset,
+                }));
+                break;
+            }
+            consumed += length;
+        }
         self.pending.drain(..consumed);
         self.offset += consumed as u64;
-        if invalid {
-            self.end = Some(Err(ImportError::Invalid {
-                encoding: self.encoding,
-                offset: self.offset,
-            }));
+    }
+
+    /// Sustituye un fragmento inválido, si está autorizado.
+    fn replace_invalid(&mut self, offset: u64) -> bool {
+        let authorized = self.invalid == InvalidPolicy::Replace;
+        if authorized {
+            self.text.push(char::REPLACEMENT_CHARACTER);
+            self.monitor.note_replacement(offset);
         }
+        authorized
     }
 
     fn read_more(&mut self) {
         match read_block(&mut self.source, &mut self.block) {
             Err(error) => self.end = Some(Err(error)),
-            Ok(0) if self.pending.is_empty() => self.end = Some(Ok(())),
             Ok(0) => {
-                self.end = Some(Err(ImportError::Truncated {
-                    encoding: self.encoding,
-                    offset: self.offset,
-                }))
+                let complete = self.pending.is_empty() || self.replace_invalid(self.offset);
+                self.end = Some(if complete {
+                    Ok(())
+                } else {
+                    Err(ImportError::Truncated {
+                        encoding: self.encoding,
+                        offset: self.offset,
+                    })
+                });
             }
             Ok(length) => {
                 self.pending.extend_from_slice(&self.block[..length]);
@@ -390,13 +517,14 @@ impl<R: Read> Iterator for SourceChars<'_, R> {
     }
 }
 
-/// Bytes consumidos, y si lo que sigue es inválido (`true`) o está incompleto (`false`).
-type Progress = (usize, bool);
+/// Bytes decodificados y, si lo que sigue es inválido, cuántos bytes forman ese
+/// fragmento. Con `None`, lo que sigue está incompleto o no hay nada.
+type Progress = (usize, Option<usize>);
 
 fn decode_utf8(bytes: &[u8], text: &mut String) -> Progress {
     let (valid, invalid) = match std::str::from_utf8(bytes) {
-        Ok(_) => (bytes.len(), false),
-        Err(error) => (error.valid_up_to(), error.error_len().is_some()),
+        Ok(_) => (bytes.len(), None),
+        Err(error) => (error.valid_up_to(), error.error_len()),
     };
     text.push_str(std::str::from_utf8(&bytes[..valid]).expect("prefijo ya validado"));
     (valid, invalid)
@@ -413,16 +541,16 @@ fn decode_utf16(bytes: &[u8], text: &mut String, unit: fn([u8; 2]) -> u16) -> Pr
                     let low = u32::from(second) - 0xDC00;
                     (0x10000 + (high << 10) + low, 4)
                 }
-                Some(_) => return (consumed, true),
-                None => return (consumed, false),
+                Some(_) => return (consumed, Some(2)),
+                None => return (consumed, None),
             },
-            0xDC00..=0xDFFF => return (consumed, true),
+            0xDC00..=0xDFFF => return (consumed, Some(2)),
             _ => (u32::from(first), 2),
         };
         text.push(char::from_u32(scalar).expect("sustitutos ya resueltos"));
         consumed += length;
     }
-    (consumed, false)
+    (consumed, None)
 }
 
 /// Bytes 0x80–0x9F de Windows-1252. Los cinco sin asignar valen `None`.
@@ -442,8 +570,8 @@ fn decode_windows_1252(bytes: &[u8], text: &mut String) -> Progress {
         };
         match decoded {
             Some(c) => text.push(c),
-            None => return (at, true),
+            None => return (at, Some(1)),
         }
     }
-    (bytes.len(), false)
+    (bytes.len(), None)
 }
