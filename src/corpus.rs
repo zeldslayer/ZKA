@@ -55,8 +55,12 @@ pub fn process(documents: &[Document]) -> ProcessedCorpus {
     ProcessedCorpus { documents }
 }
 
-/// Aplica NFC y divide en grafemas extendidos.
+/// Normalización base de un segmento: CRLF y CR a LF, y después NFC.
+fn normalize(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n").nfc().collect()
+}
+
+/// Normaliza y divide en grafemas extendidos.
 fn graphemes(text: &str) -> Run {
-    let normalized: String = text.nfc().collect();
-    normalized.graphemes(true).map(str::to_owned).collect()
+    normalize(text).graphemes(true).map(str::to_owned).collect()
 }

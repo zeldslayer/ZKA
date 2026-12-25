@@ -23,3 +23,11 @@ fn canonical_equivalents_become_the_same_graphemes_and_distinctions_survive() {
     assert_eq!(runs(&["\u{fb01}"]), [[["\u{fb01}"]]], "NFC no es NFKC: la ligadura se conserva");
     assert_eq!(runs(&["a\u{feff}b"])[0][0].concat(), "a\u{feff}b", "U+FEFF interior se conserva");
 }
+
+/// D-085: CRLF y CR pasan a LF; ningún otro separador cambia.
+#[test]
+fn line_endings_are_normalized_to_a_single_line_feed() {
+    assert_eq!(runs(&["a\r\nb\rc\nd"]), [[["a", "\n", "b", "\n", "c", "\n", "d"]]]);
+    assert_eq!(runs(&["\r\r\n\n"]), [[["\n", "\n", "\n"]]], "CR, CRLF, LF");
+    assert_eq!(runs(&["a\u{2028}b\u{85}"]), [[["a", "\u{2028}", "b", "\u{85}"]]]);
+}
