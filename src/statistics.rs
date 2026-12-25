@@ -19,6 +19,15 @@ pub enum Family {
 }
 
 impl Family {
+    /// Número de grafemas de cada patrón de la familia.
+    pub fn pattern_length(self) -> usize {
+        match self {
+            Self::Unigrams => 1,
+            Self::Bigrams | Self::Skipgrams(_) => 2,
+            Self::Trigrams => 3,
+        }
+    }
+
     /// Patrones de esta familia en un tramo, uno por ventana y en orden.
     fn patterns_in(self, run: &[String]) -> Box<dyn Iterator<Item = Pattern> + '_> {
         let consecutive = |size| Box::new(run.windows(size).map(<[String]>::to_vec));
@@ -78,6 +87,81 @@ impl Counts {
     pub fn family(&self, family: Family) -> Option<&FamilyCounts> {
         self.families.get(&family)
     }
+
+    /// Estadísticas de un patrón, distinguiendo cero, desconocido e indefinido.
+    pub fn pattern(
+        &self,
+        family: Family,
+        pattern: &[&str],
+    ) -> Result<PatternStatistics, WrongPatternLength> {
+        let (expected, found) = (family.pattern_length(), pattern.len());
+        if expected != found {
+            return Err(WrongPatternLength { expected, found });
+        }
+        let family = self.family(family).ok_or(Unavailable::FamilyNotCounted);
+        let key: Pattern = pattern.iter().map(|grapheme| (*grapheme).to_owned()).collect();
+        let count = family.map(|counted| counted.patterns.get(&key).copied().unwrap_or(0));
+        Ok(PatternStatistics {
+            count,
+            per_grapheme: count.and_then(|c| Ratio::new(c, self.graphemes)),
+            share: family.and_then(|counted| Ratio::new(count?, counted.windows)),
+        })
+    }
+}
+
+/// Motivo por el que una estadística no tiene valor. Nunca equivale a cero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unavailable {
+    /// La familia no se solicitó al contar.
+    FamilyNotCounted,
+    /// La familia se contó, pero el denominador es cero.
+    ZeroDenominator,
+}
+
+/// Cociente exacto de dos conteos. Se compara por valor: 1/2 es igual a 2/4.
+#[derive(Debug, Clone, Copy)]
+pub struct Ratio {
+    numerator: u64,
+    denominator: u64,
+}
+
+impl Ratio {
+    fn new(numerator: u64, denominator: u64) -> Result<Self, Unavailable> {
+        if denominator == 0 {
+            return Err(Unavailable::ZeroDenominator);
+        }
+        Ok(Self { numerator, denominator })
+    }
+
+    /// Numerador sin simplificar.
+    pub fn numerator(self) -> u64 {
+        self.numerator
+    }
+
+    /// Denominador sin simplificar, siempre positivo.
+    pub fn denominator(self) -> u64 {
+        self.denominator
+    }
+}
+
+/// Estadísticas de un patrón dentro de su familia.
+#[derive(Debug, Clone, Copy)]
+pub struct PatternStatistics {
+    /// Ocurrencias (C).
+    pub count: Result<u64, Unavailable>,
+    /// Ocurrencias por grafema (C/N).
+    pub per_grapheme: Result<Ratio, Unavailable>,
+    /// Fracción de las ventanas de la familia (C/T).
+    pub share: Result<Ratio, Unavailable>,
+}
+
+/// El patrón consultado no tiene los grafemas que exige la familia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WrongPatternLength {
+    /// Grafemas que exige la familia.
+    pub expected: usize,
+    /// Grafemas recibidos.
+    pub found: usize,
 }
 
 /// Un conteo superaría `u64`. No se publica ningún resultado parcial.
