@@ -121,7 +121,8 @@ fn utf16(text: &str, to_bytes: fn(u16) -> [u8; 2]) -> Vec<u8> {
 #[test]
 fn utf16_matches_utf8_for_every_scalar() {
     use Encoding::*;
-    let text = every_scalar();
+    // La `x` evita que marca y NUL inicial formen el prefijo ambiguo `FF FE 00 00`.
+    let text = format!("x{}", every_scalar());
     for (encoding, to_bytes) in [
         (Utf16Le, u16::to_le_bytes as fn(u16) -> [u8; 2]),
         (Utf16Be, u16::to_be_bytes),
@@ -212,4 +213,107 @@ fn windows_1252_matches_its_table_and_is_never_guessed() {
         "Invalid { encoding: Utf8, offset: 1 }",
         "no se cambia de codificación por fallar UTF-8"
     );
+}
+
+/// UTF-32 no se admite. `FF FE 00 00` también puede ser UTF-16 seguido de NUL: no se adivina.
+#[test]
+fn utf32_and_ambiguous_marks_are_not_guessed() {
+    use EncodingChoice::*;
+    assert_eq!(
+        failure(b"\0\0\xFE\xFF\0\0\0a", Automatic),
+        "UnsupportedUtf32"
+    );
+    assert_eq!(failure(b"\xFF\xFE\0\0a\0\0\0", Automatic), "AmbiguousMark");
+    let little = extract_with(b"\xFF\xFE\0\0a\0", Explicit(Encoding::Utf16Le)).unwrap();
+    assert_eq!(
+        little.segments,
+        ["\0a"],
+        "la elección explícita resuelve la ambigüedad"
+    );
+}
+
+/// Una marca que contradice la elección es un error, no una preferencia silenciosa.
+#[test]
+fn a_mark_contradicting_the_explicit_choice_is_rejected() {
+    use Encoding::*;
+    for (bytes, chosen, marked) in [
+        (&b"\xFE\xFF\0a"[..], Utf16Le, Utf16Be),
+        (b"\xFF\xFEa\0", Utf16Be, Utf16Le),
+        (b"\xEF\xBB\xBFa", Windows1252, Utf8),
+        (b"\xFF\xFEa\0", Utf8, Utf16Le),
+    ] {
+        assert_eq!(
+            failure(bytes, EncodingChoice::Explicit(chosen)),
+            format!("ContradictoryMark {{ chosen: {chosen:?}, marked: {marked:?} }}")
+        );
+    }
+}
+
+/// Ni un fallo de lectura ni el límite producen un resultado parcial o recortado.
+#[test]
+fn read_failures_and_the_size_limit_are_errors() {
+    struct Failing;
+    impl Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::PermissionDenied.into())
+        }
+    }
+    let options = |max_text_bytes| Options {
+        encoding: EncodingChoice::Automatic,
+        max_text_bytes,
+    };
+    let source = b"abcdefgh".chain(Failing);
+    assert_eq!(
+        format!("{:?}", extract(source, &options(100)).unwrap_err()),
+        "Read(Kind(PermissionDenied))"
+    );
+    assert_eq!(
+        extract(&b"\xEF\xBB\xBFabcd"[..], &options(4))
+            .unwrap()
+            .segments,
+        ["abcd"]
+    );
+    assert_eq!(
+        format!("{:?}", extract(&b"abcde"[..], &options(4)).unwrap_err()),
+        "TooLarge { max_text_bytes: 4 }"
+    );
+    // U+0958 ocupa 3 bytes y NFC lo convierte en dos caracteres de 3: el límite es del resultado.
+    assert_eq!(
+        format!(
+            "{:?}",
+            extract("\u{958}".as_bytes(), &options(5)).unwrap_err()
+        ),
+        "TooLarge { max_text_bytes: 5 }"
+    );
+    let shrinking = "\r\ne\u{301}";
+    let fits = extract(shrinking.as_bytes(), &options(3)).unwrap();
+    assert_eq!(
+        fits.segments,
+        ["\n\u{e9}"],
+        "cinco bytes que normalizados son tres"
+    );
+    // El límite actúa sin leer una fuente interminable hasta el final.
+    assert!(extract(io::repeat(b'a'), &options(1 << 20)).is_err());
+}
+
+/// Si hay varios motivos de rechazo, el error tampoco depende del tamaño de las lecturas.
+#[test]
+fn the_reported_error_does_not_depend_on_read_sizes() {
+    let mut bytes = vec![b'a'; 1000];
+    bytes.push(0xFF);
+    let options = Options {
+        encoding: EncodingChoice::Automatic,
+        max_text_bytes: 10,
+    };
+    for step in [1, 7, 2000] {
+        let source = Dripping {
+            bytes: &bytes,
+            step,
+            interrupted: false,
+        };
+        assert_eq!(
+            format!("{:?}", extract(source, &options).unwrap_err()),
+            "TooLarge { max_text_bytes: 10 }"
+        );
+    }
 }

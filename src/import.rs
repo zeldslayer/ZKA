@@ -27,6 +27,17 @@ pub enum Encoding {
     Windows1252,
 }
 
+impl std::fmt::Display for Encoding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Utf8 => "UTF-8",
+            Self::Utf16Le => "UTF-16 LE",
+            Self::Utf16Be => "UTF-16 BE",
+            Self::Windows1252 => "Windows-1252",
+        })
+    }
+}
+
 /// Opciones de extracción.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
@@ -59,6 +70,22 @@ pub enum ImportError {
         /// Posición del primer byte de la secuencia, desde el inicio del archivo.
         offset: u64,
     },
+    /// El archivo es UTF-32, que no se admite.
+    UnsupportedUtf32,
+    /// La marca `FF FE 00 00` puede ser UTF-32 o UTF-16 seguido de NUL.
+    AmbiguousMark,
+    /// La marca inicial identifica una codificación distinta de la elegida.
+    ContradictoryMark {
+        /// Codificación elegida.
+        chosen: Encoding,
+        /// Codificación que indica la marca.
+        marked: Encoding,
+    },
+    /// El texto supera el límite solicitado.
+    TooLarge {
+        /// Límite solicitado.
+        max_text_bytes: usize,
+    },
     /// El archivo termina en medio de un carácter.
     Truncated {
         /// Codificación utilizada.
@@ -66,6 +93,45 @@ pub enum ImportError {
         /// Posición del primer byte incompleto, desde el inicio del archivo.
         offset: u64,
     },
+}
+
+impl std::fmt::Display for ImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Read(error) => write!(f, "no se pudo leer la fuente: {error}"),
+            Self::Invalid { encoding, offset } => {
+                write!(f, "secuencia no válida en {encoding} (byte {offset})")
+            }
+            Self::Truncated { encoding, offset } => {
+                write!(
+                    f,
+                    "carácter incompleto al final en {encoding} (byte {offset})"
+                )
+            }
+            Self::UnsupportedUtf32 => f.write_str("UTF-32 no se admite"),
+            Self::AmbiguousMark => {
+                f.write_str("la marca inicial puede ser UTF-32 o UTF-16 LE; indica la codificación")
+            }
+            Self::ContradictoryMark { chosen, marked } => {
+                write!(
+                    f,
+                    "se eligió {chosen}, pero la marca inicial indica {marked}"
+                )
+            }
+            Self::TooLarge { max_text_bytes } => {
+                write!(f, "el texto supera el límite de {max_text_bytes} bytes")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ImportError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Read(error) => Some(error),
+            _ => None,
+        }
+    }
 }
 
 /// Extrae un archivo literal (TXT, Markdown o código) sin interpretar su sintaxis.
@@ -80,8 +146,8 @@ pub fn extract(mut source: impl Read, options: &Options) -> Result<Extraction, I
             length => head.extend_from_slice(&block[..length]),
         }
     }
-    let (encoding, mark) = identify(&head, options.encoding);
-    let mut decoder = Decoder::new(encoding, mark as u64);
+    let (encoding, mark) = identify(&head, options.encoding)?;
+    let mut decoder = Decoder::new(encoding, mark as u64, options.max_text_bytes);
     decoder.push(&head[mark..])?;
     loop {
         match read_block(&mut source, &mut block)? {
@@ -89,8 +155,14 @@ pub fn extract(mut source: impl Read, options: &Options) -> Result<Extraction, I
             length => decoder.push(&block[..length])?,
         }
     }
+    let text = base(&decoder.finish()?);
+    if text.len() > options.max_text_bytes {
+        return Err(ImportError::TooLarge {
+            max_text_bytes: options.max_text_bytes,
+        });
+    }
     Ok(Extraction {
-        segments: vec![base(&decoder.finish()?)],
+        segments: vec![text],
         encoding,
         had_byte_order_mark: mark > 0,
     })
@@ -105,16 +177,33 @@ const MARKS: [(&[u8], Encoding); 3] = [
 const LONGEST_MARK: usize = 4;
 const BLOCK: usize = 64 * 1024;
 
+/// Un texto nunca ocupa más de ocho veces lo que ocupa normalizado: cada carácter
+/// canónico viene como mucho de 4 bytes, y uno compuesto (2 bytes o más) reúne
+/// como mucho cuatro. Permite rechazar pronto sin rechazar textos que caben.
+const MAX_SHRINKAGE: usize = 8;
+
 /// Codificación que se usará y longitud de la marca inicial que hay que retirar.
-fn identify(head: &[u8], choice: EncodingChoice) -> (Encoding, usize) {
+fn identify(head: &[u8], choice: EncodingChoice) -> Result<(Encoding, usize), ImportError> {
     let marked = MARKS.iter().find(|(mark, _)| head.starts_with(mark));
     match (choice, marked) {
-        (EncodingChoice::Automatic, Some((mark, encoding))) => (*encoding, mark.len()),
-        (EncodingChoice::Automatic, None) => (Encoding::Utf8, 0),
-        (EncodingChoice::Explicit(chosen), Some((mark, marked))) if chosen == *marked => {
-            (chosen, mark.len())
+        (EncodingChoice::Automatic, _) if head.starts_with(b"\0\0\xFE\xFF") => {
+            Err(ImportError::UnsupportedUtf32)
         }
-        (EncodingChoice::Explicit(chosen), _) => (chosen, 0),
+        (EncodingChoice::Automatic, _) if head.starts_with(b"\xFF\xFE\0\0") => {
+            Err(ImportError::AmbiguousMark)
+        }
+        (EncodingChoice::Automatic, None) => Ok((Encoding::Utf8, 0)),
+        (EncodingChoice::Automatic, Some((mark, encoding))) => Ok((*encoding, mark.len())),
+        (EncodingChoice::Explicit(chosen), None) => Ok((chosen, 0)),
+        (EncodingChoice::Explicit(chosen), Some((mark, marked))) if chosen == *marked => {
+            Ok((chosen, mark.len()))
+        }
+        (EncodingChoice::Explicit(chosen), Some((_, marked))) => {
+            Err(ImportError::ContradictoryMark {
+                chosen,
+                marked: *marked,
+            })
+        }
     }
 }
 
@@ -135,15 +224,17 @@ struct Decoder {
     offset: u64,
     pending: Vec<u8>,
     text: String,
+    max_text_bytes: usize,
 }
 
 impl Decoder {
-    fn new(encoding: Encoding, offset: u64) -> Self {
+    fn new(encoding: Encoding, offset: u64, max_text_bytes: usize) -> Self {
         Self {
             encoding,
             offset,
             pending: Vec::new(),
             text: String::new(),
+            max_text_bytes,
         }
     }
 
@@ -157,6 +248,12 @@ impl Decoder {
         };
         self.pending.drain(..consumed);
         self.offset += consumed as u64;
+        // Antes que `invalid`, para que el error no dependa del tamaño de los bloques.
+        if self.text.len() > self.max_text_bytes.saturating_mul(MAX_SHRINKAGE) {
+            return Err(ImportError::TooLarge {
+                max_text_bytes: self.max_text_bytes,
+            });
+        }
         if invalid {
             return Err(ImportError::Invalid {
                 encoding: self.encoding,
