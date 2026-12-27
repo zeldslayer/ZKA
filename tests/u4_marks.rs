@@ -2,7 +2,9 @@
 
 use std::io::{self, Read};
 
-use zka_core::import::{extract, EncodingChoice, ImportError, InvalidPolicy, Options};
+use zka_core::corpus::Profile;
+use zka_core::import::{extract, EncodingChoice, ImportError, InvalidPolicy, Limits, Options};
+use zka_core::statistics::Family;
 
 /// U+0F73 repetido. Falla la lectura tras 1 MiB para que un limite que no se
 /// activa sea un fallo de la prueba y no un proceso sin memoria.
@@ -36,4 +38,41 @@ fn the_text_limit_stops_endless_marks_of_class_zero() {
         matches!(found, ImportError::TooLarge { max_text_bytes: 2 }),
         "{found:?}"
     );
+}
+
+fn analyze(
+    source: impl Read,
+    max_grapheme_bytes: usize,
+) -> Result<zka_core::import::Analysis, zka_core::import::AnalysisError> {
+    let limits = Limits {
+        max_grapheme_bytes,
+        max_entries: 1 << 10,
+    };
+    zka_core::import::analyze(
+        [(source, options(usize::MAX))],
+        &Profile::default(),
+        &[Family::Unigrams],
+        &limits,
+    )
+}
+
+#[test]
+fn the_grapheme_limit_stops_endless_marks_of_class_zero() {
+    let found = analyze(Tibetan(0), 9).unwrap_err().cause;
+    assert!(
+        matches!(
+            found,
+            ImportError::GraphemeTooLong {
+                max_grapheme_bytes: 9
+            }
+        ),
+        "{found:?}"
+    );
+}
+
+/// NFC de `a` + U+0F73 son 7 bytes: un solo grafema que cabe justo.
+#[test]
+fn a_text_within_the_limits_is_still_accepted() {
+    let analysis = analyze("a\u{f73}".as_bytes(), 7).unwrap();
+    assert_eq!(analysis.counts.graphemes(), 1);
 }
