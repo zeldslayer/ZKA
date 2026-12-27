@@ -78,6 +78,8 @@ impl Store {
         }
         let store = Self::connect(path)?;
         schema::check(&store.connection)?;
+        // Un árbol mal enlazado puede no terminar nunca al recorrerlo.
+        schema::check_structure(&store.connection)?;
         // Después de comprobar: cambiar el diario escribe en el archivo.
         store.journal()?;
         Ok(store)

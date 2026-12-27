@@ -126,14 +126,23 @@ pub(super) fn check(connection: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Páginas, índices y claves ajenas, según SQLite.
-pub(super) fn check_integrity(connection: &Connection) -> Result<(), StoreError> {
-    let report: String = connection
-        .query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))
-        .sql()?;
+/// Los árboles de páginas están bien formados. No compara índices con tablas.
+pub(super) fn check_structure(connection: &Connection) -> Result<(), StoreError> {
+    report(connection, "PRAGMA quick_check(1)")
+}
+
+/// El informe de una comprobación de SQLite, que es `ok` si no halla nada.
+fn report(connection: &Connection, pragma: &str) -> Result<(), StoreError> {
+    let report: String = connection.query_row(pragma, [], |row| row.get(0)).sql()?;
     if report != "ok" {
         return Err(corrupt(report));
     }
+    Ok(())
+}
+
+/// Páginas, índices y claves ajenas, según SQLite.
+pub(super) fn check_integrity(connection: &Connection) -> Result<(), StoreError> {
+    report(connection, "PRAGMA integrity_check(1)")?;
     let mut orphans = connection.prepare("PRAGMA foreign_key_check").sql()?;
     if orphans.exists([]).sql()? {
         return Err(corrupt("hay filas sin la fila de la que dependen"));
