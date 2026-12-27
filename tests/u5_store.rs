@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use common::Folder;
 use rusqlite::Connection;
 use u5_common::*;
-use zka_core::composite::{Component, Composite, Processing};
+use zka_core::composite::{Component, Composite, Processing, Reference};
 use zka_core::corpus::{Action, Profile};
-use zka_core::store::{CompositeEntry, Store};
+use zka_core::store::{CompositeEntry, Store, StoreError};
 
 /// Un almacén con `es` versión 1 (`banana`) y `en` versión 1 (`abc`).
 fn published() -> (Folder, PathBuf, Store) {
@@ -91,4 +91,45 @@ fn composites_are_listed_by_name_and_version() {
             entry("suma", 1, [None, None]),
         ]
     );
+}
+
+#[test]
+fn every_reference_must_exist_with_the_same_content() {
+    let (_folder, _path, mut store) = published();
+    let mut refused = |composite: Composite, expected: Reference| {
+        let found = store.publish_composite("x", &composite);
+        let Err(StoreError::ComponentMismatch(found)) = found else {
+            panic!("{found:?}");
+        };
+        assert_eq!(found, expected);
+    };
+    let alone = |component| Composite::sum(vec![component]).unwrap();
+    // No existe el corpus, ni esa versión.
+    refused(alone(component("fr", corpus(&["abc"]))), reference("fr"));
+    let mut later = es();
+    later.reference.version = 2;
+    refused(alone(later.clone()), later.reference);
+    // Existe, pero con otros documentos, sin huellas o con otro K.
+    let other = component("es", corpus(&["cabana"]));
+    refused(alone(other), reference("es"));
+    let bare = component("es", es().profile.without_fingerprints());
+    refused(alone(bare), reference("es"));
+    let k = component(
+        "es",
+        build(configuration(&[N1, N2, skip1()]), 7, &["banana"]),
+    );
+    refused(Composite::sum(vec![en(), k]).unwrap(), reference("es"));
+    // No queda nada a medias.
+    assert_eq!(store.list_composites().unwrap(), []);
+    // Dos formas Unicode de un nombre son el mismo corpus guardado.
+    store.publish("\u{e9}", &es().profile).unwrap();
+    let composed = component("\u{e9}", es().profile);
+    let decomposed = component("e\u{301}", es().profile);
+    let twice = Composite::sum(vec![composed.clone(), decomposed]).unwrap();
+    let found = store.publish_composite("x", &twice);
+    assert!(
+        matches!(found, Err(StoreError::ComponentMismatch(_))),
+        "{found:?}"
+    );
+    store.publish_composite("x", &alone(composed)).unwrap();
 }

@@ -5,7 +5,7 @@ use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
 
 use super::error::{corrupt, Sql};
-use super::record::Canonical;
+use super::record::{Canonical, Record};
 use super::{check_number, find, next_version, profile, rows, valid_name, Store, StoreError};
 use crate::composite::{Component, Composite, Processing, Reference};
 
@@ -49,6 +49,11 @@ impl Store {
         for member in composite.members() {
             let component = member.component();
             let id = referenced(&transaction, component)?;
+            // Dos nombres que solo difieren en su forma Unicode son el mismo.
+            if entries.iter().any(|entry: &Entry| entry.corpus == id) {
+                let reference = component.reference.clone();
+                return Err(StoreError::ComponentMismatch(reference));
+            }
             entries.push(Entry {
                 corpus: id,
                 digest: rows::digest(&transaction, id)?,
@@ -115,10 +120,25 @@ impl Store {
     }
 }
 
-/// Fila de la versión de corpus a la que se refiere un componente.
+/// Fila de la versión de corpus a la que se refiere un componente, si existe y
+/// su contenido es el mismo, con independencia del programa que la publicó.
 fn referenced(connection: &Connection, component: &Component) -> Result<i64, StoreError> {
     let Reference { corpus, version } = &component.reference;
-    find(connection, "corpus", "version", corpus, *version)
+    let mismatch = || StoreError::ComponentMismatch(component.reference.clone());
+    let id = match find(connection, "corpus", "version", corpus, *version) {
+        Err(StoreError::UnknownProfile) => return Err(mismatch()),
+        found => found?,
+    };
+    let mut stored = rows::select(connection, id)?;
+    if stored.digest() != rows::digest(connection, id)? {
+        return Err(corrupt("el contenido no coincide con su resumen"));
+    }
+    let own = Record::of(&component.profile);
+    stored.program.clone_from(&own.program);
+    if stored.digest() != own.digest() {
+        return Err(mismatch());
+    }
+    Ok(id)
 }
 
 /// Los componentes guardados de la versión de compuesto de fila `id`.
@@ -209,4 +229,43 @@ fn digest(mixed: bool, differs: bool, entries: &[Entry]) -> [u8; 32] {
         }
     }
     out.0.finalize().into()
+}
+
+#[cfg(test)]
+mod tests {
+    //! Lo que no se puede provocar desde fuera: otra versión del programa.
+    use super::*;
+    use crate::import::Limits;
+    use crate::profile::{Configuration, PartitionCount, ProfileBuilder};
+
+    #[test]
+    fn content_published_by_another_program_version_is_the_same() {
+        let limits = Limits {
+            max_grapheme_bytes: 64,
+            max_entries: 100,
+        };
+        let builder =
+            ProfileBuilder::new(Configuration::default(), PartitionCount::default(), limits);
+        let profile = builder.add_text(&["banana"]).unwrap().finish();
+        let file = format!("zka-programa-{}.zka", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let _ = std::fs::remove_file(&path);
+        let mut store = Store::create(&path).unwrap();
+        store.publish("a", &profile).unwrap();
+        let mut record = Record::of(&profile);
+        record.program = "0.0.0-otra".into();
+        let statement = "UPDATE version SET program = ?1, digest = ?2";
+        let values = params![record.program, record.digest()];
+        store.connection.execute(statement, values).unwrap();
+        let reference = Reference {
+            corpus: "a".into(),
+            version: 1,
+        };
+        let composite = Composite::sum(vec![Component { reference, profile }]).unwrap();
+        assert_eq!(store.publish_composite("c", &composite).unwrap(), 1);
+        assert_eq!(store.load_composite("c", 1).unwrap(), composite);
+        // Windows no borra un archivo abierto.
+        drop(store);
+        std::fs::remove_file(path).unwrap();
+    }
 }

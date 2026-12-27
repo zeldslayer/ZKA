@@ -5,6 +5,8 @@ use std::fmt;
 
 use rusqlite::{ffi, ErrorCode};
 
+use crate::composite::Reference;
+
 /// Motivo por el que una operación del almacén no se hizo.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -24,6 +26,9 @@ pub enum StoreError {
     },
     /// No hay ningún perfil con ese corpus y versión, o ningún corpus con ese nombre.
     UnknownProfile,
+    /// Un componente del compuesto no existe en el almacén, no tiene ese
+    /// contenido o es el mismo corpus que otro.
+    ComponentMismatch(Reference),
     /// Otro corpus ya tiene ese nombre.
     NameTaken,
     /// El nombre no tiene de 1 a 200 caracteres, tiene controles o espacios en los extremos.
@@ -52,6 +57,9 @@ impl fmt::Display for StoreError {
                 )
             }
             Self::UnknownProfile => f.write_str("no existe ese perfil"),
+            Self::ComponentMismatch(reference) => {
+                write!(f, "{reference} no es el corpus guardado en el almacén")
+            }
             Self::NameTaken => f.write_str("ya hay un corpus con ese nombre"),
             Self::InvalidName => f.write_str("el nombre de corpus no es válido"),
             Self::Corrupt { reason } => write!(f, "el almacén está dañado: {reason}"),
