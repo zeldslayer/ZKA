@@ -50,6 +50,7 @@ pub struct Store {
 impl Store {
     /// Crea un almacén vacío en un archivo que no existe.
     pub fn create(path: &Path) -> Result<Self, StoreError> {
+        vacant_sidecars(path)?;
         // Reservar el nombre así no puede pisar un archivo aparecido entretanto.
         let reserved = OpenOptions::new().write(true).create_new(true).open(path);
         reserved.map_err(|error| match error.kind() {
@@ -232,6 +233,7 @@ impl Store {
         if fs::symlink_metadata(destination).is_ok() {
             return Err(StoreError::AlreadyExists);
         }
+        vacant_sidecars(destination)?;
         let copy = Temporary::beside(destination)?;
         {
             let mut target = Self::connect(&copy.0)?;
@@ -281,6 +283,22 @@ fn add_version(connection: &Connection, corpus: &str, record: &Record) -> Result
     connection.execute(statement, params![id, version]).sql()?;
     rows::insert(connection, id, version, record)?;
     Ok(version)
+}
+
+/// Junto a `path` no hay diarios de otra base: SQLite se los aplicaría a la que
+/// reciba ese nombre. No se tocan, porque pueden ser lo único que queda de ella.
+fn vacant_sidecars(path: &Path) -> Result<(), StoreError> {
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let mut sidecar = path.as_os_str().to_owned();
+        sidecar.push(suffix);
+        match fs::symlink_metadata(sidecar) {
+            Ok(_) => return Err(StoreError::AlreadyExists),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            // Por ejemplo, un nombre demasiado largo para admitir su diario.
+            Err(error) => return Err(storage(error)),
+        }
+    }
+    Ok(())
 }
 
 /// Archivo a medio escribir, que desaparece si no llega a recibir su nombre.

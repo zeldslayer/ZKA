@@ -69,3 +69,30 @@ fn a_tree_with_a_repeated_child_is_corrupt_on_open() {
     let found = said(Store::open(&path));
     assert!(found.starts_with("Corrupt"), "{found}");
 }
+
+/// Un diario huérfano se aplicaría a la base que reciba ese nombre.
+#[test]
+fn a_destination_with_a_leftover_journal_is_taken() {
+    let folder = Folder::new();
+    let mut store = Store::create(&folder.file("a.zka")).unwrap();
+    store.publish("a", &lines("ab\n")).unwrap();
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let destination = folder.file("b.zka");
+        let leftover = folder.file(&format!("b.zka{suffix}"));
+        std::fs::write(&leftover, b"resto").unwrap();
+        assert_eq!(
+            said(Store::create(&destination)),
+            "AlreadyExists",
+            "{suffix}"
+        );
+        assert_eq!(
+            said(store.back_up(&destination)),
+            "AlreadyExists",
+            "{suffix}"
+        );
+        assert_eq!(std::fs::read(&leftover).unwrap(), b"resto", "{suffix}");
+        let expected = ["a.zka".to_owned(), format!("b.zka{suffix}")];
+        assert_eq!(folder.names(), expected, "{suffix}");
+        std::fs::remove_file(leftover).unwrap();
+    }
+}
