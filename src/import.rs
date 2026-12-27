@@ -291,7 +291,8 @@ pub struct AnalysisError {
 
 /// Analiza archivos literales sin retener su texto ni usar archivos temporales.
 ///
-/// Para cancelar, la fuente puede devolver un error de lectura.
+/// Para cancelar, la fuente puede devolver un error de lectura de cualquier tipo
+/// salvo [`ErrorKind::Interrupted`], que se reintenta y no cancela.
 pub fn analyze<R: Read>(
     sources: impl IntoIterator<Item = (R, Options)>,
     profile: &Profile,
