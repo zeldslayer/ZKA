@@ -57,3 +57,32 @@ fn documents_cannot_be_compared_without_both_fingerprints() {
     assert_eq!(bare.compare_documents(&full), Unverifiable);
     assert_eq!(bare.compare_documents(&bare), Unverifiable);
 }
+
+#[test]
+fn a_profile_without_fingerprints_takes_no_more_documents() {
+    use zka_core::import::{AnalysisError, EncodingChoice, ImportError, InvalidPolicy, Options};
+    use zka_core::profile::Source;
+    let options = Options {
+        encoding: EncodingChoice::Automatic,
+        invalid: InvalidPolicy::Reject,
+        max_text_bytes: 100,
+    };
+    let bare = corpus(&["banana"]).without_fingerprints();
+    let extending = || ProfileBuilder::extending(&bare, LIMITS);
+    let refused = |found: Result<ProfileBuilder, AnalysisError>| {
+        assert!(matches!(
+            found,
+            Err(AnalysisError {
+                document: 0,
+                cause: ImportError::NoFingerprints
+            })
+        ));
+    };
+    refused(extending().add_text(&["ab"]));
+    refused(extending().add_lines(&b"ab\n"[..], options));
+    refused(extending().add_file(Source {
+        open: || Ok(&b"ab"[..]),
+        options,
+    }));
+    assert_eq!(extending().finish(), bare);
+}

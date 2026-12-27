@@ -155,6 +155,8 @@ pub enum ImportError {
     },
     /// Un conteo superaría 64 bits.
     CountOverflow,
+    /// El perfil que se amplía no conserva las huellas de sus documentos.
+    NoFingerprints,
     /// Un grafema supera el límite: ninguna escritura real se acerca.
     GraphemeTooLong {
         /// Límite aplicado.
@@ -198,6 +200,9 @@ impl std::fmt::Display for ImportError {
                 write!(f, "hay más de {max_entries} patrones distintos")
             }
             Self::CountOverflow => CountOverflow.fmt(f),
+            Self::NoFingerprints => {
+                f.write_str("el corpus no conserva las huellas de sus documentos y no admite más")
+            }
             Self::GraphemeTooLong { max_grapheme_bytes } => {
                 write!(
                     f,
