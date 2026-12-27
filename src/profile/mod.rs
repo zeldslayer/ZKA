@@ -3,6 +3,10 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read};
 
+mod partition;
+
+pub use partition::PartitionCount;
+
 use crate::corpus;
 use crate::identity::{Fingerprint, Hasher};
 use crate::import::{
@@ -92,6 +96,7 @@ impl Observations {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CorpusProfile {
     configuration: Configuration,
+    partition_count: PartitionCount,
     counts: Counts,
     documents: u64,
     manifest: BTreeMap<Fingerprint, u64>,
@@ -115,6 +120,7 @@ impl CorpusProfile {
         let empty = Self {
             counts: Accumulator::new(&configuration.families).finish(),
             configuration,
+            partition_count: PartitionCount::default(),
             documents: 0,
             manifest: BTreeMap::new(),
             observations: Observations::default(),
@@ -197,6 +203,11 @@ impl CorpusProfile {
     /// Configuración con la que se calculó.
     pub fn configuration(&self) -> &Configuration {
         &self.configuration
+    }
+
+    /// Particiones en que se reparten los documentos (K).
+    pub fn partition_count(&self) -> PartitionCount {
+        self.partition_count
     }
 
     /// Conteos sumados de todos los documentos.
