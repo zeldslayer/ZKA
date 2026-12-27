@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
+use unicode_normalization::UnicodeNormalization;
 
 mod codec;
 mod error;
@@ -80,13 +81,14 @@ impl Store {
 
     /// Guarda el perfil como una versión nueva del corpus y devuelve su número.
     pub fn publish(&mut self, corpus: &str, profile: &CorpusProfile) -> Result<u32, StoreError> {
+        let corpus = valid_name(corpus)?;
         let record = Record::of(profile);
         let behavior = TransactionBehavior::Immediate;
         let transaction = self.connection.transaction_with_behavior(behavior).sql()?;
         let found = transaction
             .query_row(
                 "SELECT id, last_version FROM corpus WHERE name = ?1",
-                [corpus],
+                [&corpus],
                 |row| Ok((row.get::<_, i64>(0)?, row.get::<_, u32>(1)?)),
             )
             .optional()
@@ -95,7 +97,7 @@ impl Store {
             Some(found) => found,
             None => {
                 let statement = "INSERT INTO corpus(name, last_version) VALUES (?1, 0)";
-                transaction.execute(statement, [corpus]).sql()?;
+                transaction.execute(statement, [&corpus]).sql()?;
                 (transaction.last_insert_rowid(), 0)
             }
         };
@@ -180,8 +182,24 @@ impl Store {
     }
 }
 
+/// Los nombres se guardan y se comparan en NFC.
+fn normalized(name: &str) -> String {
+    name.nfc().collect()
+}
+
+/// El nombre en NFC, si sirve para un corpus.
+fn valid_name(name: &str) -> Result<String, StoreError> {
+    let name = normalized(name);
+    let fits = (1..=200).contains(&name.chars().take(201).count());
+    let clean = !name.chars().any(char::is_control) && name.trim() == name;
+    (fits && clean)
+        .then_some(name)
+        .ok_or(StoreError::InvalidName)
+}
+
 /// Fila de la versión.
 fn find(connection: &Connection, corpus: &str, version: u32) -> Result<i64, StoreError> {
+    let corpus = normalized(corpus);
     let query = "SELECT version.id FROM version JOIN corpus ON corpus.id = version.corpus
          WHERE corpus.name = ?1 AND version.version = ?2";
     let found = connection.query_row(query, params![corpus, version], |row| row.get(0));

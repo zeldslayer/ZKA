@@ -278,3 +278,45 @@ fn the_stored_blocks_of_banana_match_the_table() {
     ];
     assert_eq!(blocks, expected);
 }
+
+fn empty_store(folder: &Folder) -> Store {
+    Store::create(&folder.file("a.zka")).unwrap()
+}
+
+fn corpora(store: &Store) -> Vec<(String, u32)> {
+    let entries = store.list().unwrap().into_iter();
+    entries.map(|entry| (entry.corpus, entry.version)).collect()
+}
+
+#[test]
+fn a_corpus_name_is_compared_in_nfc_and_keeps_its_case() {
+    let folder = Folder::new();
+    let mut store = empty_store(&folder);
+    let profile = table();
+    assert_eq!(store.publish("an\u{303}o", &profile).unwrap(), 1);
+    assert_eq!(store.publish("a\u{f1}o", &profile).unwrap(), 2);
+    assert_eq!(store.publish("A\u{f1}o", &profile).unwrap(), 1);
+    let expected = [("A\u{f1}o", 1), ("a\u{f1}o", 1), ("a\u{f1}o", 2)];
+    let expected = expected.map(|(name, version)| (name.to_owned(), version));
+    assert_eq!(corpora(&store), expected);
+    assert_eq!(store.load("an\u{303}o", 2).unwrap(), profile);
+}
+
+#[test]
+fn a_corpus_name_has_1_to_200_characters_without_controls_or_outer_spaces() {
+    let folder = Folder::new();
+    let mut store = empty_store(&folder);
+    let profile = table();
+    let long = "\u{f1}".repeat(201);
+    for name in [
+        "", " a", "a ", "\u{a0}a", "a\nb", "a\u{0}", "a\u{7f}", &long,
+    ] {
+        let error = store.publish(name, &profile).unwrap_err();
+        assert_eq!(format!("{error:?}"), "InvalidName", "{name:?}");
+    }
+    assert_eq!(store.list().unwrap(), []);
+    // 200 caracteres tras NFC, aunque lleguen como 400.
+    for name in ["a b", &long[2..], &"e\u{301}".repeat(200)] {
+        assert_eq!(store.publish(name, &profile).unwrap(), 1, "{name:?}");
+    }
+}
