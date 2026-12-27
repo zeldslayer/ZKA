@@ -118,6 +118,8 @@ pub struct Extraction {
 pub enum ImportError {
     /// Falló la lectura de la fuente.
     Read(std::io::Error),
+    /// El texto cambió entre las dos lecturas de un perfil.
+    SourceChanged,
     /// Hay una secuencia que la codificación no admite.
     Invalid {
         /// Codificación utilizada.
@@ -177,6 +179,7 @@ impl std::fmt::Display for ImportError {
                     "carácter incompleto al final en {encoding} (byte {offset})"
                 )
             }
+            Self::SourceChanged => f.write_str("la fuente cambió mientras se leía"),
             Self::NoSegments => f.write_str("falta el texto"),
             Self::UnsupportedUtf32 => f.write_str("UTF-32 no se admite"),
             Self::AmbiguousMark => {

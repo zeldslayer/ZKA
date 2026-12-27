@@ -255,3 +255,39 @@ fn a_corpus_without_documents_is_valid() {
     assert!(profile.manifest().is_empty());
     assert_eq!(profile.observations(), &Default::default());
 }
+
+/// Fuente que cambia entre aperturas: entrega cada contenido una vez, en orden.
+/// Un contenido ausente es un fallo de `open`.
+fn changing(
+    contents: &'static [Option<&'static str>],
+) -> Source<Box<dyn FnMut() -> io::Result<&'static [u8]>>> {
+    let mut contents = contents.iter();
+    Source {
+        open: Box::new(move || match contents.next() {
+            Some(Some(text)) => Ok(text.as_bytes()),
+            _ => Err(io::Error::other("no se puede abrir")),
+        }),
+        options: OPTIONS,
+    }
+}
+
+fn failure(result: Result<CorpusProfile, zka_core::import::AnalysisError>) -> String {
+    let error = result.unwrap_err();
+    format!("{}: {:?}", error.document, error.cause)
+}
+
+fn failure_of(contents: &'static [Option<&'static str>]) -> String {
+    let sources = [changing(contents)];
+    failure(CorpusProfile::build(configuration(), sources, &LIMITS))
+}
+
+/// La huella y los conteos serían incoherentes si el texto cambia entre lecturas.
+#[test]
+fn a_source_that_changes_length_between_reads_is_rejected() {
+    assert_eq!(failure_of(&[Some("ab"), Some("abc")]), "0: SourceChanged");
+    assert_eq!(failure_of(&[Some("abc"), Some("ab")]), "0: SourceChanged");
+    for contents in [&[None][..], &[Some("ab"), None]] {
+        let found = failure_of(contents);
+        assert!(found.starts_with("0: Read("), "{found}");
+    }
+}

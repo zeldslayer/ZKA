@@ -160,6 +160,7 @@ impl CorpusProfile {
         let length = measure(open()?, &source.options, limits)?;
         let mut hasher = Hasher::new(1);
         hasher.start_segment(length);
+        let mut found = 0;
         let processing = &self.configuration.processing;
         let report = analyze_document(
             open()?,
@@ -167,8 +168,14 @@ impl CorpusProfile {
             processing,
             limits,
             accumulator,
-            |c| hasher.update(c.encode_utf8(&mut [0; 4])),
+            |c| {
+                found += c.len_utf8() as u64;
+                hasher.update(c.encode_utf8(&mut [0; 4]));
+            },
         )?;
+        if found != length {
+            return Err(ImportError::SourceChanged);
+        }
         self.observations.add(report)?;
         increment(&mut self.documents)?;
         increment(self.manifest.entry(hasher.finish()).or_default())
