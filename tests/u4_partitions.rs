@@ -127,3 +127,39 @@ fn the_partial_counts_add_up_to_the_aggregate() {
         assert_eq!(&summed, counted.patterns());
     }
 }
+
+#[test]
+fn folds_group_partitions_by_their_index_modulo_f() {
+    let profile = table();
+    let folds = profile.folds(10).unwrap();
+    assert_eq!(folds.len(), 10);
+    for (f, fold) in folds.iter().enumerate() {
+        assert_eq!(fold.partitions, if f < 6 { 26 } else { 25 }, "{f}");
+        let expected = match f {
+            2 => summary(1, 1, 6, 6, 5),
+            8 => summary(3, 2, 6, 6, 3),
+            _ => summary(0, 0, 0, 0, 0),
+        };
+        assert_eq!(fold.summary, expected, "{f}");
+    }
+    assert_eq!(&folds[2].counts, build(&["banana"]).counts());
+    let eight = &folds[8].counts;
+    assert_eq!(
+        patterns(eight, Family::Bigrams),
+        pairs(&[("ab", 2), ("cd", 1)])
+    );
+    assert_eq!(eight.family(Family::Bigrams).unwrap().windows(), 3);
+}
+
+#[test]
+fn a_single_fold_is_the_aggregate_and_f_is_bounded_by_k() {
+    let profile = table();
+    let folds = profile.folds(1).unwrap();
+    assert_eq!(folds.len(), 1);
+    assert_eq!(folds[0].partitions, 256);
+    assert_eq!(folds[0].summary, summary(4, 3, 12, 12, 8));
+    assert_eq!(&folds[0].counts, profile.counts());
+    assert_eq!(profile.folds(0), None);
+    assert_eq!(profile.folds(257), None);
+    assert_eq!(profile.folds(256).unwrap().len(), 256);
+}

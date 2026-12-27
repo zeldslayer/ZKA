@@ -8,7 +8,7 @@ mod partition;
 
 use builder::ProfileBuilder;
 use partition::Part;
-pub use partition::{PartitionCount, PartitionSummary};
+pub use partition::{Fold, PartitionCount, PartitionSummary};
 
 use crate::corpus;
 use crate::identity::Fingerprint;
@@ -161,6 +161,25 @@ impl CorpusProfile {
     /// Conteos de una partición; `None` si `index` no es menor que K.
     pub fn partition_counts(&self, index: u32) -> Option<Counts> {
         (index < self.partition_count.get()).then(|| self.sum(self.parts.get(&index).into_iter()))
+    }
+
+    /// F pliegues: la partición k va al pliegue k mod F. `None` si F no está
+    /// entre 1 y K.
+    pub fn folds(&self, folds: u32) -> Option<Vec<Fold>> {
+        let partitions = self.partition_count.get();
+        if !(1..=partitions).contains(&folds) {
+            return None;
+        }
+        let mut members = vec![Vec::new(); folds as usize];
+        for (index, part) in &self.parts {
+            members[(index % folds) as usize].push(part);
+        }
+        let fold = |(f, parts): (u32, Vec<&Part>)| Fold {
+            partitions: partitions / folds + u32::from(f < partitions % folds),
+            summary: Part::merge(parts.iter().copied()).summary(&self.configuration.families),
+            counts: self.sum(parts.into_iter()),
+        };
+        Some((0..).zip(members).map(fold).collect())
     }
 
     /// Conteos sumados de esas particiones.
