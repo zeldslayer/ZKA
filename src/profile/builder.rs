@@ -10,7 +10,7 @@ use crate::identity::{Fingerprint, Hasher};
 use crate::import::{
     analyze_document, measure, AnalysisError, DocumentReport, ImportError, Limits,
 };
-use crate::import::{count_text, read_lines, Options};
+use crate::import::{count_text, manual, read_lines, Encoding, Options};
 use crate::statistics::{materialize, Accumulator, Dictionary};
 
 /// Perfil en construcción. Un fallo lo consume: no queda nada parcial (Q17).
@@ -197,6 +197,36 @@ impl ProfileBuilder {
         })
         .map_err(|cause| self.error(cause))?;
         Ok(self)
+    }
+
+    /// Añade texto escrito a mano como un documento de uno o varios segmentos,
+    /// con las reglas de [`manual`]. Ninguna ventana cruza de uno a otro.
+    pub fn add_text(mut self, segments: &[&str]) -> Result<Self, AnalysisError> {
+        self.add_manual(segments)
+            .map_err(|cause| self.error(cause))?;
+        Ok(self)
+    }
+
+    fn add_manual(&mut self, segments: &[&str]) -> Result<(), ImportError> {
+        let text = manual(segments)?;
+        increment(&mut self.origins.texts)?;
+        for segment in &text.segments {
+            count_text(
+                segment,
+                &self.configuration.processing,
+                &self.limits,
+                &mut self.accumulator,
+            )?;
+        }
+        let report = DocumentReport {
+            encoding: Encoding::Utf8,
+            had_byte_order_mark: text.had_byte_order_mark,
+            line_endings_changed: text.line_endings_changed,
+            composition_changed: text.composition_changed,
+            replaced: None,
+            invisible: text.invisible,
+        };
+        self.keep(Fingerprint::of_segments(&text.segments), report)
     }
 
     /// El perfil con todo lo añadido.

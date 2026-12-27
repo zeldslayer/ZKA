@@ -234,7 +234,10 @@ fn the_limits_apply_to_each_line() {
     assert_eq!(found, "1: TooLarge { max_text_bytes: 1000 }");
     // Muchas lineas cortas caben aunque juntas superen el limite.
     let long = "abcdefgh\n".repeat(500);
-    let profile = builder().add_lines(long.as_bytes(), short).unwrap().finish();
+    let profile = builder()
+        .add_lines(long.as_bytes(), short)
+        .unwrap()
+        .finish();
     assert_eq!(profile.documents(), 500);
 
     let limits = Limits {
@@ -253,4 +256,69 @@ fn an_empty_source_still_reports_how_it_failed() {
     assert_eq!(found, "0: UnsupportedUtf32");
     let found = failure(builder().add_lines(&b"\xFF"[..], OPTIONS));
     assert_eq!(found, "0: Invalid { encoding: Utf8, offset: 0 }");
+}
+
+fn manual(segments: &[&str]) -> CorpusProfile {
+    builder().add_text(segments).unwrap().finish()
+}
+
+fn fingerprints(profile: &CorpusProfile) -> Vec<String> {
+    profile.manifest().keys().map(|f| f.to_string()).collect()
+}
+
+#[test]
+fn manual_text_is_one_document_and_no_window_crosses_its_segments() {
+    let profile = manual(&["uno", "dos"]);
+    assert_eq!(profile.documents(), 1);
+    assert_eq!(
+        fingerprints(&profile),
+        ["bb1b1e8f2528493fbaa874842bcc9a1c8e62d7bf03096a066ba5f3a1bd3b7aea"]
+    );
+    let bigrams = profile.counts().family(Family::Bigrams).unwrap();
+    let found: Vec<_> = bigrams.patterns().keys().map(|p| p.concat()).collect();
+    assert_eq!(found, ["do", "no", "os", "un"]);
+    assert_eq!(bigrams.windows(), 4);
+    let origins = Origins {
+        texts: 1,
+        ..Origins::default()
+    };
+    assert_eq!(profile.origins(), &origins);
+    let encodings = [(zka_core::import::Encoding::Utf8, 1)];
+    assert_eq!(profile.observations().encodings, encodings.into());
+}
+
+/// Cada segmento es un limite real; las reglas de `import::manual` se aplican.
+#[test]
+fn manual_segments_keep_their_identity() {
+    let two = manual(&["e", "\u{301}"]);
+    let expected = Fingerprint::of_segments(&["e", "\u{301}"]);
+    assert_eq!(two.manifest(), &[(expected, 1)].into());
+    assert_ne!(expected, Fingerprint::of_segments(&["\u{e9}"]));
+    assert_eq!(two.counts().graphemes(), 2);
+
+    let marked = manual(&["\u{feff}a\r\n", "e\u{301}"]);
+    let expected = Fingerprint::of_segments(&["a\n", "\u{e9}"]);
+    assert_eq!(marked.manifest(), &[(expected, 1)].into());
+    let seen = marked.observations();
+    assert_eq!(seen.byte_order_marks, 1);
+    assert_eq!(seen.line_endings_changed, 1);
+    assert_eq!(seen.composition_changed, 1);
+}
+
+#[test]
+fn manual_text_needs_a_segment_and_respects_the_limits() {
+    let after_a_file = builder()
+        .add_file(source(b"ab"))
+        .and_then(|b| b.add_text(&[]));
+    assert_eq!(failure(after_a_file), "1: NoSegments");
+    assert_eq!(manual(&[""]).documents(), 1);
+
+    let limits = Limits {
+        max_grapheme_bytes: 9,
+        ..LIMITS
+    };
+    let builder = ProfileBuilder::new(configuration(), PartitionCount::default(), limits);
+    let text = "a".to_owned() + &"\u{200d}".repeat(10);
+    let found = failure(builder.add_text(&[&text]));
+    assert_eq!(found, "0: GraphemeTooLong { max_grapheme_bytes: 9 }");
 }
