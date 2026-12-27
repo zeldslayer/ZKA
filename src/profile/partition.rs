@@ -95,3 +95,33 @@ impl Part {
         }
     }
 }
+
+/// (ΣN)² / ΣN² con enteros de 128 bits y una sola división; `None` si la suma
+/// es cero o los cuadrados no caben.
+pub(super) fn concentration(sizes: impl Iterator<Item = u64>) -> Option<f64> {
+    let (mut sum, mut squares) = (0_u128, 0_u128);
+    for size in sizes.map(u128::from) {
+        sum = sum.checked_add(size)?;
+        squares = squares.checked_add(size.checked_mul(size)?)?;
+    }
+    let squared = sum.checked_mul(sum)?;
+    (squares > 0).then(|| squared as f64 / squares as f64)
+}
+
+#[cfg(test)]
+mod tests {
+    //! T-104.7 y los extremos que ningún corpus real alcanza.
+    use super::*;
+
+    #[test]
+    fn concentration_is_the_squared_sum_over_the_sum_of_squares() {
+        assert_eq!(concentration([100; 10].into_iter()), Some(10.0));
+        let one_heavy = std::iter::once(2100).chain([100; 9]);
+        assert_eq!(concentration(one_heavy), Some(2.0));
+        assert_eq!(concentration([0, 0].into_iter()), None);
+        assert_eq!(concentration(std::iter::empty()), None);
+        // El cuadrado de la suma no cabe en 128 bits.
+        assert_eq!(concentration([u64::MAX; 2].into_iter()), None);
+        assert_eq!(concentration([u64::MAX].into_iter()), Some(1.0));
+    }
+}

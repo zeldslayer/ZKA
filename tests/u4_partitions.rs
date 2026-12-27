@@ -200,3 +200,10 @@ fn uncertainty_is_available_from_six_occupied_partitions() {
     // Indices calculados aparte con SHA-256: ocho particiones distintas.
     assert_eq!(build(&texts).occupied_partitions(), 8);
 }
+
+#[test]
+fn concentration_uses_the_processed_graphemes_of_each_partition() {
+    // Tallas 6, 4 y 2: (12 x 12) / (36 + 16 + 4).
+    assert_eq!(table().concentration(), Some(144.0 / 56.0));
+    assert_eq!(build(&[""]).concentration(), None);
+}

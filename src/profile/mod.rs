@@ -196,6 +196,12 @@ impl CorpusProfile {
         }
     }
 
+    /// Concentración de los grafemas entre particiones (K_balance): tantas como
+    /// M si son iguales y cerca de 1 si una domina. `None` sin grafemas.
+    pub fn concentration(&self) -> Option<f64> {
+        partition::concentration(self.occupied_sizes())
+    }
+
     /// Grafemas de cada partición ocupada.
     fn occupied_sizes(&self) -> impl Iterator<Item = u64> + '_ {
         let sizes = self.parts.values().map(|part| part.tally.graphemes());
