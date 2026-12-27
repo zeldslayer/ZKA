@@ -12,6 +12,6 @@ Fecha: 2026-12-27. Código desechable en la rama `prototipo/q51-teclado`.
 
 **Lo que V2 debe decidir** (la norma no lo dice):
 
-1. Distribuciones de referencia en español y el dedo de cada tecla. El prototipo supuso QWERTY latinoamericano y digitación tradicional.
+1. Distribuciones de referencia en español y el dedo de cada tecla. El propietario usa QWERTY de España (Q61) y el prototipo se pasó a ella: los resultados apenas cambian. La digitación tradicional sigue siendo un supuesto.
 2. Si un salto de línea pulsa Enter o interrumpe. El prototipo interrumpe.
 3. Avisar cuando un corpus esté ordenado o repita inicios de línea.

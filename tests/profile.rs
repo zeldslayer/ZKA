@@ -320,35 +320,90 @@ fn the_entry_limit_applies_to_the_whole_profile() {
     assert!(original.extended([source(b"cd")], &limits(8)).is_ok());
     let found = failure(original.extended([source(b"cd")], &limits(7)));
     assert_eq!(found, "0: TooManyEntries { max_entries: 7 }");
-    // Un documento vacío no suma, pero el total ya no cabe.
+    // Un documento vacío no suma: el total de tres cabe justo, y con dos no.
+    assert!(original.extended([source(b"")], &limits(3)).is_ok());
     let found = failure(original.extended([source(b"")], &limits(2)));
     assert_eq!(found, "0: TooManyEntries { max_entries: 2 }");
 }
 
-/// Los errores son los de `analyze`, aunque la primera lectura vea otro antes.
+/// Con varios motivos de fallo manda la primera lectura, que no cuenta patrones.
 #[test]
-fn errors_are_those_of_analyze() {
+fn the_first_read_decides_between_several_failures() {
     let limits = Limits {
         max_grapheme_bytes: 9,
         max_entries: 2,
     };
     let zwj = "a".to_owned() + &"\u{200d}".repeat(10);
-    let many_then_invalid = [&b"abcdef"[..], &[b'x'; 100_000], b"\xFF"].concat();
-    for bytes in [&many_then_invalid[..], zwj.as_bytes(), b"abc\xF0"] {
-        let expected = zka_core::import::analyze(
-            [(bytes, OPTIONS)],
-            &Profile::default(),
-            &configuration().families,
-            &limits,
-        )
-        .unwrap_err();
+    let many_then_invalid = [&[b'x'; 100_000][..], b"\xFF"].concat();
+    for (bytes, expected) in [
+        (
+            &many_then_invalid[..],
+            "Invalid { encoding: Utf8, offset: 100000 }",
+        ),
+        (zwj.as_bytes(), "GraphemeTooLong { max_grapheme_bytes: 9 }"),
+        (b"abc\xF0", "Truncated { encoding: Utf8, offset: 3 }"),
+        (b"abc", "TooManyEntries { max_entries: 2 }"),
+    ] {
         let found = failure(CorpusProfile::build(
             configuration(),
             [source(bytes)],
             &limits,
         ));
-        assert_eq!(found, format!("0: {:?}", expected.cause));
+        assert_eq!(found, format!("0: {expected}"));
     }
+}
+
+/// Un fallo de lectura puede ser una cancelación: la fuente no se vuelve a abrir.
+#[test]
+fn a_read_failure_is_not_retried() {
+    let mut opened = 0;
+    let cancelled = Source {
+        open: || {
+            opened += 1;
+            Err::<&[u8], _>(io::Error::other("cancelado"))
+        },
+        options: OPTIONS,
+    };
+    let found = CorpusProfile::build(configuration(), [cancelled], &LIMITS).unwrap_err();
+    assert_eq!(
+        found.to_string(),
+        "documento n.º 1: no se pudo leer la fuente: cancelado"
+    );
+    assert_eq!(opened, 1);
+}
+
+/// `max_text_bytes` detiene la primera lectura de una fuente interminable.
+#[test]
+fn the_text_limit_stops_an_endless_source() {
+    let endless = Source {
+        open: || Ok(io::repeat(b'a')),
+        options: OPTIONS,
+    };
+    let found = failure(CorpusProfile::build(configuration(), [endless], &LIMITS));
+    assert_eq!(found, "0: TooLarge { max_text_bytes: 16777216 }");
+}
+
+/// Ampliar cuenta bien las familias de ventana larga, sin unir documentos.
+#[test]
+fn extending_keeps_long_windows_exact() {
+    let skip = Family::Skipgrams(std::num::NonZeroUsize::new(3).unwrap());
+    let configuration = || Configuration {
+        processing: Profile::default(),
+        families: vec![Family::Trigrams, skip],
+    };
+    let first = CorpusProfile::build(configuration(), [source(b"xyz")], &LIMITS).unwrap();
+    let extended = first.extended([source(b"banana")], &LIMITS).unwrap();
+    let map = |family| {
+        let counted = extended.counts().family(family).unwrap();
+        let patterns = counted.patterns().iter();
+        patterns.map(|(p, c)| (p.concat(), *c)).collect::<Vec<_>>()
+    };
+    // METRICS §1, `banana`, más el trigrama de `xyz`.
+    assert_eq!(
+        map(Family::Trigrams),
+        pairs(&[("ana", 2), ("ban", 1), ("nan", 1), ("xyz", 1)])
+    );
+    assert_eq!(map(skip), pairs(&[("aa", 1), ("bn", 1)]));
 }
 
 /// El límite de grafema también detiene la primera lectura.

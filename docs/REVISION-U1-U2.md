@@ -20,3 +20,5 @@ U1 y U2 están aceptadas: nada se corrige sin permiso (Q42).
 | 10 | `import.rs` reúne demasiadas responsabilidades | Diseño | Separar cuando U3 lo toque |
 
 No comprobado por los revisores: mediciones, Windows y las verificaciones hechas fuera del repositorio.
+
+**Actualización (Q59 y U3):** hallazgos 1 a 8 y 10 corregidos. El 9 sigue previsto para U6.

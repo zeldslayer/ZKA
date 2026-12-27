@@ -145,7 +145,8 @@ impl CorpusProfile {
     }
 
     /// La serialización de la huella exige la longitud antes del contenido: la
-    /// primera lectura mide y la segunda cuenta y calcula la huella a la vez.
+    /// primera lectura mide y la segunda cuenta y calcula la huella a la vez. Si
+    /// hay varios motivos de fallo, mandan los que ya ve la primera.
     fn add<F, R>(
         &mut self,
         mut source: Source<F>,
@@ -157,28 +158,7 @@ impl CorpusProfile {
         R: Read,
     {
         let mut open = || (source.open)().map_err(ImportError::Read);
-        let length = match measure(open()?, &source.options, limits) {
-            Ok(length) => length,
-            // Contando, `analyze` puede fallar antes por otro motivo: manda el
-            // suyo. Un fallo de lectura no se reintenta, porque puede cancelar.
-            Err(
-                cause @ (ImportError::Invalid { .. }
-                | ImportError::Truncated { .. }
-                | ImportError::TooLarge { .. }
-                | ImportError::GraphemeTooLong { .. }),
-            ) => {
-                analyze_document(
-                    open()?,
-                    &source.options,
-                    &self.configuration.processing,
-                    limits,
-                    accumulator,
-                    |_| {},
-                )?;
-                return Err(cause);
-            }
-            Err(cause) => return Err(cause),
-        };
+        let length = measure(open()?, &source.options, limits)?;
         let mut hasher = Hasher::new(1);
         hasher.start_segment(length);
         let mut found = 0;

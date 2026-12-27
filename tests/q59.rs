@@ -131,8 +131,8 @@ fn repair_follows_the_rule_on_arbitrary_bytes() {
             .map(|_| interesting[random(interesting.len())])
             .collect();
         for (encoding, prefix) in [
-            (Encoding::Utf16Le, &b"x\\0"[..]),
-            (Encoding::Utf16Be, b"\\0x"),
+            (Encoding::Utf16Le, &b"x\0"[..]),
+            (Encoding::Utf16Be, b"\0x"),
             (Encoding::Windows1252, b"x"),
         ] {
             // La `x` evita que la entrada empiece por una marca.

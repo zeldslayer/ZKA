@@ -98,7 +98,7 @@ pub enum DocumentComparison { Same, Different { missing: u64, added: u64 } } // 
 
 - `Encoding` necesita `Ord`: es aditivo.
 - La serialización exige la longitud antes del contenido: cada fuente se abre dos veces. La primera pasada mide el texto base; la segunda calcula huella y conteos a la vez. El texto nunca se retiene. Si la longitud difiere entre pasadas: `ImportError::SourceChanged`. Un fallo de `open` es `ImportError::Read`.
-- Los límites, errores y atomicidad son los de `analyze` (Q17): un fallo impide el conjunto e identifica el documento. En `extended`, la posición se cuenta dentro de lo añadido y `max_entries` se aplica al total.
+- (Corregido tras la revisión: con varios motivos de fallo manda la primera lectura.) Los límites, errores y atomicidad son los de `analyze` (Q17): un fallo impide el conjunto e identifica el documento. En `extended`, la posición se cuenta dentro de lo añadido y `max_entries` se aplica al total.
 - La huella depende solo del texto base: es idéntica con cualquier `Configuration`.
 - Todo contador usa `checked_add` → `CountOverflow`. Un corpus sin documentos es válido: N=0.
 - Los conteos son iguales a los de `analyze` con las mismas fuentes. Comparte su código; no dupliques la tubería.
