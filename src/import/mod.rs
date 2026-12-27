@@ -359,10 +359,10 @@ pub(crate) fn measure(
 ) -> Result<u64, ImportError> {
     let monitor = Monitor::new(options.max_text_bytes, limits.max_grapheme_bytes);
     let opened = open(source, options, &monitor)?;
-    let mut length = 0;
-    for c in monitor.base_text(opened) {
-        length += c.len_utf8() as u64;
-    }
+    // Los grafemas solo sirven para aplicar su límite, que detiene la lectura.
+    let length = Graphemes::new(monitor.base_text(opened), &monitor)
+        .map(|grapheme| grapheme.len() as u64)
+        .sum();
     monitor.finish()?;
     Ok(length)
 }

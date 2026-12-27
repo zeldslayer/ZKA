@@ -324,3 +324,31 @@ fn the_entry_limit_applies_to_the_whole_profile() {
     let found = failure(original.extended([source(b"")], &limits(2)));
     assert_eq!(found, "0: TooManyEntries { max_entries: 2 }");
 }
+
+/// El límite de grafema también detiene la primera lectura.
+#[test]
+fn the_grapheme_limit_stops_an_endless_source() {
+    struct Endless(usize);
+    impl io::Read for Endless {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            for byte in buffer.iter_mut() {
+                *byte = "\u{200d}".as_bytes()[self.0 % 3];
+                self.0 += 1;
+            }
+            Ok(buffer.len())
+        }
+    }
+    let endless = Source {
+        open: || Ok(Endless(0)),
+        options: Options {
+            max_text_bytes: usize::MAX,
+            ..OPTIONS
+        },
+    };
+    let limits = Limits {
+        max_grapheme_bytes: 1000,
+        ..LIMITS
+    };
+    let found = failure(CorpusProfile::build(configuration(), [endless], &limits));
+    assert_eq!(found, "0: GraphemeTooLong { max_grapheme_bytes: 1000 }");
+}
