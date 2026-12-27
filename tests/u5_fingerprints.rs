@@ -1,8 +1,12 @@
 //! U5-A: perfiles sin huellas (Q66). Contrato de `docs/ENCARGO-U5.md`.
 
+#[allow(dead_code)]
+mod common;
+
 use zka_core::import::Limits;
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
+use zka_core::store::Store;
 
 const LIMITS: Limits = Limits {
     max_grapheme_bytes: 1 << 16,
@@ -85,4 +89,15 @@ fn a_profile_without_fingerprints_takes_no_more_documents() {
         options,
     }));
     assert_eq!(extending().finish(), bare);
+}
+
+#[test]
+fn the_store_keeps_a_profile_without_fingerprints() {
+    let folder = common::Folder::new();
+    let path = folder.file("a.zka");
+    let bare = corpus(&["banana", "ab", "ab"]).without_fingerprints();
+    let mut store = Store::create(&path).unwrap();
+    store.publish("a", &bare).unwrap();
+    assert_eq!(store.load("a", 1).unwrap(), bare);
+    store.verify().unwrap();
 }

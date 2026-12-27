@@ -461,6 +461,33 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rows_without_fingerprints_that_break_an_invariant_are_corrupt() {
+        let original = profile().without_fingerprints();
+        assert_eq!(Record::of(&original).profile().unwrap(), original);
+        let changes: [(&str, Change); 4] = [
+            ("sin distintos", |r| r.parts[0].unique_documents = 0),
+            ("más distintos que documentos", |r| {
+                r.parts[0].unique_documents = r.parts[0].documents + 1;
+            }),
+            ("documentos de una partición", |r| {
+                r.parts[0].documents += 1
+            }),
+            ("documentos que desbordan", |r| {
+                r.parts[0].documents = u64::MAX
+            }),
+        ];
+        for (name, change) in changes {
+            let mut record = Record::of(&original);
+            change(&mut record);
+            let found = record.profile();
+            assert!(
+                matches!(found, Err(StoreError::Corrupt { .. })),
+                "{name}: {found:?}"
+            );
+        }
+    }
+
     /// Cada partición cabe en 64 bits, pero su suma no.
     #[test]
     fn totals_past_the_maximum_are_corrupt() {
