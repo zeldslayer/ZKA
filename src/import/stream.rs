@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
-use unicode_normalization::char::canonical_combining_class;
+use unicode_normalization::char::{canonical_combining_class, decompose_canonical};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -138,9 +138,9 @@ impl Monitor {
     ) -> impl Iterator<Item = char> + 'a {
         let mut marks = 0;
         chars.map_while(move |c| {
-            marks = match canonical_combining_class(c) {
-                0 => 0,
-                _ => marks + c.len_utf8(),
+            marks = match starts_with_mark(c) {
+                false => 0,
+                true => marks + c.len_utf8(),
             };
             if marks > self.max_grapheme_bytes.saturating_mul(MAX_SHRINKAGE) {
                 self.fail(ImportError::GraphemeTooLong {
@@ -151,6 +151,16 @@ impl Monitor {
             Some(c)
         })
     }
+}
+
+/// NFC retiene todo carácter cuya descomposición canónica empieza por una marca,
+/// aunque su propia clase combinante sea 0 (U+0F73).
+fn starts_with_mark(c: char) -> bool {
+    let mut first = None;
+    decompose_canonical(c, |part| {
+        first.get_or_insert(part);
+    });
+    first.is_some_and(|part| canonical_combining_class(part) != 0)
 }
 
 /// Caracteres de un tramo tras una única pasada de reglas.
