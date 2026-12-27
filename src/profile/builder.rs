@@ -22,7 +22,7 @@ pub struct ProfileBuilder {
     accumulator: Accumulator,
     parts: BTreeMap<u32, Part>,
     documents: u64,
-    manifest: BTreeMap<Fingerprint, u64>,
+    manifest: Option<BTreeMap<Fingerprint, u64>>,
     observations: Observations,
     origins: Origins,
     /// Grafemas y ventanas de todo el perfil: si caben, cualquier suma cabe.
@@ -57,7 +57,7 @@ impl ProfileBuilder {
             limits,
             parts: BTreeMap::new(),
             documents: 0,
-            manifest: BTreeMap::new(),
+            manifest: Some(BTreeMap::new()),
             observations: Observations::default(),
             origins: Origins::default(),
             added: 0,
@@ -100,8 +100,17 @@ impl ProfileBuilder {
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
+        self.accepts_documents()?;
         self.add(source).map_err(|cause| self.error(cause))?;
         Ok(self)
+    }
+
+    /// Sin las huellas anteriores no se sabría qué documentos están repetidos.
+    fn accepts_documents(&self) -> Result<(), AnalysisError> {
+        match self.manifest {
+            Some(_) => Ok(()),
+            None => Err(self.error(ImportError::NoFingerprints)),
+        }
     }
 
     fn error(&self, cause: ImportError) -> AnalysisError {
@@ -157,7 +166,9 @@ impl ProfileBuilder {
         }
         self.observations.add(report)?;
         increment(&mut self.documents)?;
-        let copies = self.manifest.entry(fingerprint).or_default();
+        let manifest = self.manifest.as_mut();
+        let manifest = manifest.ok_or(ImportError::NoFingerprints)?;
+        let copies = manifest.entry(fingerprint).or_default();
         let unique = u64::from(*copies == 0);
         increment(copies)?;
         let tally = self.accumulator.take();
@@ -180,6 +191,7 @@ impl ProfileBuilder {
     ///
     /// Los límites se aplican a cada línea, y solo se retiene una a la vez.
     pub fn add_lines(mut self, source: impl Read, options: Options) -> Result<Self, AnalysisError> {
+        self.accepts_documents()?;
         let limits = self.limits;
         read_lines(source, &options, &limits, |line| match line {
             None => increment(&mut self.origins.empty_lines),
@@ -202,6 +214,7 @@ impl ProfileBuilder {
     /// Añade texto escrito a mano como un documento de uno o varios segmentos,
     /// con las reglas de [`manual`]. Ninguna ventana cruza de uno a otro.
     pub fn add_text(mut self, segments: &[&str]) -> Result<Self, AnalysisError> {
+        self.accepts_documents()?;
         self.add_manual(segments)
             .map_err(|cause| self.error(cause))?;
         Ok(self)

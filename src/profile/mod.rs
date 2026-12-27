@@ -51,6 +51,8 @@ pub enum DocumentComparison {
         /// Están en el perfil y no en la referencia.
         added: u64,
     },
+    /// Alguno de los dos no conserva huellas.
+    Unverifiable,
 }
 
 /// Sumas de lo observado al leer cada documento.
@@ -121,7 +123,8 @@ pub struct CorpusProfile {
     /// Solo las particiones con algún documento.
     parts: BTreeMap<u32, Part>,
     documents: u64,
-    manifest: BTreeMap<Fingerprint, u64>,
+    /// `None` si se retiraron las huellas.
+    manifest: Option<BTreeMap<Fingerprint, u64>>,
     observations: Observations,
     origins: Origins,
 }
@@ -261,12 +264,23 @@ impl CorpusProfile {
 
     /// Documentos distintos.
     pub fn unique_documents(&self) -> u64 {
-        self.manifest.len() as u64
+        // Cada huella cae en una sola partición.
+        self.parts.values().map(|part| part.unique_documents).sum()
     }
 
-    /// Huella de cada documento y veces que aparece.
-    pub fn manifest(&self) -> &BTreeMap<Fingerprint, u64> {
-        &self.manifest
+    /// Huella de cada documento y veces que aparece; `None` si se retiraron.
+    pub fn manifest(&self) -> Option<&BTreeMap<Fingerprint, u64>> {
+        self.manifest.as_ref()
+    }
+
+    /// El mismo perfil sin las huellas de sus documentos; `self` no cambia y
+    /// los demás datos se conservan. Sin documentos no hay nada que retirar.
+    pub fn without_fingerprints(&self) -> Self {
+        let mut bare = self.clone();
+        if self.documents > 0 {
+            bare.manifest = None;
+        }
+        bare
     }
 
     /// Lo observado al leer los documentos.
@@ -281,7 +295,10 @@ impl CorpusProfile {
 
     /// Compara qué documentos tiene cada perfil, no cómo se procesaron.
     pub fn compare_documents(&self, reference: &Self) -> DocumentComparison {
-        match (excess(reference, self), excess(self, reference)) {
+        let (Some(own), Some(expected)) = (&self.manifest, &reference.manifest) else {
+            return DocumentComparison::Unverifiable;
+        };
+        match (excess(expected, own), excess(own, expected)) {
             (0, 0) => DocumentComparison::Same,
             (missing, added) => DocumentComparison::Different { missing, added },
         }
@@ -290,10 +307,9 @@ impl CorpusProfile {
 
 /// Ocurrencias de `one` que `other` no tiene. No desborda: la suma no supera
 /// los documentos de `one`.
-fn excess(one: &CorpusProfile, other: &CorpusProfile) -> u64 {
-    let in_other = |fingerprint| other.manifest.get(fingerprint).copied().unwrap_or(0);
-    one.manifest
-        .iter()
+fn excess(one: &BTreeMap<Fingerprint, u64>, other: &BTreeMap<Fingerprint, u64>) -> u64 {
+    let in_other = |fingerprint| other.get(fingerprint).copied().unwrap_or(0);
+    one.iter()
         .map(|(fingerprint, count)| count.saturating_sub(in_other(fingerprint)))
         .sum()
 }

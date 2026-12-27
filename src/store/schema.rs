@@ -7,9 +7,31 @@ use rusqlite::Connection;
 use super::error::{corrupt, Sql, StoreError};
 
 const APPLICATION_ID: i64 = 0x5A4B_4131;
-const USER_VERSION: i64 = 1;
+const USER_VERSION: i64 = 2;
 
+// Las de compuestos van primero: SQLite reparte las páginas en este orden y,
+// vacías al final del archivo, un recorte no se notaría.
 const TABLES: &str = "
+CREATE TABLE composite(
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    last_version INTEGER NOT NULL
+) STRICT;
+CREATE TABLE composite_version(
+    id INTEGER PRIMARY KEY,
+    composite INTEGER NOT NULL REFERENCES composite,
+    version INTEGER NOT NULL,
+    mixed INTEGER NOT NULL,
+    different_rules INTEGER NOT NULL,
+    digest BLOB NOT NULL,
+    UNIQUE(composite, version)
+) STRICT;
+CREATE TABLE component(
+    composite_version INTEGER NOT NULL REFERENCES composite_version ON DELETE CASCADE,
+    version INTEGER NOT NULL REFERENCES version,
+    weight BLOB,
+    PRIMARY KEY(composite_version, version)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE corpus(
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,

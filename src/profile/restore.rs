@@ -19,6 +19,13 @@ pub(crate) struct Stored {
     pub(crate) origins: Origins,
 }
 
+impl Stored {
+    /// Documentos sin manifiesto: las huellas se retiraron.
+    fn withdrawn(&self) -> bool {
+        self.documents > 0 && self.manifest.is_empty()
+    }
+}
+
 impl CorpusProfile {
     /// El perfil con lo guardado, o la invariante que no cumple.
     pub(crate) fn restore(stored: Stored) -> Result<Self, &'static str> {
@@ -27,6 +34,7 @@ impl CorpusProfile {
         let families = &stored.configuration.families;
         let counts = materialize(&stored.dictionary, families, tallies)
             .map_err(|_| "los totales no caben en 64 bits")?;
+        let withdrawn = stored.withdrawn();
         Ok(Self {
             configuration: stored.configuration,
             partition_count: stored.partition_count,
@@ -34,7 +42,7 @@ impl CorpusProfile {
             dictionary: stored.dictionary,
             parts: stored.parts,
             documents: stored.documents,
-            manifest: stored.manifest,
+            manifest: (!withdrawn).then_some(stored.manifest),
             observations: stored.observations,
             origins: stored.origins,
         })
@@ -72,9 +80,35 @@ fn check(stored: &Stored) -> Result<(), &'static str> {
     check_observations(stored)
 }
 
-/// El manifiesto, las particiones y los orígenes cuentan los mismos documentos,
-/// y cada huella está en la partición que le toca.
+/// Las particiones y los orígenes cuentan los mismos documentos y, si se
+/// conservan las huellas, cada una está en la partición que le toca.
 fn check_documents(stored: &Stored) -> Result<(), &'static str> {
+    if stored.withdrawn() {
+        check_partition_documents(stored)?;
+    } else {
+        check_manifest(stored)?;
+    }
+    let origins = stored.origins;
+    require(
+        total([origins.files, origins.lines, origins.texts]) == Some(stored.documents),
+        "los orígenes no suman los documentos",
+    )
+}
+
+/// Sin huellas solo queda lo que cada partición dice de sí misma.
+fn check_partition_documents(stored: &Stored) -> Result<(), &'static str> {
+    let mut parts = stored.parts.values();
+    require(
+        parts.all(|part| (1..=part.documents).contains(&part.unique_documents)),
+        "una partición tiene documentos distintos imposibles",
+    )?;
+    require(
+        total(stored.parts.values().map(|part| part.documents)) == Some(stored.documents),
+        "las particiones no suman los documentos",
+    )
+}
+
+fn check_manifest(stored: &Stored) -> Result<(), &'static str> {
     let overflow = "los documentos no caben en 64 bits";
     let partitions = u64::from(stored.partition_count.get());
     // Documentos y documentos distintos de cada partición, según las huellas.
@@ -93,15 +127,9 @@ fn check_documents(stored: &Stored) -> Result<(), &'static str> {
         found.eq(expected),
         "las particiones no corresponden al manifiesto",
     )?;
-    let documents = Some(stored.documents);
     require(
-        total(stored.manifest.values().copied()) == documents,
+        total(stored.manifest.values().copied()) == Some(stored.documents),
         "el número de documentos no es el del manifiesto",
-    )?;
-    let origins = stored.origins;
-    require(
-        total([origins.files, origins.lines, origins.texts]) == documents,
-        "los orígenes no suman los documentos",
     )
 }
 

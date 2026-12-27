@@ -97,7 +97,7 @@ fn lines(bytes: &[u8]) -> CorpusProfile {
 /// Cada linea es el mismo documento que un archivo con ese contenido.
 fn assert_same_documents(found: &CorpusProfile, expected: &CorpusProfile) {
     assert_eq!(found.counts(), expected.counts());
-    assert_eq!(found.manifest(), expected.manifest());
+    assert_eq!(found.manifest().unwrap(), expected.manifest().unwrap());
     assert_eq!(found.documents(), expected.documents());
     for k in 0..found.partition_count().get() {
         assert_eq!(found.partition(k), expected.partition(k), "{k}");
@@ -173,7 +173,7 @@ fn the_initial_mark_belongs_to_the_first_document_line() {
     assert_eq!(profile.origins().empty_lines, 1);
     // En las lineas siguientes U+FEFF es contenido.
     let fingerprint = Fingerprint::of_segments(&["\u{feff}a"]);
-    assert_eq!(profile.manifest(), &[(fingerprint, 2)].into());
+    assert_eq!(profile.manifest().unwrap(), &[(fingerprint, 2)].into());
 }
 
 /// Entrega un byte por lectura.
@@ -263,7 +263,12 @@ fn manual(segments: &[&str]) -> CorpusProfile {
 }
 
 fn fingerprints(profile: &CorpusProfile) -> Vec<String> {
-    profile.manifest().keys().map(|f| f.to_string()).collect()
+    profile
+        .manifest()
+        .unwrap()
+        .keys()
+        .map(|f| f.to_string())
+        .collect()
 }
 
 #[test]
@@ -292,13 +297,13 @@ fn manual_text_is_one_document_and_no_window_crosses_its_segments() {
 fn manual_segments_keep_their_identity() {
     let two = manual(&["e", "\u{301}"]);
     let expected = Fingerprint::of_segments(&["e", "\u{301}"]);
-    assert_eq!(two.manifest(), &[(expected, 1)].into());
+    assert_eq!(two.manifest().unwrap(), &[(expected, 1)].into());
     assert_ne!(expected, Fingerprint::of_segments(&["\u{e9}"]));
     assert_eq!(two.counts().graphemes(), 2);
 
     let marked = manual(&["\u{feff}a\r\n", "e\u{301}"]);
     let expected = Fingerprint::of_segments(&["a\n", "\u{e9}"]);
-    assert_eq!(marked.manifest(), &[(expected, 1)].into());
+    assert_eq!(marked.manifest().unwrap(), &[(expected, 1)].into());
     let seen = marked.observations();
     assert_eq!(seen.byte_order_marks, 1);
     assert_eq!(seen.line_endings_changed, 1);

@@ -126,7 +126,8 @@ impl Record {
                 .collect(),
             manifest: profile
                 .manifest()
-                .iter()
+                .into_iter()
+                .flatten()
                 .map(|(fingerprint, copies)| (*fingerprint.as_bytes(), *copies))
                 .collect(),
             graphemes: profile.dictionary().names().map(str::to_owned).collect(),
@@ -298,19 +299,19 @@ fn unrepeated<T>(previous: Option<T>) -> Result<(), StoreError> {
 }
 
 /// Escritor de la forma canónica.
-struct Canonical(Sha256);
+pub(super) struct Canonical(pub(super) Sha256);
 
 impl Canonical {
-    fn number(&mut self, value: u64) {
+    pub(super) fn number(&mut self, value: u64) {
         self.0.update(value.to_be_bytes());
     }
 
-    fn bytes(&mut self, bytes: &[u8]) {
+    pub(super) fn bytes(&mut self, bytes: &[u8]) {
         self.number(bytes.len() as u64);
         self.0.update(bytes);
     }
 
-    fn text(&mut self, text: &str) {
+    pub(super) fn text(&mut self, text: &str) {
         self.bytes(text.as_bytes());
     }
 }
@@ -448,6 +449,33 @@ mod tests {
             ("grafema vacío", |r| r.graphemes[0].clear()),
             ("regla sin normalizar", |r| r.rules[0].0 = "e\u{301}".into()),
             ("regla repetida", |r| r.rules.push(r.rules[0].clone())),
+        ];
+        for (name, change) in changes {
+            let mut record = Record::of(&original);
+            change(&mut record);
+            let found = record.profile();
+            assert!(
+                matches!(found, Err(StoreError::Corrupt { .. })),
+                "{name}: {found:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rows_without_fingerprints_that_break_an_invariant_are_corrupt() {
+        let original = profile().without_fingerprints();
+        assert_eq!(Record::of(&original).profile().unwrap(), original);
+        let changes: [(&str, Change); 4] = [
+            ("sin distintos", |r| r.parts[0].unique_documents = 0),
+            ("más distintos que documentos", |r| {
+                r.parts[0].unique_documents = r.parts[0].documents + 1;
+            }),
+            ("documentos de una partición", |r| {
+                r.parts[0].documents += 1
+            }),
+            ("documentos que desbordan", |r| {
+                r.parts[0].documents = u64::MAX
+            }),
         ];
         for (name, change) in changes {
             let mut record = Record::of(&original);
