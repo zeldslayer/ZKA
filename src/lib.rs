@@ -12,3 +12,4 @@ pub mod identity;
 pub mod import;
 pub mod profile;
 pub mod statistics;
+pub mod store;
