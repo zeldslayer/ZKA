@@ -440,6 +440,9 @@ impl Accumulator {
 
     pub(crate) fn push(&mut self, grapheme: &str) -> Result<(), CountOverflow> {
         increment(&mut self.tally.graphemes)?;
+        if self.families.is_empty() {
+            return Ok(());
+        }
         let id = self.dictionary.intern(grapheme)?;
         if self.recent.len() == self.longest_span {
             self.recent.pop_front();
@@ -547,6 +550,16 @@ mod tests {
         accumulator.push("1").unwrap();
         accumulator.take();
         assert!((1..100).contains(&reserved(&accumulator)));
+    }
+
+    #[test]
+    fn without_families_no_grapheme_is_numbered() {
+        let mut accumulator = Accumulator::new(&[]);
+        for grapheme in ["a", "b", "a"] {
+            accumulator.push(grapheme).unwrap();
+        }
+        assert_eq!(accumulator.dictionary.len(), 0);
+        assert_eq!(accumulator.finish().graphemes(), 3);
     }
 
     #[test]
