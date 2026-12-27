@@ -161,3 +161,27 @@ fn repair_follows_the_rule_on_arbitrary_bytes() {
         }
     }
 }
+
+/// Hallazgo 6: el fallo de un análisis se muestra como los demás errores.
+#[test]
+fn an_analysis_error_names_the_document_and_keeps_its_source() {
+    let sources: [&[u8]; 2] = [b"bien", b"ma\xFFl"];
+    let limits = Limits {
+        max_grapheme_bytes: 9,
+        max_entries: 100,
+    };
+    let error = analyze(
+        sources.map(|source| (source, OPTIONS)),
+        &Profile::default(),
+        &[],
+        &limits,
+    )
+    .unwrap_err();
+    let error: &dyn std::error::Error = &error;
+    assert_eq!(
+        error.to_string(),
+        "documento n.º 2: secuencia no válida en UTF-8 (byte 2)"
+    );
+    let source = error.source().expect("conserva la causa");
+    assert_eq!(source.to_string(), "secuencia no válida en UTF-8 (byte 2)");
+}

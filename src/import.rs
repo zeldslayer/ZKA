@@ -289,6 +289,19 @@ pub struct AnalysisError {
     pub cause: ImportError,
 }
 
+impl std::fmt::Display for AnalysisError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let number = self.document.saturating_add(1);
+        write!(f, "documento n.º {number}: {}", self.cause)
+    }
+}
+
+impl std::error::Error for AnalysisError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.cause)
+    }
+}
+
 /// Analiza archivos literales sin retener su texto ni usar archivos temporales.
 ///
 /// Para cancelar, la fuente puede devolver un error de lectura de cualquier tipo
