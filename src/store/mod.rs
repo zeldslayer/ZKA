@@ -364,18 +364,34 @@ impl Temporary {
 
     /// Da al archivo su nombre definitivo sin pisar otro.
     fn rename(self, destination: &Path) -> Result<(), StoreError> {
+        self.rename_with(destination, |from, to| fs::hard_link(from, to))
+    }
+
+    fn rename_with(
+        self,
+        destination: &Path,
+        link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<(), StoreError> {
+        let taken = |error: std::io::Error| match error.kind() {
+            ErrorKind::AlreadyExists => StoreError::AlreadyExists,
+            _ => storage(error),
+        };
         // Un enlace falla si el destino ha aparecido entretanto; `rename` no.
-        match fs::hard_link(&self.0, destination) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-                Err(StoreError::AlreadyExists)
-            }
-            // Hay sistemas de archivos sin enlaces.
-            Err(_) if fs::symlink_metadata(destination).is_err() => {
-                fs::rename(&self.0, destination).map_err(storage)
-            }
-            Err(error) => Err(storage(error)),
+        match link(&self.0, destination) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => return Err(taken(error)),
+            Err(_) => {}
         }
+        // Sin enlaces: el nombre se reserva y solo se reemplaza ese archivo propio.
+        let reserved = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(destination);
+        drop(reserved.map_err(taken)?);
+        fs::rename(&self.0, destination).map_err(|error| {
+            let _ = fs::remove_file(destination);
+            storage(error)
+        })
     }
 }
 
@@ -489,6 +505,33 @@ mod tests {
         }
         assert!(matches!(failed, Err(StoreError::Storage(_))), "{failed:?}");
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn without_hard_links_the_copy_never_overwrites_another_file() {
+        let directory = std::env::temp_dir().join(format!("zka-enlaces-{}", std::process::id()));
+        fs::create_dir(&directory).unwrap();
+        let destination = directory.join("destino");
+        let temporary = || {
+            let copy = Temporary::beside(&destination).unwrap();
+            fs::write(&copy.0, b"copia").unwrap();
+            copy
+        };
+        let unsupported = || Err(std::io::Error::from(ErrorKind::Unsupported));
+        temporary()
+            .rename_with(&destination, |_, _| unsupported())
+            .unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"copia");
+        fs::remove_file(&destination).unwrap();
+        // Otro archivo aparece justo cuando el enlace falla.
+        let taken = temporary().rename_with(&destination, |_, to| {
+            fs::write(to, b"ajeno")?;
+            unsupported()
+        });
+        assert!(matches!(taken, Err(StoreError::AlreadyExists)), "{taken:?}");
+        assert_eq!(fs::read(&destination).unwrap(), b"ajeno");
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
