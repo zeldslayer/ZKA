@@ -593,6 +593,34 @@ mod tests {
     }
 
     #[test]
+    fn adding_counts_past_the_maximum_fails_without_wrapping() {
+        let full = Counts {
+            graphemes: u64::MAX,
+            families: BTreeMap::new(),
+        };
+        let one = Counts {
+            graphemes: 1,
+            families: BTreeMap::new(),
+        };
+        assert_eq!(Counts::sum(&[&full, &one], &[]), Err(CountOverflow));
+        let counted = |windows, count| Counts {
+            graphemes: 0,
+            families: [(
+                Family::Unigrams,
+                FamilyCounts {
+                    windows,
+                    patterns: [(vec!["a".to_owned()], count)].into(),
+                },
+            )]
+            .into(),
+        };
+        for (windows, count) in [(u64::MAX, 0), (0, u64::MAX)] {
+            let parts = [&counted(windows, count), &counted(1, 1)];
+            assert_eq!(Counts::sum(&parts, &[Family::Unigrams]), Err(CountOverflow));
+        }
+    }
+
+    #[test]
     fn the_dictionary_fails_instead_of_reusing_an_identifier() {
         let mut dictionary = Dictionary::with_capacity(2);
         assert_eq!(dictionary.intern("a"), Ok(0));
