@@ -1,5 +1,7 @@
 //! Identidad documental: la huella `KLS-FP/1`.
 
+use std::num::NonZeroU64;
+
 use sha2::{Digest, Sha256};
 
 use crate::corpus::base_chars;
@@ -30,6 +32,12 @@ impl Fingerprint {
             hasher.update(segment.as_bytes());
         }
         Self(hasher.finalize().into())
+    }
+
+    /// Partición de 0 a `partitions - 1`: los primeros 8 bytes, big-endian, módulo K.
+    pub fn partition(&self, partitions: NonZeroU64) -> u64 {
+        let first = self.0.first_chunk().expect("la huella tiene 32 bytes");
+        u64::from_be_bytes(*first) % partitions
     }
 }
 

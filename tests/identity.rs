@@ -124,3 +124,16 @@ fn segments_are_normalized_before_hashing() {
     assert!(fp("a\r\nb") == fp("a\nb"));
     assert!(fp("a\rb") == fp("a\nb"));
 }
+
+/// Partición: los primeros 8 bytes como u64 big-endian, módulo K.
+#[test]
+fn partitions_match_the_table() {
+    use std::num::NonZeroU64;
+    let k = |k| NonZeroU64::new(k).unwrap();
+    let long = "x".repeat(200_000);
+    for (segments, _, of_256, of_10) in table(&[long.as_str()]) {
+        let fingerprint = Fingerprint::of_segments(segments);
+        let found = [256, 10, 1].map(|n| fingerprint.partition(k(n)));
+        assert_eq!(found, [of_256, of_10, 0], "{segments:.40?}");
+    }
+}
