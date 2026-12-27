@@ -292,6 +292,22 @@ impl Composite {
         }
     }
 
+    /// F pliegues significan lo mismo en todos los que intervienen: F de 2 a
+    /// cada K, y el mismo K o F divisor de todos.
+    pub fn has_coherent_folds(&self, folds: u32) -> bool {
+        let partitions: Vec<u32> = self
+            .members
+            .iter()
+            .filter(|member| member.takes_part())
+            .map(|member| member.component.profile.partition_count().get())
+            .collect();
+        let same = partitions.windows(2).all(|pair| pair[0] == pair[1]);
+        !partitions.is_empty()
+            && folds >= 2
+            && partitions.iter().all(|k| folds <= *k)
+            && (same || partitions.iter().all(|k| k % folds == 0))
+    }
+
     /// Los corpus cuyos documentos forman el compuesto.
     fn population(&self) -> impl Iterator<Item = &Member> {
         let all = self.counts.is_some();

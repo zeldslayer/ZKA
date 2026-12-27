@@ -350,3 +350,21 @@ fn uncertainty_depends_on_the_weakest_component_and_on_overlap() {
     let sum = Composite::sum(vec![empty("a")]).unwrap();
     assert_eq!(sum.uncertainty(), Unavailable);
 }
+
+#[test]
+fn coherent_folds_need_one_k_or_a_common_divisor() {
+    let with = |name, k| component(name, build(configuration(&[N1]), k, &["ab"]));
+    let folds = |components, f| equal_mix(components).has_coherent_folds(f);
+    let same = || vec![with("a", 10), with("b", 10)];
+    assert!(folds(same(), 2) && folds(same(), 3) && folds(same(), 10));
+    assert!(!folds(same(), 0) && !folds(same(), 1) && !folds(same(), 11));
+    let different = || vec![with("a", 10), with("b", 20)];
+    assert!(folds(different(), 2) && folds(different(), 5) && folds(different(), 10));
+    assert!(!folds(different(), 3) && !folds(different(), 20));
+    // Quien no interviene no cuenta.
+    let components = vec![(with("a", 10), 1.0), (with("b", 3), 0.0)];
+    let mix = Composite::mix(components, Processing::MustMatch).unwrap();
+    assert!(mix.has_coherent_folds(10));
+    let sum = Composite::sum(vec![empty("a")]).unwrap();
+    assert!(!sum.has_coherent_folds(2));
+}
