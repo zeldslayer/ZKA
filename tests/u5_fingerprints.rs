@@ -47,3 +47,13 @@ fn a_corpus_without_documents_has_nothing_to_withdraw() {
     assert_eq!(empty.without_fingerprints(), empty);
     assert!(empty.without_fingerprints().manifest().is_some());
 }
+
+#[test]
+fn documents_cannot_be_compared_without_both_fingerprints() {
+    use zka_core::profile::DocumentComparison::Unverifiable;
+    let full = corpus(&["banana", "ab"]);
+    let bare = full.without_fingerprints();
+    assert_eq!(full.compare_documents(&bare), Unverifiable);
+    assert_eq!(bare.compare_documents(&full), Unverifiable);
+    assert_eq!(bare.compare_documents(&bare), Unverifiable);
+}

@@ -51,6 +51,8 @@ pub enum DocumentComparison {
         /// Están en el perfil y no en la referencia.
         added: u64,
     },
+    /// Alguno de los dos no conserva huellas.
+    Unverifiable,
 }
 
 /// Sumas de lo observado al leer cada documento.
@@ -293,7 +295,10 @@ impl CorpusProfile {
 
     /// Compara qué documentos tiene cada perfil, no cómo se procesaron.
     pub fn compare_documents(&self, reference: &Self) -> DocumentComparison {
-        match (excess(reference, self), excess(self, reference)) {
+        let (Some(own), Some(expected)) = (&self.manifest, &reference.manifest) else {
+            return DocumentComparison::Unverifiable;
+        };
+        match (excess(expected, own), excess(own, expected)) {
             (0, 0) => DocumentComparison::Same,
             (missing, added) => DocumentComparison::Different { missing, added },
         }
@@ -302,14 +307,9 @@ impl CorpusProfile {
 
 /// Ocurrencias de `one` que `other` no tiene. No desborda: la suma no supera
 /// los documentos de `one`.
-fn excess(one: &CorpusProfile, other: &CorpusProfile) -> u64 {
-    let in_other = |fingerprint| {
-        let manifest = other.manifest.iter();
-        manifest.flat_map(|m| m.get(fingerprint)).copied().sum()
-    };
-    one.manifest
-        .iter()
-        .flatten()
+fn excess(one: &BTreeMap<Fingerprint, u64>, other: &BTreeMap<Fingerprint, u64>) -> u64 {
+    let in_other = |fingerprint| other.get(fingerprint).copied().unwrap_or(0);
+    one.iter()
         .map(|(fingerprint, count)| count.saturating_sub(in_other(fingerprint)))
         .sum()
 }
