@@ -168,6 +168,8 @@ pub(super) fn select(connection: &Connection, id: i64) -> Result<Record, StoreEr
             },
         )
         .sql()?;
+    // Antes de leer las demás tablas: otra versión puede llenarlas de otro modo.
+    record.check_versions()?;
     record.rules = rows(
         connection,
         "SELECT grapheme, action FROM rule WHERE version = ?1 ORDER BY grapheme",

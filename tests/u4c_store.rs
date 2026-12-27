@@ -5,6 +5,7 @@
 mod common;
 
 use common::Folder;
+use rusqlite::Connection;
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
@@ -29,6 +30,11 @@ fn lines(text: &str) -> CorpusProfile {
         .add_lines(text.as_bytes(), options)
         .unwrap()
         .finish()
+}
+
+fn sql(path: &std::path::Path, statements: &str) {
+    let connection = Connection::open(path).unwrap();
+    connection.execute_batch(statements).unwrap();
 }
 
 /// El error, en texto, o `correcto`.
@@ -94,5 +100,57 @@ fn a_destination_with_a_leftover_journal_is_taken() {
         let expected = ["a.zka".to_owned(), format!("b.zka{suffix}")];
         assert_eq!(folder.names(), expected, "{suffix}");
         std::fs::remove_file(leftover).unwrap();
+    }
+}
+
+/// Un almacén con las versiones 1 y 2 de `a`, cerrado.
+fn two_versions(folder: &Folder) -> std::path::PathBuf {
+    let path = folder.file("a.zka");
+    let mut store = Store::create(&path).unwrap();
+    for text in ["ab\n", "cd\n"] {
+        store.publish("a", &lines(text)).unwrap();
+    }
+    path
+}
+
+#[test]
+fn a_backup_copies_versions_that_this_program_cannot_read() {
+    let folder = Folder::new();
+    let path = two_versions(&folder);
+    // Otro códec y, como cabe esperar de él, otra forma en sus filas.
+    sql(
+        &path,
+        "UPDATE version SET codec = 2 WHERE version = 1;
+         UPDATE manifest SET fingerprint = x'00' WHERE version =
+            (SELECT id FROM version WHERE version = 1);",
+    );
+    let store = Store::open(&path).unwrap();
+    assert!(said(store.load("a", 1)).starts_with("Incompatible"));
+    assert!(said(store.verify()).starts_with("Incompatible"));
+    let copy = folder.file("copia.zka");
+    assert_eq!(said(store.back_up(&copy)), "correcto");
+    let restored = Store::open(&copy).unwrap();
+    assert!(said(restored.load("a", 1)).starts_with("Incompatible"));
+    assert_eq!(restored.load("a", 2).unwrap(), lines("cd\n"));
+}
+
+#[test]
+fn a_corrupt_version_prevails_over_an_incompatible_one() {
+    for (incompatible, corrupt) in [(1, 2), (2, 1)] {
+        let folder = Folder::new();
+        let path = two_versions(&folder);
+        sql(
+            &path,
+            &format!(
+                "UPDATE version SET codec = 2 WHERE version = {incompatible};
+                 UPDATE version SET digest = zeroblob(32) WHERE version = {corrupt};"
+            ),
+        );
+        let store = Store::open(&path).unwrap();
+        let found = said(store.verify());
+        assert!(found.starts_with("Corrupt"), "{incompatible}: {found}");
+        let found = said(store.back_up(&folder.file("copia.zka")));
+        assert!(found.starts_with("Corrupt"), "{incompatible}: {found}");
+        assert_eq!(folder.names(), ["a.zka"]);
     }
 }

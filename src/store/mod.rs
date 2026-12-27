@@ -198,7 +198,8 @@ impl Store {
     }
 
     /// Comprueba la integridad de SQLite, las tablas y los nombres, y carga por
-    /// completo cada perfil.
+    /// completo cada perfil compatible. `Incompatible` solo se informa si todo
+    /// lo demás está bien.
     pub fn verify(&self) -> Result<(), StoreError> {
         let snapshot = self.connection.unchecked_transaction().sql()?;
         schema::check(&snapshot)?;
@@ -210,6 +211,7 @@ impl Store {
             )
             .sql()?;
         let mut versions = statement.query([]).sql()?;
+        let mut incompatible = Ok(());
         while let Some(row) = versions.next().sql()? {
             let name: String = row.get(0).sql()?;
             if valid_name(&name).ok() != Some(name) {
@@ -221,10 +223,14 @@ impl Store {
                 if row.get::<_, u32>(3).sql()? > last {
                     return Err(corrupt("una versión pasa de la última numerada"));
                 }
-                profile(&snapshot, id)?;
+                match profile(&snapshot, id) {
+                    Ok(_) => {}
+                    Err(error @ StoreError::Incompatible { .. }) => incompatible = Err(error),
+                    Err(error) => return Err(error),
+                }
             }
         }
-        Ok(())
+        incompatible
     }
 
     /// Copia coherente del almacén en un archivo que no existe. Se escribe
@@ -243,7 +249,11 @@ impl Store {
                 return Err(StoreError::Busy);
             }
         }
-        Self::open(&copy.0)?.verify()?;
+        match Self::open(&copy.0)?.verify() {
+            // Lo que este programa no lee también se respalda.
+            Ok(()) | Err(StoreError::Incompatible { .. }) => {}
+            Err(error) => return Err(error),
+        }
         copy.rename(destination)
     }
 
@@ -348,7 +358,6 @@ impl Drop for Temporary {
 /// El perfil de la versión de fila `id`, con todas las comprobaciones.
 fn profile(connection: &Connection, id: i64) -> Result<CorpusProfile, StoreError> {
     let record = rows::select(connection, id)?;
-    record.check_versions()?;
     if record.digest() != rows::digest(connection, id)? {
         return Err(corrupt("el contenido no coincide con su resumen"));
     }
