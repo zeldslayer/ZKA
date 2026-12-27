@@ -262,6 +262,22 @@ impl Dictionary {
         Ok(id)
     }
 
+    /// El diccionario de esos grafemas, numerados en su orden.
+    pub(crate) fn restore(grapheme_names: Vec<String>) -> Self {
+        let mut dictionary = Self::default();
+        for (id, name) in (0..).zip(grapheme_names) {
+            let name: Box<str> = name.into();
+            dictionary.ids.insert(name.clone(), id);
+            dictionary.names.push(name);
+        }
+        dictionary
+    }
+
+    /// Los grafemas en el orden de sus números.
+    pub(crate) fn names(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.names.iter().map(|name| &**name)
+    }
+
     /// Grafemas distintos vistos.
     pub(crate) fn len(&self) -> usize {
         self.names.len()
@@ -323,6 +339,27 @@ impl Tally {
     /// Ventanas de cada familia; nada si no se le sumó ningún conteo.
     pub(crate) fn windows(&self) -> impl Iterator<Item = u64> + '_ {
         self.tables.iter().map(|table| table.windows)
+    }
+
+    /// Los conteos con esos grafemas y, por familia, total de ventanas y entradas.
+    pub(crate) fn restore(graphemes: u64, tables: Vec<(u64, Vec<(Key, u64)>)>) -> Self {
+        let table = |(windows, entries): (u64, Vec<(Key, u64)>)| Table {
+            windows,
+            patterns: entries.into_iter().collect(),
+        };
+        Self {
+            graphemes,
+            tables: tables.into_iter().map(table).collect(),
+        }
+    }
+
+    /// Total de ventanas y entradas en orden de tupla, por familia.
+    pub(crate) fn tables(&self) -> impl Iterator<Item = (u64, Vec<(Key, u64)>)> + '_ {
+        self.tables.iter().map(|table| {
+            let mut entries: Vec<_> = table.patterns.iter().map(|(k, c)| (*k, *c)).collect();
+            entries.sort_unstable();
+            (table.windows, entries)
+        })
     }
 
     /// Patrones distintos sumando todas las familias.

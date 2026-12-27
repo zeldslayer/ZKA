@@ -5,19 +5,37 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 
-// ponytail: se retira cuando el almacén use el códec.
-#[allow(dead_code)]
 mod codec;
 mod error;
+mod record;
+mod rows;
 mod schema;
 
 pub use error::StoreError;
-use error::{storage, Sql};
+use error::{corrupt, storage, Sql};
+use record::Record;
+
+use crate::profile::CorpusProfile;
 
 /// Cuánto se espera a que otra conexión suelte el almacén.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Una versión guardada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// Nombre del corpus.
+    pub corpus: String,
+    /// Número de la versión, desde 1.
+    pub version: u32,
+    /// Documentos, con multiplicidad.
+    pub documents: u64,
+    /// Grafemas procesados (N).
+    pub graphemes: u64,
+    /// Particiones en que se reparten los documentos (K).
+    pub partitions: u32,
+}
 
 /// Un almacén abierto: una conexión SQLite.
 pub struct Store {
@@ -60,6 +78,81 @@ impl Store {
         Ok(store)
     }
 
+    /// Guarda el perfil como una versión nueva del corpus y devuelve su número.
+    pub fn publish(&mut self, corpus: &str, profile: &CorpusProfile) -> Result<u32, StoreError> {
+        let record = Record::of(profile);
+        let behavior = TransactionBehavior::Immediate;
+        let transaction = self.connection.transaction_with_behavior(behavior).sql()?;
+        let found = transaction
+            .query_row(
+                "SELECT id, last_version FROM corpus WHERE name = ?1",
+                [corpus],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, u32>(1)?)),
+            )
+            .optional()
+            .sql()?;
+        let (id, last) = match found {
+            Some(found) => found,
+            None => {
+                let statement = "INSERT INTO corpus(name, last_version) VALUES (?1, 0)";
+                transaction.execute(statement, [corpus]).sql()?;
+                (transaction.last_insert_rowid(), 0)
+            }
+        };
+        let version = last
+            .checked_add(1)
+            .ok_or_else(|| corrupt("no quedan números de versión"))?;
+        let statement = "UPDATE corpus SET last_version = ?2 WHERE id = ?1";
+        transaction.execute(statement, params![id, version]).sql()?;
+        rows::insert(&transaction, id, version, &record)?;
+        transaction.commit().sql()?;
+        Ok(version)
+    }
+
+    /// Todas las versiones, por nombre y número.
+    pub fn list(&self) -> Result<Vec<Entry>, StoreError> {
+        let snapshot = self.connection.unchecked_transaction().sql()?;
+        let mut statement = snapshot
+            .prepare(
+                "SELECT version.id, corpus.name, version.version, version.documents,
+                    version.partitions
+                 FROM version JOIN corpus ON corpus.id = version.corpus
+                 ORDER BY corpus.name, version.version",
+            )
+            .sql()?;
+        let mut versions = statement.query([]).sql()?;
+        let mut sizes = snapshot
+            .prepare("SELECT graphemes FROM part WHERE version = ?1")
+            .sql()?;
+        let mut entries = Vec::new();
+        while let Some(row) = versions.next().sql()? {
+            let mut graphemes = 0_u64;
+            let id: i64 = row.get(0).sql()?;
+            let mut parts = sizes.query([id]).sql()?;
+            while let Some(part) = parts.next().sql()? {
+                graphemes = graphemes
+                    .checked_add(u64::from_be_bytes(part.get(0).sql()?))
+                    .ok_or_else(|| corrupt("los totales no caben en 64 bits"))?;
+            }
+            entries.push(Entry {
+                corpus: row.get(1).sql()?,
+                version: row.get(2).sql()?,
+                documents: u64::from_be_bytes(row.get(3).sql()?),
+                graphemes,
+                partitions: row.get(4).sql()?,
+            });
+        }
+        Ok(entries)
+    }
+
+    /// El perfil publicado como esa versión del corpus.
+    pub fn load(&self, corpus: &str, version: u32) -> Result<CorpusProfile, StoreError> {
+        // Una transacción: todas las tablas se leen del mismo estado.
+        let snapshot = self.connection.unchecked_transaction().sql()?;
+        let id = find(&snapshot, corpus, version)?;
+        rows::select(&snapshot, id)?.profile()
+    }
+
     fn connect(path: &Path) -> Result<Self, StoreError> {
         // Sin `SQLITE_OPEN_URI` y con `./` delante, el nombre es siempre una ruta.
         let path = Path::new(".").join(path);
@@ -85,4 +178,12 @@ impl Store {
                 .pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()));
         update.sql()
     }
+}
+
+/// Fila de la versión.
+fn find(connection: &Connection, corpus: &str, version: u32) -> Result<i64, StoreError> {
+    let query = "SELECT version.id FROM version JOIN corpus ON corpus.id = version.corpus
+         WHERE corpus.name = ?1 AND version.version = ?2";
+    let found = connection.query_row(query, params![corpus, version], |row| row.get(0));
+    found.optional().sql()?.ok_or(StoreError::UnknownProfile)
 }

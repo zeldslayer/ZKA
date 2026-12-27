@@ -69,10 +69,10 @@ pub fn supports_cross_validation(folds: &[Fold]) -> bool {
 
 /// Lo guardado de una partición ocupada.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(super) struct Part {
-    pub(super) documents: u64,
-    pub(super) unique_documents: u64,
-    pub(super) tally: Tally,
+pub(crate) struct Part {
+    pub(crate) documents: u64,
+    pub(crate) unique_documents: u64,
+    pub(crate) tally: Tally,
 }
 
 impl Part {

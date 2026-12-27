@@ -95,6 +95,13 @@ impl Profile {
         self.rules.get(grapheme).copied().unwrap_or_default()
     }
 
+    /// Las reglas, con sus claves ya normalizadas, en orden de bytes.
+    pub(crate) fn rules(&self) -> impl ExactSizeIterator<Item = (&str, Action)> {
+        self.rules
+            .iter()
+            .map(|(key, action)| (key.as_str(), *action))
+    }
+
     /// Alguna regla une a los vecinos de un grafema eliminado.
     pub(crate) fn removes(&self) -> bool {
         self.rules.values().any(|action| *action == Action::Remove)

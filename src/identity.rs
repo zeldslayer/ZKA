@@ -31,6 +31,11 @@ impl Fingerprint {
         hasher.finish()
     }
 
+    /// La huella que tiene esos bytes.
+    pub(crate) fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
     /// Los 32 bytes del SHA-256.
     pub fn as_bytes(&self) -> &[u8; 32] {
         &self.0
