@@ -460,9 +460,20 @@ impl Accumulator {
     }
 
     /// Entrega lo contado y empieza de cero, sin olvidar el diccionario.
+    ///
+    /// Las tablas nuevas reservan lo que ocupó este documento, y no más: casi
+    /// todos se parecen al anterior y así no se redimensionan en cada uno.
     pub(crate) fn take(&mut self) -> Tally {
         self.recent.clear();
-        std::mem::replace(&mut self.tally, Tally::new(self.families.len()))
+        let reserved = |table: &Table| Table {
+            windows: 0,
+            patterns: HashMap::with_capacity_and_hasher(table.patterns.len(), Seeded::default()),
+        };
+        let next = Tally {
+            graphemes: 0,
+            tables: self.tally.tables.iter().map(reserved).collect(),
+        };
+        std::mem::replace(&mut self.tally, next)
     }
 
     pub(crate) fn into_dictionary(self) -> Dictionary {
@@ -506,6 +517,25 @@ mod tests {
         assert_eq!(dictionary.intern("c"), Err(CountOverflow));
         assert_eq!(dictionary.name(1), "b");
         assert_eq!(Dictionary::default().capacity, u64::from(u32::MAX));
+    }
+
+    /// Cuántos patrones caben sin redimensionar en la tabla del documento en curso.
+    fn reserved(accumulator: &Accumulator) -> usize {
+        accumulator.tally.tables[0].patterns.capacity()
+    }
+
+    #[test]
+    fn a_document_reserves_what_the_previous_one_used() {
+        let mut accumulator = Accumulator::new(&[Family::Unigrams]);
+        for number in 0..1000 {
+            accumulator.push(&number.to_string()).unwrap();
+        }
+        assert_eq!(accumulator.take().entries(), 1000);
+        assert!(reserved(&accumulator) >= 1000);
+        // Solo cuenta lo que ocupó el último: no arrastra el máximo.
+        accumulator.push("1").unwrap();
+        accumulator.take();
+        assert!((1..100).contains(&reserved(&accumulator)));
     }
 
     #[test]
