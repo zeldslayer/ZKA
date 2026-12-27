@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use super::error::{corrupt, Sql};
 use super::record::{Canonical, Record};
 use super::{check_number, find, next_version, profile, rows, valid_name, Store, StoreError};
-use crate::composite::{Component, Composite, Processing, Reference};
+use crate::composite::{normalized_weights, Component, Composite, Processing, Reference};
 
 /// Una versión de compuesto guardada.
 #[derive(Debug, Clone, PartialEq)]
@@ -173,6 +173,23 @@ pub(super) fn verify(
     Ok(())
 }
 
+/// Lo que se sabe de un compuesto sin leer sus corpus: que tiene componentes y
+/// que los pesos están o faltan según el modo y sirven para mezclar.
+fn check_weights(mixed: bool, entries: &[Entry]) -> Result<(), StoreError> {
+    if entries.is_empty() {
+        return Err(corrupt("un compuesto no tiene componentes"));
+    }
+    if entries.iter().any(|entry| entry.weight.is_some() != mixed) {
+        return Err(corrupt("los pesos no corresponden al modo"));
+    }
+    let weights = entries.iter().filter_map(|entry| entry.weight);
+    let weights: Vec<f64> = weights.map(f64::from_bits).collect();
+    if mixed && normalized_weights(&weights).is_err() {
+        return Err(corrupt("los pesos no sirven para mezclar"));
+    }
+    Ok(())
+}
+
 /// Un 0 o un 1 guardado; SQLite daría por cierto cualquier otro número.
 fn flag(stored: i64) -> Result<bool, StoreError> {
     match stored {
@@ -207,7 +224,7 @@ fn referenced(connection: &Connection, component: &Component) -> Result<i64, Sto
 fn components(connection: &Connection, id: i64) -> Result<Vec<(Reference, Entry)>, StoreError> {
     // Una fila que apunte a una versión inexistente deja campos nulos.
     let query = "SELECT component.version, component.weight, corpus.name, version.version,
-            version.digest
+            version.digest, corpus.last_version
         FROM component
         LEFT JOIN version ON version.id = component.version
         LEFT JOIN corpus ON corpus.id = version.corpus
@@ -224,10 +241,18 @@ fn components(connection: &Connection, id: i64) -> Result<Vec<(Reference, Entry)
                 corpus: row.get(2)?,
                 version: row.get(3)?,
             };
-            Ok((reference, entry))
+            Ok((reference, entry, row.get(5)?))
         })
         .sql()?;
-    found.collect::<rusqlite::Result<_>>().sql()
+    let found: Vec<(Reference, Entry, u32)> = found.collect::<rusqlite::Result<_>>().sql()?;
+    let checked = found.into_iter().map(|(reference, entry, last)| {
+        if valid_name(&reference.corpus).ok().as_ref() != Some(&reference.corpus) {
+            return Err(corrupt("hay un nombre de corpus no válido"));
+        }
+        check_number(reference.version, last)?;
+        Ok((reference, entry))
+    });
+    checked.collect()
 }
 
 /// Una versión de compuesto, comprobada contra su resumen.
@@ -244,6 +269,8 @@ fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
     if digest(mixed, differs, &entries) != stored {
         return Err(corrupt("el compuesto no coincide con su resumen"));
     }
+    // Antes que ningún corpus: uno incompatible no debe ocultar estos daños.
+    check_weights(mixed, &entries)?;
     let mut components = Vec::new();
     for (reference, entry) in references.into_iter().zip(&entries) {
         let profile = profile(connection, entry.corpus)?;
@@ -251,11 +278,10 @@ fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
         components.push((Component { reference, profile }, weight));
     }
     let composite = if mixed {
+        // Ya se comprobó que no falta ninguno.
         let weighted = components.into_iter();
-        let weighted = weighted.map(|(c, weight)| Some((c, weight?)));
-        let weighted = weighted
-            .collect::<Option<_>>()
-            .ok_or_else(|| corrupt("falta un peso en una mezcla"))?;
+        let weighted = weighted.filter_map(|(c, weight)| Some((c, weight?)));
+        let weighted = weighted.collect();
         let processing = if differs {
             Processing::MayDiffer
         } else {
@@ -263,9 +289,6 @@ fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
         };
         Composite::mix(weighted, processing)
     } else {
-        if components.iter().any(|(_, weight)| weight.is_some()) {
-            return Err(corrupt("hay un peso en una suma directa"));
-        }
         Composite::sum(components.into_iter().map(|(c, _)| c).collect())
     };
     let composite = composite.map_err(|error| corrupt(error.to_string()))?;

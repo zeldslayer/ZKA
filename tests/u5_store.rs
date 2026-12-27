@@ -392,3 +392,69 @@ fn copies_and_backups_keep_composites() {
     let restored = Store::open(&folder.file("respaldo.zka")).unwrap();
     assert_eq!(restored.load_composite("gemelos", 1).unwrap(), twins);
 }
+
+/// Una mezcla `m` en la que el corpus `es`, el primero que se cargaría, es
+/// incompatible y además hay un daño que se ve sin leer ningún corpus.
+#[track_caller]
+fn damage_behind_incompatibility(statements: &str, listed: bool) {
+    let (folder, path, mut store) = published();
+    store.publish_composite("m", &mix()).unwrap();
+    drop(store);
+    tamper(&path, "UPDATE version SET codec = 9 WHERE id = 1");
+    tamper(&path, statements);
+    let store = Store::open(&path).unwrap();
+    let corrupt = |found: Result<(), StoreError>| {
+        assert!(
+            matches!(found, Err(StoreError::Corrupt { .. })),
+            "{statements}: {found:?}"
+        );
+    };
+    corrupt(store.load_composite("m", 1).map(drop));
+    corrupt(store.verify());
+    corrupt(store.back_up(&folder.file("copia.zka")));
+    if listed {
+        corrupt(store.list_composites().map(drop));
+    }
+}
+
+#[test]
+fn damage_is_not_hidden_by_an_incompatible_corpus() {
+    let all = |es: Option<f64>, en: Option<f64>, mixed| {
+        let value =
+            |w: Option<f64>| w.map_or("NULL".into(), |w| format!("x'{:016x}'", w.to_bits()));
+        let change = format!(
+            "UPDATE component SET weight = {} WHERE version = 1;
+             UPDATE component SET weight = {} WHERE version = 2;",
+            value(es),
+            value(en)
+        );
+        resealed(&change, mixed, false, es, en)
+    };
+    let weights = [
+        (Some(0.7), None),
+        (Some(0.7), Some(f64::NAN)),
+        (Some(0.7), Some(-1.0)),
+        (Some(0.7), Some(f64::INFINITY)),
+        (Some(0.0), Some(0.0)),
+    ];
+    for (es, en) in weights {
+        damage_behind_incompatibility(&all(es, en, true), false);
+    }
+    // Una suma con pesos.
+    let change = "UPDATE composite_version SET mixed = 0;";
+    let summed = resealed(change, false, false, Some(0.7), Some(0.3));
+    damage_behind_incompatibility(&summed, false);
+    // Sin componentes.
+    let empty = canonical(true, false, vec![]);
+    let hex: String = empty.iter().map(|b| format!("{b:02x}")).collect();
+    let statements =
+        format!("DELETE FROM component; UPDATE composite_version SET digest = x'{hex}';");
+    damage_behind_incompatibility(&statements, false);
+    // El nombre y el número del corpus referido, también al listar.
+    for statements in [
+        "UPDATE corpus SET name = ' en' WHERE name = 'en'",
+        "UPDATE corpus SET last_version = 0 WHERE name = 'en'",
+    ] {
+        damage_behind_incompatibility(statements, true);
+    }
+}

@@ -455,14 +455,30 @@ fn sorted(members: impl Iterator<Item = Member>) -> Result<Vec<Member>, Composit
     Ok(members)
 }
 
-/// Normaliza los pesos dados. Dividirlos antes por el mayor evita que su suma
-/// desborde y conserva los muy pequeños cuando todos lo son.
+/// Normaliza los pesos de los miembros de una mezcla.
 fn normalize(members: &mut [Member]) -> Result<(), CompositeError> {
-    let usable = |given: f64| given.is_finite() && given >= 0.0;
-    let given = |member: &Member| member.given.unwrap_or_default();
-    let largest = members
+    let given: Vec<f64> = members.iter().filter_map(|member| member.given).collect();
+    let normalized = normalized_weights(&given).map_err(|invalid| match invalid {
+        Some(at) => CompositeError::InvalidWeight(members[at].component.reference.clone()),
+        None => CompositeError::NoPositiveWeight,
+    })?;
+    for (member, weight) in members.iter_mut().zip(normalized) {
+        member.weight = Some(weight);
+    }
+    Ok(())
+}
+
+/// Los pesos normalizados; si no valen, la posición del primero que no sirve o
+/// nada si ninguno es positivo. Solo depende de los pesos, así que el almacén
+/// los comprueba antes de leer ningún corpus.
+///
+/// Dividirlos antes por el mayor evita que su suma desborde y conserva los muy
+/// pequeños cuando todos lo son.
+pub(crate) fn normalized_weights(given: &[f64]) -> Result<Vec<f64>, Option<usize>> {
+    let usable = |weight: f64| weight.is_finite() && weight >= 0.0;
+    let largest = given
         .iter()
-        .map(given)
+        .copied()
         .filter(|weight| usable(*weight))
         .fold(0.0, f64::max);
     // Sin ningún peso positivo nada se divide: el total queda en cero.
@@ -473,25 +489,23 @@ fn normalize(members: &mut [Member]) -> Result<(), CompositeError> {
             0.0
         }
     };
-    let total = sum(members.iter().map(|m| scaled(given(m))).collect());
-    for member in members.iter_mut() {
-        let weight = given(member);
+    let total = sum(given.iter().map(|weight| scaled(*weight)).collect());
+    let normalized = given.iter().enumerate().map(|(at, &weight)| {
         let normalized = if weight > 0.0 {
             scaled(weight) / total
         } else {
             0.0
         };
         if !usable(weight) || (weight > 0.0 && normalized < f64::MIN_POSITIVE) {
-            return Err(CompositeError::InvalidWeight(
-                member.component.reference.clone(),
-            ));
+            return Err(Some(at));
         }
-        member.weight = Some(normalized);
-    }
+        Ok(normalized)
+    });
+    let normalized = normalized.collect::<Result<Vec<_>, _>>()?;
     if total == 0.0 {
-        return Err(CompositeError::NoPositiveWeight);
+        return Err(None);
     }
-    Ok(())
+    Ok(normalized)
 }
 
 /// Una familia de unos conteos exactos.
