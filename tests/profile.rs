@@ -325,6 +325,32 @@ fn the_entry_limit_applies_to_the_whole_profile() {
     assert_eq!(found, "0: TooManyEntries { max_entries: 2 }");
 }
 
+/// Los errores son los de `analyze`, aunque la primera lectura vea otro antes.
+#[test]
+fn errors_are_those_of_analyze() {
+    let limits = Limits {
+        max_grapheme_bytes: 9,
+        max_entries: 2,
+    };
+    let zwj = "a".to_owned() + &"\u{200d}".repeat(10);
+    let many_then_invalid = [&b"abcdef"[..], &[b'x'; 100_000], b"\xFF"].concat();
+    for bytes in [&many_then_invalid[..], zwj.as_bytes(), b"abc\xF0"] {
+        let expected = zka_core::import::analyze(
+            [(bytes, OPTIONS)],
+            &Profile::default(),
+            &configuration().families,
+            &limits,
+        )
+        .unwrap_err();
+        let found = failure(CorpusProfile::build(
+            configuration(),
+            [source(bytes)],
+            &limits,
+        ));
+        assert_eq!(found, format!("0: {:?}", expected.cause));
+    }
+}
+
 /// El límite de grafema también detiene la primera lectura.
 #[test]
 fn the_grapheme_limit_stops_an_endless_source() {
