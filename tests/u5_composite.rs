@@ -4,7 +4,7 @@
 mod u5_common;
 
 use u5_common::*;
-use zka_core::composite::{Composite, Processing};
+use zka_core::composite::{Composite, CompositeError, Processing};
 use zka_core::statistics::Family;
 
 fn half_and_half() -> Composite {
@@ -99,4 +99,46 @@ fn repeating_documents_in_a_corpus_changes_no_bit_of_a_mix() {
             assert_eq!(bits(&repeated, family), bits(&once, family), "{copies}");
         }
     }
+}
+
+/// Los pesos normalizados de `es` y `en` con esos pesos dados.
+fn weights(es_weight: f64, en_weight: f64) -> Result<(f64, f64), CompositeError> {
+    let components = vec![(es(), es_weight), (en(), en_weight)];
+    let mix = Composite::mix(components, Processing::MustMatch)?;
+    let [en, es] = mix.members() else {
+        panic!("dos miembros");
+    };
+    assert_eq!(es.given().map(f64::to_bits), Some(es_weight.to_bits()));
+    Ok((es.weight().unwrap(), en.weight().unwrap()))
+}
+
+#[test]
+fn weights_are_normalized_without_overflowing() {
+    for (one, other) in [(7.0, 3.0), (0.7, 0.3)] {
+        let (es, en) = weights(one, other).unwrap();
+        assert!((es - 0.7).abs() <= 0.7 * 1e-15, "{es}");
+        assert!((en - 0.3).abs() <= 0.3 * 1e-15, "{en}");
+    }
+    assert_eq!(weights(1e308, 1e308), Ok((0.5, 0.5)));
+    assert_eq!(weights(5e-324, 5e-324), Ok((0.5, 0.5)));
+    let (es, en) = weights(-0.0, 1.0).unwrap();
+    assert_eq!((es.to_bits(), en), (0.0_f64.to_bits(), 1.0));
+}
+
+#[test]
+fn unusable_weights_are_refused() {
+    let invalid = |name| Err(CompositeError::InvalidWeight(reference(name)));
+    assert_eq!(weights(1.0, 5e-324), invalid("en"));
+    for weight in [f64::NAN, -1.0, f64::INFINITY] {
+        assert_eq!(weights(weight, 1.0), invalid("es"), "{weight}");
+        // Manda la primera referencia, no el orden en que se dieron.
+        assert_eq!(weights(weight, weight), invalid("en"), "{weight}");
+    }
+    assert_eq!(weights(0.0, 0.0), Err(CompositeError::NoPositiveWeight));
+    assert_eq!(weights(-0.0, 0.0), Err(CompositeError::NoPositiveWeight));
+    let nothing = Composite::mix(vec![], Processing::MustMatch);
+    assert_eq!(nothing, Err(CompositeError::NoComponents));
+    assert_eq!(Composite::sum(vec![]), Err(CompositeError::NoComponents));
+    let message = CompositeError::InvalidWeight(reference("en")).to_string();
+    assert_eq!(message, "el peso de «en» (versión 1) no es válido");
 }

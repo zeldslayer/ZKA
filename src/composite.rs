@@ -1,9 +1,12 @@
 //! Corpus compuestos: varios perfiles leídos como uno (METRICS §2).
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use crate::profile::CorpusProfile;
-use crate::statistics::{Counts, Family, Pattern, Ratio, Unavailable, WrongPatternLength};
+use crate::statistics::{
+    CountOverflow, Counts, Family, Pattern, Ratio, Unavailable, WrongPatternLength,
+};
 
 /// Un corpus guardado: nombre y versión.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -101,9 +104,35 @@ pub struct Rates {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CompositeError {
+    /// No hay ningún componente.
+    NoComponents,
+    /// El peso no es finito, es negativo o es tan pequeño frente al mayor que
+    /// no se puede normalizar.
+    InvalidWeight(Reference),
+    /// Ningún peso es positivo.
+    NoPositiveWeight,
     /// Los totales de la suma directa no caben en 64 bits.
     CountOverflow,
 }
+
+impl fmt::Display for Reference {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "«{}» (versión {})", self.corpus, self.version)
+    }
+}
+
+impl fmt::Display for CompositeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoComponents => f.write_str("no hay ningún corpus que componer"),
+            Self::InvalidWeight(reference) => write!(f, "el peso de {reference} no es válido"),
+            Self::NoPositiveWeight => f.write_str("ningún peso es positivo"),
+            Self::CountOverflow => CountOverflow.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for CompositeError {}
 
 /// Varios corpus leídos como uno. No cambia una vez creado.
 #[derive(Debug, Clone, PartialEq)]
@@ -122,7 +151,7 @@ impl Composite {
             given: None,
             weight: None,
         };
-        let mut members = sorted(components.into_iter().map(member));
+        let mut members = sorted(components.into_iter().map(member))?;
         let counts: Vec<&Counts> = members
             .iter()
             .map(|member| member.component.profile.counts())
@@ -151,14 +180,15 @@ impl Composite {
         components: Vec<(Component, f64)>,
         _processing: Processing,
     ) -> Result<Self, CompositeError> {
-        let total: f64 = components.iter().map(|(_, weight)| *weight).sum();
         let member = |(component, given): (Component, f64)| Member {
             component,
             given: Some(given),
-            weight: Some(given / total),
+            weight: None,
         };
+        let mut members = sorted(components.into_iter().map(member))?;
+        normalize(&mut members)?;
         Ok(Self {
-            members: sorted(components.into_iter().map(member)),
+            members,
             counts: None,
         })
     }
@@ -264,10 +294,54 @@ impl Rates {
     }
 }
 
-fn sorted(members: impl Iterator<Item = Member>) -> Vec<Member> {
+/// Los miembros por referencia, que es el orden de los errores y las
+/// advertencias; ningún resultado depende de él.
+fn sorted(members: impl Iterator<Item = Member>) -> Result<Vec<Member>, CompositeError> {
     let mut members: Vec<Member> = members.collect();
+    if members.is_empty() {
+        return Err(CompositeError::NoComponents);
+    }
     members.sort_by(|one, other| one.component.reference.cmp(&other.component.reference));
-    members
+    Ok(members)
+}
+
+/// Normaliza los pesos dados. Dividirlos antes por el mayor evita que su suma
+/// desborde y conserva los muy pequeños cuando todos lo son.
+fn normalize(members: &mut [Member]) -> Result<(), CompositeError> {
+    let usable = |given: f64| given.is_finite() && given >= 0.0;
+    let given = |member: &Member| member.given.unwrap_or_default();
+    let largest = members
+        .iter()
+        .map(given)
+        .filter(|weight| usable(*weight))
+        .fold(0.0, f64::max);
+    // Sin ningún peso positivo nada se divide: el total queda en cero.
+    let scaled = |weight: f64| {
+        if usable(weight) && weight > 0.0 {
+            weight / largest
+        } else {
+            0.0
+        }
+    };
+    let total = sum(members.iter().map(|m| scaled(given(m))).collect());
+    for member in members.iter_mut() {
+        let weight = given(member);
+        let normalized = if weight > 0.0 {
+            scaled(weight) / total
+        } else {
+            0.0
+        };
+        if !usable(weight) || (weight > 0.0 && normalized < f64::MIN_POSITIVE) {
+            return Err(CompositeError::InvalidWeight(
+                member.component.reference.clone(),
+            ));
+        }
+        member.weight = Some(normalized);
+    }
+    if total == 0.0 {
+        return Err(CompositeError::NoPositiveWeight);
+    }
+    Ok(())
 }
 
 /// Una familia de unos conteos exactos.
