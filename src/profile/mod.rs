@@ -3,17 +3,19 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read};
 
+mod builder;
 mod partition;
 
-pub use partition::PartitionCount;
+use builder::ProfileBuilder;
+use partition::Part;
+pub use partition::{PartitionCount, PartitionSummary};
 
 use crate::corpus;
-use crate::identity::{Fingerprint, Hasher};
+use crate::identity::Fingerprint;
 use crate::import::{
-    analyze_document, measure, AnalysisError, DocumentReport, Encoding, ImportError, Invisible,
-    Limits, Options,
+    AnalysisError, DocumentReport, Encoding, ImportError, Invisible, Limits, Options,
 };
-use crate::statistics::{Accumulator, Counts, Family};
+use crate::statistics::{Counts, Dictionary, Family};
 
 /// Con qué se calcula un perfil.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -98,6 +100,9 @@ pub struct CorpusProfile {
     configuration: Configuration,
     partition_count: PartitionCount,
     counts: Counts,
+    dictionary: Dictionary,
+    /// Solo las particiones con algún documento.
+    parts: BTreeMap<u32, Part>,
     documents: u64,
     manifest: BTreeMap<Fingerprint, u64>,
     observations: Observations,
@@ -114,18 +119,8 @@ impl CorpusProfile {
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
-        let mut configuration = configuration;
-        configuration.families.sort_unstable();
-        configuration.families.dedup();
-        let empty = Self {
-            counts: Accumulator::new(&configuration.families).finish(),
-            configuration,
-            partition_count: PartitionCount::default(),
-            documents: 0,
-            manifest: BTreeMap::new(),
-            observations: Observations::default(),
-        };
-        empty.extended(sources, limits)
+        let builder = ProfileBuilder::new(configuration, PartitionCount::default(), *limits);
+        builder.add_all(sources)
     }
 
     /// Un perfil nuevo con estos documentos además de los actuales; `self` no
@@ -139,65 +134,7 @@ impl CorpusProfile {
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
-        let mut profile = self.clone();
-        let mut accumulator =
-            Accumulator::resume(std::mem::take(&mut profile.counts)).map_err(|_| {
-                AnalysisError {
-                    document: 0,
-                    cause: ImportError::CountOverflow,
-                }
-            })?;
-        for (document, source) in sources.into_iter().enumerate() {
-            profile
-                .add(source, limits, &mut accumulator)
-                .map_err(|cause| AnalysisError { document, cause })?;
-        }
-        profile.counts = accumulator.finish();
-        Ok(profile)
-    }
-
-    /// La serialización de la huella exige la longitud antes del contenido: la
-    /// primera lectura mide y la segunda cuenta y calcula la huella a la vez. Si
-    /// hay varios motivos de fallo, mandan los que ya ve la primera.
-    fn add<F, R>(
-        &mut self,
-        mut source: Source<F>,
-        limits: &Limits,
-        accumulator: &mut Accumulator,
-    ) -> Result<(), ImportError>
-    where
-        F: FnMut() -> io::Result<R>,
-        R: Read,
-    {
-        let mut open = || (source.open)().map_err(ImportError::Read);
-        let length = measure(open()?, &source.options, limits)?;
-        let mut hasher = Hasher::new(1);
-        hasher.start_segment(length);
-        let mut found = 0;
-        let processing = &self.configuration.processing;
-        let report = analyze_document(
-            open()?,
-            &source.options,
-            processing,
-            limits,
-            accumulator,
-            |c| {
-                found += c.len_utf8() as u64;
-                hasher.update(c.encode_utf8(&mut [0; 4]));
-            },
-        )?;
-        if found != length {
-            return Err(ImportError::SourceChanged);
-        }
-        // Un documento que no añade nada no llega a comprobar el total heredado.
-        if accumulator.entries() > limits.max_entries {
-            return Err(ImportError::TooManyEntries {
-                max_entries: limits.max_entries,
-            });
-        }
-        self.observations.add(report)?;
-        increment(&mut self.documents)?;
-        increment(self.manifest.entry(hasher.finish()).or_default())
+        ProfileBuilder::extending(self, *limits).add_all(sources)
     }
 
     /// Configuración con la que se calculó.
@@ -208,6 +145,17 @@ impl CorpusProfile {
     /// Particiones en que se reparten los documentos (K).
     pub fn partition_count(&self) -> PartitionCount {
         self.partition_count
+    }
+
+    /// Lo que hay en una partición; `None` si `index` no es menor que K.
+    pub fn partition(&self, index: u32) -> Option<PartitionSummary> {
+        (index < self.partition_count.get()).then(|| {
+            let families = &self.configuration.families;
+            match self.parts.get(&index) {
+                Some(part) => part.summary(families),
+                None => Part::default().summary(families),
+            }
+        })
     }
 
     /// Conteos sumados de todos los documentos.

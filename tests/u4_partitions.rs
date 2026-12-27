@@ -3,7 +3,7 @@
 use std::io;
 
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
-use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, Source};
+use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, PartitionSummary, Source};
 use zka_core::statistics::Family;
 
 const OPTIONS: Options = Options {
@@ -52,4 +52,36 @@ fn a_partition_count_goes_from_one_to_65536() {
         );
     }
     assert_eq!(table().partition_count(), PartitionCount::default());
+}
+
+fn summary(
+    documents: u64,
+    unique_documents: u64,
+    graphemes: u64,
+    unigrams: u64,
+    bigrams: u64,
+) -> PartitionSummary {
+    PartitionSummary {
+        documents,
+        unique_documents,
+        graphemes,
+        windows: [(Family::Unigrams, unigrams), (Family::Bigrams, bigrams)].into(),
+    }
+}
+
+#[test]
+fn each_document_falls_in_the_partition_of_its_fingerprint() {
+    let profile = table();
+    for index in 0..256 {
+        let expected = match index {
+            22 => summary(1, 1, 6, 6, 5),
+            158 => summary(2, 1, 4, 4, 2),
+            208 => summary(1, 1, 2, 2, 1),
+            _ => summary(0, 0, 0, 0, 0),
+        };
+        assert_eq!(profile.partition(index), Some(expected), "{index}");
+    }
+    assert_eq!(profile.partition(256), None);
+    let empty = build(&[""]);
+    assert_eq!(empty.partition(214), Some(summary(1, 1, 0, 0, 0)));
 }

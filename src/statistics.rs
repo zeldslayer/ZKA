@@ -222,7 +222,7 @@ pub fn count(corpus: &ProcessedCorpus, families: &[Family]) -> Result<Counts, Co
 }
 
 /// Diccionario reversible de grafemas (D-064): cada uno distinto tiene un número.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Dictionary {
     ids: HashMap<Box<str>, u32>,
     names: Vec<Box<str>>,
@@ -262,95 +262,183 @@ impl Dictionary {
     pub(crate) fn name(&self, id: u32) -> &str {
         &self.names[id as usize]
     }
+
+    /// Renumera en el orden de los grafemas, para que dos diccionarios con los
+    /// mismos sean iguales. Devuelve el número nuevo de cada número anterior.
+    pub(crate) fn canonicalize(&mut self) -> Vec<u32> {
+        let mut order: Vec<u32> = (0..).take(self.names.len()).collect();
+        order.sort_unstable_by_key(|id| &self.names[*id as usize]);
+        let mut renamed = vec![0; order.len()];
+        let mut names = Vec::with_capacity(order.len());
+        for (new, old) in (0..).zip(order) {
+            renamed[old as usize] = new;
+            names.push(std::mem::take(&mut self.names[old as usize]));
+        }
+        for id in self.ids.values_mut() {
+            *id = renamed[*id as usize];
+        }
+        self.names = names;
+        renamed
+    }
 }
 
 /// Identificadores de un patrón; las posiciones que la familia no usa valen 0.
 pub(crate) type Key = [u32; 3];
 
 /// Conteo de una familia con identificadores en lugar de grafemas.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Table {
-    family: Family,
     windows: u64,
     patterns: HashMap<Key, u64>,
 }
 
-impl Table {
-    /// Patrón de la ventana que termina en el último grafema de `recent`, si cabe.
-    fn pattern_ending(&self, recent: &VecDeque<u32>) -> Option<Key> {
-        let start = recent.len().checked_sub(self.family.span()?)?;
-        let last = recent.len() - 1;
-        Some(match self.family {
-            Family::Unigrams => [recent[last], 0, 0],
-            Family::Bigrams | Family::Skipgrams(_) => [recent[start], recent[last], 0],
-            Family::Trigrams => [recent[start], recent[start + 1], recent[last]],
-        })
+/// Conteos con identificadores: grafemas y una tabla por familia, en el orden de
+/// las familias de quien los crea.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Tally {
+    graphemes: u64,
+    tables: Vec<Table>,
+}
+
+impl Tally {
+    fn new(families: usize) -> Self {
+        Self {
+            graphemes: 0,
+            tables: vec![Table::default(); families],
+        }
     }
+
+    pub(crate) fn graphemes(&self) -> u64 {
+        self.graphemes
+    }
+
+    /// Ventanas de cada familia; nada si no se le sumó ningún conteo.
+    pub(crate) fn windows(&self) -> impl Iterator<Item = u64> + '_ {
+        self.tables.iter().map(|table| table.windows)
+    }
+
+    /// Patrones distintos sumando todas las familias.
+    pub(crate) fn entries(&self) -> usize {
+        self.tables.iter().map(|table| table.patterns.len()).sum()
+    }
+
+    /// Suma otros conteos de las mismas familias. Devuelve los patrones nuevos.
+    pub(crate) fn add(&mut self, other: Self) -> Result<usize, CountOverflow> {
+        let before = self.entries();
+        self.tables.resize_with(other.tables.len(), Table::default);
+        self.graphemes = sum(self.graphemes, other.graphemes)?;
+        for (table, added) in self.tables.iter_mut().zip(other.tables) {
+            table.windows = sum(table.windows, added.windows)?;
+            for (key, count) in added.patterns {
+                let total = table.patterns.entry(key).or_default();
+                *total = sum(*total, count)?;
+            }
+        }
+        Ok(self.entries() - before)
+    }
+
+    /// Cambia cada identificador por el que indica `renamed`.
+    pub(crate) fn rename(&mut self, families: &[Family], renamed: &[u32]) {
+        for (table, family) in self.tables.iter_mut().zip(families) {
+            let length = family.pattern_length();
+            table.patterns = std::mem::take(&mut table.patterns)
+                .into_iter()
+                .map(|(mut key, count)| {
+                    for id in &mut key[..length] {
+                        *id = renamed[*id as usize];
+                    }
+                    (key, count)
+                })
+                .collect();
+        }
+    }
+}
+
+/// Los conteos públicos de la suma de `tallies`.
+pub(crate) fn materialize<'a>(
+    dictionary: &Dictionary,
+    families: &[Family],
+    tallies: impl IntoIterator<Item = &'a Tally>,
+) -> Result<Counts, CountOverflow> {
+    let mut total = Tally::new(families.len());
+    for tally in tallies {
+        total.add(tally.clone())?;
+    }
+    let families = families
+        .iter()
+        .zip(total.tables)
+        .map(|(family, table)| {
+            let length = family.pattern_length();
+            let patterns = table.patterns.into_iter().map(|(key, count)| {
+                let names = key[..length].iter().map(|id| dictionary.name(*id).into());
+                (names.collect(), count)
+            });
+            let counted = FamilyCounts {
+                windows: table.windows,
+                patterns: patterns.collect(),
+            };
+            (*family, counted)
+        })
+        .collect();
+    Ok(Counts {
+        graphemes: total.graphemes,
+        families,
+    })
+}
+
+/// Patrón de la ventana que termina en el último grafema de `recent`, si cabe.
+fn pattern_ending(family: Family, recent: &VecDeque<u32>) -> Option<Key> {
+    let start = recent.len().checked_sub(family.span()?)?;
+    let last = recent.len() - 1;
+    Some(match family {
+        Family::Unigrams => [recent[last], 0, 0],
+        Family::Bigrams | Family::Skipgrams(_) => [recent[start], recent[last], 0],
+        Family::Trigrams => [recent[start], recent[start + 1], recent[last]],
+    })
 }
 
 /// Contador grafema a grafema. Único lugar del núcleo donde se forman ventanas.
 pub(crate) struct Accumulator {
     dictionary: Dictionary,
-    graphemes: u64,
-    tables: Vec<Table>,
+    /// Ordenadas y sin repetir.
+    families: Vec<Family>,
+    tally: Tally,
     /// Últimos grafemas del tramo en curso, los que aún pueden iniciar una ventana.
     recent: VecDeque<u32>,
     /// Ventana más larga entre las familias solicitadas.
     longest_span: usize,
+    /// Patrones ya guardados fuera, que también ocupan `max_entries`.
+    pub(crate) stored: usize,
 }
 
 impl Accumulator {
     pub(crate) fn new(families: &[Family]) -> Self {
-        let families: BTreeSet<Family> = families.iter().copied().collect();
-        let longest_span = families.iter().filter_map(|f| f.span()).max();
-        let tables = families
-            .into_iter()
-            .map(|family| Table {
-                family,
-                windows: 0,
-                patterns: HashMap::new(),
-            })
-            .collect();
-        Self {
-            dictionary: Dictionary::default(),
-            graphemes: 0,
-            tables,
-            recent: VecDeque::new(),
-            longest_span: longest_span.unwrap_or(1),
-        }
+        Self::resume(families, Dictionary::default())
     }
 
-    /// Sigue contando sobre unos conteos ya hechos, al inicio de un tramo.
-    pub(crate) fn resume(counts: Counts) -> Result<Self, CountOverflow> {
-        let families: Vec<_> = counts.families.keys().copied().collect();
-        let mut accumulator = Self::new(&families);
-        accumulator.graphemes = counts.graphemes;
-        for (table, counted) in accumulator
-            .tables
-            .iter_mut()
-            .zip(counts.families.into_values())
-        {
-            table.windows = counted.windows;
-            for (pattern, count) in counted.patterns {
-                let mut key = Key::default();
-                for (id, grapheme) in key.iter_mut().zip(&pattern) {
-                    *id = accumulator.dictionary.intern(grapheme)?;
-                }
-                table.patterns.insert(key, count);
-            }
+    /// Cuenta desde cero con un diccionario ya empezado.
+    pub(crate) fn resume(families: &[Family], dictionary: Dictionary) -> Self {
+        let families: BTreeSet<Family> = families.iter().copied().collect();
+        let longest_span = families.iter().filter_map(|f| f.span()).max();
+        Self {
+            dictionary,
+            tally: Tally::new(families.len()),
+            families: families.into_iter().collect(),
+            recent: VecDeque::new(),
+            longest_span: longest_span.unwrap_or(1),
+            stored: 0,
         }
-        Ok(accumulator)
     }
 
     pub(crate) fn push(&mut self, grapheme: &str) -> Result<(), CountOverflow> {
-        increment(&mut self.graphemes)?;
+        increment(&mut self.tally.graphemes)?;
         let id = self.dictionary.intern(grapheme)?;
         if self.recent.len() == self.longest_span {
             self.recent.pop_front();
         }
         self.recent.push_back(id);
-        for table in &mut self.tables {
-            if let Some(pattern) = table.pattern_ending(&self.recent) {
+        for (family, table) in self.families.iter().zip(&mut self.tally.tables) {
+            if let Some(pattern) = pattern_ending(*family, &self.recent) {
                 increment(&mut table.windows)?;
                 increment(table.patterns.entry(pattern).or_default())?;
             }
@@ -363,39 +451,33 @@ impl Accumulator {
         self.recent.clear();
     }
 
-    /// Patrones distintos de todas las familias más los grafemas de la ventana en curso.
+    /// Patrones guardados, patrones en curso y grafemas de la ventana en curso.
     pub(crate) fn entries(&self) -> usize {
-        let patterns: usize = self.tables.iter().map(|t| t.patterns.len()).sum();
-        patterns + self.recent.len()
+        self.stored + self.tally.entries() + self.recent.len()
+    }
+
+    /// Entrega lo contado y empieza de cero, sin olvidar el diccionario.
+    pub(crate) fn take(&mut self) -> Tally {
+        self.recent.clear();
+        std::mem::replace(&mut self.tally, Tally::new(self.families.len()))
+    }
+
+    pub(crate) fn into_dictionary(self) -> Dictionary {
+        self.dictionary
     }
 
     pub(crate) fn finish(self) -> Counts {
-        let dictionary = self.dictionary;
-        let families = self
-            .tables
-            .into_iter()
-            .map(|table| {
-                let length = table.family.pattern_length();
-                let patterns = table.patterns.into_iter().map(|(key, count)| {
-                    let names = key[..length].iter().map(|id| dictionary.name(*id).into());
-                    (names.collect(), count)
-                });
-                let counted = FamilyCounts {
-                    windows: table.windows,
-                    patterns: patterns.collect(),
-                };
-                (table.family, counted)
-            })
-            .collect();
-        Counts {
-            graphemes: self.graphemes,
-            families,
-        }
+        materialize(&self.dictionary, &self.families, [&self.tally])
+            .expect("una sola suma desde cero no desborda")
     }
 }
 
+fn sum(one: u64, other: u64) -> Result<u64, CountOverflow> {
+    one.checked_add(other).ok_or(CountOverflow)
+}
+
 fn increment(counter: &mut u64) -> Result<(), CountOverflow> {
-    *counter = counter.checked_add(1).ok_or(CountOverflow)?;
+    *counter = sum(*counter, 1)?;
     Ok(())
 }
 
