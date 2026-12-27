@@ -259,7 +259,13 @@ impl Store {
             Ok(()) | Err(StoreError::Incompatible { .. }) => {}
             Err(error) => return Err(error),
         }
-        copy.rename(destination)
+        copy.rename(destination)?;
+        // No está hecho hasta que se abre por su nombre definitivo.
+        if let Err(error) = Self::open(destination) {
+            let _ = fs::remove_file(destination);
+            return Err(error);
+        }
+        Ok(())
     }
 
     fn wait_when_busy(&self, timeout: Duration) -> Result<(), StoreError> {

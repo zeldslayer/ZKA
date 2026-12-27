@@ -227,3 +227,22 @@ fn a_constraint_broken_by_tampered_rows_is_corrupt() {
     let found = said(store.publish("a", &lines("cd\n")));
     assert!(found.starts_with("Corrupt"), "{found}");
 }
+
+/// SQLite no abre rutas de más de 512 bytes, que el sistema sí admite. El
+/// temporal, de nombre corto, todavía cabe.
+#[test]
+fn nothing_is_left_at_a_path_that_cannot_be_opened() {
+    let folder = Folder::new();
+    let mut store = Store::create(&folder.file("a.zka")).unwrap();
+    store.publish("a", &lines("ab\n")).unwrap();
+    let deep = folder.file(&"d".repeat(150)).join("d".repeat(150));
+    std::fs::create_dir_all(&deep).unwrap();
+    let destination = deep.join("n".repeat(200));
+    for found in [
+        said(store.back_up(&destination)),
+        said(Store::create(&destination)),
+    ] {
+        assert!(found.starts_with("Storage"), "{found}");
+        assert_eq!(std::fs::read_dir(&deep).unwrap().count(), 0, "{found}");
+    }
+}
