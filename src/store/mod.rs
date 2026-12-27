@@ -103,7 +103,7 @@ impl Store {
         let mut statement = snapshot
             .prepare(
                 "SELECT version.id, corpus.name, version.version, version.documents,
-                    version.partitions
+                    version.partitions, corpus.last_version
                  FROM version JOIN corpus ON corpus.id = version.corpus
                  ORDER BY corpus.name, version.version",
             )
@@ -124,6 +124,7 @@ impl Store {
             if documents != u64::from_be_bytes(row.get(3).sql()?) {
                 return Err(corrupt("los documentos no son los de las particiones"));
             }
+            check_number(row.get(2).sql()?, row.get(5).sql()?)?;
             entries.push(Entry {
                 corpus: row.get(1).sql()?,
                 version: row.get(2).sql()?,
@@ -159,7 +160,11 @@ impl Store {
     pub fn load(&self, corpus: &str, version: u32) -> Result<CorpusProfile, StoreError> {
         // Una transacción: todas las tablas se leen del mismo estado.
         let snapshot = self.connection.unchecked_transaction().sql()?;
-        profile(&snapshot, find(&snapshot, corpus, version)?)
+        let id = find(&snapshot, corpus, version)?;
+        if version == 0 {
+            return Err(corrupt("hay una versión 0"));
+        }
+        profile(&snapshot, id)
     }
 
     /// Toda escritura es una transacción: sin confirmarla no cambia nada. Toma
@@ -222,10 +227,7 @@ impl Store {
             }
             let id: Option<i64> = row.get(2).sql()?;
             if let Some(id) = id {
-                let last: u32 = row.get(1).sql()?;
-                if row.get::<_, u32>(3).sql()? > last {
-                    return Err(corrupt("una versión pasa de la última numerada"));
-                }
+                check_number(row.get(3).sql()?, row.get(1).sql()?)?;
                 match profile(&snapshot, id) {
                     Ok(_) => {}
                     Err(error @ StoreError::Incompatible { .. }) => incompatible = Err(error),
@@ -272,6 +274,14 @@ impl Store {
     }
 }
 
+/// Las versiones van de 1 a la última que se numeró en su corpus.
+fn check_number(version: u32, last: u32) -> Result<(), StoreError> {
+    (1..=last)
+        .contains(&version)
+        .then_some(())
+        .ok_or_else(|| corrupt("hay una versión fuera de la numeración"))
+}
+
 /// Suma un conteo guardado.
 fn add(total: u64, stored: [u8; 8]) -> Result<u64, StoreError> {
     total
@@ -296,6 +306,11 @@ fn add_version(connection: &Connection, corpus: &str, record: &Record) -> Result
             (connection.last_insert_rowid(), 0)
         }
     };
+    let query = "SELECT max(version) FROM version WHERE corpus = ?1";
+    let highest: Option<u32> = connection.query_row(query, [id], |row| row.get(0)).sql()?;
+    if let Some(highest) = highest {
+        check_number(highest, last)?;
+    }
     let version = last
         .checked_add(1)
         .ok_or_else(|| corrupt("no quedan números de versión"))?;

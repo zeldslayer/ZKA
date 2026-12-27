@@ -170,3 +170,33 @@ fn list_checks_the_documents_against_the_partitions() {
         assert!(found.starts_with("Corrupt"), "{change}: {found}");
     }
 }
+
+#[test]
+fn a_version_zero_is_corrupt() {
+    let folder = Folder::new();
+    let path = two_versions(&folder);
+    sql(&path, "UPDATE version SET version = 0 WHERE version = 1");
+    let store = Store::open(&path).unwrap();
+    for (operation, found) in [
+        ("cargar", said(store.load("a", 0))),
+        ("listar", said(store.list())),
+        ("verificar", said(store.verify())),
+    ] {
+        assert!(found.starts_with("Corrupt"), "{operation}: {found}");
+    }
+}
+
+#[test]
+fn a_version_past_the_last_numbered_is_corrupt() {
+    let folder = Folder::new();
+    let path = two_versions(&folder);
+    sql(&path, "UPDATE corpus SET last_version = 1");
+    let mut store = Store::open(&path).unwrap();
+    for (operation, found) in [
+        ("publicar", said(store.publish("a", &lines("ab\n")))),
+        ("listar", said(store.list())),
+        ("verificar", said(store.verify())),
+    ] {
+        assert!(found.starts_with("Corrupt"), "{operation}: {found}");
+    }
+}
