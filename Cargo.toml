@@ -16,3 +16,8 @@ unicode-segmentation = "=1.14.0"
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+
+# Prototipo desechable (Q51)
+[[example]]
+name = "volcar"
+path = "prototipo/volcar.rs"
