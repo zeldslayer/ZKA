@@ -230,3 +230,19 @@ fn add(counter: &mut u64, amount: u64) -> Result<(), ImportError> {
         .ok_or(ImportError::CountOverflow)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    //! Extremos aritméticos que ningún corpus real puede alcanzar.
+    use super::*;
+
+    #[test]
+    fn profile_counters_fail_without_wrapping() {
+        let mut counter = u64::MAX - 1;
+        assert!(increment(&mut counter).is_ok());
+        let overflow = |result| matches!(result, Err(ImportError::CountOverflow));
+        assert!(overflow(increment(&mut counter)));
+        assert!(overflow(add(&mut counter, 1)));
+        assert_eq!(counter, u64::MAX);
+    }
+}
