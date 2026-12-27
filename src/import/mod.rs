@@ -278,7 +278,8 @@ pub struct Limits {
     /// Bytes de un único grafema.
     pub max_grapheme_bytes: usize,
     /// Patrones distintos, sumando todas las familias, más los grafemas de la
-    /// ventana en curso.
+    /// ventana en curso. En un perfil, los guardados en cada partición se suman
+    /// a los del documento en curso.
     pub max_entries: usize,
 }
 
