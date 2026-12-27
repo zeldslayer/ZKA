@@ -368,3 +368,27 @@ fn an_incompatible_component_is_not_reinterpreted() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_store_of_the_previous_schema_is_incompatible() {
+    let (_folder, path, store) = published();
+    drop(store);
+    tamper(&path, "PRAGMA user_version = 1");
+    let found = Store::open(&path).map(drop);
+    refused(found, r#"Incompatible { what: "esquema", found: "1" }"#);
+}
+
+#[test]
+fn copies_and_backups_keep_composites() {
+    let (folder, _path, mut store) = published();
+    // Dos corpus con el mismo contenido y distinto peso.
+    store.publish("copia", &es().profile).unwrap();
+    let copy = component("copia", es().profile);
+    let components = vec![(copy, 2.0), (es(), 1.0)];
+    let twins = Composite::mix(components, Processing::MayDiffer).unwrap();
+    store.publish_composite("gemelos", &twins).unwrap();
+    store.back_up(&folder.file("respaldo.zka")).unwrap();
+    drop(store);
+    let restored = Store::open(&folder.file("respaldo.zka")).unwrap();
+    assert_eq!(restored.load_composite("gemelos", 1).unwrap(), twins);
+}
