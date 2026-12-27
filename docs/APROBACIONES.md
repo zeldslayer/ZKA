@@ -14,3 +14,6 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q56 | 2026-12-25 | «Si» | Cambio interno en U1 ya aceptada: compartir la normalización base y el contador con U2, sin cambiar funciones públicas, resultados ni pruebas |
 | Q57 | 2026-12-27 | «Si» | U2 aceptada en el commit 5e970eb con los límites de `U2.md`. Desde aquí Q42 protege también su código. Queda autorizado el prototipo de Q51 |
 | Q58 | 2026-12-27 | «sí» | Reparto por modelo: Opus dirige, fija valores esperados y revisa; Sonnet implementa; Haiku localiza. Se estrena con la revisión independiente de U1 y U2 |
+| Q59 | 2026-12-27 | «si» | Autoriza corregir los hallazgos 1 a 7 de `REVISION-U1-U2.md` en U1 y U2, sin cambiar ningún conteo |
+| Q60 | 2026-12-27 | «Si» | Autoriza U3: identidad documental KLS-FP/1 y perfil estadístico de un corpus (Q13–Q17). Incluye los hallazgos 8 y 10 y los cambios aditivos que exija en `import.rs` |
+| Q61 | 2026-12-27 | «La española» | Distribución de referencia del propietario: QWERTY de España. El prototipo Q51 supuso la latinoamericana |
