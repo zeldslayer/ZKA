@@ -1,0 +1,108 @@
+//! Por qué falló una operación del almacén.
+
+use std::error::Error;
+use std::fmt;
+
+use rusqlite::ErrorCode;
+
+/// Motivo por el que una operación del almacén no se hizo.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum StoreError {
+    /// El archivo que se iba a crear ya existe.
+    AlreadyExists,
+    /// El archivo que se iba a abrir no existe.
+    NotFound,
+    /// El archivo no es un almacén de perfiles.
+    NotAStore,
+    /// Lo guardado usa algo que este programa no admite, y no se reinterpreta.
+    Incompatible {
+        /// Qué es: esquema, huella, Unicode o códec.
+        what: &'static str,
+        /// Lo que dice el almacén.
+        found: String,
+    },
+    /// No hay ningún perfil con ese corpus y versión, o ningún corpus con ese nombre.
+    UnknownProfile,
+    /// Otro corpus ya tiene ese nombre.
+    NameTaken,
+    /// El nombre no tiene de 1 a 200 caracteres, tiene controles o espacios en los extremos.
+    InvalidName,
+    /// El contenido está dañado o se ha manipulado.
+    Corrupt {
+        /// Qué no cuadra.
+        reason: String,
+    },
+    /// Otra conexión lo tiene ocupado.
+    Busy,
+    /// Falló el disco o SQLite.
+    Storage(Box<dyn Error + Send + Sync>),
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AlreadyExists => f.write_str("el archivo ya existe"),
+            Self::NotFound => f.write_str("el archivo no existe"),
+            Self::NotAStore => f.write_str("el archivo no es un almacén de perfiles"),
+            Self::Incompatible { what, found } => {
+                write!(
+                    f,
+                    "versión de {what} que este programa no admite: {found:?}"
+                )
+            }
+            Self::UnknownProfile => f.write_str("no existe ese perfil"),
+            Self::NameTaken => f.write_str("ya hay un corpus con ese nombre"),
+            Self::InvalidName => f.write_str("el nombre de corpus no es válido"),
+            Self::Corrupt { reason } => write!(f, "el almacén está dañado: {reason}"),
+            Self::Busy => f.write_str("el almacén está ocupado"),
+            Self::Storage(error) => write!(f, "no se pudo leer o escribir: {error}"),
+        }
+    }
+}
+
+impl Error for StoreError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Storage(error) => Some(error.as_ref()),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn corrupt(reason: impl Into<String>) -> StoreError {
+    StoreError::Corrupt {
+        reason: reason.into(),
+    }
+}
+
+pub(super) fn storage(error: impl Error + Send + Sync + 'static) -> StoreError {
+    StoreError::Storage(Box::new(error))
+}
+
+/// Traduce los errores de SQLite. No es un `From`: la dependencia no se asoma a
+/// la interfaz pública.
+pub(super) trait Sql<T> {
+    fn sql(self) -> Result<T, StoreError>;
+}
+
+impl<T> Sql<T> for rusqlite::Result<T> {
+    fn sql(self) -> Result<T, StoreError> {
+        use rusqlite::Error as E;
+        self.map_err(|error| match error {
+            E::SqliteFailure(failure, _) => match failure.code {
+                ErrorCode::NotADatabase => StoreError::NotAStore,
+                ErrorCode::DatabaseCorrupt => corrupt(error.to_string()),
+                ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => StoreError::Busy,
+                _ => storage(error),
+            },
+            // Un valor de otro tipo o que no cabe: alguien cambió la tabla.
+            E::InvalidColumnType(..)
+            | E::FromSqlConversionFailure(..)
+            | E::IntegralValueOutOfRange(..)
+            | E::Utf8Error(..)
+            | E::QueryReturnedNoRows => corrupt(error.to_string()),
+            _ => storage(error),
+        })
+    }
+}
