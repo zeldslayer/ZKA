@@ -6,6 +6,7 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use zka_core::corpus::{process, Document, Profile};
+use zka_core::import::manual;
 use zka_core::statistics::{count, Counts, Family};
 
 const USAGE: &str =
@@ -16,7 +17,15 @@ fn main() -> ExitCode {
         Ok(request) => request,
         Err(message) => return fail(2, &format!("{message}\n{USAGE}")),
     };
-    let corpus = process(&[Document::from_segments([text])], &Profile::default());
+    let manual = match manual(&[&text]) {
+        Ok(manual) => manual,
+        Err(error) => return fail(1, &error.to_string()),
+    };
+    if manual.had_byte_order_mark {
+        eprintln!("aviso: se retiró la marca U+FEFF inicial");
+    }
+    let document = Document::from_segments(manual.segments);
+    let corpus = process(&[document], &Profile::default());
     match count(&corpus, &families) {
         Ok(counts) => match std::io::stdout().write_all(table(&counts, &families).as_bytes()) {
             Ok(()) => ExitCode::SUCCESS,
