@@ -1,6 +1,8 @@
-//! Mide el análisis de archivos: `cargo run --release --example medir -- [--completo] ARCHIVO...`
+//! Mide el análisis de archivos:
+//! `cargo run --release --example medir -- [--completo | --lineas] ARCHIVO...`
 //!
 //! `--completo` usa la referencia de U1, con todo el texto en memoria, para comparar.
+//! `--lineas` construye un perfil en el que cada línea es un documento.
 
 use std::fs::File;
 use std::num::NonZeroUsize;
@@ -8,12 +10,14 @@ use std::time::Instant;
 
 use zka_core::corpus::{process, Document, Profile};
 use zka_core::import::{analyze, extract, EncodingChoice, InvalidPolicy, Limits, Options};
+use zka_core::profile::{Configuration, PartitionCount, ProfileBuilder};
 use zka_core::statistics::{count, Family};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `args_os`: una ruta no tiene por qué ser Unicode.
-    let (flags, paths): (Vec<_>, Vec<_>) =
-        std::env::args_os().skip(1).partition(|a| a == "--completo");
+    let (flags, paths): (Vec<_>, Vec<_>) = std::env::args_os()
+        .skip(1)
+        .partition(|a| a == "--completo" || a == "--lineas");
     let options = Options {
         encoding: EncodingChoice::Automatic,
         invalid: InvalidPolicy::Reject,
@@ -33,7 +37,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         skip(3),
     ];
     let start = Instant::now();
-    let counts = if flags.is_empty() {
+    let counts = if flags.iter().any(|flag| flag == "--lineas") {
+        let configuration = Configuration {
+            processing: Profile::default(),
+            families: families.to_vec(),
+        };
+        let mut builder = ProfileBuilder::new(configuration, PartitionCount::default(), limits);
+        for path in &paths {
+            builder = builder
+                .add_lines(File::open(path)?, options)
+                .map_err(|error| format!("{path:?}: {error}"))?;
+        }
+        let profile = builder.finish();
+        println!(
+            "documentos {}  líneas vacías {}",
+            profile.documents(),
+            profile.origins().empty_lines
+        );
+        profile.counts().clone()
+    } else if flags.is_empty() {
         let sources = paths
             .iter()
             .map(|path| Ok((File::open(path)?, options)))
