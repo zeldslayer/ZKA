@@ -134,7 +134,13 @@ impl CorpusProfile {
         R: Read,
     {
         let mut profile = self.clone();
-        let mut accumulator = Accumulator::resume(std::mem::take(&mut profile.counts));
+        let mut accumulator =
+            Accumulator::resume(std::mem::take(&mut profile.counts)).map_err(|_| {
+                AnalysisError {
+                    document: 0,
+                    cause: ImportError::CountOverflow,
+                }
+            })?;
         for (document, source) in sources.into_iter().enumerate() {
             profile
                 .add(source, limits, &mut accumulator)

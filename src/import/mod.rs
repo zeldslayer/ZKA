@@ -414,7 +414,7 @@ pub(crate) fn analyze_document(
 
 /// Cuenta un grafema y aplica los límites del conteo.
 fn push(accumulator: &mut Accumulator, grapheme: String, limits: &Limits, monitor: &Monitor) {
-    if accumulator.push(grapheme).is_err() {
+    if accumulator.push(&grapheme).is_err() {
         monitor.fail(ImportError::CountOverflow);
     } else if accumulator.entries() > limits.max_entries {
         monitor.fail(ImportError::TooManyEntries {

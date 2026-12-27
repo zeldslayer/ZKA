@@ -1,7 +1,7 @@
 //! Conteos exactos de ventanas de grafemas y su disponibilidad.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::num::NonZeroUsize;
 
 use crate::corpus::ProcessedCorpus;
@@ -35,15 +35,6 @@ impl Family {
             Self::Skipgrams(between) => between.get().checked_add(2),
             _ => Some(self.pattern_length()),
         }
-    }
-
-    /// Patrón de la ventana que termina en el último grafema de `recent`, si cabe.
-    fn pattern_ending(self, recent: &VecDeque<String>) -> Option<Pattern> {
-        let start = recent.len().checked_sub(self.span()?)?;
-        Some(match self {
-            Self::Skipgrams(_) => vec![recent[start].clone(), recent[recent.len() - 1].clone()],
-            _ => recent.range(start..).cloned().collect(),
-        })
     }
 }
 
@@ -223,54 +214,145 @@ pub fn count(corpus: &ProcessedCorpus, families: &[Family]) -> Result<Counts, Co
     let mut accumulator = Accumulator::new(families);
     for run in corpus.documents().iter().flatten() {
         for grapheme in run {
-            accumulator.push(grapheme.clone())?;
+            accumulator.push(grapheme)?;
         }
         accumulator.end_run();
     }
     Ok(accumulator.finish())
 }
 
+/// Diccionario reversible de grafemas (D-064): cada uno distinto tiene un número.
+#[derive(Debug, Clone)]
+pub(crate) struct Dictionary {
+    ids: HashMap<Box<str>, u32>,
+    names: Vec<Box<str>>,
+    /// Grafemas distintos que admite.
+    capacity: u64,
+}
+
+impl Default for Dictionary {
+    fn default() -> Self {
+        Self::with_capacity(u32::MAX.into())
+    }
+}
+
+impl Dictionary {
+    fn with_capacity(capacity: u64) -> Self {
+        Self {
+            ids: HashMap::new(),
+            names: Vec::new(),
+            capacity,
+        }
+    }
+
+    /// Número del grafema, asignando uno nuevo si no se había visto.
+    pub(crate) fn intern(&mut self, grapheme: &str) -> Result<u32, CountOverflow> {
+        if let Some(id) = self.ids.get(grapheme) {
+            return Ok(*id);
+        }
+        let id = u32::try_from(self.names.len()).map_err(|_| CountOverflow)?;
+        if u64::from(id) >= self.capacity {
+            return Err(CountOverflow);
+        }
+        self.names.push(grapheme.into());
+        self.ids.insert(grapheme.into(), id);
+        Ok(id)
+    }
+
+    pub(crate) fn name(&self, id: u32) -> &str {
+        &self.names[id as usize]
+    }
+}
+
+/// Identificadores de un patrón; las posiciones que la familia no usa valen 0.
+pub(crate) type Key = [u32; 3];
+
+/// Conteo de una familia con identificadores en lugar de grafemas.
+#[derive(Debug, Clone)]
+struct Table {
+    family: Family,
+    windows: u64,
+    patterns: HashMap<Key, u64>,
+}
+
+impl Table {
+    /// Patrón de la ventana que termina en el último grafema de `recent`, si cabe.
+    fn pattern_ending(&self, recent: &VecDeque<u32>) -> Option<Key> {
+        let start = recent.len().checked_sub(self.family.span()?)?;
+        let last = recent.len() - 1;
+        Some(match self.family {
+            Family::Unigrams => [recent[last], 0, 0],
+            Family::Bigrams | Family::Skipgrams(_) => [recent[start], recent[last], 0],
+            Family::Trigrams => [recent[start], recent[start + 1], recent[last]],
+        })
+    }
+}
+
 /// Contador grafema a grafema. Único lugar del núcleo donde se forman ventanas.
 pub(crate) struct Accumulator {
-    counts: Counts,
+    dictionary: Dictionary,
+    graphemes: u64,
+    tables: Vec<Table>,
     /// Últimos grafemas del tramo en curso, los que aún pueden iniciar una ventana.
-    recent: VecDeque<String>,
+    recent: VecDeque<u32>,
     /// Ventana más larga entre las familias solicitadas.
     longest_span: usize,
 }
 
 impl Accumulator {
     pub(crate) fn new(families: &[Family]) -> Self {
-        let families = families
-            .iter()
-            .map(|family| (*family, FamilyCounts::default()))
+        let families: BTreeSet<Family> = families.iter().copied().collect();
+        let longest_span = families.iter().filter_map(|f| f.span()).max();
+        let tables = families
+            .into_iter()
+            .map(|family| Table {
+                family,
+                windows: 0,
+                patterns: HashMap::new(),
+            })
             .collect();
-        Self::resume(Counts {
+        Self {
+            dictionary: Dictionary::default(),
             graphemes: 0,
-            families,
-        })
+            tables,
+            recent: VecDeque::new(),
+            longest_span: longest_span.unwrap_or(1),
+        }
     }
 
     /// Sigue contando sobre unos conteos ya hechos, al inicio de un tramo.
-    pub(crate) fn resume(counts: Counts) -> Self {
-        let longest_span = counts.families.keys().filter_map(|f| f.span()).max();
-        Self {
-            longest_span: longest_span.unwrap_or(1),
-            counts,
-            recent: VecDeque::new(),
+    pub(crate) fn resume(counts: Counts) -> Result<Self, CountOverflow> {
+        let families: Vec<_> = counts.families.keys().copied().collect();
+        let mut accumulator = Self::new(&families);
+        accumulator.graphemes = counts.graphemes;
+        for (table, counted) in accumulator
+            .tables
+            .iter_mut()
+            .zip(counts.families.into_values())
+        {
+            table.windows = counted.windows;
+            for (pattern, count) in counted.patterns {
+                let mut key = Key::default();
+                for (id, grapheme) in key.iter_mut().zip(&pattern) {
+                    *id = accumulator.dictionary.intern(grapheme)?;
+                }
+                table.patterns.insert(key, count);
+            }
         }
+        Ok(accumulator)
     }
 
-    pub(crate) fn push(&mut self, grapheme: String) -> Result<(), CountOverflow> {
-        increment(&mut self.counts.graphemes)?;
+    pub(crate) fn push(&mut self, grapheme: &str) -> Result<(), CountOverflow> {
+        increment(&mut self.graphemes)?;
+        let id = self.dictionary.intern(grapheme)?;
         if self.recent.len() == self.longest_span {
             self.recent.pop_front();
         }
-        self.recent.push_back(grapheme);
-        for (family, counted) in &mut self.counts.families {
-            if let Some(pattern) = family.pattern_ending(&self.recent) {
-                increment(&mut counted.windows)?;
-                increment(counted.patterns.entry(pattern).or_default())?;
+        self.recent.push_back(id);
+        for table in &mut self.tables {
+            if let Some(pattern) = table.pattern_ending(&self.recent) {
+                increment(&mut table.windows)?;
+                increment(table.patterns.entry(pattern).or_default())?;
             }
         }
         Ok(())
@@ -283,17 +365,32 @@ impl Accumulator {
 
     /// Patrones distintos de todas las familias más los grafemas de la ventana en curso.
     pub(crate) fn entries(&self) -> usize {
-        let patterns: usize = self
-            .counts
-            .families
-            .values()
-            .map(|f| f.patterns.len())
-            .sum();
+        let patterns: usize = self.tables.iter().map(|t| t.patterns.len()).sum();
         patterns + self.recent.len()
     }
 
     pub(crate) fn finish(self) -> Counts {
-        self.counts
+        let dictionary = self.dictionary;
+        let families = self
+            .tables
+            .into_iter()
+            .map(|table| {
+                let length = table.family.pattern_length();
+                let patterns = table.patterns.into_iter().map(|(key, count)| {
+                    let names = key[..length].iter().map(|id| dictionary.name(*id).into());
+                    (names.collect(), count)
+                });
+                let counted = FamilyCounts {
+                    windows: table.windows,
+                    patterns: patterns.collect(),
+                };
+                (table.family, counted)
+            })
+            .collect();
+        Counts {
+            graphemes: self.graphemes,
+            families,
+        }
     }
 }
 
@@ -313,6 +410,17 @@ mod tests {
         assert_eq!(increment(&mut counter), Ok(()));
         assert_eq!(increment(&mut counter), Err(CountOverflow));
         assert_eq!(counter, u64::MAX);
+    }
+
+    #[test]
+    fn the_dictionary_fails_instead_of_reusing_an_identifier() {
+        let mut dictionary = Dictionary::with_capacity(2);
+        assert_eq!(dictionary.intern("a"), Ok(0));
+        assert_eq!(dictionary.intern("b"), Ok(1));
+        assert_eq!(dictionary.intern("a"), Ok(0));
+        assert_eq!(dictionary.intern("c"), Err(CountOverflow));
+        assert_eq!(dictionary.name(1), "b");
+        assert_eq!(Dictionary::default().capacity, u64::from(u32::MAX));
     }
 
     #[test]
