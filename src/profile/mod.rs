@@ -8,7 +8,9 @@ mod partition;
 
 use builder::ProfileBuilder;
 use partition::Part;
-pub use partition::{Fold, PartitionCount, PartitionSummary, Uncertainty};
+pub use partition::{
+    supports_cross_validation, Fold, PartitionCount, PartitionSummary, Uncertainty,
+};
 
 use crate::corpus;
 use crate::identity::Fingerprint;

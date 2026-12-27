@@ -61,6 +61,12 @@ pub struct Fold {
     pub counts: Counts,
 }
 
+/// Hay al menos dos pliegues con grafemas, lo que exige una validación cruzada.
+pub fn supports_cross_validation(folds: &[Fold]) -> bool {
+    let occupied = folds.iter().filter(|fold| fold.summary.graphemes > 0);
+    occupied.take(2).count() == 2
+}
+
 /// Lo guardado de una partición ocupada.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct Part {

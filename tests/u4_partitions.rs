@@ -4,7 +4,8 @@ use std::io;
 
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{
-    Configuration, CorpusProfile, PartitionCount, PartitionSummary, Source, Uncertainty,
+    supports_cross_validation, Configuration, CorpusProfile, PartitionCount, PartitionSummary,
+    Source, Uncertainty,
 };
 use zka_core::statistics::{Counts, Family};
 
@@ -206,4 +207,15 @@ fn concentration_uses_the_processed_graphemes_of_each_partition() {
     // Tallas 6, 4 y 2: (12 x 12) / (36 + 16 + 4).
     assert_eq!(table().concentration(), Some(144.0 / 56.0));
     assert_eq!(build(&[""]).concentration(), None);
+}
+
+#[test]
+fn cross_validation_needs_two_folds_with_graphemes() {
+    let profile = table();
+    assert!(supports_cross_validation(&profile.folds(10).unwrap()));
+    assert!(!supports_cross_validation(&profile.folds(1).unwrap()));
+    assert!(!supports_cross_validation(
+        &build(&["ab"]).folds(10).unwrap()
+    ));
+    assert!(!supports_cross_validation(&[]));
 }
