@@ -20,3 +20,6 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q62 | 2026-12-27 | «Sí» | U3 aceptada en el commit f8f2080 con los límites de `U3.md`. Autoriza corregir en U2 el límite de memoria que burla U+0F73 |
 | Q63 | 2026-12-27 | «Sí» | Nuevo requisito: al importar, opción «una línea, un documento», elegida por archivo y nunca por defecto |
 | Q64 | 2026-12-27 | «Sí» | Autoriza U4 (persistencia, particiones y pliegues, Q18–Q23) y la optimización del conteo, con medición antes y después e igualdad exacta de conteos |
+| Q65 | 2026-12-27 | «Si» | U4 aceptada en el commit 7f9a0c9 con los límites de `U4.md`. Incluye en `analyze` el posible cambio de motivo cuando un archivo tiene varios fallos y que los grafemas distintos cuenten para `max_entries` |
+| Q66 | 2026-12-27 | «Si, como opcion desactivada por defecto y dentro de U5.» | Perfiles sin huellas, como opción desactivada por defecto. Autoriza el cambio de interfaz de U3 que exige |
+| Q67 | 2026-12-27 | «Si» | Autoriza U5: composición de corpus y advertencias de representatividad (Q24–Q29, TP-025) |
