@@ -233,3 +233,25 @@ fn counts_match_analyze() {
     let profile = CorpusProfile::build(configuration, sources, &LIMITS).unwrap();
     assert_eq!(profile.counts(), &analysis.counts);
 }
+
+#[test]
+fn families_are_stored_sorted_and_without_repeats() {
+    use Family::{Bigrams, Unigrams};
+    let shuffled = Configuration {
+        families: vec![Bigrams, Unigrams, Bigrams],
+        ..configuration()
+    };
+    let profile = build_under(shuffled, "ab");
+    assert_eq!(profile.configuration().families, [Unigrams, Bigrams]);
+    assert_eq!(profile, build(&["ab"]));
+}
+
+#[test]
+fn a_corpus_without_documents_is_valid() {
+    let profile = build(&[]);
+    assert_eq!((profile.documents(), profile.unique_documents()), (0, 0));
+    assert_eq!(profile.counts().graphemes(), 0);
+    assert_eq!(bigrams(&profile), pairs(&[]));
+    assert!(profile.manifest().is_empty());
+    assert_eq!(profile.observations(), &Default::default());
+}

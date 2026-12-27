@@ -16,7 +16,7 @@ use crate::statistics::{Accumulator, Counts, Family};
 pub struct Configuration {
     /// Reglas de procesamiento. No influyen en las huellas.
     pub processing: corpus::Profile,
-    /// Familias que se cuentan.
+    /// Familias que se cuentan. El perfil las guarda ordenadas y sin repetir.
     pub families: Vec<Family>,
 }
 
@@ -99,7 +99,7 @@ pub struct CorpusProfile {
 }
 
 impl CorpusProfile {
-    /// Analiza las fuentes en orden.
+    /// Analiza las fuentes en orden. Un corpus sin documentos es válido.
     pub fn build<F, R>(
         configuration: Configuration,
         sources: impl IntoIterator<Item = Source<F>>,
@@ -109,6 +109,9 @@ impl CorpusProfile {
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
+        let mut configuration = configuration;
+        configuration.families.sort_unstable();
+        configuration.families.dedup();
         let empty = Self {
             counts: Accumulator::new(&configuration.families).finish(),
             configuration,
