@@ -6,7 +6,7 @@ No es código de producto. Vive en la rama `prototipo/q51-teclado`.
 
 ## Supuestos (no aprobados como norma)
 
-- QWERTY latinoamericano, geometría ISO, digitación tradicional fija. Espacio con pulgar derecho; variante con el izquierdo.
+- QWERTY de España (Q61; la tabla de teclas de abajo es la latinoamericana inicial, `teclas.json` manda), geometría ISO, digitación tradicional fija. Espacio con pulgar derecho; variante con el izquierdo.
 - El LF es Boundary: cada línea es una oración independiente. Resto: Preserve.
 - Dos variantes del texto: `completo` y `sin_inicio` (sin las dos primeras palabras de cada línea; quita el sesgo de un texto ordenado que casi siempre empieza por «El»).
 
