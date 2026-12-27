@@ -8,7 +8,7 @@ mod partition;
 
 use builder::ProfileBuilder;
 use partition::Part;
-pub use partition::{Fold, PartitionCount, PartitionSummary};
+pub use partition::{Fold, PartitionCount, PartitionSummary, Uncertainty};
 
 use crate::corpus;
 use crate::identity::Fingerprint;
@@ -180,6 +180,26 @@ impl CorpusProfile {
             counts: self.sum(parts.into_iter()),
         };
         Some((0..).zip(members).map(fold).collect())
+    }
+
+    /// Particiones con algún grafema procesado (M).
+    pub fn occupied_partitions(&self) -> u32 {
+        self.occupied_sizes().map(|_| 1).sum()
+    }
+
+    /// Qué incertidumbre permiten las particiones ocupadas.
+    pub fn uncertainty(&self) -> Uncertainty {
+        match self.occupied_partitions() {
+            0 | 1 => Uncertainty::Unavailable,
+            2..=5 => Uncertainty::Exploratory,
+            _ => Uncertainty::Available,
+        }
+    }
+
+    /// Grafemas de cada partición ocupada.
+    fn occupied_sizes(&self) -> impl Iterator<Item = u64> + '_ {
+        let sizes = self.parts.values().map(|part| part.tally.graphemes());
+        sizes.filter(|size| *size > 0)
     }
 
     /// Conteos sumados de esas particiones.

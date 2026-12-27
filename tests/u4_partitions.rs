@@ -3,7 +3,9 @@
 use std::io;
 
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
-use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, PartitionSummary, Source};
+use zka_core::profile::{
+    Configuration, CorpusProfile, PartitionCount, PartitionSummary, Source, Uncertainty,
+};
 use zka_core::statistics::{Counts, Family};
 
 const OPTIONS: Options = Options {
@@ -162,4 +164,39 @@ fn a_single_fold_is_the_aggregate_and_f_is_bounded_by_k() {
     assert_eq!(profile.folds(0), None);
     assert_eq!(profile.folds(257), None);
     assert_eq!(profile.folds(256).unwrap().len(), 256);
+}
+
+#[test]
+fn occupied_partitions_say_whether_uncertainty_can_be_estimated() {
+    let profile = table();
+    assert_eq!(profile.occupied_partitions(), 3);
+    assert_eq!(profile.uncertainty(), Uncertainty::Exploratory);
+
+    let five = build(&["ab"; 5]);
+    assert_eq!(five.occupied_partitions(), 1);
+    assert_eq!(five.uncertainty(), Uncertainty::Unavailable);
+    let only = five.folds(1).unwrap().remove(0).summary;
+    assert_eq!((only.documents, only.unique_documents), (5, 1));
+
+    // Un documento sin grafemas no ocupa su particion.
+    let empty = build(&[""]);
+    assert_eq!(empty.occupied_partitions(), 0);
+    assert_eq!(empty.uncertainty(), Uncertainty::Unavailable);
+}
+
+/// Exploratorio de 2 a 5 particiones ocupadas y disponible desde 6.
+#[test]
+fn uncertainty_is_available_from_six_occupied_partitions() {
+    let texts = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    for taken in 0..=texts.len() {
+        let profile = build(&texts[..taken]);
+        let expected = match profile.occupied_partitions() {
+            0 | 1 => Uncertainty::Unavailable,
+            2..=5 => Uncertainty::Exploratory,
+            _ => Uncertainty::Available,
+        };
+        assert_eq!(profile.uncertainty(), expected);
+    }
+    // Indices calculados aparte con SHA-256: ocho particiones distintas.
+    assert_eq!(build(&texts).occupied_partitions(), 8);
 }

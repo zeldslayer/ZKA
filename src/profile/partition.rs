@@ -39,6 +39,17 @@ pub struct PartitionSummary {
     pub windows: BTreeMap<Family, u64>,
 }
 
+/// Si las particiones ocupadas (M) permiten estimar incertidumbre (D-104).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Uncertainty {
+    /// M menor que 2.
+    Unavailable,
+    /// M de 2 a 5.
+    Exploratory,
+    /// M de 6 en adelante.
+    Available,
+}
+
 /// Un pliegue de validación: las particiones cuyo índice es f módulo F.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fold {
