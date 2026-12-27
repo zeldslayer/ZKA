@@ -101,7 +101,7 @@ impl Store {
             entries.push(CompositeEntry {
                 name: row.get(1).sql()?,
                 version: row.get(2).sql()?,
-                mixed: row.get(3).sql()?,
+                mixed: flag(row.get(3).sql()?)?,
                 components,
             });
         }
@@ -141,6 +141,44 @@ impl Store {
         let statement = "DELETE FROM composite_version WHERE id = ?1";
         transaction.execute(statement, [id]).sql()?;
         transaction.commit().sql()
+    }
+}
+
+/// Nombres, numeración y contenido de todos los compuestos. Deja en
+/// `incompatible` lo que este programa no lee; lo dañado es un error.
+pub(super) fn verify(
+    connection: &Connection,
+    incompatible: &mut Result<(), StoreError>,
+) -> Result<(), StoreError> {
+    let query = "SELECT composite.name, composite.last_version, composite_version.id,
+            composite_version.version
+        FROM composite LEFT JOIN composite_version ON composite_version.composite = composite.id";
+    let mut statement = connection.prepare(query).sql()?;
+    let mut versions = statement.query([]).sql()?;
+    while let Some(row) = versions.next().sql()? {
+        let name: String = row.get(0).sql()?;
+        if valid_name(&name).ok() != Some(name) {
+            return Err(corrupt("hay un nombre de compuesto no válido"));
+        }
+        let id: Option<i64> = row.get(2).sql()?;
+        if let Some(id) = id {
+            check_number(row.get(3).sql()?, row.get(1).sql()?)?;
+            match load(connection, id) {
+                Ok(_) => {}
+                Err(error @ StoreError::Incompatible { .. }) => *incompatible = Err(error),
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Un 0 o un 1 guardado; SQLite daría por cierto cualquier otro número.
+fn flag(stored: i64) -> Result<bool, StoreError> {
+    match stored {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(corrupt("un indicador no es 0 ni 1")),
     }
 }
 
@@ -195,11 +233,12 @@ fn components(connection: &Connection, id: i64) -> Result<Vec<(Reference, Entry)
 /// Una versión de compuesto, comprobada contra su resumen.
 fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
     let query = "SELECT mixed, different_rules, digest FROM composite_version WHERE id = ?1";
-    let (mixed, differs, stored): (bool, bool, [u8; 32]) = connection
+    let (mixed, differs, stored): (i64, i64, [u8; 32]) = connection
         .query_row(query, [id], |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })
         .sql()?;
+    let (mixed, differs) = (flag(mixed)?, flag(differs)?);
     let found = components(connection, id)?;
     let (references, entries): (Vec<_>, Vec<_>) = found.into_iter().unzip();
     if digest(mixed, differs, &entries) != stored {

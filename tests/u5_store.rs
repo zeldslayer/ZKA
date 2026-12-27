@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use common::Folder;
 use rusqlite::Connection;
+use sha2::{Digest, Sha256};
 use u5_common::*;
 use zka_core::composite::{Component, Composite, Processing, Reference};
 use zka_core::corpus::{Action, Profile};
@@ -189,4 +190,181 @@ fn composites_are_renamed_deleted_and_never_renumbered() {
     assert_eq!(number(&path, "SELECT count(*) FROM component"), 0);
     store.delete("es", 1).unwrap();
     store.verify().unwrap();
+}
+
+/// La forma canónica de `docs/U5.md`, escrita aparte del programa.
+fn canonical(mixed: bool, differs: bool, mut parts: Vec<([u8; 32], Option<f64>)>) -> Vec<u8> {
+    parts.sort_by_key(|(digest, weight)| (*digest, weight.map(f64::to_bits)));
+    let mut bytes = Vec::new();
+    bytes.extend(15_u64.to_be_bytes());
+    bytes.extend(b"ZKA-COMPOSITE/1");
+    for number in [u64::from(mixed), u64::from(differs), parts.len() as u64] {
+        bytes.extend(number.to_be_bytes());
+    }
+    for (digest, weight) in parts {
+        bytes.extend(digest);
+        bytes.extend(weight.into_iter().flat_map(|w| w.to_bits().to_be_bytes()));
+    }
+    Sha256::digest(bytes).to_vec()
+}
+
+/// El resumen guardado con la versión 1 de ese corpus.
+fn corpus_digest(connection: &Connection, name: &str) -> [u8; 32] {
+    let query = "SELECT digest FROM version JOIN corpus ON corpus.id = version.corpus
+         WHERE name = ?1 AND version = 1";
+    connection
+        .query_row(query, [name], |row| row.get(0))
+        .unwrap()
+}
+
+/// Ejecuta SQL ajeno, sin claves ajenas, como quien manipula el archivo.
+fn tamper(path: &Path, statements: &str) {
+    let connection = Connection::open(path).unwrap();
+    connection
+        .execute_batch("PRAGMA foreign_keys = OFF;")
+        .unwrap();
+    connection.execute_batch(statements).unwrap();
+}
+
+#[test]
+fn the_digest_of_a_composite_follows_the_documented_form() {
+    let (_folder, path, mut store) = published();
+    store.publish_composite("mezcla", &mix()).unwrap();
+    store.publish_composite("suma", &sum()).unwrap();
+    drop(store);
+    let connection = Connection::open(&path).unwrap();
+    let es = corpus_digest(&connection, "es");
+    let en = corpus_digest(&connection, "en");
+    let stored = |name: &str| -> Vec<u8> {
+        let query = "SELECT digest FROM composite_version
+             JOIN composite ON composite.id = composite WHERE name = ?1";
+        connection
+            .query_row(query, [name], |row| row.get(0))
+            .unwrap()
+    };
+    let mixed = canonical(true, false, vec![(es, Some(0.7)), (en, Some(0.3))]);
+    assert_eq!(stored("mezcla"), mixed);
+    let summed = canonical(false, false, vec![(es, None), (en, None)]);
+    assert_eq!(stored("suma"), summed);
+}
+
+/// Un almacén con la mezcla `m` manipulada: ni se carga, ni se verifica, ni se
+/// respalda.
+#[track_caller]
+fn corrupted(statements: &str) {
+    let (folder, path, mut store) = published();
+    store.publish_composite("m", &mix()).unwrap();
+    drop(store);
+    tamper(&path, statements);
+    let store = Store::open(&path).unwrap();
+    let corrupt = |found: Result<(), StoreError>| {
+        assert!(
+            matches!(found, Err(StoreError::Corrupt { .. })),
+            "{statements}: {found:?}"
+        );
+    };
+    corrupt(store.load_composite("m", 1).map(drop));
+    corrupt(store.verify());
+    corrupt(store.back_up(&folder.file("copia.zka")));
+    drop(store);
+    assert_eq!(folder.names(), ["a.zka"], "{statements}");
+}
+
+/// La manipulación, con el resumen del compuesto recalculado.
+fn resealed(change: &str, mixed: bool, differs: bool, es: Option<f64>, en: Option<f64>) -> String {
+    let (_folder, path, store) = published();
+    drop(store);
+    let connection = Connection::open(path).unwrap();
+    let parts = vec![
+        (corpus_digest(&connection, "es"), es),
+        (corpus_digest(&connection, "en"), en),
+    ];
+    let digest = canonical(mixed, differs, parts);
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{change} UPDATE composite_version SET digest = x'{hex}';")
+}
+
+/// Pone ese peso al corpus de fila 2 (`en`), o ninguno.
+fn set_en(weight: Option<f64>) -> String {
+    let value = weight.map_or("NULL".into(), |w| format!("x'{:016x}'", w.to_bits()));
+    format!("UPDATE component SET weight = {value} WHERE version = 2;")
+}
+
+#[test]
+fn a_tampered_composite_is_corrupt() {
+    for statements in [
+        "UPDATE composite_version SET digest = zeroblob(32)",
+        "UPDATE composite_version SET mixed = 0",
+        "UPDATE composite_version SET mixed = 2",
+        "UPDATE composite_version SET different_rules = 1",
+        "UPDATE component SET weight = x'3ff0000000000000' WHERE version = 2",
+        "UPDATE component SET weight = x'00' WHERE version = 2",
+        "DELETE FROM component WHERE version = 2",
+        "UPDATE component SET version = 9 WHERE version = 2",
+    ] {
+        corrupted(statements);
+    }
+    // Sin el nombre o el número no se puede pedir, pero no pasa la verificación.
+    for statements in [
+        "UPDATE composite SET name = ' m'",
+        "UPDATE composite_version SET version = 2",
+        "DELETE FROM composite",
+    ] {
+        let (_folder, path, mut store) = published();
+        store.publish_composite("m", &mix()).unwrap();
+        drop(store);
+        tamper(&path, statements);
+        let found = Store::open(&path).unwrap().verify();
+        assert!(
+            matches!(found, Err(StoreError::Corrupt { .. })),
+            "{statements}: {found:?}"
+        );
+    }
+    // Con el resumen recalculado siguen sin valer.
+    let en = 0.3;
+    for weight in [f64::NAN, -1.0, f64::INFINITY] {
+        corrupted(&resealed(
+            &set_en(Some(weight)),
+            true,
+            false,
+            Some(0.7),
+            Some(weight),
+        ));
+    }
+    corrupted(&resealed(&set_en(None), true, false, Some(0.7), None));
+    corrupted(
+        &resealed("", true, true, Some(0.7), Some(en))
+            .replace("SET digest", "SET different_rules = 1, digest"),
+    );
+    corrupted(
+        &resealed("", false, false, Some(0.7), Some(en))
+            .replace("SET digest", "SET mixed = 0, digest"),
+    );
+}
+
+#[test]
+fn an_incompatible_component_is_not_reinterpreted() {
+    let (folder, path, mut store) = published();
+    store.publish_composite("m", &mix()).unwrap();
+    drop(store);
+    tamper(&path, "UPDATE version SET codec = 9 WHERE id = 2");
+    let store = Store::open(&path).unwrap();
+    let incompatible = |found: Result<(), StoreError>| {
+        assert!(
+            matches!(found, Err(StoreError::Incompatible { .. })),
+            "{found:?}"
+        );
+    };
+    incompatible(store.load_composite("m", 1).map(drop));
+    incompatible(store.verify());
+    store.back_up(&folder.file("copia.zka")).unwrap();
+    drop(store);
+    // Un compuesto dañado manda sobre un corpus incompatible.
+    tamper(&path, "UPDATE composite_version SET digest = zeroblob(32)");
+    let store = Store::open(&path).unwrap();
+    let found = store.verify();
+    assert!(
+        matches!(found, Err(StoreError::Corrupt { .. })),
+        "{found:?}"
+    );
 }

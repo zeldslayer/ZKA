@@ -219,7 +219,7 @@ impl Store {
     }
 
     /// Comprueba la integridad de SQLite, las tablas y los nombres, y carga por
-    /// completo cada perfil compatible. `Incompatible` solo se informa si todo
+    /// completo cada perfil y cada compuesto compatibles. `Incompatible` solo se informa si todo
     /// lo demás está bien.
     pub fn verify(&self) -> Result<(), StoreError> {
         let snapshot = self.connection.unchecked_transaction().sql()?;
@@ -248,6 +248,7 @@ impl Store {
                 }
             }
         }
+        composite::verify(&snapshot, &mut incompatible)?;
         incompatible
     }
 
