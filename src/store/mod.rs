@@ -175,6 +175,7 @@ impl Store {
         let snapshot = self.connection.unchecked_transaction().sql()?;
         let id = find(&snapshot, corpus, version)?;
         let record = rows::select(&snapshot, id)?;
+        record.check_versions()?;
         if record.digest() != rows::digest(&snapshot, id)? {
             return Err(corrupt("el contenido no coincide con su resumen"));
         }

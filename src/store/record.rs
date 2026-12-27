@@ -134,6 +134,21 @@ impl Record {
         }
     }
 
+    /// Lo guardado con otra huella, otro Unicode u otro códec no se reinterpreta.
+    pub(super) fn check_versions(&self) -> Result<(), StoreError> {
+        let codec = (CODEC.to_string(), self.codec.to_string());
+        for (what, (own, found)) in [
+            ("huella", (SCHEME.to_owned(), self.scheme.clone())),
+            ("Unicode", (unicode(), self.unicode.clone())),
+            ("códec", codec),
+        ] {
+            if own != found {
+                return Err(StoreError::Incompatible { what, found });
+            }
+        }
+        Ok(())
+    }
+
     /// SHA-256 de todo lo anterior en la forma canónica de `docs/U4.md`: cada
     /// número como `u64` big-endian, cada texto o bloque precedido de su
     /// longitud y cada tabla precedida de su número de filas. No incluye el

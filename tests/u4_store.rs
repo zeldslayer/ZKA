@@ -539,3 +539,21 @@ fn a_change_in_any_table_is_corrupt() {
         assert!(found.starts_with("Corrupt"), "{change}: {found}");
     }
 }
+
+#[test]
+fn another_fingerprint_unicode_or_codec_is_not_reinterpreted() {
+    let cases = [
+        (
+            "UPDATE version SET scheme = 'KLS-FP/2'",
+            "huella",
+            "KLS-FP/2",
+        ),
+        ("UPDATE version SET unicode = '19.0.0'", "Unicode", "19.0.0"),
+        ("UPDATE version SET codec = 2", "códec", "2"),
+    ];
+    let found = tampered(&cases.map(|(change, ..)| change));
+    for ((change, found), (_, what, value)) in found.into_iter().zip(cases) {
+        let expected = format!("Incompatible {{ what: {what:?}, found: {value:?} }}");
+        assert_eq!(found, expected, "{change}");
+    }
+}
