@@ -115,3 +115,12 @@ fn fingerprints_match_the_table() {
         assert_eq!(found, expected, "{segments:.40?}");
     }
 }
+
+/// La huella es del texto en normalización base: LF y NFC.
+#[test]
+fn segments_are_normalized_before_hashing() {
+    let fp = |segment: &str| Fingerprint::of_segments(&[segment]);
+    assert!(fp("e\u{301}") == fp("\u{e9}"));
+    assert!(fp("a\r\nb") == fp("a\nb"));
+    assert!(fp("a\rb") == fp("a\nb"));
+}

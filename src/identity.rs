@@ -2,6 +2,8 @@
 
 use sha2::{Digest, Sha256};
 
+use crate::corpus::base_chars;
+
 /// Nombre del esquema de huella.
 pub const SCHEME: &str = "KLS-FP/1";
 
@@ -9,17 +11,21 @@ pub const SCHEME: &str = "KLS-FP/1";
 const VERSION: u16 = 1;
 
 /// Huella de un documento: SHA-256 de sus segmentos con sus longitudes.
+#[derive(PartialEq, Eq)]
 pub struct Fingerprint([u8; 32]);
 
 impl Fingerprint {
     /// Huella de un documento formado por esos segmentos, en orden.
+    ///
+    /// Cada segmento recibe la normalización base (LF y NFC). No retira U+FEFF:
+    /// la marca inicial es cosa de la importación.
     pub fn of_segments<S: AsRef<str>>(segments: &[S]) -> Self {
         let mut hasher = Sha256::new();
         hasher.update(b"KLS-FP");
         hasher.update(VERSION.to_be_bytes());
         hasher.update((segments.len() as u64).to_be_bytes());
         for segment in segments {
-            let segment = segment.as_ref();
+            let segment: String = base_chars(segment.as_ref().chars()).collect();
             hasher.update((segment.len() as u64).to_be_bytes());
             hasher.update(segment.as_bytes());
         }
