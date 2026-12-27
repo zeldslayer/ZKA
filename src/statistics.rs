@@ -6,6 +6,9 @@ use std::num::NonZeroUsize;
 
 use crate::corpus::ProcessedCorpus;
 
+mod table_hash;
+use table_hash::Seeded;
+
 /// Familia de ventanas estadísticas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Family {
@@ -289,7 +292,7 @@ pub(crate) type Key = [u32; 3];
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Table {
     windows: u64,
-    patterns: HashMap<Key, u64>,
+    patterns: HashMap<Key, u64, Seeded>,
 }
 
 /// Conteos con identificadores: grafemas y una tabla por familia, en el orden de
