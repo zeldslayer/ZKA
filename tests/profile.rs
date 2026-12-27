@@ -84,3 +84,27 @@ fn extending_equals_building_and_leaves_the_original_intact() {
     assert_eq!(original.counts().graphemes(), 6);
     assert_eq!(original, build(&["banana"]));
 }
+
+#[test]
+fn document_order_does_not_change_the_profile() {
+    assert_eq!(
+        build(&["ab", "banana", "ab"]),
+        build(&["banana", "ab", "ab"])
+    );
+}
+
+/// Q15: ocurrencias que faltan o sobran respecto a la referencia.
+#[test]
+fn documents_are_compared_with_multiplicity() {
+    use zka_core::profile::DocumentComparison::{Different, Same};
+    let compare =
+        |texts: &[&str], reference: &[&str]| build(texts).compare_documents(&build(reference));
+    let different = |missing, added| Different { missing, added };
+    assert_eq!(compare(&["ab", "banana"], &["banana", "ab"]), Same);
+    assert_eq!(compare(&[], &[]), Same);
+    assert_eq!(compare(&["ab", "ab"], &["ab"]), different(0, 1));
+    assert_eq!(
+        compare(&["ab", "cd"], &["ab", "banana", "banana"]),
+        different(2, 1)
+    );
+}

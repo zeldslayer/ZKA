@@ -26,6 +26,20 @@ pub struct Source<F> {
     pub options: Options,
 }
 
+/// Resultado de comparar los documentos de dos perfiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentComparison {
+    /// Los mismos documentos con las mismas multiplicidades.
+    Same,
+    /// Ocurrencias que faltan o sobran respecto a la referencia.
+    Different {
+        /// Están en la referencia y no en el perfil.
+        missing: u64,
+        /// Están en el perfil y no en la referencia.
+        added: u64,
+    },
+}
+
 /// Perfil inmutable de un corpus. No conserva texto, rutas ni nombres.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CorpusProfile {
@@ -130,6 +144,24 @@ impl CorpusProfile {
     pub fn manifest(&self) -> &BTreeMap<Fingerprint, u64> {
         &self.manifest
     }
+
+    /// Compara qué documentos tiene cada perfil, no cómo se procesaron.
+    pub fn compare_documents(&self, reference: &Self) -> DocumentComparison {
+        match (excess(reference, self), excess(self, reference)) {
+            (0, 0) => DocumentComparison::Same,
+            (missing, added) => DocumentComparison::Different { missing, added },
+        }
+    }
+}
+
+/// Ocurrencias de `one` que `other` no tiene. No desborda: la suma no supera
+/// los documentos de `one`.
+fn excess(one: &CorpusProfile, other: &CorpusProfile) -> u64 {
+    let in_other = |fingerprint| other.manifest.get(fingerprint).copied().unwrap_or(0);
+    one.manifest
+        .iter()
+        .map(|(fingerprint, count)| count.saturating_sub(in_other(fingerprint)))
+        .sum()
 }
 
 fn increment(counter: &mut u64) -> Result<(), ImportError> {
