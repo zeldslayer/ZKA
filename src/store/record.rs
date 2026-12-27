@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 
+use sha2::{Digest, Sha256};
+
 use super::codec;
 use super::error::{corrupt, StoreError};
 use crate::corpus::{Action, Profile};
@@ -16,6 +18,9 @@ use crate::statistics::{Dictionary, Family, Tally};
 
 /// Versión del formato de los bloques.
 const CODEC: i64 = 1;
+
+/// Encabezado del resumen: cambia si cambia la forma canónica.
+const CANONICAL_FORM: &str = "ZKA-STORE/1";
 
 /// Versión de este programa, solo como dato de procedencia.
 const PROGRAM: &str = env!("CARGO_PKG_VERSION");
@@ -129,6 +134,61 @@ impl Record {
         }
     }
 
+    /// SHA-256 de todo lo anterior en la forma canónica de `docs/U4.md`: cada
+    /// número como `u64` big-endian, cada texto o bloque precedido de su
+    /// longitud y cada tabla precedida de su número de filas. No incluye el
+    /// nombre del corpus ni el número de versión.
+    pub(super) fn digest(&self) -> [u8; 32] {
+        let mut out = Canonical(Sha256::new());
+        out.text(CANONICAL_FORM);
+        out.text(&self.scheme);
+        out.text(&self.unicode);
+        out.number(self.codec as u64);
+        out.text(&self.program);
+        out.number(self.partitions.into());
+        for counter in self.counters {
+            out.number(counter);
+        }
+        out.number(self.rules.len() as u64);
+        for (grapheme, action) in &self.rules {
+            out.text(grapheme);
+            out.number(*action as u64);
+        }
+        for pairs in [&self.families, &self.encodings] {
+            out.number(pairs.len() as u64);
+            for (code, value) in pairs {
+                out.number(*code as u64);
+                out.number(*value);
+            }
+        }
+        out.number(self.invisible.len() as u64);
+        for (character, count) in &self.invisible {
+            out.number((*character).into());
+            out.number(*count);
+        }
+        out.number(self.manifest.len() as u64);
+        for (fingerprint, copies) in &self.manifest {
+            out.0.update(fingerprint);
+            out.number(*copies);
+        }
+        out.number(self.graphemes.len() as u64);
+        for grapheme in &self.graphemes {
+            out.text(grapheme);
+        }
+        out.number(self.parts.len() as u64);
+        for part in &self.parts {
+            out.number(part.index.into());
+            out.number(part.documents);
+            out.number(part.unique_documents);
+            out.number(part.graphemes);
+            for (windows, entries) in &part.blocks {
+                out.number(*windows);
+                out.bytes(entries);
+            }
+        }
+        out.0.finalize().into()
+    }
+
     pub(super) fn profile(self) -> Result<CorpusProfile, StoreError> {
         let [documents, byte_order_marks, line_endings_changed, composition_changed, repaired_documents, replacements, files, lines, texts, empty_lines] =
             self.counters;
@@ -200,6 +260,24 @@ impl Record {
             },
         };
         CorpusProfile::restore(stored).map_err(corrupt)
+    }
+}
+
+/// Escritor de la forma canónica.
+struct Canonical(Sha256);
+
+impl Canonical {
+    fn number(&mut self, value: u64) {
+        self.0.update(value.to_be_bytes());
+    }
+
+    fn bytes(&mut self, bytes: &[u8]) {
+        self.number(bytes.len() as u64);
+        self.0.update(bytes);
+    }
+
+    fn text(&mut self, text: &str) {
+        self.bytes(text.as_bytes());
     }
 }
 

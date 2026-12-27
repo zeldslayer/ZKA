@@ -7,7 +7,9 @@ use std::num::NonZeroUsize;
 
 use common::Folder;
 use rusqlite::Connection;
+use sha2::{Digest, Sha256};
 use zka_core::corpus::{Action, Profile};
+use zka_core::identity::Fingerprint;
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder, Source};
 use zka_core::statistics::Family;
@@ -408,4 +410,132 @@ fn delete_removes_a_version_and_its_number_is_not_used_again() {
     let error = store.rename("b", "a").unwrap_err();
     assert_eq!(format!("{error:?}"), "NameTaken");
     assert_eq!(store.publish("a", &profile).unwrap(), 4);
+}
+
+/// El resumen guardado de la única versión de un almacén.
+fn digest(path: &std::path::Path) -> Vec<u8> {
+    let connection = Connection::open(path).unwrap();
+    let query = "SELECT digest FROM version";
+    connection.query_row(query, [], |row| row.get(0)).unwrap()
+}
+
+/// Los bytes del formato canónico de `docs/U4.md`, escritos uno a uno.
+#[test]
+fn the_digest_follows_the_documented_canonical_form() {
+    let number = |out: &mut Vec<u8>, value: u64| out.extend(value.to_be_bytes());
+    let text = |out: &mut Vec<u8>, value: &[u8]| {
+        number(out, value.len() as u64);
+        out.extend(value);
+    };
+    let mut bytes = Vec::new();
+    for part in ["ZKA-STORE/1", "KLS-FP/1", "18.0.0"] {
+        text(&mut bytes, part.as_bytes());
+    }
+    number(&mut bytes, 1); // códec
+    text(&mut bytes, env!("CARGO_PKG_VERSION").as_bytes());
+    number(&mut bytes, 1); // K
+                           // Documentos, cinco observaciones y cuatro orígenes.
+    for value in [1, 0, 0, 0, 0, 0, 1, 0, 0, 0] {
+        number(&mut bytes, value);
+    }
+    // Sin reglas; una familia; una codificación; sin invisibles; un documento.
+    for value in [0, 1, 0, 0, 1, 0, 1, 0, 1] {
+        number(&mut bytes, value);
+    }
+    bytes.extend(Fingerprint::of_segments(&["ab"]).as_bytes());
+    number(&mut bytes, 1); // copias
+    number(&mut bytes, 2); // diccionario
+    text(&mut bytes, b"a");
+    text(&mut bytes, b"b");
+    // Una partición: índice, documentos, distintos, grafemas y sus ventanas.
+    for value in [1, 0, 1, 1, 2, 2] {
+        number(&mut bytes, value);
+    }
+    text(&mut bytes, &[0, 1, 1, 1]);
+
+    let folder = Folder::new();
+    let unigrams = Configuration {
+        processing: Default::default(),
+        families: vec![Family::Unigrams],
+    };
+    let mut store = empty_store(&folder);
+    store.publish("a", &files(unigrams, 1, &["ab"])).unwrap();
+    assert_eq!(digest(&folder.file("a.zka")), Sha256::digest(&bytes)[..]);
+}
+
+#[test]
+fn equal_profiles_have_the_same_digest_whatever_the_order_of_documents() {
+    let folder = Folder::new();
+    let orders = [["banana", "ab", "cd"], ["cd", "banana", "ab"]];
+    let digests = orders.map(|texts| {
+        let path = folder.file(texts[0]);
+        let mut store = Store::create(&path).unwrap();
+        store
+            .publish(texts[0], &files(configuration(), 256, &texts))
+            .unwrap();
+        digest(&path)
+    });
+    assert_eq!(digests[0], digests[1]);
+}
+
+/// Publica `varied()`, aplica cada cambio a una copia y devuelve lo que dice
+/// al cargarla.
+fn tampered(changes: &[&str]) -> Vec<(String, String)> {
+    let folder = Folder::new();
+    empty_store(&folder).publish("a", &varied()).unwrap();
+    let load = |change: &&str| {
+        let copy = folder.file("copia");
+        std::fs::copy(folder.file("a.zka"), &copy).unwrap();
+        let connection = Connection::open(&copy).unwrap();
+        let changed = connection.execute(change, []).unwrap();
+        assert!(changed > 0, "no cambia nada: {change}");
+        drop(connection);
+        let loaded = Store::open(&copy).unwrap().load("a", 1);
+        let found = match loaded {
+            Ok(_) => "cargado".into(),
+            Err(error) => format!("{error:?}"),
+        };
+        (change.to_string(), found)
+    };
+    changes.iter().map(load).collect()
+}
+
+#[test]
+fn a_change_in_any_table_is_corrupt() {
+    let changes = [
+        "UPDATE version SET files = x'0000000000000002'",
+        "UPDATE version SET empty_lines = x'0000000000000009'",
+        "UPDATE version SET partitions = 8",
+        "UPDATE version SET program = 'otro'",
+        "UPDATE version SET digest = zeroblob(32)",
+        "UPDATE version SET documents = x'01'",
+        "UPDATE rule SET action = 0 WHERE grapheme = ','",
+        "UPDATE rule SET action = 9",
+        "DELETE FROM rule WHERE grapheme = 'x'",
+        "UPDATE family SET between_graphemes = x'0000000000000003' WHERE kind = 3",
+        "DELETE FROM family WHERE position = 3",
+        "UPDATE encoding SET documents = x'0000000000000009'",
+        "DELETE FROM encoding WHERE encoding = 0",
+        "UPDATE invisible SET occurrences = x'0000000000000009'",
+        "DELETE FROM invisible",
+        "UPDATE manifest SET copies = x'0000000000000009'",
+        "UPDATE manifest SET fingerprint = zeroblob(32) WHERE fingerprint =
+            (SELECT min(fingerprint) FROM manifest)",
+        "DELETE FROM manifest",
+        "UPDATE grapheme SET grapheme = 'z' WHERE id = 0",
+        "DELETE FROM grapheme WHERE id = 0",
+        "UPDATE part SET graphemes = x'0000000000000009'",
+        "DELETE FROM part",
+        "UPDATE block SET entries = x'00ff' WHERE family = 0",
+        "UPDATE block SET windows = x'0000000000000000'",
+        "DELETE FROM block WHERE family = 1",
+        // Cruza los bloques de unigramas de dos particiones.
+        "UPDATE block SET entries = (SELECT other.entries FROM block AS other
+            WHERE other.family = 0 AND other.partition <> block.partition
+            AND other.entries <> block.entries)
+         WHERE family = 0",
+    ];
+    for (change, found) in tampered(&changes) {
+        assert!(found.starts_with("Corrupt"), "{change}: {found}");
+    }
 }

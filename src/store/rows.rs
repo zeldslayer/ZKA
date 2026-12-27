@@ -47,7 +47,7 @@ pub(super) fn insert(
                 lines,
                 texts,
                 empty,
-                [0_u8; 32],
+                record.digest(),
             ],
         )
         .sql()?;
@@ -128,6 +128,12 @@ fn consecutive<T>(found: Vec<(u32, T)>) -> Result<Vec<T>, StoreError> {
             .ok_or_else(|| corrupt("faltan filas"))
     });
     placed.collect()
+}
+
+/// El resumen guardado con la versión de fila `id`.
+pub(super) fn digest(connection: &Connection, id: i64) -> Result<[u8; 32], StoreError> {
+    let query = "SELECT digest FROM version WHERE id = ?1";
+    connection.query_row(query, [id], |row| row.get(0)).sql()
 }
 
 /// Las filas de la versión de fila `id`.

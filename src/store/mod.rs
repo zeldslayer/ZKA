@@ -174,7 +174,11 @@ impl Store {
         // Una transacción: todas las tablas se leen del mismo estado.
         let snapshot = self.connection.unchecked_transaction().sql()?;
         let id = find(&snapshot, corpus, version)?;
-        rows::select(&snapshot, id)?.profile()
+        let record = rows::select(&snapshot, id)?;
+        if record.digest() != rows::digest(&snapshot, id)? {
+            return Err(corrupt("el contenido no coincide con su resumen"));
+        }
+        record.profile()
     }
 
     /// Toda escritura es una transacción: sin confirmarla no cambia nada. Toma
