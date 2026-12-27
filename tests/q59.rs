@@ -73,9 +73,9 @@ fn the_grapheme_limit_is_exact() {
 /// completas; el byte suelto final es otro fragmento, salvo tras un sustituto alto,
 /// que ya es inválido y forma con él uno solo. Devuelve el texto y los fragmentos.
 fn utf16_oracle(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> (String, u64) {
-    let pairs = bytes.chunks_exact(2);
-    let loose = !pairs.remainder().is_empty();
-    let units: Vec<u16> = pairs.map(|b| unit([b[0], b[1]])).collect();
+    let (pairs, remainder) = bytes.as_chunks::<2>();
+    let loose = !remainder.is_empty();
+    let units: Vec<u16> = pairs.iter().map(|pair| unit(*pair)).collect();
     let (mut text, mut fragments) = (String::new(), 0);
     for decoded in char::decode_utf16(units.iter().copied()) {
         fragments += u64::from(decoded.is_err());
