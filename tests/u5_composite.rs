@@ -5,6 +5,7 @@ mod u5_common;
 
 use u5_common::*;
 use zka_core::composite::{Composite, CompositeError, Processing};
+use zka_core::corpus::{Action, Profile};
 use zka_core::statistics::{Family, Unavailable};
 
 fn half_and_half() -> Composite {
@@ -225,4 +226,25 @@ fn a_family_needs_every_component_that_takes_part() {
     // Si no interviene nadie, deciden todos.
     let sum = Composite::sum(vec![empty("a"), only_n1("x", &[])]).unwrap();
     refused(&sum, &["x"]);
+}
+
+#[test]
+fn different_processing_rules_need_to_be_accepted() {
+    let removing = |name, texts: &[&str]| {
+        let mut configuration = configuration(&[N1]);
+        configuration.processing = Profile::new([("a", Action::Remove)]).unwrap();
+        component(name, build(configuration, 256, texts))
+    };
+    let refused = Err(CompositeError::DifferentProcessing);
+    let both = vec![(es(), 1.0), (removing("x", &["abc"]), 1.0)];
+    assert_eq!(Composite::mix(both.clone(), Processing::MustMatch), refused);
+    assert!(Composite::mix(both, Processing::MayDiffer).is_ok());
+    // Precede a los pesos no válidos.
+    let invalid = vec![(es(), 1.0), (removing("x", &["abc"]), f64::INFINITY)];
+    assert_eq!(Composite::mix(invalid, Processing::MustMatch), refused);
+    // Con peso cero no intervienen sus reglas.
+    let ignored = vec![(es(), 1.0), (removing("x", &["abc"]), 0.0)];
+    assert!(Composite::mix(ignored, Processing::MustMatch).is_ok());
+    // La suma las exige iguales a todos, aunque no aporten grafemas.
+    assert_eq!(Composite::sum(vec![es(), removing("x", &[])]), refused);
 }

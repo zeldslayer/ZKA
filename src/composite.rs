@@ -106,6 +106,8 @@ pub struct Rates {
 pub enum CompositeError {
     /// No hay ningún componente.
     NoComponents,
+    /// Los corpus se procesaron con reglas distintas.
+    DifferentProcessing,
     /// El peso no es finito, es negativo o es tan pequeño frente al mayor que
     /// no se puede normalizar.
     InvalidWeight(Reference),
@@ -127,6 +129,9 @@ impl fmt::Display for CompositeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoComponents => f.write_str("no hay ningún corpus que componer"),
+            Self::DifferentProcessing => {
+                f.write_str("los corpus se procesaron con reglas distintas")
+            }
             Self::InvalidWeight(reference) => write!(f, "el peso de {reference} no es válido"),
             Self::NoPositiveWeight => f.write_str("ningún peso es positivo"),
             Self::EmptyWithWeight(reference) => {
@@ -146,6 +151,8 @@ pub struct Composite {
     members: Vec<Member>,
     /// Solo en la suma directa.
     counts: Option<Counts>,
+    /// Se mezclan corpus procesados con reglas distintas, porque se aceptó.
+    differs: bool,
 }
 
 impl Composite {
@@ -157,6 +164,9 @@ impl Composite {
             weight: None,
         };
         let mut members = sorted(components.into_iter().map(member))?;
+        if differs(members.iter()) {
+            return Err(CompositeError::DifferentProcessing);
+        }
         let counts: Vec<&Counts> = members
             .iter()
             .map(|member| member.component.profile.counts())
@@ -177,13 +187,14 @@ impl Composite {
         Ok(Self {
             members,
             counts: Some(counts),
+            differs: false,
         })
     }
 
     /// Mezcla con pesos fijos: cada componente aporta sus tasas por grafema.
     pub fn mix(
         components: Vec<(Component, f64)>,
-        _processing: Processing,
+        processing: Processing,
     ) -> Result<Self, CompositeError> {
         let member = |(component, given): (Component, f64)| Member {
             component,
@@ -191,6 +202,10 @@ impl Composite {
             weight: None,
         };
         let mut members = sorted(components.into_iter().map(member))?;
+        let differs = differs(members.iter().filter(|m| m.takes_part()));
+        if differs && processing == Processing::MustMatch {
+            return Err(CompositeError::DifferentProcessing);
+        }
         normalize(&mut members)?;
         let empty = |member: &&Member| member.takes_part() && member.graphemes() == 0;
         if let Some(member) = members.iter().find(empty) {
@@ -200,6 +215,7 @@ impl Composite {
         Ok(Self {
             members,
             counts: None,
+            differs,
         })
     }
 
@@ -309,6 +325,13 @@ impl Rates {
             share: Err(reason),
         }
     }
+}
+
+/// No todos tienen las mismas reglas de procesamiento.
+fn differs<'a>(members: impl Iterator<Item = &'a Member>) -> bool {
+    let mut rules = members.map(|m| &m.component.profile.configuration().processing);
+    let first = rules.next();
+    rules.any(|other| Some(other) != first)
 }
 
 /// Los miembros que deciden algo del conjunto: los que intervienen o, si no
