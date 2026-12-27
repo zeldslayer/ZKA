@@ -151,13 +151,7 @@ impl Store {
     pub fn load(&self, corpus: &str, version: u32) -> Result<CorpusProfile, StoreError> {
         // Una transacción: todas las tablas se leen del mismo estado.
         let snapshot = self.connection.unchecked_transaction().sql()?;
-        let id = find(&snapshot, corpus, version)?;
-        let record = rows::select(&snapshot, id)?;
-        record.check_versions()?;
-        if record.digest() != rows::digest(&snapshot, id)? {
-            return Err(corrupt("el contenido no coincide con su resumen"));
-        }
-        record.profile()
+        profile(&snapshot, find(&snapshot, corpus, version)?)
     }
 
     /// Toda escritura es una transacción: sin confirmarla no cambia nada. Toma
@@ -198,6 +192,36 @@ impl Store {
         Ok(store)
     }
 
+    /// Comprueba la integridad de SQLite, las tablas y los nombres, y carga por
+    /// completo cada perfil.
+    pub fn verify(&self) -> Result<(), StoreError> {
+        let snapshot = self.connection.unchecked_transaction().sql()?;
+        schema::check(&snapshot)?;
+        schema::check_integrity(&snapshot)?;
+        let mut statement = snapshot
+            .prepare(
+                "SELECT corpus.name, corpus.last_version, version.id, version.version
+                 FROM corpus LEFT JOIN version ON version.corpus = corpus.id",
+            )
+            .sql()?;
+        let mut versions = statement.query([]).sql()?;
+        while let Some(row) = versions.next().sql()? {
+            let name: String = row.get(0).sql()?;
+            if valid_name(&name).ok() != Some(name) {
+                return Err(corrupt("hay un nombre de corpus no válido"));
+            }
+            let id: Option<i64> = row.get(2).sql()?;
+            if let Some(id) = id {
+                let last: u32 = row.get(1).sql()?;
+                if row.get::<_, u32>(3).sql()? > last {
+                    return Err(corrupt("una versión pasa de la última numerada"));
+                }
+                profile(&snapshot, id)?;
+            }
+        }
+        Ok(())
+    }
+
     fn wait_when_busy(&self, timeout: Duration) -> Result<(), StoreError> {
         self.connection.busy_timeout(timeout).sql()
     }
@@ -234,6 +258,16 @@ fn add_version(connection: &Connection, corpus: &str, record: &Record) -> Result
     connection.execute(statement, params![id, version]).sql()?;
     rows::insert(connection, id, version, record)?;
     Ok(version)
+}
+
+/// El perfil de la versión de fila `id`, con todas las comprobaciones.
+fn profile(connection: &Connection, id: i64) -> Result<CorpusProfile, StoreError> {
+    let record = rows::select(connection, id)?;
+    record.check_versions()?;
+    if record.digest() != rows::digest(connection, id)? {
+        return Err(corrupt("el contenido no coincide con su resumen"));
+    }
+    record.profile()
 }
 
 /// Los nombres se guardan y se comparan en NFC.

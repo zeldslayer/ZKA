@@ -557,3 +557,64 @@ fn another_fingerprint_unicode_or_codec_is_not_reinterpreted() {
         assert_eq!(found, expected, "{change}");
     }
 }
+
+/// Publica, aplica el cambio y devuelve lo que dice `verify`.
+fn verified(change: &str) -> String {
+    let folder = Folder::new();
+    let mut store = empty_store(&folder);
+    store.publish("a", &varied()).unwrap();
+    store.publish("b", &table()).unwrap();
+    store.publish("sin versiones", &table()).unwrap();
+    store.delete("sin versiones", 1).unwrap();
+    drop(store);
+    let path = folder.file("a.zka");
+    if !change.is_empty() {
+        sql(&path, &format!("PRAGMA foreign_keys = OFF; {change};"));
+    }
+    match Store::open(&path).and_then(|store| store.verify()) {
+        Ok(()) => "correcto".into(),
+        Err(error) => format!("{error:?}"),
+    }
+}
+
+#[test]
+fn verify_loads_every_profile_and_checks_the_database() {
+    assert_eq!(verified(""), "correcto");
+    for change in [
+        "UPDATE version SET digest = zeroblob(32) WHERE id = 2",
+        // Filas huérfanas, que ninguna carga llega a leer.
+        "DELETE FROM version WHERE id = 2",
+        "UPDATE corpus SET last_version = 0 WHERE name = 'a'",
+        "UPDATE corpus SET name = ' a' WHERE name = 'a'",
+        "UPDATE corpus SET name = 'an' || char(771) WHERE name = 'a'",
+    ] {
+        let found = verified(change);
+        assert!(found.starts_with("Corrupt"), "{change}: {found}");
+    }
+    let found = verified("UPDATE version SET codec = 2 WHERE id = 2");
+    assert!(found.starts_with("Incompatible"), "{found}");
+}
+
+/// Un índice que no coincide con su tabla no se ve cargando los perfiles.
+#[test]
+fn verify_finds_damage_that_loading_does_not_see() {
+    let folder = Folder::new();
+    let path = folder.file("a.zka");
+    let mut store = Store::create(&path).unwrap();
+    store.publish("corpus señalado", &table()).unwrap();
+    drop(store);
+    let mut bytes = std::fs::read(&path).unwrap();
+    let name = "corpus señalado".as_bytes();
+    let found: Vec<_> = (0..bytes.len())
+        .filter(|at| bytes[*at..].starts_with(name))
+        .collect();
+    // Una copia en la tabla y otra en su índice: se cambia solo una.
+    assert_eq!(found.len(), 2);
+    bytes[found[0]] = b'C';
+    std::fs::write(&path, bytes).unwrap();
+    let failed = Store::open(&path).unwrap().verify();
+    assert!(
+        matches!(failed, Err(StoreError::Corrupt { .. })),
+        "{failed:?}"
+    );
+}

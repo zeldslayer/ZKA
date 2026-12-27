@@ -126,6 +126,21 @@ pub(super) fn check(connection: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// Páginas, índices y claves ajenas, según SQLite.
+pub(super) fn check_integrity(connection: &Connection) -> Result<(), StoreError> {
+    let report: String = connection
+        .query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))
+        .sql()?;
+    if report != "ok" {
+        return Err(corrupt(report));
+    }
+    let mut orphans = connection.prepare("PRAGMA foreign_key_check").sql()?;
+    if orphans.exists([]).sql()? {
+        return Err(corrupt("hay filas sin la fila de la que dependen"));
+    }
+    Ok(())
+}
+
 fn pragma(connection: &Connection, name: &str) -> Result<i64, StoreError> {
     connection
         .pragma_query_value(None, name, |row| row.get(0))
