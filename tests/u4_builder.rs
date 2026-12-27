@@ -2,6 +2,8 @@
 
 use std::io;
 
+use zka_core::identity::Fingerprint;
+
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{
     Configuration, CorpusProfile, Origins, PartitionCount, ProfileBuilder, Source,
@@ -119,4 +121,136 @@ fn each_line_is_a_document() {
     };
     assert_eq!(profile.origins(), &origins);
     assert_eq!(profile.observations().line_endings_changed, 0);
+}
+
+#[test]
+fn lines_end_at_lf_crlf_or_cr() {
+    for (text, documents, empty_lines) in [
+        ("ab\n", 1, 0),
+        ("ab", 1, 0),
+        ("\n\n", 0, 2),
+        ("", 0, 0),
+        ("a\rb", 2, 0),
+        ("a\n\rb", 2, 1),
+        ("a\r\n\r\nb\r", 2, 1),
+        (" \n", 1, 0),
+        ("\u{feff}", 0, 0),
+    ] {
+        let profile = lines(text.as_bytes());
+        let found = (profile.documents(), profile.origins().empty_lines);
+        assert_eq!(found, (documents, empty_lines), "{text:?}");
+        assert_eq!(profile.origins().lines, documents, "{text:?}");
+    }
+}
+
+#[test]
+fn no_other_character_separates_lines() {
+    let text = "a\u{2028}b\u{85}c\u{b}d\u{c}e";
+    let profile = lines(text.as_bytes());
+    assert_eq!(profile.documents(), 1);
+    assert_same_documents(&profile, &files(&[text]));
+}
+
+/// La marca se retira una vez y se cuenta en la primera linea que es documento.
+#[test]
+fn the_initial_mark_belongs_to_the_first_document_line() {
+    let utf16: Vec<u8> = "\u{feff}\u{e9}\ne\u{301}"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let profile = lines(&utf16);
+    assert_eq!((profile.documents(), profile.unique_documents()), (2, 1));
+    let seen = profile.observations();
+    assert_eq!(seen.byte_order_marks, 1);
+    assert_eq!(seen.composition_changed, 1);
+    assert_eq!(
+        seen.encodings,
+        [(zka_core::import::Encoding::Utf16Le, 2)].into()
+    );
+
+    let profile = lines("\u{feff}\n\u{feff}a\n\u{feff}a".as_bytes());
+    assert_eq!(profile.observations().byte_order_marks, 1);
+    assert_eq!(profile.origins().empty_lines, 1);
+    // En las lineas siguientes U+FEFF es contenido.
+    let fingerprint = Fingerprint::of_segments(&["\u{feff}a"]);
+    assert_eq!(profile.manifest(), &[(fingerprint, 2)].into());
+}
+
+/// Entrega un byte por lectura.
+struct OneByOne<'a>(&'a [u8]);
+
+impl io::Read for OneByOne<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let length = self.0.len().min(1).min(buffer.len());
+        buffer[..length].copy_from_slice(&self.0[..length]);
+        self.0 = &self.0[length..];
+        Ok(length)
+    }
+}
+
+/// Las reparaciones y los avisos se cuentan en la linea que los contiene.
+#[test]
+fn each_line_reports_what_was_seen_in_it() {
+    let repair = Options {
+        invalid: InvalidPolicy::Replace,
+        ..OPTIONS
+    };
+    let bytes = b"a\xC2\xA0\nb\nc\xFF\xFF\r\nd\xF0";
+    let profile = builder().add_lines(&bytes[..], repair).unwrap().finish();
+    let seen = profile.observations();
+    assert_eq!((seen.repaired_documents, seen.replacements), (2, 3));
+    assert_eq!(seen.invisible, [('\u{a0}', 1)].into());
+    let slow = builder()
+        .add_lines(OneByOne(bytes), repair)
+        .unwrap()
+        .finish();
+    assert_eq!(slow, profile);
+}
+
+#[test]
+fn a_bad_line_reports_its_document_and_the_position_in_the_file() {
+    let found = failure(builder().add_lines(&b"ab\nc\xFFd"[..], OPTIONS));
+    assert_eq!(found, "1: Invalid { encoding: Utf8, offset: 4 }");
+    let found = failure(builder().add_lines(&b"ab\ncd\n\n\xF0"[..], OPTIONS));
+    assert_eq!(found, "2: Truncated { encoding: Utf8, offset: 7 }");
+    let after_a_file = builder()
+        .add_file(source(b"xy"))
+        .and_then(|b| b.add_lines(&b"ab\n\xFF"[..], OPTIONS));
+    assert_eq!(
+        failure(after_a_file),
+        "2: Invalid { encoding: Utf8, offset: 3 }"
+    );
+}
+
+/// Los limites son de cada linea: una interminable se detiene sin leerla entera.
+#[test]
+fn the_limits_apply_to_each_line() {
+    let endless = || io::Read::chain(&b"ab\n"[..], io::repeat(b'x'));
+    let short = Options {
+        max_text_bytes: 1000,
+        ..OPTIONS
+    };
+    let found = failure(builder().add_lines(endless(), short));
+    assert_eq!(found, "1: TooLarge { max_text_bytes: 1000 }");
+    // Muchas lineas cortas caben aunque juntas superen el limite.
+    let long = "abcdefgh\n".repeat(500);
+    let profile = builder().add_lines(long.as_bytes(), short).unwrap().finish();
+    assert_eq!(profile.documents(), 500);
+
+    let limits = Limits {
+        max_grapheme_bytes: 9,
+        ..LIMITS
+    };
+    let builder = ProfileBuilder::new(configuration(), PartitionCount::default(), limits);
+    let text = "ab\na".to_owned() + &"\u{200d}".repeat(10);
+    let found = failure(builder.add_lines(text.as_bytes(), OPTIONS));
+    assert_eq!(found, "1: GraphemeTooLong { max_grapheme_bytes: 9 }");
+}
+
+#[test]
+fn an_empty_source_still_reports_how_it_failed() {
+    let found = failure(builder().add_lines(&b"\0\0\xFE\xFF"[..], OPTIONS));
+    assert_eq!(found, "0: UnsupportedUtf32");
+    let found = failure(builder().add_lines(&b"\xFF"[..], OPTIONS));
+    assert_eq!(found, "0: Invalid { encoding: Utf8, offset: 0 }");
 }
