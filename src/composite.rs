@@ -1,8 +1,9 @@
 //! Corpus compuestos: varios perfiles leídos como uno (METRICS §2).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::identity::Fingerprint;
 use crate::profile::CorpusProfile;
 use crate::statistics::{
     CountOverflow, Counts, Family, Pattern, Ratio, Unavailable, WrongPatternLength,
@@ -237,6 +238,38 @@ impl Composite {
     /// ellos, la familia está disponible; no se renormalizan los pesos.
     pub fn lacking(&self, family: Family) -> Vec<&Reference> {
         lacking(&self.members, family)
+    }
+
+    /// Documentos, con multiplicidad: de todos en la suma directa y de los que
+    /// intervienen en la mezcla. `None` si no caben en 64 bits.
+    pub fn documents(&self) -> Option<u64> {
+        self.population().try_fold(0, |total: u64, member| {
+            total.checked_add(member.component.profile.documents())
+        })
+    }
+
+    /// Documentos distintos de la unión de esos mismos corpus; `None` si no se
+    /// puede saber porque varios tienen documentos y alguno no tiene huellas.
+    pub fn unique_documents(&self) -> Option<u64> {
+        let profiles: Vec<&CorpusProfile> = self
+            .population()
+            .map(|member| &member.component.profile)
+            .filter(|profile| profile.documents() > 0)
+            .collect();
+        if let [only] = profiles[..] {
+            return Some(only.unique_documents());
+        }
+        let mut union = BTreeSet::<&Fingerprint>::new();
+        for profile in profiles {
+            union.extend(profile.manifest()?.keys());
+        }
+        Some(union.len() as u64)
+    }
+
+    /// Los corpus cuyos documentos forman el compuesto.
+    fn population(&self) -> impl Iterator<Item = &Member> {
+        let all = self.counts.is_some();
+        self.members.iter().filter(move |m| all || m.takes_part())
     }
 
     /// Una familia completa.

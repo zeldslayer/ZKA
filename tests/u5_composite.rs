@@ -266,3 +266,32 @@ fn a_reference_cannot_be_repeated() {
     other.reference.version = 2;
     assert!(Composite::sum(vec![es(), other]).is_ok());
 }
+
+#[test]
+fn documents_are_counted_with_and_without_multiplicity() {
+    let x = component("x", corpus(&["banana", "banana", "cd"]));
+    let sum = Composite::sum(vec![es(), x.clone(), en()]).unwrap();
+    assert_eq!(sum.documents(), Some(5));
+    assert_eq!(sum.unique_documents(), Some(3));
+    // En la mezcla solo cuentan los que intervienen.
+    let components = vec![(es(), 1.0), (x.clone(), 1.0), (en(), 0.0)];
+    let mix = Composite::mix(components, Processing::MustMatch).unwrap();
+    assert_eq!(
+        (mix.documents(), mix.unique_documents()),
+        (Some(4), Some(2))
+    );
+    // En la suma cuentan todos, también los documentos sin grafemas.
+    let blank = component("vacio", corpus(&[""]));
+    let sum = Composite::sum(vec![es(), blank]).unwrap();
+    assert_eq!(
+        (sum.documents(), sum.unique_documents()),
+        (Some(2), Some(2))
+    );
+    // Sin huellas no se sabe qué comparten dos corpus...
+    let bare = component("x", x.profile.without_fingerprints());
+    let sum = Composite::sum(vec![es(), bare.clone()]).unwrap();
+    assert_eq!((sum.documents(), sum.unique_documents()), (Some(4), None));
+    // ...pero uno solo conserva su número de distintos.
+    let sum = Composite::sum(vec![bare]).unwrap();
+    assert_eq!(sum.unique_documents(), Some(2));
+}
