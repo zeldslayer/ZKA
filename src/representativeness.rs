@@ -28,6 +28,14 @@ impl Default for Thresholds {
     }
 }
 
+/// Margen relativo con el que se da por alcanzado un umbral.
+const ROUNDING: f64 = 1e-12;
+
+/// El valor llega al umbral, salvo por el redondeo de calcularlo.
+fn reaches(value: f64, threshold: f64) -> bool {
+    value >= threshold * (1.0 - ROUNDING)
+}
+
 /// Algo que conviene saber de un corpus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Warning {
@@ -108,7 +116,9 @@ impl Composite {
             let graphemes = component.profile.counts().graphemes();
             let mixed = self.counts().is_none();
             let weight = member.weight().filter(|weight| {
-                mixed && *weight >= thresholds.high_weight && graphemes < thresholds.small_sample
+                mixed
+                    && reaches(*weight, thresholds.high_weight)
+                    && graphemes < thresholds.small_sample
             });
             if let Some(weight) = weight {
                 warnings.push(CompositeWarning::SmallSampleHighWeight {
@@ -155,8 +165,8 @@ impl CorpusProfile {
             .contains(&graphemes)
             .then_some(Warning::SmallSample { graphemes });
         let concentrated = (graphemes > 0
-            && largest as f64 / graphemes as f64 >= thresholds.concentration)
-            .then_some(Warning::HighConcentration { largest, graphemes });
+            && reaches(largest as f64 / graphemes as f64, thresholds.concentration))
+        .then_some(Warning::HighConcentration { largest, graphemes });
         let repeated =
             (documents > unique).then_some(Warning::RepeatedDocuments { documents, unique });
         [small, concentrated, repeated]

@@ -145,3 +145,40 @@ fn composite_warnings_come_in_a_fixed_order() {
     let alone = Composite::sum(vec![bare]).unwrap();
     assert_eq!(alone.warnings(&lax), []);
 }
+
+#[test]
+fn rounding_does_not_hide_a_threshold_that_is_reached() {
+    // El corpus pequeño es `a`; los otros dos son grandes y distintos.
+    let warned = |weights: [f64; 3]| {
+        let big = |name, letter: &str| {
+            let text = letter.repeat(10_000);
+            component(name, build(configuration(&[N1]), 256, &[&text]))
+        };
+        let components = vec![
+            (component("a", sized(100)), weights[0]),
+            (big("b", "b"), weights[1]),
+            (big("c", "c"), weights[2]),
+        ];
+        let warnings = mix(components).warnings(&only_size());
+        let high =
+            |w: &CompositeWarning| matches!(w, CompositeWarning::SmallSampleHighWeight { .. });
+        warnings.iter().any(high)
+    };
+    for weights in [[20.0, 70.0, 10.0], [20.0, 76.0, 4.0], [0.2, 0.12, 0.68]] {
+        assert!(warned(weights), "{weights:?}");
+    }
+    assert!(!warned([19.9, 80.1, 0.0]));
+    // 3 de 10 grafemas alcanzan 0,1 × 3, que en coma flotante es algo más.
+    let thresholds = Thresholds {
+        small_sample: 0,
+        concentration: 0.1 * 3.0,
+        ..Thresholds::default()
+    };
+    let corpus = corpus(&["abc", "de", "fg", "hij"]);
+    assert_eq!(corpus.occupied_partitions(), 4);
+    let reached = Warning::HighConcentration {
+        largest: 3,
+        graphemes: 10,
+    };
+    assert_eq!(corpus.warnings(&thresholds), [reached]);
+}
