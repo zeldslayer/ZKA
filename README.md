@@ -27,6 +27,8 @@ Requiere Rust 1.100.1; `rustup` lo selecciona solo.
 | `docs/U2.md` | Estado de U2 |
 | `docs/APROBACIONES.md` | Decisiones de la reconstrucción, desde Q49 |
 | `docs/OBJETIVOS.md` | Objetivos del propietario y su cobertura |
+| `docs/REVISION-U1-U2.md` | Revisión independiente y hallazgos abiertos |
+| `docs/PROTOTIPO-Q51.md` | Qué demostró el prototipo de teclado |
 | `docs/norma/` | Especificación v1.2, copia sin modificar |
 
 Este código se escribió sin abrir el código histórico. No añadas a este repositorio corpus privados ni la carpeta `vendor/`.
