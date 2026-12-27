@@ -175,10 +175,14 @@ impl Composite {
             .iter()
             .map(|member| member.component.profile.counts())
             .collect();
-        let families: Vec<Family> = members
+        // Cada familia distinta se mira una vez: miembros por familias.
+        let families: BTreeSet<Family> = members
             .iter()
             .flat_map(|member| &member.component.profile.configuration().families)
             .copied()
+            .collect();
+        let families: Vec<Family> = families
+            .into_iter()
             .filter(|family| lacking(&members, *family).is_empty())
             .collect();
         let counts = Counts::sum(&counts, &families).map_err(|_| CompositeError::CountOverflow)?;
