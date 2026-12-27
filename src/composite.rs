@@ -148,6 +148,10 @@ impl fmt::Display for CompositeError {
 
 impl std::error::Error for CompositeError {}
 
+/// Peso normalizado positivo más pequeño que se admite. Con él, ningún término
+/// de una mezcla llega a ser subnormal, sea cual sea N.
+const SMALLEST_WEIGHT: f64 = 1e-200;
+
 /// Varios corpus leídos como uno. No cambia una vez creado.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Composite {
@@ -500,7 +504,7 @@ pub(crate) fn normalized_weights(given: &[f64]) -> Result<Vec<f64>, Option<usize
         } else {
             0.0
         };
-        if !usable(weight) || (weight > 0.0 && normalized < f64::MIN_POSITIVE) {
+        if !usable(weight) || (weight > 0.0 && normalized < SMALLEST_WEIGHT) {
             return Err(Some(at));
         }
         Ok(normalized)
@@ -542,4 +546,59 @@ fn ratio(count: u64, total: u64) -> f64 {
 fn sum(mut terms: Vec<f64>) -> f64 {
     terms.sort_unstable_by(f64::total_cmp);
     terms.into_iter().fold(0.0, |total, term| total + term)
+}
+
+#[cfg(test)]
+mod tests {
+    //! Tamaños que ningún texto real alcanza.
+    use super::*;
+    use crate::profile::{Configuration, Observations, Origins, Part, PartitionCount, Stored};
+    use crate::statistics::{Dictionary, Tally};
+
+    /// Un documento de `graphemes` grafemas con esos bigramas sobre `a` y `b`.
+    fn component(name: &str, graphemes: u64, bigrams: &[([u32; 3], u64)]) -> Component {
+        let windows = bigrams.iter().map(|(_, count)| count).sum();
+        let part = Part {
+            documents: 1,
+            unique_documents: 1,
+            tally: Tally::restore(graphemes, vec![(windows, bigrams.to_vec())]).unwrap(),
+        };
+        let stored = Stored {
+            configuration: Configuration {
+                processing: Default::default(),
+                families: vec![Family::Bigrams],
+            },
+            partition_count: PartitionCount::new(1).unwrap(),
+            dictionary: Dictionary::restore(vec!["a".into(), "b".into()]).unwrap(),
+            parts: [(0, part)].into(),
+            documents: 1,
+            manifest: [(Fingerprint::from_bytes([0; 32]), 1)].into(),
+            observations: Observations {
+                encodings: [(crate::import::Encoding::Utf8, 1)].into(),
+                ..Default::default()
+            },
+            origins: Origins {
+                texts: 1,
+                ..Default::default()
+            },
+        };
+        Component {
+            reference: Reference {
+                corpus: name.into(),
+                version: 1,
+            },
+            profile: CorpusProfile::restore(stored).unwrap(),
+        }
+    }
+
+    #[test]
+    fn the_smallest_weight_keeps_the_share_of_the_largest_corpus() {
+        let without = component("sin", 1, &[]);
+        let huge = component("enorme", u64::MAX, &[([0, 1, 0], 1), ([1, 0, 0], 2)]);
+        let components = vec![(without, 1.0), (huge, 1e-199)];
+        let mix = Composite::mix(components, Processing::MustMatch).unwrap();
+        let rates = mix.pattern(Family::Bigrams, &["a", "b"]).unwrap();
+        assert!(rates.per_grapheme.unwrap().is_normal());
+        assert!((rates.share.unwrap() * 3.0 - 1.0).abs() <= 1e-14);
+    }
 }

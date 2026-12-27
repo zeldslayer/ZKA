@@ -368,3 +368,14 @@ fn coherent_folds_need_one_k_or_a_common_divisor() {
     let sum = Composite::sum(vec![empty("a")]).unwrap();
     assert!(!sum.has_coherent_folds(2));
 }
+
+#[test]
+fn a_negligible_weight_is_refused_before_any_term_becomes_subnormal() {
+    let invalid = Err(CompositeError::InvalidWeight(reference("en")));
+    assert_eq!(weights(1.0, 1e-201), invalid);
+    // Solo el de peso ínfimo tiene bigramas: la fracción sigue siendo C/T.
+    let one = component("x", corpus(&["a"]));
+    let components = vec![(one, 1.0), (es(), 1e-199)];
+    let mix = Composite::mix(components, Processing::MustMatch).unwrap();
+    close(rates(&mix, N2, &["a", "n"]).1, 2.0 / 5.0);
+}
