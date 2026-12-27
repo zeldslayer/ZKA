@@ -3,11 +3,11 @@
 use crate::statistics::Key;
 
 /// Patrón, con ceros en las posiciones que la familia no usa, y su conteo.
-pub(super) type Entry = (Key, u64);
+pub(super) type Counted = (Key, u64);
 
 /// Entradas en orden creciente de tupla, de `length` identificadores cada una.
 /// El primero se escribe como diferencia con el de la entrada anterior.
-pub(super) fn encode(entries: &[Entry], length: usize) -> Vec<u8> {
+pub(super) fn encode(entries: &[Counted], length: usize) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut previous = 0;
     for (key, count) in entries {
@@ -35,8 +35,8 @@ pub(super) fn decode(
     mut bytes: &[u8],
     length: usize,
     graphemes: u64,
-) -> Result<Vec<Entry>, &'static str> {
-    let mut entries: Vec<Entry> = Vec::new();
+) -> Result<Vec<Counted>, &'static str> {
+    let mut entries: Vec<Counted> = Vec::new();
     while !bytes.is_empty() {
         let previous = entries.last().map(|(key, _)| *key);
         let mut key: Key = [0; 3];
@@ -94,7 +94,7 @@ mod tests {
     }
 
     /// Tabla de `docs/ENCARGO-U4B.md`: `banana` con a=0, b=1 y n=2.
-    fn table() -> [(usize, Vec<Entry>, &'static str); 5] {
+    fn table() -> [(usize, Vec<Counted>, &'static str); 5] {
         [
             (
                 1,

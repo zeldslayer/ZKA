@@ -3,7 +3,8 @@
 //! - U1, referencia: [`corpus::process`] y después [`statistics::count`].
 //! - U2: [`import`] convierte bytes en texto y analiza archivos sin retenerlo.
 //! - U3: identidad documental y perfil estadístico de un corpus.
-//! - U4: particiones, pliegues y corpus de archivos, líneas y texto manual.
+//! - U4: particiones, pliegues, corpus de archivos, líneas y texto manual, y
+//!   [`store`], que guarda los perfiles en disco.
 //!
 //! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
