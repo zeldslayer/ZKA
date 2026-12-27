@@ -1,23 +1,47 @@
 //! Mide el análisis de archivos:
-//! `cargo run --release --example medir -- [--completo | --lineas] ARCHIVO...`
+//! `cargo run --release --example medir -- [--completo | --lineas] [--particiones K]
+//! [--guardar ALMACÉN] ARCHIVO...`
 //!
 //! `--completo` usa la referencia de U1, con todo el texto en memoria, para comparar.
 //! `--lineas` construye un perfil en el que cada línea es un documento.
+//! `--guardar` publica el perfil en ese almacén, que crea si hace falta, y lo
+//! vuelve a cargar. `--particiones` fija K. Cualquiera de los dos construye un
+//! perfil, de archivos si no se pide `--lineas`.
 
+use std::ffi::OsString;
 use std::fs::File;
 use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use zka_core::corpus::{process, Document, Profile};
 use zka_core::import::{analyze, extract, EncodingChoice, InvalidPolicy, Limits, Options};
-use zka_core::profile::{Configuration, PartitionCount, ProfileBuilder};
+use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder, Source};
 use zka_core::statistics::{count, Family};
+use zka_core::store::Store;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `args_os`: una ruta no tiene por qué ser Unicode.
-    let (flags, paths): (Vec<_>, Vec<_>) = std::env::args_os()
-        .skip(1)
-        .partition(|a| a == "--completo" || a == "--lineas");
+    let mut arguments = std::env::args_os().skip(1);
+    let (mut flags, mut paths) = (Vec::<OsString>::new(), Vec::new());
+    let (mut store, mut partitions) = (None, None);
+    while let Some(argument) = arguments.next() {
+        let mut value = || arguments.next().ok_or("falta el valor de una opción");
+        if argument == "--guardar" {
+            store = Some(PathBuf::from(value()?));
+        } else if argument == "--particiones" {
+            let count = value()?.to_str().and_then(|k| k.parse().ok());
+            let count = count.and_then(PartitionCount::new);
+            partitions = Some(count.ok_or("K va de 1 a 65536")?);
+        } else if argument == "--completo" || argument == "--lineas" {
+            flags.push(argument);
+        } else {
+            paths.push(argument);
+        }
+    }
+    let lines = flags.iter().any(|flag| flag == "--lineas");
+    let as_profile = lines || store.is_some() || partitions.is_some();
+    let mut built = None;
     let options = Options {
         encoding: EncodingChoice::Automatic,
         invalid: InvalidPolicy::Reject,
@@ -37,16 +61,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         skip(3),
     ];
     let start = Instant::now();
-    let counts = if flags.iter().any(|flag| flag == "--lineas") {
+    let counts = if as_profile {
         let configuration = Configuration {
             processing: Profile::default(),
             families: families.to_vec(),
         };
-        let mut builder = ProfileBuilder::new(configuration, PartitionCount::default(), limits);
+        let partitions = partitions.unwrap_or_default();
+        let mut builder = ProfileBuilder::new(configuration, partitions, limits);
         for path in &paths {
-            builder = builder
-                .add_lines(File::open(path)?, options)
-                .map_err(|error| format!("{path:?}: {error}"))?;
+            let added = if lines {
+                builder.add_lines(File::open(path)?, options)
+            } else {
+                let open = || File::open(path);
+                builder.add_file(Source { open, options })
+            };
+            builder = added.map_err(|error| format!("{path:?}: {error}"))?;
         }
         let profile = builder.finish();
         println!(
@@ -54,7 +83,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             profile.documents(),
             profile.origins().empty_lines
         );
-        profile.counts().clone()
+        let counts = profile.counts().clone();
+        built = Some(profile);
+        counts
     } else if flags.is_empty() {
         let sources = paths
             .iter()
@@ -85,12 +116,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         counts.graphemes(),
         counts.graphemes() as f64 / seconds
     );
-    // Solo Linux: memoria máxima residente del proceso.
+    print_peak("contar");
+    if let (Some(path), Some(profile)) = (store, built) {
+        drop(counts);
+        save_and_load(&path, profile)?;
+    }
+    Ok(())
+}
+
+/// Publica, suelta el perfil y lo vuelve a cargar, con tiempos y memoria.
+fn save_and_load(path: &Path, profile: CorpusProfile) -> Result<(), Box<dyn std::error::Error>> {
+    let mut store = if path.exists() {
+        Store::open(path)?
+    } else {
+        Store::create(path)?
+    };
+    reset_peak();
+    let start = Instant::now();
+    let version = store.publish("medida", &profile)?;
+    println!("publicar  segundos {:.2}", start.elapsed().as_secs_f64());
+    print_peak("publicar");
+    println!("disco {} bytes", std::fs::metadata(path)?.len());
+    drop(profile);
+    reset_peak();
+    let start = Instant::now();
+    let loaded = store.load("medida", version)?;
+    println!("cargar  segundos {:.2}", start.elapsed().as_secs_f64());
+    print_peak("cargar");
+    println!("documentos cargados {}", loaded.documents());
+    Ok(())
+}
+
+/// Solo Linux: memoria máxima residente del proceso desde el último reinicio.
+fn print_peak(phase: &str) {
     if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
         status
             .lines()
             .filter(|line| line.starts_with("VmHWM"))
-            .for_each(|line| println!("{line}"));
+            .for_each(|line| println!("{phase}  {line}"));
     }
-    Ok(())
+}
+
+/// Pide al núcleo que el máximo vuelva a ser la memoria actual.
+fn reset_peak() {
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
 }
