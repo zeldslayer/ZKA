@@ -69,3 +69,18 @@ fn a_profile_holds_counts_and_document_identities() {
     assert_eq!(profile.manifest(), &manifest.into());
     assert_eq!(profile.configuration(), &configuration());
 }
+
+fn extend(profile: &CorpusProfile, texts: &[&str]) -> CorpusProfile {
+    let sources = texts.iter().map(|text| source(text.as_bytes()));
+    profile.extended(sources, &LIMITS).unwrap()
+}
+
+/// Q16: ampliar da un perfil nuevo, igual al construido de una vez.
+#[test]
+fn extending_equals_building_and_leaves_the_original_intact() {
+    let original = build(&["banana"]);
+    let extended = extend(&original, &["ab", "ab"]);
+    assert_eq!(extended, build(&["banana", "ab", "ab"]));
+    assert_eq!(original.counts().graphemes(), 6);
+    assert_eq!(original, build(&["banana"]));
+}

@@ -46,12 +46,27 @@ impl CorpusProfile {
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
-        let mut profile = Self {
+        let empty = Self {
             counts: Accumulator::new(&configuration.families).finish(),
             configuration,
             documents: 0,
             manifest: BTreeMap::new(),
         };
+        empty.extended(sources, limits)
+    }
+
+    /// Un perfil nuevo con estos documentos además de los actuales; `self` no
+    /// cambia. La posición de un error se cuenta dentro de lo añadido.
+    pub fn extended<F, R>(
+        &self,
+        sources: impl IntoIterator<Item = Source<F>>,
+        limits: &Limits,
+    ) -> Result<Self, AnalysisError>
+    where
+        F: FnMut() -> io::Result<R>,
+        R: Read,
+    {
+        let mut profile = self.clone();
         let mut accumulator = Accumulator::resume(std::mem::take(&mut profile.counts));
         for (document, source) in sources.into_iter().enumerate() {
             profile
