@@ -133,3 +133,23 @@ fn every_reference_must_exist_with_the_same_content() {
     );
     store.publish_composite("x", &alone(composed)).unwrap();
 }
+
+#[test]
+fn a_corpus_version_in_use_cannot_be_deleted() {
+    let (_folder, path, mut store) = published();
+    store.publish("es", &es().profile).unwrap();
+    store.publish_composite("suma", &sum()).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let found = store.delete("en", 1);
+    assert!(matches!(found, Err(StoreError::InUse)), "{found:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    // Otra versión del mismo corpus está libre.
+    store.delete("es", 2).unwrap();
+    // Renombrar un corpus no rompe ni cambia el compuesto.
+    store.rename("es", "castellano").unwrap();
+    let renamed = component("castellano", es().profile);
+    let expected = Composite::sum(vec![renamed, en()]).unwrap();
+    assert_eq!(store.load_composite("suma", 1).unwrap(), expected);
+    assert_eq!(expected.counts(), sum().counts());
+    store.verify().unwrap();
+}

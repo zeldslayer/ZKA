@@ -29,6 +29,8 @@ pub enum StoreError {
     /// Un componente del compuesto no existe en el almacén, no tiene ese
     /// contenido o es el mismo corpus que otro.
     ComponentMismatch(Reference),
+    /// Algún compuesto usa esa versión de corpus.
+    InUse,
     /// Otro corpus ya tiene ese nombre.
     NameTaken,
     /// El nombre no tiene de 1 a 200 caracteres, tiene controles o espacios en los extremos.
@@ -60,6 +62,7 @@ impl fmt::Display for StoreError {
             Self::ComponentMismatch(reference) => {
                 write!(f, "{reference} no es el corpus guardado en el almacén")
             }
+            Self::InUse => f.write_str("algún compuesto usa esa versión"),
             Self::NameTaken => f.write_str("ya hay un corpus con ese nombre"),
             Self::InvalidName => f.write_str("el nombre de corpus no es válido"),
             Self::Corrupt { reason } => write!(f, "el almacén está dañado: {reason}"),
