@@ -94,6 +94,11 @@ impl Profile {
     pub fn action_for(&self, grapheme: &str) -> Action {
         self.rules.get(grapheme).copied().unwrap_or_default()
     }
+
+    /// Alguna regla une a los vecinos de un grafema eliminado.
+    pub(crate) fn removes(&self) -> bool {
+        self.rules.values().any(|action| *action == Action::Remove)
+    }
 }
 
 /// Tramo continuo de grafemas procesados.

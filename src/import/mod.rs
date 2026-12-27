@@ -9,7 +9,7 @@ mod stream;
 use decode::open;
 use stream::{Graphemes, Monitor, Survivors};
 
-use crate::corpus::{base_chars, Profile};
+use crate::corpus::{base_chars, Action, Profile};
 use crate::statistics::{Accumulator, CountOverflow, Counts, Family};
 
 /// Codificación que el usuario indica al importar.
@@ -382,31 +382,21 @@ pub(crate) fn analyze_document(
     let mut observe = observe;
     let text = monitor.base_text(opened).inspect(move |&c| observe(c));
     let mut graphemes = Graphemes::new(text, &monitor);
-    let mut finished = false;
-    while !finished {
-        // Cada tramo superviviente se normaliza y segmenta de nuevo (Q11).
-        let survivors = Survivors {
-            graphemes: &mut graphemes,
-            profile,
-            current: Vec::new().into_iter(),
-            finished: &mut finished,
-            run_ended: false,
-        };
-        let run = base_chars(monitor.bounded_marks(survivors));
-        for grapheme in Graphemes::new(run, &monitor) {
-            if accumulator.push(grapheme).is_err() {
-                monitor.fail(ImportError::CountOverflow);
-            } else if accumulator.entries() > limits.max_entries {
-                monitor.fail(ImportError::TooManyEntries {
-                    max_entries: limits.max_entries,
-                });
+    if profile.removes() {
+        count_again(&mut graphemes, profile, limits, &monitor, accumulator);
+    } else {
+        // Sin `Remove` las fronteras ya son definitivas: una subcadena de un
+        // texto NFC, cortada entre grafemas, se normaliza y segmenta igual.
+        for grapheme in graphemes.by_ref() {
+            match profile.action_for(&grapheme) {
+                Action::Boundary => accumulator.end_run(),
+                _ => push(accumulator, grapheme, limits, &monitor),
             }
             if monitor.failed() {
                 break;
             }
         }
         accumulator.end_run();
-        finished |= monitor.failed();
     }
     drop(graphemes);
     let line_endings_changed = monitor.line_endings_changed();
@@ -420,4 +410,45 @@ pub(crate) fn analyze_document(
         replaced,
         invisible,
     })
+}
+
+/// Cuenta un grafema y aplica los límites del conteo.
+fn push(accumulator: &mut Accumulator, grapheme: String, limits: &Limits, monitor: &Monitor) {
+    if accumulator.push(grapheme).is_err() {
+        monitor.fail(ImportError::CountOverflow);
+    } else if accumulator.entries() > limits.max_entries {
+        monitor.fail(ImportError::TooManyEntries {
+            max_entries: limits.max_entries,
+        });
+    }
+}
+
+/// Con reglas `Remove`, cada tramo superviviente se normaliza y segmenta de nuevo
+/// (Q11).
+fn count_again(
+    graphemes: &mut impl Iterator<Item = String>,
+    profile: &Profile,
+    limits: &Limits,
+    monitor: &Monitor,
+    accumulator: &mut Accumulator,
+) {
+    let mut finished = false;
+    while !finished {
+        let survivors = Survivors {
+            graphemes: &mut *graphemes,
+            profile,
+            current: Vec::new().into_iter(),
+            finished: &mut finished,
+            run_ended: false,
+        };
+        let run = base_chars(monitor.bounded_marks(survivors));
+        for grapheme in Graphemes::new(run, monitor) {
+            push(accumulator, grapheme, limits, monitor);
+            if monitor.failed() {
+                break;
+            }
+        }
+        accumulator.end_run();
+        finished |= monitor.failed();
+    }
 }
