@@ -165,7 +165,7 @@ impl Composite {
             .iter()
             .flat_map(|member| &member.component.profile.configuration().families)
             .copied()
-            .filter(|family| counts.iter().all(|c| c.family(*family).is_some()))
+            .filter(|family| lacking(&members, *family).is_empty())
             .collect();
         let counts = Counts::sum(&counts, &families).map_err(|_| CompositeError::CountOverflow)?;
         let total = counts.graphemes();
@@ -211,6 +211,13 @@ impl Composite {
     /// Conteos totales: solo los tiene la suma directa.
     pub fn counts(&self) -> Option<&Counts> {
         self.counts.as_ref()
+    }
+
+    /// Los corpus que impiden usar una familia: los que intervienen y no la
+    /// cuentan o, si no interviene ninguno, todos los que no la cuentan. Sin
+    /// ellos, la familia está disponible; no se renormalizan los pesos.
+    pub fn lacking(&self, family: Family) -> Vec<&Reference> {
+        lacking(&self.members, family)
     }
 
     /// Una familia completa.
@@ -302,6 +309,19 @@ impl Rates {
             share: Err(reason),
         }
     }
+}
+
+/// Los miembros que deciden algo del conjunto: los que intervienen o, si no
+/// interviene ninguno, todos.
+fn scope(members: &[Member]) -> impl Iterator<Item = &Member> {
+    let none = !members.iter().any(Member::takes_part);
+    members.iter().filter(move |m| none || m.takes_part())
+}
+
+fn lacking(members: &[Member], family: Family) -> Vec<&Reference> {
+    let missing = |m: &&Member| m.component.profile.counts().family(family).is_none();
+    let found = scope(members).filter(missing);
+    found.map(|m| &m.component.reference).collect()
 }
 
 /// Los miembros por referencia, que es el orden de los errores y las

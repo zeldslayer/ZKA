@@ -188,3 +188,41 @@ fn a_family_without_windows_has_rates_but_no_share() {
     assert_eq!(rates.share, Err(Unavailable::ZeroDenominator));
     assert_eq!(mix.family(N2).unwrap().windows_per_grapheme, 0.0);
 }
+
+#[test]
+fn a_family_needs_every_component_that_takes_part() {
+    let only_n1 = |name, texts: &[&str]| component(name, build(configuration(&[N1]), 256, texts));
+    let missing = Err(Unavailable::FamilyNotCounted);
+    let refused = |composite: &Composite, names: &[&str]| {
+        assert_eq!(composite.family(N2), missing);
+        let rates = composite.pattern(N2, &["a", "n"]).unwrap();
+        assert_eq!(rates.per_grapheme, Err(Unavailable::FamilyNotCounted));
+        assert_eq!(rates.share, Err(Unavailable::FamilyNotCounted));
+        let names: Vec<_> = names.iter().map(|name| reference(name)).collect();
+        assert_eq!(composite.lacking(N2), names.iter().collect::<Vec<_>>());
+    };
+    // Interviene: no se renormaliza entre los demás.
+    let components = vec![(es(), 1.0), (only_n1("x", &["abc"]), 1.0)];
+    let mix = Composite::mix(components, Processing::MustMatch).unwrap();
+    refused(&mix, &["x"]);
+    assert!(mix.family(N1).is_ok());
+    assert!(mix.lacking(N1).is_empty());
+    // Peso cero: no interviene.
+    let components = vec![(es(), 1.0), (only_n1("x", &["abc"]), 0.0)];
+    let mix = Composite::mix(components, Processing::MustMatch).unwrap();
+    assert!(mix.family(N2).is_ok() && mix.lacking(N2).is_empty());
+    let sum = Composite::sum(vec![es(), only_n1("x", &["abc"])]).unwrap();
+    refused(&sum, &["x"]);
+    assert!(sum.counts().unwrap().family(N2).is_none());
+    assert!(sum.counts().unwrap().family(N1).is_some());
+    // En la suma, un corpus sin grafemas tampoco interviene.
+    let sum = Composite::sum(vec![es(), only_n1("x", &[])]).unwrap();
+    assert!(sum.lacking(N2).is_empty());
+    assert_eq!(
+        sum.counts().unwrap().family(N2),
+        es().profile.counts().family(N2)
+    );
+    // Si no interviene nadie, deciden todos.
+    let sum = Composite::sum(vec![empty("a"), only_n1("x", &[])]).unwrap();
+    refused(&sum, &["x"]);
+}
