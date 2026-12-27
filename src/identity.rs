@@ -1,0 +1,34 @@
+//! Identidad documental: la huella `KLS-FP/1`.
+
+use sha2::{Digest, Sha256};
+
+/// Nombre del esquema de huella.
+pub const SCHEME: &str = "KLS-FP/1";
+
+/// Versión que se serializa.
+const VERSION: u16 = 1;
+
+/// Huella de un documento: SHA-256 de sus segmentos con sus longitudes.
+pub struct Fingerprint([u8; 32]);
+
+impl Fingerprint {
+    /// Huella de un documento formado por esos segmentos, en orden.
+    pub fn of_segments<S: AsRef<str>>(segments: &[S]) -> Self {
+        let mut hasher = Sha256::new();
+        hasher.update(b"KLS-FP");
+        hasher.update(VERSION.to_be_bytes());
+        hasher.update((segments.len() as u64).to_be_bytes());
+        for segment in segments {
+            let segment = segment.as_ref();
+            hasher.update((segment.len() as u64).to_be_bytes());
+            hasher.update(segment.as_bytes());
+        }
+        Self(hasher.finalize().into())
+    }
+}
+
+impl std::fmt::Display for Fingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}

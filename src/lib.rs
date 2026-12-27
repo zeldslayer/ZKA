@@ -7,5 +7,6 @@
 //! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
 pub mod corpus;
+pub mod identity;
 pub mod import;
 pub mod statistics;
