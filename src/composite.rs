@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::identity::Fingerprint;
-use crate::profile::CorpusProfile;
+use crate::profile::{CorpusProfile, Uncertainty};
 use crate::statistics::{
     CountOverflow, Counts, Family, Pattern, Ratio, Unavailable, WrongPatternLength,
 };
@@ -266,6 +266,32 @@ impl Composite {
         Some(union.len() as u64)
     }
 
+    /// Qué incertidumbre permite el compuesto: la del peor de los que
+    /// intervienen. Con documentos comunes no es estimable; si no se puede
+    /// saber si los hay, es como mucho exploratoria.
+    pub fn uncertainty(&self) -> Uncertainty {
+        let profiles: Vec<&CorpusProfile> = self
+            .members
+            .iter()
+            .filter(|member| member.takes_part())
+            .map(|member| &member.component.profile)
+            .collect();
+        let each = |wanted| profiles.iter().any(|p| p.uncertainty() == wanted);
+        let mut pairs = profiles
+            .iter()
+            .enumerate()
+            .flat_map(|(at, one)| profiles[at + 1..].iter().map(move |other| (one, other)));
+        let overlapping = pairs.any(|(one, other)| shared_documents(one, other) > Some(0));
+        let unverifiable = profiles.len() > 1 && profiles.iter().any(|p| p.manifest().is_none());
+        if profiles.is_empty() || each(Uncertainty::Unavailable) || overlapping {
+            Uncertainty::Unavailable
+        } else if each(Uncertainty::Exploratory) || unverifiable {
+            Uncertainty::Exploratory
+        } else {
+            Uncertainty::Available
+        }
+    }
+
     /// Los corpus cuyos documentos forman el compuesto.
     fn population(&self) -> impl Iterator<Item = &Member> {
         let all = self.counts.is_some();
@@ -361,6 +387,13 @@ impl Rates {
             share: Err(reason),
         }
     }
+}
+
+/// Documentos distintos que dos corpus tienen en común; `None` si alguno no
+/// conserva sus huellas.
+pub(crate) fn shared_documents(one: &CorpusProfile, other: &CorpusProfile) -> Option<u64> {
+    let (one, other) = (one.manifest()?, other.manifest()?);
+    Some(one.keys().filter(|f| other.contains_key(f)).count() as u64)
 }
 
 /// No todos tienen las mismas reglas de procesamiento.

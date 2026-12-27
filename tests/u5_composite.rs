@@ -3,9 +3,14 @@
 #[allow(dead_code)]
 mod u5_common;
 
+use std::collections::BTreeSet;
+use std::num::NonZeroU64;
+
 use u5_common::*;
 use zka_core::composite::{Composite, CompositeError, Processing};
 use zka_core::corpus::{Action, Profile};
+use zka_core::identity::Fingerprint;
+use zka_core::profile::Uncertainty;
 use zka_core::statistics::{Family, Unavailable};
 
 fn half_and_half() -> Composite {
@@ -294,4 +299,54 @@ fn documents_are_counted_with_and_without_multiplicity() {
     // ...pero uno solo conserva su número de distintos.
     let sum = Composite::sum(vec![bare]).unwrap();
     assert_eq!(sum.unique_documents(), Some(2));
+}
+
+/// Un corpus con un documento en cada una de `occupied` particiones de `k`.
+fn spread(name: &str, k: u32, occupied: usize) -> zka_core::composite::Component {
+    let partitions = NonZeroU64::new(k.into()).unwrap();
+    let mut taken = BTreeSet::new();
+    let texts: Vec<String> = (0..)
+        .map(|number| format!("{name} {number}"))
+        .filter(|text| taken.insert(Fingerprint::of_segments(&[text]).partition(partitions)))
+        .take(occupied)
+        .collect();
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let profile = build(configuration(&[N1]), k, &texts);
+    assert_eq!(profile.occupied_partitions() as usize, occupied);
+    component(name, profile)
+}
+
+fn equal_mix(components: Vec<zka_core::composite::Component>) -> Composite {
+    let weighted = components.into_iter().map(|c| (c, 1.0)).collect();
+    Composite::mix(weighted, Processing::MustMatch).unwrap()
+}
+
+#[test]
+fn uncertainty_depends_on_the_weakest_component_and_on_overlap() {
+    use Uncertainty::{Available, Exploratory, Unavailable};
+    let bare = |c: zka_core::composite::Component| {
+        component(&c.reference.corpus, c.profile.without_fingerprints())
+    };
+    let six = |name| spread(name, 256, 6);
+    let found = |components| equal_mix(components).uncertainty();
+    assert_eq!(found(vec![six("a"), six("b")]), Available);
+    assert_eq!(found(vec![six("a"), spread("b", 256, 5)]), Exploratory);
+    assert_eq!(found(vec![six("a"), spread("b", 256, 2)]), Exploratory);
+    assert_eq!(found(vec![six("a"), spread("b", 256, 1)]), Unavailable);
+    // Los mismos documentos en dos componentes.
+    let mut copy = six("a");
+    copy.reference = reference("copia");
+    assert_eq!(found(vec![six("a"), copy.clone()]), Unavailable);
+    // Sin huellas no se puede saber; con un solo componente no hace falta.
+    assert_eq!(found(vec![six("a"), bare(copy.clone())]), Exploratory);
+    assert_eq!(found(vec![bare(six("a"))]), Available);
+    // El solapamiento conocido manda sobre el no verificable.
+    let third = bare(six("c"));
+    assert_eq!(found(vec![six("a"), copy, third]), Unavailable);
+    // Quien no interviene no cuenta; si no interviene nadie, no hay nada.
+    let components = vec![(six("a"), 1.0), (spread("b", 256, 1), 0.0)];
+    let mix = Composite::mix(components, Processing::MustMatch).unwrap();
+    assert_eq!(mix.uncertainty(), Available);
+    let sum = Composite::sum(vec![empty("a")]).unwrap();
+    assert_eq!(sum.uncertainty(), Unavailable);
 }
