@@ -185,3 +185,15 @@ fn an_analysis_error_names_the_document_and_keeps_its_source() {
     let source = error.source().expect("conserva la causa");
     assert_eq!(source.to_string(), "secuencia no válida en UTF-8 (byte 2)");
 }
+
+/// Hallazgo 7: el blanco braille y los controles de formato egipcios no tienen trazo.
+#[test]
+fn braille_blank_and_egyptian_format_controls_are_invisible() {
+    use zka_core::import::manual;
+    let egyptian: String = ('\u{13430}'..='\u{1343f}').collect();
+    let invisible = format!("\u{2800}{egyptian}");
+    let expected = invisible.chars().map(|c| (c, 1)).collect();
+    assert_eq!(manual(&[&invisible]).unwrap().invisible, expected);
+    let neighbours = "\u{27ff}\u{2801}\u{1342f}\u{13440}";
+    assert!(manual(&[neighbours]).unwrap().invisible.is_empty());
+}

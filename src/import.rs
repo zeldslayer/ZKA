@@ -496,6 +496,7 @@ fn is_invisible(c: char) -> bool {
         '\u{3000}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' => true,
         '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}' => true,
         '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}' => true,
+        '\u{2800}' | '\u{13430}'..='\u{1343f}' => true,
         _ => c.is_control(),
     }
 }
