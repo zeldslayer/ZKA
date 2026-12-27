@@ -17,3 +17,6 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q59 | 2026-12-27 | «si» | Autoriza corregir los hallazgos 1 a 7 de `REVISION-U1-U2.md` en U1 y U2, sin cambiar ningún conteo |
 | Q60 | 2026-12-27 | «Si» | Autoriza U3: identidad documental KLS-FP/1 y perfil estadístico de un corpus (Q13–Q17). Incluye los hallazgos 8 y 10 y los cambios aditivos que exija en `import.rs` |
 | Q61 | 2026-12-27 | «La española» | Distribución de referencia del propietario: QWERTY de España. El prototipo Q51 supuso la latinoamericana |
+| Q62 | 2026-12-27 | «Sí» | U3 aceptada en el commit f8f2080 con los límites de `U3.md`. Autoriza corregir en U2 el límite de memoria que burla U+0F73 |
+| Q63 | 2026-12-27 | «Sí» | Nuevo requisito: al importar, opción «una línea, un documento», elegida por archivo y nunca por defecto |
+| Q64 | 2026-12-27 | «Sí» | Autoriza U4 (persistencia, particiones y pliegues, Q18–Q23) y la optimización del conteo, con medición antes y después e igualdad exacta de conteos |
