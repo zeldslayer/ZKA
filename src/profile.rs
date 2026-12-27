@@ -176,6 +176,12 @@ impl CorpusProfile {
         if found != length {
             return Err(ImportError::SourceChanged);
         }
+        // Un documento que no añade nada no llega a comprobar el total heredado.
+        if accumulator.entries() > limits.max_entries {
+            return Err(ImportError::TooManyEntries {
+                max_entries: limits.max_entries,
+            });
+        }
         self.observations.add(report)?;
         increment(&mut self.documents)?;
         increment(self.manifest.entry(hasher.finish()).or_default())

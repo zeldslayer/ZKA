@@ -291,3 +291,36 @@ fn a_source_that_changes_length_between_reads_is_rejected() {
         assert!(found.starts_with("0: Read("), "{found}");
     }
 }
+
+/// Q17: un fallo impide el conjunto e identifica el documento.
+#[test]
+fn one_bad_document_fails_the_whole_profile() {
+    let sources = [source(b"bien"), source(b"ma\xFFl")];
+    let found = failure(CorpusProfile::build(configuration(), sources, &LIMITS));
+    assert_eq!(found, "1: Invalid { encoding: Utf8, offset: 2 }");
+
+    // En `extended` la posición se cuenta dentro de lo añadido.
+    let original = build(&["banana", "ab"]);
+    let sources = [source(b"cd"), source(b"\xFF")];
+    let found = failure(original.extended(sources, &LIMITS));
+    assert_eq!(found, "1: Invalid { encoding: Utf8, offset: 0 }");
+    assert_eq!(original, build(&["banana", "ab"]));
+}
+
+/// `max_entries` limita el total del perfil, no solo lo añadido.
+#[test]
+fn the_entry_limit_applies_to_the_whole_profile() {
+    // `ab` son dos unigramas, un bigrama y dos grafemas en la ventana.
+    let original = build(&["ab"]);
+    let limits = |max_entries| Limits {
+        max_entries,
+        ..LIMITS
+    };
+    // `cd` sube a cuatro unigramas y dos bigramas, más la ventana.
+    assert!(original.extended([source(b"cd")], &limits(8)).is_ok());
+    let found = failure(original.extended([source(b"cd")], &limits(7)));
+    assert_eq!(found, "0: TooManyEntries { max_entries: 7 }");
+    // Un documento vacío no suma, pero el total ya no cabe.
+    let found = failure(original.extended([source(b"")], &limits(2)));
+    assert_eq!(found, "0: TooManyEntries { max_entries: 2 }");
+}
