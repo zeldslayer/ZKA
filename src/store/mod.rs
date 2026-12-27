@@ -184,6 +184,17 @@ impl Store {
         self.connection.transaction_with_behavior(behavior).sql()
     }
 
+    /// Borra una versión con sus bloques, diccionario y huellas. Su número no
+    /// se vuelve a usar. No promete un borrado irrecuperable.
+    pub fn delete(&mut self, corpus: &str, version: u32) -> Result<(), StoreError> {
+        let transaction = self.write()?;
+        let id = find(&transaction, corpus, version)?;
+        // Las demás tablas caen en cascada.
+        let statement = "DELETE FROM version WHERE id = ?1";
+        transaction.execute(statement, [id]).sql()?;
+        transaction.commit().sql()
+    }
+
     fn connect(path: &Path) -> Result<Self, StoreError> {
         // Sin `SQLITE_OPEN_URI` y con `./` delante, el nombre es siempre una ruta.
         let path = Path::new(".").join(path);

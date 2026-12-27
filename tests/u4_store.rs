@@ -341,3 +341,71 @@ fn rename_changes_the_label_of_every_version() {
     assert_eq!(store.load("a\u{f1}o", 2).unwrap(), profile);
     assert_eq!(store.publish("viejo", &profile).unwrap(), 1);
 }
+
+/// Filas que quedan en las tablas que describen versiones.
+fn remaining_rows(folder: &Folder) -> Vec<(&'static str, i64)> {
+    let connection = Connection::open(folder.file("a.zka")).unwrap();
+    let count = |table| {
+        let query = format!("SELECT count(*) FROM {table}");
+        let rows = connection.query_row(&query, [], |row| row.get(0));
+        (table, rows.unwrap())
+    };
+    [
+        "version",
+        "rule",
+        "family",
+        "encoding",
+        "invisible",
+        "manifest",
+        "grapheme",
+        "part",
+        "block",
+    ]
+    .map(count)
+    .into()
+}
+
+#[test]
+fn extending_what_was_loaded_publishes_a_second_version() {
+    let folder = Folder::new();
+    let mut store = empty_store(&folder);
+    let first = table();
+    store.publish("a", &first).unwrap();
+    let loaded = store.load("a", 1).unwrap();
+    let second = ProfileBuilder::extending(&loaded, LIMITS)
+        .add_file(source(b"xyz", OPTIONS))
+        .unwrap()
+        .finish();
+    assert_eq!(store.publish("a", &second).unwrap(), 2);
+    assert_eq!(store.load("a", 1).unwrap(), first);
+    assert_eq!(store.load("a", 2).unwrap(), second);
+    let texts = ["banana", "ab", "ab", "cd", "xyz"];
+    assert_eq!(second, files(configuration(), 256, &texts));
+}
+
+#[test]
+fn delete_removes_a_version_and_its_number_is_not_used_again() {
+    let folder = Folder::new();
+    let mut store = empty_store(&folder);
+    let profile = varied();
+    for _ in 0..2 {
+        store.publish("a", &profile).unwrap();
+    }
+    store.delete("a", 2).unwrap();
+    assert_eq!(corpora(&store), [("a".to_owned(), 1)]);
+    assert_eq!(store.load("a", 1).unwrap(), profile);
+    assert_eq!(store.publish("a", &profile).unwrap(), 3);
+    for version in [1, 3] {
+        store.delete("a", version).unwrap();
+    }
+    for (name, rows) in remaining_rows(&folder) {
+        assert_eq!(rows, 0, "{name}");
+    }
+    let error = store.delete("a", 3).unwrap_err();
+    assert_eq!(format!("{error:?}"), "UnknownProfile");
+    // El corpus sin versiones conserva su nombre y su numeración.
+    store.publish("b", &profile).unwrap();
+    let error = store.rename("b", "a").unwrap_err();
+    assert_eq!(format!("{error:?}"), "NameTaken");
+    assert_eq!(store.publish("a", &profile).unwrap(), 4);
+}
