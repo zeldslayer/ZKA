@@ -5,7 +5,10 @@ use std::io::{self, Read};
 
 use crate::corpus;
 use crate::identity::{Fingerprint, Hasher};
-use crate::import::{analyze_document, measure, AnalysisError, ImportError, Limits, Options};
+use crate::import::{
+    analyze_document, measure, AnalysisError, DocumentReport, Encoding, ImportError, Invisible,
+    Limits, Options,
+};
 use crate::statistics::{Accumulator, Counts, Family};
 
 /// Con qué se calcula un perfil.
@@ -40,6 +43,51 @@ pub enum DocumentComparison {
     },
 }
 
+/// Sumas de lo observado al leer cada documento.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Observations {
+    /// Documentos por codificación.
+    pub encodings: BTreeMap<Encoding, u64>,
+    /// Documentos con marca de orden de bytes inicial.
+    pub byte_order_marks: u64,
+    /// Documentos con algún CR.
+    pub line_endings_changed: u64,
+    /// Documentos que NFC cambió.
+    pub composition_changed: u64,
+    /// Documentos con alguna sustitución autorizada.
+    pub repaired_documents: u64,
+    /// Fragmentos sustituidos en total.
+    pub replacements: u64,
+    /// Apariciones de cada carácter invisible.
+    pub invisible: Invisible,
+}
+
+impl Observations {
+    fn add(&mut self, report: DocumentReport) -> Result<(), ImportError> {
+        increment(self.encodings.entry(report.encoding).or_default())?;
+        add(
+            &mut self.byte_order_marks,
+            report.had_byte_order_mark.into(),
+        )?;
+        add(
+            &mut self.line_endings_changed,
+            report.line_endings_changed.into(),
+        )?;
+        add(
+            &mut self.composition_changed,
+            report.composition_changed.into(),
+        )?;
+        if let Some(replaced) = report.replaced {
+            increment(&mut self.repaired_documents)?;
+            add(&mut self.replacements, replaced.count)?;
+        }
+        for (character, count) in report.invisible {
+            add(self.invisible.entry(character).or_default(), count)?;
+        }
+        Ok(())
+    }
+}
+
 /// Perfil inmutable de un corpus. No conserva texto, rutas ni nombres.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CorpusProfile {
@@ -47,6 +95,7 @@ pub struct CorpusProfile {
     counts: Counts,
     documents: u64,
     manifest: BTreeMap<Fingerprint, u64>,
+    observations: Observations,
 }
 
 impl CorpusProfile {
@@ -65,6 +114,7 @@ impl CorpusProfile {
             configuration,
             documents: 0,
             manifest: BTreeMap::new(),
+            observations: Observations::default(),
         };
         empty.extended(sources, limits)
     }
@@ -108,7 +158,7 @@ impl CorpusProfile {
         let mut hasher = Hasher::new(1);
         hasher.start_segment(length);
         let processing = &self.configuration.processing;
-        analyze_document(
+        let report = analyze_document(
             open()?,
             &source.options,
             processing,
@@ -116,6 +166,7 @@ impl CorpusProfile {
             accumulator,
             |c| hasher.update(c.encode_utf8(&mut [0; 4])),
         )?;
+        self.observations.add(report)?;
         increment(&mut self.documents)?;
         increment(self.manifest.entry(hasher.finish()).or_default())
     }
@@ -145,6 +196,11 @@ impl CorpusProfile {
         &self.manifest
     }
 
+    /// Lo observado al leer los documentos.
+    pub fn observations(&self) -> &Observations {
+        &self.observations
+    }
+
     /// Compara qué documentos tiene cada perfil, no cómo se procesaron.
     pub fn compare_documents(&self, reference: &Self) -> DocumentComparison {
         match (excess(reference, self), excess(self, reference)) {
@@ -165,6 +221,12 @@ fn excess(one: &CorpusProfile, other: &CorpusProfile) -> u64 {
 }
 
 fn increment(counter: &mut u64) -> Result<(), ImportError> {
-    *counter = counter.checked_add(1).ok_or(ImportError::CountOverflow)?;
+    add(counter, 1)
+}
+
+fn add(counter: &mut u64, amount: u64) -> Result<(), ImportError> {
+    *counter = counter
+        .checked_add(amount)
+        .ok_or(ImportError::CountOverflow)?;
     Ok(())
 }

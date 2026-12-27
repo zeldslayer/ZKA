@@ -108,3 +108,43 @@ fn documents_are_compared_with_multiplicity() {
         different(2, 1)
     );
 }
+
+/// Las transformaciones se suman por documento; la identidad es la del texto base.
+#[test]
+fn observations_add_up_what_was_seen_in_each_document() {
+    use zka_core::import::Encoding;
+    let marked_utf16 = b"\xFF\xFE\xE9\0";
+    let utf16 = EncodingChoice::Automatic;
+    let texts: [&[u8]; 4] = [
+        "\u{e9}".as_bytes(),
+        "\u{feff}\u{e9}".as_bytes(),
+        marked_utf16,
+        "e\u{301}".as_bytes(),
+    ];
+    assert_eq!(OPTIONS.encoding, utf16);
+    let sources = texts.map(source);
+    let profile = CorpusProfile::build(configuration(), sources, &LIMITS).unwrap();
+    assert_eq!((profile.documents(), profile.unique_documents()), (4, 1));
+    let seen = profile.observations();
+    let encodings = [(Encoding::Utf8, 3), (Encoding::Utf16Le, 1)];
+    assert_eq!(seen.encodings, encodings.into());
+    assert_eq!(seen.byte_order_marks, 2);
+    assert_eq!(seen.composition_changed, 1);
+    assert_eq!(seen.line_endings_changed, 0);
+    assert_eq!((seen.repaired_documents, seen.replacements), (0, 0));
+    assert!(seen.invisible.is_empty());
+
+    let repair = Options {
+        invalid: InvalidPolicy::Replace,
+        ..OPTIONS
+    };
+    let sources = [&b"a\xFF\xFF\r\n\xC2\xA0"[..], b"\xFF\r\xC2\xA0\xC2\xA0"].map(|bytes| Source {
+        options: repair,
+        ..source(bytes)
+    });
+    let profile = profile.extended(sources, &LIMITS).unwrap();
+    let seen = profile.observations();
+    assert_eq!(seen.line_endings_changed, 2);
+    assert_eq!((seen.repaired_documents, seen.replacements), (2, 3));
+    assert_eq!(seen.invisible, [('\u{a0}', 3)].into());
+}

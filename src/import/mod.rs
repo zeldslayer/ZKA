@@ -23,7 +23,7 @@ pub enum EncodingChoice {
 }
 
 /// Codificación admitida.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Encoding {
     /// UTF-8.
     Utf8,
