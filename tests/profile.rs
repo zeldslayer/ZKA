@@ -148,3 +148,88 @@ fn observations_add_up_what_was_seen_in_each_document() {
     assert_eq!((seen.repaired_documents, seen.replacements), (2, 3));
     assert_eq!(seen.invisible, [('\u{a0}', 3)].into());
 }
+
+fn build_under(configuration: Configuration, text: &str) -> CorpusProfile {
+    CorpusProfile::build(configuration, [source(text.as_bytes())], &LIMITS).unwrap()
+}
+
+/// La huella es del texto base; las reglas solo cambian los conteos.
+#[test]
+fn fingerprints_do_not_depend_on_the_configuration() {
+    use zka_core::corpus::Action;
+    for (action, expected) in [
+        (Action::Preserve, pairs(&[(",b", 1), ("a,", 1)])),
+        (Action::Remove, pairs(&[("ab", 1)])),
+        (Action::Boundary, pairs(&[])),
+    ] {
+        let processing = Profile::new([(",", action)]).unwrap();
+        let profile = build_under(
+            Configuration {
+                processing,
+                ..configuration()
+            },
+            "a,b",
+        );
+        assert_eq!(bigrams(&profile), expected, "{action:?}");
+        let manifest = [(fingerprint("a,b"), 1)];
+        assert_eq!(profile.manifest(), &manifest.into(), "{action:?}");
+    }
+}
+
+/// Entrega de 1 a 5 bytes por lectura.
+struct Dripping(std::io::Cursor<Vec<u8>>, usize);
+
+impl io::Read for Dripping {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.1 = self.1 % 5 + 1;
+        let step = self.1.min(buffer.len());
+        self.0.read(&mut buffer[..step])
+    }
+}
+
+/// Solo se retira una marca, y la huella no depende de cómo se lea.
+#[test]
+fn fingerprints_are_of_the_text_as_imported() {
+    let marked = build(&["\u{feff}\u{feff}a"]);
+    let manifest = [(fingerprint("\u{feff}a"), 1)];
+    assert_eq!(marked.manifest(), &manifest.into());
+
+    let long = Source {
+        open: || {
+            let bytes = std::io::Cursor::new(vec![b'x'; 200_000]);
+            Ok(Dripping(bytes, 0))
+        },
+        options: OPTIONS,
+    };
+    let profile = CorpusProfile::build(configuration(), [long], &LIMITS).unwrap();
+    let found: Vec<_> = profile.manifest().keys().map(|f| f.to_string()).collect();
+    assert_eq!(
+        found,
+        ["3d608856d3bdce887a16736bec8124512abe6da2a23b54f24a8a98ebff86f891"]
+    );
+}
+
+/// Los conteos son los de `analyze` con las mismas fuentes.
+#[test]
+fn counts_match_analyze() {
+    use zka_core::corpus::Action;
+    let configuration = Configuration {
+        processing: Profile::new([(",", Action::Remove), (";", Action::Boundary)]).unwrap(),
+        families: vec![
+            Family::Unigrams,
+            Family::Trigrams,
+            Family::Skipgrams(std::num::NonZeroUsize::new(2).unwrap()),
+        ],
+    };
+    let texts = ["ab,c;de\r\ne\u{301}", "", "\u{1100},\u{1161};x"];
+    let analysis = zka_core::import::analyze(
+        texts.map(|text| (text.as_bytes(), OPTIONS)),
+        &configuration.processing,
+        &configuration.families,
+        &LIMITS,
+    )
+    .unwrap();
+    let sources = texts.map(|text| source(text.as_bytes()));
+    let profile = CorpusProfile::build(configuration, sources, &LIMITS).unwrap();
+    assert_eq!(profile.counts(), &analysis.counts);
+}
