@@ -154,3 +154,19 @@ fn a_corrupt_version_prevails_over_an_incompatible_one() {
         assert_eq!(folder.names(), ["a.zka"]);
     }
 }
+
+#[test]
+fn list_checks_the_documents_against_the_partitions() {
+    for change in [
+        "UPDATE version SET documents = x'0000000000000009' WHERE version = 1",
+        "UPDATE part SET documents = x'0000000000000009' WHERE version =
+            (SELECT id FROM version WHERE version = 2)",
+        "UPDATE part SET documents = x'ffffffffffffffff'",
+    ] {
+        let folder = Folder::new();
+        let path = two_versions(&folder);
+        sql(&path, change);
+        let found = said(Store::open(&path).unwrap().list());
+        assert!(found.starts_with("Corrupt"), "{change}: {found}");
+    }
+}

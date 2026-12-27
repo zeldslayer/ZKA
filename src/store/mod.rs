@@ -96,7 +96,8 @@ impl Store {
         Ok(version)
     }
 
-    /// Todas las versiones, por nombre y número.
+    /// Todas las versiones, por nombre y número. Comprueba que los documentos de
+    /// cada una son los de sus particiones, pero no recalcula su resumen.
     pub fn list(&self) -> Result<Vec<Entry>, StoreError> {
         let snapshot = self.connection.unchecked_transaction().sql()?;
         let mut statement = snapshot
@@ -109,22 +110,24 @@ impl Store {
             .sql()?;
         let mut versions = statement.query([]).sql()?;
         let mut sizes = snapshot
-            .prepare("SELECT graphemes FROM part WHERE version = ?1")
+            .prepare("SELECT documents, graphemes FROM part WHERE version = ?1")
             .sql()?;
         let mut entries = Vec::new();
         while let Some(row) = versions.next().sql()? {
-            let mut graphemes = 0_u64;
+            let (mut documents, mut graphemes) = (0, 0);
             let id: i64 = row.get(0).sql()?;
             let mut parts = sizes.query([id]).sql()?;
             while let Some(part) = parts.next().sql()? {
-                graphemes = graphemes
-                    .checked_add(u64::from_be_bytes(part.get(0).sql()?))
-                    .ok_or_else(|| corrupt("los totales no caben en 64 bits"))?;
+                documents = add(documents, part.get(0).sql()?)?;
+                graphemes = add(graphemes, part.get(1).sql()?)?;
+            }
+            if documents != u64::from_be_bytes(row.get(3).sql()?) {
+                return Err(corrupt("los documentos no son los de las particiones"));
             }
             entries.push(Entry {
                 corpus: row.get(1).sql()?,
                 version: row.get(2).sql()?,
-                documents: u64::from_be_bytes(row.get(3).sql()?),
+                documents,
                 graphemes,
                 partitions: row.get(4).sql()?,
             });
@@ -267,6 +270,13 @@ impl Store {
                 .pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()));
         update.sql()
     }
+}
+
+/// Suma un conteo guardado.
+fn add(total: u64, stored: [u8; 8]) -> Result<u64, StoreError> {
+    total
+        .checked_add(u64::from_be_bytes(stored))
+        .ok_or_else(|| corrupt("los totales no caben en 64 bits"))
 }
 
 /// Añade la siguiente versión del corpus, sin confirmar la transacción.
