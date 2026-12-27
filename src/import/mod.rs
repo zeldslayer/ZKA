@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 use std::io::Read;
 
 mod decode;
+mod lines;
 mod stream;
+
+pub(crate) use lines::read_lines;
 
 use decode::open;
 use stream::{Graphemes, Monitor, Survivors};
@@ -382,22 +385,7 @@ pub(crate) fn analyze_document(
     let mut observe = observe;
     let text = monitor.base_text(opened).inspect(move |&c| observe(c));
     let mut graphemes = Graphemes::new(text, &monitor);
-    if profile.removes() {
-        count_again(&mut graphemes, profile, limits, &monitor, accumulator);
-    } else {
-        // Sin `Remove` las fronteras ya son definitivas: una subcadena de un
-        // texto NFC, cortada entre grafemas, se normaliza y segmenta igual.
-        for grapheme in graphemes.by_ref() {
-            match profile.action_for(&grapheme) {
-                Action::Boundary => accumulator.end_run(),
-                _ => push(accumulator, grapheme, limits, &monitor),
-            }
-            if monitor.failed() {
-                break;
-            }
-        }
-        accumulator.end_run();
-    }
+    count_graphemes(&mut graphemes, profile, limits, &monitor, accumulator);
     drop(graphemes);
     let line_endings_changed = monitor.line_endings_changed();
     let composition_changed = monitor.composition_changed();
@@ -410,6 +398,45 @@ pub(crate) fn analyze_document(
         replaced,
         invisible,
     })
+}
+
+/// Cuenta un texto que ya está en normalización base, como un segmento.
+pub(crate) fn count_text(
+    text: &str,
+    profile: &Profile,
+    limits: &Limits,
+    accumulator: &mut Accumulator,
+) -> Result<(), ImportError> {
+    let monitor = Monitor::new(usize::MAX, limits.max_grapheme_bytes);
+    let mut graphemes = Graphemes::new(text.chars(), &monitor);
+    count_graphemes(&mut graphemes, profile, limits, &monitor, accumulator);
+    drop(graphemes);
+    monitor.finish().map(drop)
+}
+
+/// Aplica las reglas a los grafemas de un segmento y cuenta lo que queda.
+fn count_graphemes(
+    graphemes: &mut impl Iterator<Item = String>,
+    profile: &Profile,
+    limits: &Limits,
+    monitor: &Monitor,
+    accumulator: &mut Accumulator,
+) {
+    if profile.removes() {
+        return count_again(graphemes, profile, limits, monitor, accumulator);
+    }
+    // Sin `Remove` las fronteras ya son definitivas: una subcadena de un texto
+    // NFC, cortada entre grafemas, se normaliza y segmenta igual.
+    for grapheme in graphemes {
+        match profile.action_for(&grapheme) {
+            Action::Boundary => accumulator.end_run(),
+            _ => push(accumulator, grapheme, limits, monitor),
+        }
+        if monitor.failed() {
+            break;
+        }
+    }
+    accumulator.end_run();
 }
 
 /// Cuenta un grafema y aplica los límites del conteo.

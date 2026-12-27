@@ -15,6 +15,13 @@ use crate::corpus::{unify_line_endings, Action, Profile};
 /// como mucho cuatro.
 const MAX_SHRINKAGE: usize = 8;
 
+/// Avisos de un documento.
+pub(super) struct Report {
+    pub(super) replaced: Option<Replaced>,
+    pub(super) invisible: Invisible,
+    pub(super) composition_changed: bool,
+}
+
 /// Estado compartido por las etapas de una importación. Las etapas son iteradores
 /// que terminan antes de tiempo si hay un fallo; el primero queda registrado aquí.
 pub(super) struct Monitor {
@@ -73,6 +80,20 @@ impl Monitor {
     /// NFC cambió algún texto.
     pub(super) fn composition_changed(&self) -> bool {
         self.composition_changed.get()
+    }
+
+    /// El primer fallo o, si no lo hubo, los avisos acumulados desde la llamada
+    /// anterior, que se olvidan.
+    pub(super) fn take_report(&self) -> Result<Report, ImportError> {
+        if let Some(error) = self.failure.borrow_mut().take() {
+            return Err(error);
+        }
+        self.unmatched.borrow_mut().clear();
+        Ok(Report {
+            replaced: self.replaced.take(),
+            invisible: self.invisible.take(),
+            composition_changed: self.composition_changed.replace(false),
+        })
     }
 
     /// Termina la importación: el primer fallo, o los avisos si no lo hubo.

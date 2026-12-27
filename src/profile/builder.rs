@@ -10,6 +10,7 @@ use crate::identity::{Fingerprint, Hasher};
 use crate::import::{
     analyze_document, measure, AnalysisError, DocumentReport, ImportError, Limits,
 };
+use crate::import::{count_text, read_lines, Options};
 use crate::statistics::{materialize, Accumulator, Dictionary};
 
 /// Perfil en construcción. Un fallo lo consume: no queda nada parcial (Q17).
@@ -172,6 +173,30 @@ impl ProfileBuilder {
         self.accumulator.stored += part.tally.add(tally).map_err(overflow)?;
         self.added += 1;
         Ok(())
+    }
+
+    /// Añade cada línea de la fuente como un documento, leyéndola una sola vez.
+    /// Terminan en LF, CRLF o CR; las de cero caracteres no son documentos.
+    ///
+    /// Los límites se aplican a cada línea, y solo se retiene una a la vez.
+    pub fn add_lines(mut self, source: impl Read, options: Options) -> Result<Self, AnalysisError> {
+        let limits = self.limits;
+        read_lines(source, &options, &limits, |line| match line {
+            None => increment(&mut self.origins.empty_lines),
+            Some((text, report)) => {
+                increment(&mut self.origins.lines)?;
+                let fingerprint = Fingerprint::of_segments(&[&text]);
+                count_text(
+                    &text,
+                    &self.configuration.processing,
+                    &limits,
+                    &mut self.accumulator,
+                )?;
+                self.keep(fingerprint, report)
+            }
+        })
+        .map_err(|cause| self.error(cause))?;
+        Ok(self)
     }
 
     /// El perfil con todo lo añadido.

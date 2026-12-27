@@ -87,3 +87,36 @@ fn a_builder_keeps_its_number_of_partitions() {
     assert_eq!(extended.partition_count(), one);
     assert_eq!(extended.partition(0).unwrap().documents, 2);
 }
+
+fn lines(bytes: &[u8]) -> CorpusProfile {
+    builder().add_lines(bytes, OPTIONS).unwrap().finish()
+}
+
+/// Cada linea es el mismo documento que un archivo con ese contenido.
+fn assert_same_documents(found: &CorpusProfile, expected: &CorpusProfile) {
+    assert_eq!(found.counts(), expected.counts());
+    assert_eq!(found.manifest(), expected.manifest());
+    assert_eq!(found.documents(), expected.documents());
+    for k in 0..found.partition_count().get() {
+        assert_eq!(found.partition(k), expected.partition(k), "{k}");
+        assert_eq!(
+            found.partition_counts(k),
+            expected.partition_counts(k),
+            "{k}"
+        );
+    }
+}
+
+#[test]
+fn each_line_is_a_document() {
+    let profile = lines(b"ab\r\ncd\n\nab");
+    assert_eq!((profile.documents(), profile.unique_documents()), (3, 2));
+    assert_same_documents(&profile, &files(&["ab", "cd", "ab"]));
+    let origins = Origins {
+        lines: 3,
+        empty_lines: 1,
+        ..Origins::default()
+    };
+    assert_eq!(profile.origins(), &origins);
+    assert_eq!(profile.observations().line_endings_changed, 0);
+}
