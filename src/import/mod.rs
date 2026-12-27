@@ -337,7 +337,8 @@ pub fn analyze<R: Read>(
     let mut accumulator = Accumulator::new(families);
     let mut documents = Vec::new();
     for (document, (source, options)) in sources.into_iter().enumerate() {
-        let report = analyze_document(source, &options, profile, limits, &mut accumulator)
+        let observe = |_| {};
+        let report = analyze_document(source, &options, profile, limits, &mut accumulator, observe)
             .map_err(|cause| AnalysisError { document, cause })?;
         documents.push(report);
     }
@@ -347,17 +348,37 @@ pub fn analyze<R: Read>(
     })
 }
 
-fn analyze_document(
+/// Mide en bytes el texto base de una fuente, sin retenerlo ni contarlo.
+pub(crate) fn measure(
+    source: impl Read,
+    options: &Options,
+    limits: &Limits,
+) -> Result<u64, ImportError> {
+    let monitor = Monitor::new(options.max_text_bytes, limits.max_grapheme_bytes);
+    let opened = open(source, options, &monitor)?;
+    let mut length = 0;
+    for c in monitor.base_text(opened) {
+        length += c.len_utf8() as u64;
+    }
+    monitor.finish()?;
+    Ok(length)
+}
+
+/// Cuenta un documento. `observe` recibe en orden cada carácter de su texto base.
+pub(crate) fn analyze_document(
     source: impl Read,
     options: &Options,
     profile: &Profile,
     limits: &Limits,
     accumulator: &mut Accumulator,
+    observe: impl FnMut(char),
 ) -> Result<DocumentReport, ImportError> {
     let monitor = Monitor::new(options.max_text_bytes, limits.max_grapheme_bytes);
     let opened = open(source, options, &monitor)?;
     let (encoding, had_byte_order_mark) = (opened.encoding, opened.had_byte_order_mark);
-    let mut graphemes = Graphemes::new(monitor.base_text(opened), &monitor);
+    let mut observe = observe;
+    let text = monitor.base_text(opened).inspect(move |&c| observe(c));
+    let mut graphemes = Graphemes::new(text, &monitor);
     let mut finished = false;
     while !finished {
         // Cada tramo superviviente se normaliza y segmenta de nuevo (Q11).

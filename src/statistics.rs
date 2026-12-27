@@ -241,16 +241,22 @@ pub(crate) struct Accumulator {
 
 impl Accumulator {
     pub(crate) fn new(families: &[Family]) -> Self {
-        let families: BTreeMap<_, _> = families
+        let families = families
             .iter()
             .map(|family| (*family, FamilyCounts::default()))
             .collect();
+        Self::resume(Counts {
+            graphemes: 0,
+            families,
+        })
+    }
+
+    /// Sigue contando sobre unos conteos ya hechos, al inicio de un tramo.
+    pub(crate) fn resume(counts: Counts) -> Self {
+        let longest_span = counts.families.keys().filter_map(|f| f.span()).max();
         Self {
-            longest_span: families.keys().filter_map(|f| f.span()).max().unwrap_or(1),
-            counts: Counts {
-                graphemes: 0,
-                families,
-            },
+            longest_span: longest_span.unwrap_or(1),
+            counts,
             recent: VecDeque::new(),
         }
     }

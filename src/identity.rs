@@ -22,16 +22,13 @@ impl Fingerprint {
     /// Cada segmento recibe la normalización base (LF y NFC). No retira U+FEFF:
     /// la marca inicial es cosa de la importación.
     pub fn of_segments<S: AsRef<str>>(segments: &[S]) -> Self {
-        let mut hasher = Sha256::new();
-        hasher.update(b"KLS-FP");
-        hasher.update(VERSION.to_be_bytes());
-        hasher.update((segments.len() as u64).to_be_bytes());
+        let mut hasher = Hasher::new(segments.len() as u64);
         for segment in segments {
             let segment: String = base_chars(segment.as_ref().chars()).collect();
-            hasher.update((segment.len() as u64).to_be_bytes());
-            hasher.update(segment.as_bytes());
+            hasher.start_segment(segment.len() as u64);
+            hasher.update(&segment);
         }
-        Self(hasher.finalize().into())
+        hasher.finish()
     }
 
     /// Los 32 bytes del SHA-256.
@@ -43,6 +40,32 @@ impl Fingerprint {
     pub fn partition(&self, partitions: NonZeroU64) -> u64 {
         let first = self.0.first_chunk().expect("la huella tiene 32 bytes");
         u64::from_be_bytes(*first) % partitions
+    }
+}
+
+/// Serialización `KLS-FP/1` entregada al SHA-256 por partes, sin retener el texto.
+pub(crate) struct Hasher(Sha256);
+
+impl Hasher {
+    pub(crate) fn new(segments: u64) -> Self {
+        let mut hasher = Sha256::new();
+        hasher.update(b"KLS-FP");
+        hasher.update(VERSION.to_be_bytes());
+        hasher.update(segments.to_be_bytes());
+        Self(hasher)
+    }
+
+    /// Anuncia los bytes UTF-8 del segmento, cuyo texto base llega después.
+    pub(crate) fn start_segment(&mut self, length: u64) {
+        self.0.update(length.to_be_bytes());
+    }
+
+    pub(crate) fn update(&mut self, text: &str) {
+        self.0.update(text.as_bytes());
+    }
+
+    pub(crate) fn finish(self) -> Fingerprint {
+        Fingerprint(self.0.finalize().into())
     }
 }
 
