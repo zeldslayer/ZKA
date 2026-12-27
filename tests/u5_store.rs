@@ -12,7 +12,7 @@ use rusqlite::Connection;
 use u5_common::*;
 use zka_core::composite::{Component, Composite, Processing};
 use zka_core::corpus::{Action, Profile};
-use zka_core::store::Store;
+use zka_core::store::{CompositeEntry, Store};
 
 /// Un almacén con `es` versión 1 (`banana`) y `en` versión 1 (`abc`).
 fn published() -> (Folder, PathBuf, Store) {
@@ -67,4 +67,28 @@ fn a_composite_is_loaded_as_it_was_published() {
     // Y no guarda conteos.
     assert_eq!(number(&path, "SELECT count(*) FROM block"), 3 * 3 - 2);
     store.verify().unwrap();
+}
+
+#[test]
+fn composites_are_listed_by_name_and_version() {
+    let (_folder, _path, mut store) = published();
+    assert_eq!(store.list_composites().unwrap(), []);
+    store.publish_composite("suma", &sum()).unwrap();
+    store.publish_composite("mezcla", &mix()).unwrap();
+    store.publish_composite("mezcla", &sum()).unwrap();
+    let entry = |name: &str, version, weights: [Option<f64>; 2]| CompositeEntry {
+        name: name.into(),
+        version,
+        mixed: weights[0].is_some(),
+        components: vec![(reference("en"), weights[0]), (reference("es"), weights[1])],
+    };
+    let listed = store.list_composites().unwrap();
+    assert_eq!(
+        listed,
+        [
+            entry("mezcla", 1, [Some(0.3), Some(0.7)]),
+            entry("mezcla", 2, [None, None]),
+            entry("suma", 1, [None, None]),
+        ]
+    );
 }

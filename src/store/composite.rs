@@ -6,8 +6,21 @@ use sha2::{Digest, Sha256};
 
 use super::error::{corrupt, Sql};
 use super::record::Canonical;
-use super::{find, next_version, profile, rows, valid_name, Store, StoreError};
+use super::{check_number, find, next_version, profile, rows, valid_name, Store, StoreError};
 use crate::composite::{Component, Composite, Processing, Reference};
+
+/// Una versión de compuesto guardada.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompositeEntry {
+    /// Nombre del compuesto.
+    pub name: String,
+    /// Número de la versión, desde 1.
+    pub version: u32,
+    /// Es una mezcla con pesos; si no, una suma directa.
+    pub mixed: bool,
+    /// Las versiones de corpus que usa, por referencia, con sus pesos dados.
+    pub components: Vec<(Reference, Option<f64>)>,
+}
 
 /// Encabezado del resumen de un compuesto.
 const CANONICAL_FORM: &str = "ZKA-COMPOSITE/1";
@@ -61,6 +74,35 @@ impl Store {
         Ok(version)
     }
 
+    /// Todas las versiones de compuestos, por nombre y número. No carga los
+    /// corpus ni comprueba los resúmenes.
+    pub fn list_composites(&self) -> Result<Vec<CompositeEntry>, StoreError> {
+        let snapshot = self.connection.unchecked_transaction().sql()?;
+        let query = "SELECT composite_version.id, composite.name, composite_version.version,
+                composite_version.mixed, composite.last_version
+            FROM composite_version
+            JOIN composite ON composite.id = composite_version.composite
+            ORDER BY composite.name, composite_version.version";
+        let mut statement = snapshot.prepare(query).sql()?;
+        let mut versions = statement.query([]).sql()?;
+        let mut entries = Vec::new();
+        while let Some(row) = versions.next().sql()? {
+            check_number(row.get(2).sql()?, row.get(4).sql()?)?;
+            let references = components(&snapshot, row.get(0).sql()?)?;
+            let weighted =
+                |(reference, entry): (_, Entry)| (reference, entry.weight.map(f64::from_bits));
+            let mut components: Vec<_> = references.into_iter().map(weighted).collect();
+            components.sort_by(|one, other| one.0.cmp(&other.0));
+            entries.push(CompositeEntry {
+                name: row.get(1).sql()?,
+                version: row.get(2).sql()?,
+                mixed: row.get(3).sql()?,
+                components,
+            });
+        }
+        Ok(entries)
+    }
+
     /// El compuesto publicado como esa versión, con los corpus bajo sus nombres
     /// actuales.
     pub fn load_composite(&self, name: &str, version: u32) -> Result<Composite, StoreError> {
@@ -79,14 +121,8 @@ fn referenced(connection: &Connection, component: &Component) -> Result<i64, Sto
     find(connection, "corpus", "version", corpus, *version)
 }
 
-/// Una versión de compuesto, comprobada contra su resumen.
-fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
-    let query = "SELECT mixed, different_rules, digest FROM composite_version WHERE id = ?1";
-    let (mixed, differs, stored): (bool, bool, [u8; 32]) = connection
-        .query_row(query, [id], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        })
-        .sql()?;
+/// Los componentes guardados de la versión de compuesto de fila `id`.
+fn components(connection: &Connection, id: i64) -> Result<Vec<(Reference, Entry)>, StoreError> {
     // Una fila que apunte a una versión inexistente deja campos nulos.
     let query = "SELECT component.version, component.weight, corpus.name, version.version,
             version.digest
@@ -109,7 +145,18 @@ fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
             Ok((reference, entry))
         })
         .sql()?;
-    let found = found.collect::<rusqlite::Result<Vec<_>>>().sql()?;
+    found.collect::<rusqlite::Result<_>>().sql()
+}
+
+/// Una versión de compuesto, comprobada contra su resumen.
+fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
+    let query = "SELECT mixed, different_rules, digest FROM composite_version WHERE id = ?1";
+    let (mixed, differs, stored): (bool, bool, [u8; 32]) = connection
+        .query_row(query, [id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .sql()?;
+    let found = components(connection, id)?;
     let (references, entries): (Vec<_>, Vec<_>) = found.into_iter().unzip();
     if digest(mixed, differs, &entries) != stored {
         return Err(corrupt("el compuesto no coincide con su resumen"));

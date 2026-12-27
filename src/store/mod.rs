@@ -19,6 +19,7 @@ mod record;
 mod rows;
 mod schema;
 
+pub use composite::CompositeEntry;
 pub use error::StoreError;
 use error::{corrupt, storage, Sql};
 use record::Record;
