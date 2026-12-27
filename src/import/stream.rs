@@ -1,12 +1,14 @@
 //! Tubería de caracteres y grafemas, y el estado que comparten sus etapas.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 
 use unicode_normalization::char::canonical_combining_class;
+use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{ImportError, Invisible, Replaced};
-use crate::corpus::{base_chars, Action, Profile};
+use crate::corpus::{unify_line_endings, Action, Profile};
 
 /// Un texto nunca ocupa más de ocho veces lo que ocupa normalizado: cada carácter
 /// canónico viene como mucho de 4 bytes, y uno compuesto (2 bytes o más) reúne
@@ -22,6 +24,9 @@ pub(super) struct Monitor {
     replaced: Cell<Option<Replaced>>,
     invisible: RefCell<Invisible>,
     line_endings_changed: Cell<bool>,
+    composition_changed: Cell<bool>,
+    /// Caracteres que entraron en NFC y aún no salieron: los que él retiene.
+    unmatched: RefCell<VecDeque<char>>,
 }
 
 impl Monitor {
@@ -33,6 +38,8 @@ impl Monitor {
             replaced: Cell::new(None),
             invisible: RefCell::default(),
             line_endings_changed: Cell::new(false),
+            composition_changed: Cell::new(false),
+            unmatched: RefCell::default(),
         }
     }
 
@@ -63,6 +70,11 @@ impl Monitor {
         self.line_endings_changed.get()
     }
 
+    /// NFC cambió algún texto.
+    pub(super) fn composition_changed(&self) -> bool {
+        self.composition_changed.get()
+    }
+
     /// Termina la importación: el primer fallo, o los avisos si no lo hubo.
     pub(super) fn finish(self) -> Result<(Option<Replaced>, Invisible), ImportError> {
         match self.failure.into_inner() {
@@ -82,7 +94,23 @@ impl Monitor {
                 self.line_endings_changed.set(true);
             }
         });
-        base_chars(chars).map_while(move |c| {
+        // NFC no quita caracteres sin cambiar uno anterior, así que basta con
+        // comparar lo que sale con lo que entró, en orden, hasta la primera diferencia.
+        let entering = unify_line_endings(chars).inspect(|&c| {
+            if !self.composition_changed.get() {
+                self.unmatched.borrow_mut().push_back(c);
+            }
+        });
+        let leaving = entering.nfc().inspect(|&c| {
+            if !self.composition_changed.get() {
+                let mut unmatched = self.unmatched.borrow_mut();
+                if unmatched.pop_front() != Some(c) {
+                    self.composition_changed.set(true);
+                    unmatched.clear();
+                }
+            }
+        });
+        leaving.map_while(move |c| {
             length += c.len_utf8();
             if length > self.max_text_bytes {
                 self.fail(ImportError::TooLarge {

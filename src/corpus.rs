@@ -154,18 +154,21 @@ fn process_segment(segment: &str, profile: &Profile) -> Vec<Run> {
 ///
 /// Es perezosa: solo retiene la secuencia combinante en curso.
 pub(crate) fn base_chars(chars: impl Iterator<Item = char>) -> impl Iterator<Item = char> {
+    unify_line_endings(chars).nfc()
+}
+
+/// Primera etapa de la normalización base: CRLF y CR a LF.
+pub(crate) fn unify_line_endings(chars: impl Iterator<Item = char>) -> impl Iterator<Item = char> {
     let mut after_carriage_return = false;
-    chars
-        .filter_map(move |c| {
-            let completes_pair = after_carriage_return && c == '\n';
-            after_carriage_return = c == '\r';
-            match c {
-                _ if completes_pair => None,
-                '\r' => Some('\n'),
-                _ => Some(c),
-            }
-        })
-        .nfc()
+    chars.filter_map(move |c| {
+        let completes_pair = after_carriage_return && c == '\n';
+        after_carriage_return = c == '\r';
+        match c {
+            _ if completes_pair => None,
+            '\r' => Some('\n'),
+            _ => Some(c),
+        }
+    })
 }
 
 /// Normaliza y divide en grafemas extendidos.

@@ -77,6 +77,8 @@ pub struct ManualText {
     pub had_byte_order_mark: bool,
     /// Había algún CR en algún segmento; todos pasan a LF.
     pub line_endings_changed: bool,
+    /// NFC cambió el texto, ya con saltos LF.
+    pub composition_changed: bool,
     /// Caracteres invisibles presentes.
     pub invisible: Invisible,
 }
@@ -103,6 +105,8 @@ pub struct Extraction {
     pub had_byte_order_mark: bool,
     /// Había algún CR: CRLF y CR pasan a LF.
     pub line_endings_changed: bool,
+    /// NFC cambió el texto, ya con saltos LF.
+    pub composition_changed: bool,
     /// Sustituciones realizadas, si las hubo.
     pub replaced: Option<Replaced>,
     /// Caracteres invisibles presentes.
@@ -220,6 +224,7 @@ pub fn extract(source: impl Read, options: &Options) -> Result<Extraction, Impor
     let text = monitor.base_text(opened).collect();
     // Aquí el único límite es el del texto: demasiadas marcas seguidas es que no cabe.
     let line_endings_changed = monitor.line_endings_changed();
+    let composition_changed = monitor.composition_changed();
     let (replaced, invisible) = monitor.finish().map_err(|error| match error {
         ImportError::GraphemeTooLong { .. } => ImportError::TooLarge {
             max_text_bytes: options.max_text_bytes,
@@ -231,6 +236,7 @@ pub fn extract(source: impl Read, options: &Options) -> Result<Extraction, Impor
         encoding,
         had_byte_order_mark,
         line_endings_changed,
+        composition_changed,
         replaced,
         invisible,
     })
@@ -249,11 +255,13 @@ pub fn manual(segments: &[&str]) -> Result<ManualText, ImportError> {
         .map(|segment| monitor.base_text(segment.chars()).collect())
         .collect();
     let line_endings_changed = monitor.line_endings_changed();
+    let composition_changed = monitor.composition_changed();
     let (_, invisible) = monitor.finish()?;
     Ok(ManualText {
         segments,
         had_byte_order_mark: unmarked.is_some(),
         line_endings_changed,
+        composition_changed,
         invisible,
     })
 }
@@ -277,6 +285,8 @@ pub struct DocumentReport {
     pub had_byte_order_mark: bool,
     /// Había algún CR: CRLF y CR pasan a LF.
     pub line_endings_changed: bool,
+    /// NFC cambió el texto, ya con saltos LF.
+    pub composition_changed: bool,
     /// Sustituciones realizadas, si las hubo.
     pub replaced: Option<Replaced>,
     /// Caracteres invisibles presentes en el texto base, antes de aplicar reglas.
@@ -376,11 +386,13 @@ fn analyze_document(
     }
     drop(graphemes);
     let line_endings_changed = monitor.line_endings_changed();
+    let composition_changed = monitor.composition_changed();
     let (replaced, invisible) = monitor.finish()?;
     Ok(DocumentReport {
         encoding,
         had_byte_order_mark,
         line_endings_changed,
+        composition_changed,
         replaced,
         invisible,
     })
