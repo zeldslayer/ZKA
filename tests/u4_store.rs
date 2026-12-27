@@ -655,3 +655,63 @@ fn a_failed_backup_leaves_neither_the_copy_nor_a_temporary_file() {
     assert!(matches!(failed, StoreError::Storage(_)), "{failed:?}");
     assert_eq!(folder.names(), ["a.zka"]);
 }
+
+/// Abre, lista, verifica y carga. Devuelve el perfil si nada falló.
+fn read_all(path: &std::path::Path) -> Result<CorpusProfile, StoreError> {
+    let store = Store::open(path)?;
+    store.list()?;
+    store.verify()?;
+    store.load("a", 1)
+}
+
+#[test]
+fn a_truncated_store_is_an_error() {
+    let folder = Folder::new();
+    empty_store(&folder).publish("a", &varied()).unwrap();
+    let bytes = std::fs::read(folder.file("a.zka")).unwrap();
+    let cut = folder.file("cortado");
+    let lengths = [
+        0,
+        1,
+        16,
+        99,
+        100,
+        512,
+        4096,
+        bytes.len() / 2,
+        bytes.len() - 1,
+    ];
+    for length in lengths {
+        std::fs::write(&cut, &bytes[..length]).unwrap();
+        let found = read_all(&cut);
+        assert!(
+            matches!(
+                found,
+                Err(StoreError::NotAStore | StoreError::Corrupt { .. })
+            ),
+            "{length}: {found:?}"
+        );
+    }
+}
+
+/// Un byte alterado en cualquier sitio: error, o el mismo perfil si era un byte
+/// sin uso. Nunca pánico ni otro perfil.
+#[test]
+fn a_flipped_byte_never_yields_another_profile() {
+    let folder = Folder::new();
+    let profile = varied();
+    empty_store(&folder).publish("a", &profile).unwrap();
+    let bytes = std::fs::read(folder.file("a.zka")).unwrap();
+    let damaged = folder.file("dañado");
+    let mut rejected = 0;
+    for at in (0..bytes.len()).step_by(23) {
+        let mut copy = bytes.clone();
+        copy[at] ^= 0xff;
+        std::fs::write(&damaged, copy).unwrap();
+        match read_all(&damaged) {
+            Ok(found) => assert_eq!(found, profile, "byte {at}"),
+            Err(_) => rejected += 1,
+        }
+    }
+    assert!(rejected > 100, "{rejected}");
+}
