@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::profile::CorpusProfile;
-use crate::statistics::{Counts, Family, Pattern, Unavailable, WrongPatternLength};
+use crate::statistics::{Counts, Family, Pattern, Ratio, Unavailable, WrongPatternLength};
 
 /// Un corpus guardado: nombre y versión.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -56,9 +56,17 @@ impl Member {
         self.weight
     }
 
-    /// Cuenta en los resultados.
+    /// Cuenta en los resultados: peso positivo en la mezcla, algún grafema en
+    /// la suma directa.
     fn takes_part(&self) -> bool {
-        self.given.is_some_and(|given| given > 0.0)
+        match self.given {
+            Some(given) => given > 0.0,
+            None => self.graphemes() > 0,
+        }
+    }
+
+    fn graphemes(&self) -> u64 {
+        self.component.profile.counts().graphemes()
     }
 }
 
@@ -92,7 +100,10 @@ pub struct Rates {
 /// Motivo por el que no se puede componer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum CompositeError {}
+pub enum CompositeError {
+    /// Los totales de la suma directa no caben en 64 bits.
+    CountOverflow,
+}
 
 /// Varios corpus leídos como uno. No cambia una vez creado.
 #[derive(Debug, Clone, PartialEq)]
@@ -104,6 +115,37 @@ pub struct Composite {
 }
 
 impl Composite {
+    /// Suma directa: los conteos enteros de todos, como un solo corpus.
+    pub fn sum(components: Vec<Component>) -> Result<Self, CompositeError> {
+        let member = |component| Member {
+            component,
+            given: None,
+            weight: None,
+        };
+        let mut members = sorted(components.into_iter().map(member));
+        let counts: Vec<&Counts> = members
+            .iter()
+            .map(|member| member.component.profile.counts())
+            .collect();
+        let families: Vec<Family> = members
+            .iter()
+            .flat_map(|member| &member.component.profile.configuration().families)
+            .copied()
+            .filter(|family| counts.iter().all(|c| c.family(*family).is_some()))
+            .collect();
+        let counts = Counts::sum(&counts, &families).map_err(|_| CompositeError::CountOverflow)?;
+        let total = counts.graphemes();
+        if total > 0 {
+            for member in &mut members {
+                member.weight = Some(ratio(member.graphemes(), total));
+            }
+        }
+        Ok(Self {
+            members,
+            counts: Some(counts),
+        })
+    }
+
     /// Mezcla con pesos fijos: cada componente aporta sus tasas por grafema.
     pub fn mix(
         components: Vec<(Component, f64)>,
@@ -115,10 +157,8 @@ impl Composite {
             given: Some(given),
             weight: Some(given / total),
         };
-        let mut members: Vec<Member> = components.into_iter().map(member).collect();
-        members.sort_by(|one, other| one.component.reference.cmp(&other.component.reference));
         Ok(Self {
-            members,
+            members: sorted(components.into_iter().map(member)),
             counts: None,
         })
     }
@@ -135,6 +175,9 @@ impl Composite {
 
     /// Una familia completa.
     pub fn family(&self, family: Family) -> Result<FamilyRates, Unavailable> {
+        if let Some(counts) = &self.counts {
+            return family_of(counts, family);
+        }
         let windows_per_grapheme = self.windows_per_grapheme(family)?;
         let mut terms = BTreeMap::<&Pattern, Vec<f64>>::new();
         for (weight, counts) in self.weighted() {
@@ -165,6 +208,16 @@ impl Composite {
         let (expected, found) = (family.pattern_length(), pattern.len());
         if expected != found {
             return Err(WrongPatternLength { expected, found });
+        }
+        if let Some(counts) = &self.counts {
+            let found = counts.pattern(family, pattern)?;
+            let value = |exact: Result<Ratio, _>| {
+                exact.map(|exact| ratio(exact.numerator(), exact.denominator()))
+            };
+            return Ok(Rates {
+                per_grapheme: value(found.per_grapheme),
+                share: value(found.share),
+            });
         }
         let mut terms = Vec::new();
         for (weight, counts) in self.weighted() {
@@ -209,6 +262,32 @@ impl Rates {
             share: Err(reason),
         }
     }
+}
+
+fn sorted(members: impl Iterator<Item = Member>) -> Vec<Member> {
+    let mut members: Vec<Member> = members.collect();
+    members.sort_by(|one, other| one.component.reference.cmp(&other.component.reference));
+    members
+}
+
+/// Una familia de unos conteos exactos.
+fn family_of(counts: &Counts, family: Family) -> Result<FamilyRates, Unavailable> {
+    let counted = counts.family(family);
+    let counted = counted.ok_or(Unavailable::FamilyNotCounted)?;
+    if counts.graphemes() == 0 {
+        return Err(Unavailable::ZeroDenominator);
+    }
+    let rates = |(pattern, count): (&Pattern, &u64)| {
+        let rates = PatternRates {
+            per_grapheme: ratio(*count, counts.graphemes()),
+            share: ratio(*count, counted.windows()),
+        };
+        (pattern.clone(), rates)
+    };
+    Ok(FamilyRates {
+        windows_per_grapheme: ratio(counted.windows(), counts.graphemes()),
+        patterns: counted.patterns().iter().map(rates).collect(),
+    })
 }
 
 /// Cociente de dos conteos. Dividir antes de ponderar hace que repetir un corpus

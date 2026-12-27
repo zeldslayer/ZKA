@@ -71,6 +71,29 @@ pub struct Counts {
 }
 
 impl Counts {
+    /// Suma exacta de varios conteos en las familias dadas. Uno que no tenga
+    /// una familia no le aporta nada.
+    pub(crate) fn sum(parts: &[&Self], families: &[Family]) -> Result<Self, CountOverflow> {
+        let mut total = Self {
+            graphemes: 0,
+            families: families.iter().map(|f| (*f, Default::default())).collect(),
+        };
+        for part in parts {
+            total.graphemes = sum(total.graphemes, part.graphemes)?;
+            for (family, into) in &mut total.families {
+                let Some(added) = part.families.get(family) else {
+                    continue;
+                };
+                into.windows = sum(into.windows, added.windows)?;
+                for (pattern, count) in &added.patterns {
+                    let counted = into.patterns.entry(pattern.clone()).or_default();
+                    *counted = sum(*counted, *count)?;
+                }
+            }
+        }
+        Ok(total)
+    }
+
     /// Total de grafemas procesados (N).
     pub fn graphemes(&self) -> u64 {
         self.graphemes

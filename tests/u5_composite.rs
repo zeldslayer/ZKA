@@ -36,3 +36,25 @@ fn a_mix_weights_the_rates_per_grapheme() {
     assert_eq!((an.per_grapheme, an.share), rates(&mix, N2, &["a", "n"]));
     assert!(mix.pattern(N2, &["a"]).is_err());
 }
+
+#[test]
+fn a_direct_sum_adds_the_counts() {
+    let sum = Composite::sum(vec![es(), en()]).unwrap();
+    let (rate, share) = rates(&sum, N1, &["a"]);
+    close(rate, 4.0 / 9.0);
+    close(share, 4.0 / 9.0);
+    let (rate, share) = rates(&sum, N2, &["a", "n"]);
+    close(rate, 2.0 / 9.0);
+    close(share, 2.0 / 7.0);
+    // Lo mismo que un corpus con todos los documentos.
+    let together = corpus(&["banana", "abc"]);
+    assert_eq!(sum.counts(), Some(together.counts()));
+    close(sum.family(N2).unwrap().windows_per_grapheme, 7.0 / 9.0);
+    let weights: Vec<_> = sum
+        .members()
+        .iter()
+        .map(|m| (m.given(), m.weight()))
+        .collect();
+    assert_eq!(weights, [(None, Some(3.0 / 9.0)), (None, Some(6.0 / 9.0))]);
+    assert_eq!(sum.members()[0].component(), &en());
+}
