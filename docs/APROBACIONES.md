@@ -12,3 +12,5 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q54 | 2026-12-25 | «Si» | U1 aceptada en el commit c40b38b con los límites de `U1.md`. Autoriza exclusivamente U2 (F01–F03, Q10–Q12, Q47). Desde aquí Q42 protege el código de U1 |
 | Q55 | 2026-12-25 | «Si» | Seis reglas: (1) en texto manual se retira un U+FEFF inicial y se avisa; (2) marca contraria a la elección: rechazo; (3) `FF FE 00 00` en automático: rechazo y elección explícita; (4) bytes sin asignar de Windows-1252: rechazo; (5) con reparación autorizada, un U+FFFD por fragmento inválido, con recuento; (6) aviso de caracteres invisibles sin eliminarlos |
 | Q56 | 2026-12-25 | «Si» | Cambio interno en U1 ya aceptada: compartir la normalización base y el contador con U2, sin cambiar funciones públicas, resultados ni pruebas |
+| Q57 | 2026-12-27 | «Si» | U2 aceptada en el commit 5e970eb con los límites de `U2.md`. Desde aquí Q42 protege también su código. Queda autorizado el prototipo de Q51 |
+| Q58 | 2026-12-27 | «sí» | Reparto por modelo: Opus dirige, fija valores esperados y revisa; Sonnet implementa; Haiku localiza. Se estrena con la revisión independiente de U1 y U2 |
