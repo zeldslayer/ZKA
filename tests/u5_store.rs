@@ -153,3 +153,40 @@ fn a_corpus_version_in_use_cannot_be_deleted() {
     assert_eq!(expected.counts(), sum().counts());
     store.verify().unwrap();
 }
+
+#[track_caller]
+fn refused<T: std::fmt::Debug>(found: Result<T, StoreError>, expected: &str) {
+    assert_eq!(format!("{:?}", found.unwrap_err()), expected);
+}
+
+#[test]
+fn composites_are_renamed_deleted_and_never_renumbered() {
+    let (_folder, path, mut store) = published();
+    let publish = |store: &mut Store, name: &str| store.publish_composite(name, &sum()).unwrap();
+    for name in ["", " a", "a\n"] {
+        refused(store.publish_composite(name, &sum()), "InvalidName");
+    }
+    assert_eq!(publish(&mut store, "a"), 1);
+    assert_eq!(publish(&mut store, "a"), 2);
+    assert_eq!(publish(&mut store, "b"), 1);
+    refused(store.rename_composite("x", "y"), "UnknownProfile");
+    refused(store.rename_composite("a", "b"), "NameTaken");
+    refused(store.rename_composite("a", " "), "InvalidName");
+    store.rename_composite("a", "a").unwrap();
+    store.rename_composite("a", "c").unwrap();
+    assert_eq!(store.load_composite("c", 2).unwrap(), sum());
+    refused(store.load_composite("a", 2), "UnknownProfile");
+    refused(store.delete_composite("c", 3), "UnknownProfile");
+    store.delete_composite("c", 2).unwrap();
+    assert_eq!(publish(&mut store, "c"), 3);
+    for version in [1, 3] {
+        store.delete_composite("c", version).unwrap();
+    }
+    assert_eq!(publish(&mut store, "c"), 4);
+    // Borrados los compuestos, sus corpus quedan libres, y sin filas sueltas.
+    store.delete_composite("c", 4).unwrap();
+    store.delete_composite("b", 1).unwrap();
+    assert_eq!(number(&path, "SELECT count(*) FROM component"), 0);
+    store.delete("es", 1).unwrap();
+    store.verify().unwrap();
+}

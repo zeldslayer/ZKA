@@ -120,6 +120,30 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Cambia el nombre de un compuesto, y con él el de todas sus versiones.
+    pub fn rename_composite(&mut self, name: &str, new: &str) -> Result<(), StoreError> {
+        self.rename_owner("composite", name, new)
+    }
+
+    /// Borra una versión de un compuesto, no sus corpus. Su número no se vuelve
+    /// a usar.
+    pub fn delete_composite(&mut self, name: &str, version: u32) -> Result<(), StoreError> {
+        let transaction = self.write()?;
+        let id = find(
+            &transaction,
+            "composite",
+            "composite_version",
+            name,
+            version,
+        )?;
+        // Sus componentes caen en cascada.
+        let statement = "DELETE FROM composite_version WHERE id = ?1";
+        transaction.execute(statement, [id]).sql()?;
+        transaction.commit().sql()
+    }
+}
+
 /// Fila de la versión de corpus a la que se refiere un componente, si existe y
 /// su contenido es el mismo, con independencia del programa que la publicó.
 fn referenced(connection: &Connection, component: &Component) -> Result<i64, StoreError> {

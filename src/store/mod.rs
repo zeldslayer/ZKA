@@ -140,20 +140,25 @@ impl Store {
 
     /// Cambia el nombre de un corpus, y con él el de todas sus versiones.
     pub fn rename(&mut self, corpus: &str, name: &str) -> Result<(), StoreError> {
-        let (corpus, name) = (normalized(corpus), valid_name(name)?);
+        self.rename_owner("corpus", corpus, name)
+    }
+
+    /// Cambia un nombre de la tabla `owners`.
+    fn rename_owner(&mut self, owners: &str, old: &str, new: &str) -> Result<(), StoreError> {
+        let (old, new) = (normalized(old), valid_name(new)?);
         let transaction = self.write()?;
         let id = |name: &str| {
-            let query = "SELECT id FROM corpus WHERE name = ?1";
-            let found = transaction.query_row(query, [name], |row| row.get::<_, i64>(0));
+            let query = format!("SELECT id FROM {owners} WHERE name = ?1");
+            let found = transaction.query_row(&query, [name], |row| row.get::<_, i64>(0));
             found.optional().sql()
         };
-        let renamed = id(&corpus)?.ok_or(StoreError::UnknownProfile)?;
-        if id(&name)?.is_some_and(|other| other != renamed) {
+        let renamed = id(&old)?.ok_or(StoreError::UnknownProfile)?;
+        if id(&new)?.is_some_and(|other| other != renamed) {
             return Err(StoreError::NameTaken);
         }
-        let statement = "UPDATE corpus SET name = ?2 WHERE id = ?1";
+        let statement = format!("UPDATE {owners} SET name = ?2 WHERE id = ?1");
         transaction
-            .execute(statement, params![renamed, name])
+            .execute(&statement, params![renamed, new])
             .sql()?;
         transaction.commit().sql()
     }
