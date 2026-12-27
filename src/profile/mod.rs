@@ -15,7 +15,7 @@ use crate::identity::Fingerprint;
 use crate::import::{
     AnalysisError, DocumentReport, Encoding, ImportError, Invisible, Limits, Options,
 };
-use crate::statistics::{Counts, Dictionary, Family};
+use crate::statistics::{materialize, Counts, Dictionary, Family};
 
 /// Con qué se calcula un perfil.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -156,6 +156,18 @@ impl CorpusProfile {
                 None => Part::default().summary(families),
             }
         })
+    }
+
+    /// Conteos de una partición; `None` si `index` no es menor que K.
+    pub fn partition_counts(&self, index: u32) -> Option<Counts> {
+        (index < self.partition_count.get()).then(|| self.sum(self.parts.get(&index).into_iter()))
+    }
+
+    /// Conteos sumados de esas particiones.
+    fn sum<'a>(&'a self, parts: impl Iterator<Item = &'a Part>) -> Counts {
+        let tallies = parts.map(|part| &part.tally);
+        materialize(&self.dictionary, &self.configuration.families, tallies)
+            .expect("los totales ya se comprobaron al añadir")
     }
 
     /// Conteos sumados de todos los documentos.

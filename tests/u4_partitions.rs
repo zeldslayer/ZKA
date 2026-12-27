@@ -4,7 +4,7 @@ use std::io;
 
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, PartitionSummary, Source};
-use zka_core::statistics::Family;
+use zka_core::statistics::{Counts, Family};
 
 const OPTIONS: Options = Options {
     encoding: EncodingChoice::Automatic,
@@ -84,4 +84,46 @@ fn each_document_falls_in_the_partition_of_its_fingerprint() {
     assert_eq!(profile.partition(256), None);
     let empty = build(&[""]);
     assert_eq!(empty.partition(214), Some(summary(1, 1, 0, 0, 0)));
+}
+
+fn patterns(counts: &Counts, family: Family) -> Vec<(String, u64)> {
+    let patterns = counts.family(family).unwrap().patterns().iter();
+    patterns.map(|(p, c)| (p.concat(), *c)).collect()
+}
+
+fn pairs(expected: &[(&str, u64)]) -> Vec<(String, u64)> {
+    expected.iter().map(|(p, c)| ((*p).into(), *c)).collect()
+}
+
+/// T-095.1: la suma entera de los parciales es el agregado.
+#[test]
+fn the_partial_counts_add_up_to_the_aggregate() {
+    let profile = table();
+    let part = profile.partition_counts(158).unwrap();
+    assert_eq!(part.graphemes(), 4);
+    assert_eq!(patterns(&part, Family::Bigrams), pairs(&[("ab", 2)]));
+    assert_eq!(profile.partition_counts(256), None);
+
+    let parts: Vec<_> = (0..256)
+        .map(|k| profile.partition_counts(k).unwrap())
+        .collect();
+    let total = profile.counts();
+    assert_eq!(
+        parts.iter().map(Counts::graphemes).sum::<u64>(),
+        total.graphemes()
+    );
+    for family in [Family::Unigrams, Family::Bigrams] {
+        let mut windows = 0;
+        let mut summed = std::collections::BTreeMap::new();
+        for part in &parts {
+            let counted = part.family(family).unwrap();
+            windows += counted.windows();
+            for (pattern, count) in counted.patterns() {
+                *summed.entry(pattern.clone()).or_insert(0) += count;
+            }
+        }
+        let counted = total.family(family).unwrap();
+        assert_eq!(windows, counted.windows());
+        assert_eq!(&summed, counted.patterns());
+    }
 }
