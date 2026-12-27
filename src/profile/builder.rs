@@ -22,7 +22,7 @@ pub struct ProfileBuilder {
     accumulator: Accumulator,
     parts: BTreeMap<u32, Part>,
     documents: u64,
-    manifest: BTreeMap<Fingerprint, u64>,
+    manifest: Option<BTreeMap<Fingerprint, u64>>,
     observations: Observations,
     origins: Origins,
     /// Grafemas y ventanas de todo el perfil: si caben, cualquier suma cabe.
@@ -57,7 +57,7 @@ impl ProfileBuilder {
             limits,
             parts: BTreeMap::new(),
             documents: 0,
-            manifest: BTreeMap::new(),
+            manifest: Some(BTreeMap::new()),
             observations: Observations::default(),
             origins: Origins::default(),
             added: 0,
@@ -157,9 +157,12 @@ impl ProfileBuilder {
         }
         self.observations.add(report)?;
         increment(&mut self.documents)?;
-        let copies = self.manifest.entry(fingerprint).or_default();
-        let unique = u64::from(*copies == 0);
-        increment(copies)?;
+        let mut unique = 0;
+        if let Some(manifest) = &mut self.manifest {
+            let copies = manifest.entry(fingerprint).or_default();
+            unique = u64::from(*copies == 0);
+            increment(copies)?;
+        }
         let tally = self.accumulator.take();
         add(&mut self.totals.graphemes, tally.graphemes())?;
         for (total, windows) in self.totals.windows.iter_mut().zip(tally.windows()) {

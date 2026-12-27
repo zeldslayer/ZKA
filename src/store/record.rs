@@ -126,7 +126,8 @@ impl Record {
                 .collect(),
             manifest: profile
                 .manifest()
-                .iter()
+                .into_iter()
+                .flatten()
                 .map(|(fingerprint, copies)| (*fingerprint.as_bytes(), *copies))
                 .collect(),
             graphemes: profile.dictionary().names().map(str::to_owned).collect(),

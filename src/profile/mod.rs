@@ -121,7 +121,8 @@ pub struct CorpusProfile {
     /// Solo las particiones con algún documento.
     parts: BTreeMap<u32, Part>,
     documents: u64,
-    manifest: BTreeMap<Fingerprint, u64>,
+    /// `None` si se retiraron las huellas.
+    manifest: Option<BTreeMap<Fingerprint, u64>>,
     observations: Observations,
     origins: Origins,
 }
@@ -261,12 +262,23 @@ impl CorpusProfile {
 
     /// Documentos distintos.
     pub fn unique_documents(&self) -> u64 {
-        self.manifest.len() as u64
+        // Cada huella cae en una sola partición.
+        self.parts.values().map(|part| part.unique_documents).sum()
     }
 
-    /// Huella de cada documento y veces que aparece.
-    pub fn manifest(&self) -> &BTreeMap<Fingerprint, u64> {
-        &self.manifest
+    /// Huella de cada documento y veces que aparece; `None` si se retiraron.
+    pub fn manifest(&self) -> Option<&BTreeMap<Fingerprint, u64>> {
+        self.manifest.as_ref()
+    }
+
+    /// El mismo perfil sin las huellas de sus documentos; `self` no cambia y
+    /// los demás datos se conservan. Sin documentos no hay nada que retirar.
+    pub fn without_fingerprints(&self) -> Self {
+        let mut bare = self.clone();
+        if self.documents > 0 {
+            bare.manifest = None;
+        }
+        bare
     }
 
     /// Lo observado al leer los documentos.
@@ -291,9 +303,13 @@ impl CorpusProfile {
 /// Ocurrencias de `one` que `other` no tiene. No desborda: la suma no supera
 /// los documentos de `one`.
 fn excess(one: &CorpusProfile, other: &CorpusProfile) -> u64 {
-    let in_other = |fingerprint| other.manifest.get(fingerprint).copied().unwrap_or(0);
+    let in_other = |fingerprint| {
+        let manifest = other.manifest.iter();
+        manifest.flat_map(|m| m.get(fingerprint)).copied().sum()
+    };
     one.manifest
         .iter()
+        .flatten()
         .map(|(fingerprint, count)| count.saturating_sub(in_other(fingerprint)))
         .sum()
 }

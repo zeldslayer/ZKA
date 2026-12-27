@@ -66,7 +66,7 @@ fn a_profile_holds_counts_and_document_identities() {
         pairs(&[("ab", 2), ("an", 2), ("ba", 1), ("na", 2)])
     );
     let manifest = [(fingerprint("banana"), 1), (fingerprint("ab"), 2)];
-    assert_eq!(profile.manifest(), &manifest.into());
+    assert_eq!(profile.manifest().unwrap(), &manifest.into());
     assert_eq!(profile.configuration(), &configuration());
 }
 
@@ -172,7 +172,7 @@ fn fingerprints_do_not_depend_on_the_configuration() {
         );
         assert_eq!(bigrams(&profile), expected, "{action:?}");
         let manifest = [(fingerprint("a,b"), 1)];
-        assert_eq!(profile.manifest(), &manifest.into(), "{action:?}");
+        assert_eq!(profile.manifest().unwrap(), &manifest.into(), "{action:?}");
     }
 }
 
@@ -192,7 +192,7 @@ impl io::Read for Dripping {
 fn fingerprints_are_of_the_text_as_imported() {
     let marked = build(&["\u{feff}\u{feff}a"]);
     let manifest = [(fingerprint("\u{feff}a"), 1)];
-    assert_eq!(marked.manifest(), &manifest.into());
+    assert_eq!(marked.manifest().unwrap(), &manifest.into());
 
     let long = Source {
         open: || {
@@ -202,7 +202,12 @@ fn fingerprints_are_of_the_text_as_imported() {
         options: OPTIONS,
     };
     let profile = CorpusProfile::build(configuration(), [long], &LIMITS).unwrap();
-    let found: Vec<_> = profile.manifest().keys().map(|f| f.to_string()).collect();
+    let found: Vec<_> = profile
+        .manifest()
+        .unwrap()
+        .keys()
+        .map(|f| f.to_string())
+        .collect();
     assert_eq!(
         found,
         ["3d608856d3bdce887a16736bec8124512abe6da2a23b54f24a8a98ebff86f891"]
@@ -252,7 +257,7 @@ fn a_corpus_without_documents_is_valid() {
     assert_eq!((profile.documents(), profile.unique_documents()), (0, 0));
     assert_eq!(profile.counts().graphemes(), 0);
     assert_eq!(bigrams(&profile), pairs(&[]));
-    assert!(profile.manifest().is_empty());
+    assert!(profile.manifest().unwrap().is_empty());
     assert_eq!(profile.observations(), &Default::default());
 }
 

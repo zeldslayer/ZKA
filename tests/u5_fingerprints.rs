@@ -1,0 +1,49 @@
+//! U5-A: perfiles sin huellas (Q66). Contrato de `docs/ENCARGO-U5.md`.
+
+use zka_core::import::Limits;
+use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
+use zka_core::statistics::Family;
+
+const LIMITS: Limits = Limits {
+    max_grapheme_bytes: 1 << 16,
+    max_entries: 1 << 20,
+};
+
+fn builder() -> ProfileBuilder {
+    let configuration = Configuration {
+        processing: Default::default(),
+        families: vec![Family::Unigrams, Family::Bigrams],
+    };
+    ProfileBuilder::new(configuration, PartitionCount::default(), LIMITS)
+}
+
+fn corpus(texts: &[&str]) -> CorpusProfile {
+    let add = |builder: ProfileBuilder, text: &&str| builder.add_text(&[text]).unwrap();
+    texts.iter().fold(builder(), add).finish()
+}
+
+#[test]
+fn without_fingerprints_everything_else_is_kept() {
+    let original = corpus(&["banana", "ab", "ab"]);
+    let bare = original.without_fingerprints();
+    assert_eq!(bare.manifest(), None);
+    assert!(original.manifest().is_some());
+    assert_ne!(bare, original);
+    assert_eq!((bare.documents(), bare.unique_documents()), (3, 2));
+    assert_eq!(bare.counts(), original.counts());
+    for index in 0..256 {
+        assert_eq!(bare.partition(index), original.partition(index));
+        assert_eq!(
+            bare.partition_counts(index),
+            original.partition_counts(index)
+        );
+    }
+    assert_eq!(bare.without_fingerprints(), bare);
+}
+
+#[test]
+fn a_corpus_without_documents_has_nothing_to_withdraw() {
+    let empty = corpus(&[]);
+    assert_eq!(empty.without_fingerprints(), empty);
+    assert!(empty.without_fingerprints().manifest().is_some());
+}

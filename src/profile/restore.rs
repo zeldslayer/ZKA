@@ -34,7 +34,7 @@ impl CorpusProfile {
             dictionary: stored.dictionary,
             parts: stored.parts,
             documents: stored.documents,
-            manifest: stored.manifest,
+            manifest: Some(stored.manifest),
             observations: stored.observations,
             origins: stored.origins,
         })
