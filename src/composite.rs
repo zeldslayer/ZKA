@@ -106,6 +106,8 @@ pub struct Rates {
 pub enum CompositeError {
     /// No hay ningún componente.
     NoComponents,
+    /// La misma referencia figura dos veces.
+    Repeated(Reference),
     /// Los corpus se procesaron con reglas distintas.
     DifferentProcessing,
     /// El peso no es finito, es negativo o es tan pequeño frente al mayor que
@@ -129,6 +131,7 @@ impl fmt::Display for CompositeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoComponents => f.write_str("no hay ningún corpus que componer"),
+            Self::Repeated(reference) => write!(f, "{reference} figura dos veces"),
             Self::DifferentProcessing => {
                 f.write_str("los corpus se procesaron con reglas distintas")
             }
@@ -355,6 +358,12 @@ fn sorted(members: impl Iterator<Item = Member>) -> Result<Vec<Member>, Composit
         return Err(CompositeError::NoComponents);
     }
     members.sort_by(|one, other| one.component.reference.cmp(&other.component.reference));
+    let mut pairs = members.windows(2);
+    if let Some(pair) = pairs.find(|p| p[0].component.reference == p[1].component.reference) {
+        return Err(CompositeError::Repeated(
+            pair[0].component.reference.clone(),
+        ));
+    }
     Ok(members)
 }
 

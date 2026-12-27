@@ -248,3 +248,21 @@ fn different_processing_rules_need_to_be_accepted() {
     // La suma las exige iguales a todos, aunque no aporten grafemas.
     assert_eq!(Composite::sum(vec![es(), removing("x", &[])]), refused);
 }
+
+#[test]
+fn a_reference_cannot_be_repeated() {
+    let repeated = Err(CompositeError::Repeated(reference("es")));
+    let mix = |weight| {
+        let components = vec![(es(), 1.0), (es(), weight)];
+        Composite::mix(components, Processing::MustMatch)
+    };
+    // También con peso cero, y antes que cualquier peso no válido.
+    for weight in [1.0, 0.0, f64::NAN] {
+        assert_eq!(mix(weight), repeated, "{weight}");
+    }
+    assert_eq!(Composite::sum(vec![es(), en(), es()]), repeated);
+    // Otra versión del mismo corpus es otra referencia.
+    let mut other = es();
+    other.reference.version = 2;
+    assert!(Composite::sum(vec![es(), other]).is_ok());
+}
