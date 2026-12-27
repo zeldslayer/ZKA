@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::fmt;
 
-use rusqlite::ErrorCode;
+use rusqlite::{ffi, ErrorCode};
 
 /// Motivo por el que una operación del almacén no se hizo.
 #[derive(Debug)]
@@ -90,10 +90,21 @@ impl<T> Sql<T> for rusqlite::Result<T> {
     fn sql(self) -> Result<T, StoreError> {
         use rusqlite::Error as E;
         self.map_err(|error| match error {
-            E::SqliteFailure(failure, _) => match failure.code {
+            E::SqliteFailure(failure, ref message) => match failure.code {
                 ErrorCode::NotADatabase => StoreError::NotAStore,
                 ErrorCode::DatabaseCorrupt => corrupt(error.to_string()),
                 ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => StoreError::Busy,
+                // Lo que se escribe cumple las restricciones: chocan las filas que
+                // ya estaban. Las tablas propias no tienen disparadores.
+                ErrorCode::ConstraintViolation
+                    if failure.extended_code.get() != ffi::SQLITE_CONSTRAINT_TRIGGER =>
+                {
+                    corrupt(error.to_string())
+                }
+                // SQLite no le da un código propio.
+                ErrorCode::Unknown if message.as_deref() == Some("unsupported file format") => {
+                    corrupt("formato de esquema no admitido")
+                }
                 _ => storage(error),
             },
             // Un valor de otro tipo o que no cabe: alguien cambió la tabla.

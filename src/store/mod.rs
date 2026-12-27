@@ -469,6 +469,23 @@ mod tests {
     }
 
     #[test]
+    fn a_full_disk_is_a_storage_failure() {
+        let (path, mut store) = published("lleno");
+        // SQLite no baja el límite del tamaño actual: la base ya no puede crecer.
+        let full = "PRAGMA max_page_count = 1;";
+        store.connection.execute_batch(full).unwrap();
+        let mut failed = Ok(0);
+        for number in 0..100 {
+            failed = store.publish(&number.to_string(), &profile());
+            if failed.is_err() {
+                break;
+            }
+        }
+        assert!(matches!(failed, Err(StoreError::Storage(_))), "{failed:?}");
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn an_abandoned_transaction_changes_nothing() {
         let (path, mut store) = published("abandono");
         let before = store.list().unwrap();

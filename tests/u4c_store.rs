@@ -200,3 +200,30 @@ fn a_version_past_the_last_numbered_is_corrupt() {
         assert!(found.starts_with("Corrupt"), "{operation}: {found}");
     }
 }
+
+#[test]
+fn a_schema_format_that_sqlite_does_not_read_is_corrupt() {
+    let folder = Folder::new();
+    let path = two_versions(&folder);
+    let mut bytes = std::fs::read(&path).unwrap();
+    // Cabecera de SQLite: número de formato del esquema, de 1 a 4.
+    bytes[44..48].copy_from_slice(&5_u32.to_be_bytes());
+    std::fs::write(&path, bytes).unwrap();
+    let found = said(Store::open(&path));
+    assert!(found.starts_with("Corrupt"), "{found}");
+}
+
+/// Filas que quedaron sin su versión chocan con las de la siguiente, que recibe
+/// el mismo identificador de fila.
+#[test]
+fn a_constraint_broken_by_tampered_rows_is_corrupt() {
+    let folder = Folder::new();
+    let path = two_versions(&folder);
+    sql(
+        &path,
+        "PRAGMA foreign_keys = OFF; DELETE FROM version WHERE version = 2;",
+    );
+    let mut store = Store::open(&path).unwrap();
+    let found = said(store.publish("a", &lines("cd\n")));
+    assert!(found.starts_with("Corrupt"), "{found}");
+}
