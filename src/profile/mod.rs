@@ -6,7 +6,7 @@ use std::io::{self, Read};
 mod builder;
 mod partition;
 
-use builder::ProfileBuilder;
+pub use builder::ProfileBuilder;
 use partition::Part;
 pub use partition::{
     supports_cross_validation, Fold, PartitionCount, PartitionSummary, Uncertainty,
@@ -96,6 +96,19 @@ impl Observations {
     }
 }
 
+/// De dónde vienen los documentos de un perfil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Origins {
+    /// Documentos que eran un archivo entero.
+    pub files: u64,
+    /// Documentos que eran una línea.
+    pub lines: u64,
+    /// Documentos de texto manual.
+    pub texts: u64,
+    /// Líneas sin caracteres, que no son documentos.
+    pub empty_lines: u64,
+}
+
 /// Perfil inmutable de un corpus. No conserva texto, rutas ni nombres.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CorpusProfile {
@@ -108,6 +121,7 @@ pub struct CorpusProfile {
     documents: u64,
     manifest: BTreeMap<Fingerprint, u64>,
     observations: Observations,
+    origins: Origins,
 }
 
 impl CorpusProfile {
@@ -122,7 +136,10 @@ impl CorpusProfile {
         R: Read,
     {
         let builder = ProfileBuilder::new(configuration, PartitionCount::default(), *limits);
-        builder.add_all(sources)
+        let builder = sources
+            .into_iter()
+            .try_fold(builder, ProfileBuilder::add_file)?;
+        Ok(builder.finish())
     }
 
     /// Un perfil nuevo con estos documentos además de los actuales; `self` no
@@ -136,7 +153,11 @@ impl CorpusProfile {
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
-        ProfileBuilder::extending(self, *limits).add_all(sources)
+        let builder = ProfileBuilder::extending(self, *limits);
+        let builder = sources
+            .into_iter()
+            .try_fold(builder, ProfileBuilder::add_file)?;
+        Ok(builder.finish())
     }
 
     /// Configuración con la que se calculó.
@@ -240,6 +261,11 @@ impl CorpusProfile {
     /// Lo observado al leer los documentos.
     pub fn observations(&self) -> &Observations {
         &self.observations
+    }
+
+    /// De dónde vienen los documentos.
+    pub fn origins(&self) -> &Origins {
+        &self.origins
     }
 
     /// Compara qué documentos tiene cada perfil, no cómo se procesaron.

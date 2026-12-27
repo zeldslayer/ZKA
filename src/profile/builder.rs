@@ -5,7 +5,7 @@ use std::io::{self, Read};
 use std::num::NonZeroU64;
 
 use super::PartitionCount;
-use super::{add, increment, Configuration, CorpusProfile, Observations, Part, Source};
+use super::{add, increment, Configuration, CorpusProfile, Observations, Origins, Part, Source};
 use crate::identity::{Fingerprint, Hasher};
 use crate::import::{
     analyze_document, measure, AnalysisError, DocumentReport, ImportError, Limits,
@@ -13,7 +13,8 @@ use crate::import::{
 use crate::statistics::{materialize, Accumulator, Dictionary};
 
 /// Perfil en construcción. Un fallo lo consume: no queda nada parcial (Q17).
-pub(super) struct ProfileBuilder {
+/// La posición de un error cuenta los documentos que añadió este constructor.
+pub struct ProfileBuilder {
     configuration: Configuration,
     partition_count: PartitionCount,
     limits: Limits,
@@ -22,6 +23,7 @@ pub(super) struct ProfileBuilder {
     documents: u64,
     manifest: BTreeMap<Fingerprint, u64>,
     observations: Observations,
+    origins: Origins,
     /// Grafemas y ventanas de todo el perfil: si caben, cualquier suma cabe.
     totals: Totals,
     /// Documentos añadidos por este constructor.
@@ -35,7 +37,8 @@ struct Totals {
 }
 
 impl ProfileBuilder {
-    pub(super) fn new(
+    /// Un perfil vacío.
+    pub fn new(
         mut configuration: Configuration,
         partition_count: PartitionCount,
         limits: Limits,
@@ -55,11 +58,13 @@ impl ProfileBuilder {
             documents: 0,
             manifest: BTreeMap::new(),
             observations: Observations::default(),
+            origins: Origins::default(),
             added: 0,
         }
     }
 
-    pub(super) fn extending(profile: &CorpusProfile, limits: Limits) -> Self {
+    /// Parte de un perfil, que no cambia, y conserva sus particiones.
+    pub fn extending(profile: &CorpusProfile, limits: Limits) -> Self {
         let families = &profile.configuration.families;
         let mut accumulator = Accumulator::resume(families, profile.dictionary.clone());
         accumulator.stored = profile
@@ -83,22 +88,19 @@ impl ProfileBuilder {
             documents: profile.documents,
             manifest: profile.manifest.clone(),
             observations: profile.observations.clone(),
+            origins: profile.origins,
             added: 0,
         }
     }
 
-    pub(super) fn add_all<F, R>(
-        mut self,
-        sources: impl IntoIterator<Item = Source<F>>,
-    ) -> Result<CorpusProfile, AnalysisError>
+    /// Añade un archivo como un documento. La fuente se abre dos veces.
+    pub fn add_file<F, R>(mut self, source: Source<F>) -> Result<Self, AnalysisError>
     where
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
-        for source in sources {
-            self.add(source).map_err(|cause| self.error(cause))?;
-        }
-        Ok(self.finish())
+        self.add(source).map_err(|cause| self.error(cause))?;
+        Ok(self)
     }
 
     fn error(&self, cause: ImportError) -> AnalysisError {
@@ -121,6 +123,7 @@ impl ProfileBuilder {
         let mut hasher = Hasher::new(1);
         hasher.start_segment(length);
         let mut found = 0;
+        increment(&mut self.origins.files)?;
         let report = analyze_document(
             open()?,
             &source.options,
@@ -172,7 +175,7 @@ impl ProfileBuilder {
     }
 
     /// El perfil con todo lo añadido.
-    pub(super) fn finish(self) -> CorpusProfile {
+    pub fn finish(self) -> CorpusProfile {
         let mut parts = self.parts;
         let mut dictionary: Dictionary = self.accumulator.into_dictionary();
         let renamed = dictionary.canonicalize();
@@ -190,6 +193,7 @@ impl ProfileBuilder {
             documents: self.documents,
             manifest: self.manifest,
             observations: self.observations,
+            origins: self.origins,
             configuration: self.configuration,
         }
     }
