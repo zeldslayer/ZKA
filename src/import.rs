@@ -16,7 +16,7 @@ pub enum EncodingChoice {
     /// UTF-8, salvo que una marca inicial identifique otra codificación admitida.
     #[default]
     Automatic,
-    /// La codificación indicada, sin detección.
+    /// La codificación indicada, sin detección; una marca inicial que indique otra es un error.
     Explicit(Encoding),
 }
 
@@ -544,9 +544,12 @@ impl Monitor {
     }
 
     fn note_replacement(&self, offset: u64) {
-        let (count, first_offset) = match self.replaced.get() {
-            Some(previous) => (previous.count + 1, previous.first_offset),
-            None => (1, offset),
+        let (previous, first_offset) = match self.replaced.get() {
+            Some(replaced) => (replaced.count, replaced.first_offset),
+            None => (0, offset),
+        };
+        let Some(count) = previous.checked_add(1) else {
+            return self.fail(ImportError::CountOverflow);
         };
         self.replaced.set(Some(Replaced {
             count,
@@ -577,7 +580,13 @@ impl Monitor {
                 return None;
             }
             if is_invisible(c) {
-                *self.invisible.borrow_mut().entry(c).or_default() += 1;
+                let mut invisible = self.invisible.borrow_mut();
+                let count = invisible.entry(c).or_default();
+                let Some(next) = count.checked_add(1) else {
+                    self.fail(ImportError::CountOverflow);
+                    return None;
+                };
+                *count = next;
             }
             Some(c)
         })
@@ -834,4 +843,28 @@ fn decode_windows_1252(bytes: &[u8], text: &mut String) -> Progress {
         }
     }
     (bytes.len(), None)
+}
+
+#[cfg(test)]
+mod tests {
+    //! Extremos aritméticos que ningún archivo real puede alcanzar.
+    use super::*;
+
+    #[test]
+    fn warning_counters_fail_without_wrapping() {
+        let replacements = Monitor::new(usize::MAX, usize::MAX);
+        replacements.replaced.set(Some(Replaced {
+            count: u64::MAX,
+            first_offset: 0,
+        }));
+        replacements.note_replacement(1);
+        let outcome = replacements.finish();
+        assert!(matches!(outcome, Err(ImportError::CountOverflow)));
+
+        let invisible = Monitor::new(usize::MAX, usize::MAX);
+        invisible.invisible.borrow_mut().insert('\0', u64::MAX);
+        invisible.base_text(std::iter::once('\0')).for_each(drop);
+        let outcome = invisible.finish();
+        assert!(matches!(outcome, Err(ImportError::CountOverflow)));
+    }
 }

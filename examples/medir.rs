@@ -11,8 +11,9 @@ use zka_core::import::{analyze, extract, EncodingChoice, InvalidPolicy, Limits, 
 use zka_core::statistics::{count, Family};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `args_os`: una ruta no tiene por qué ser Unicode.
     let (flags, paths): (Vec<_>, Vec<_>) =
-        std::env::args().skip(1).partition(|a| a == "--completo");
+        std::env::args_os().skip(1).partition(|a| a == "--completo");
     let options = Options {
         encoding: EncodingChoice::Automatic,
         invalid: InvalidPolicy::Reject,
@@ -38,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(|path| Ok((File::open(path)?, options)))
             .collect::<std::io::Result<Vec<_>>>()?;
         analyze(sources, &Profile::default(), &families, &limits)
-            .map_err(|error| format!("{}: {}", paths[error.document], error.cause))?
+            .map_err(|error| format!("{:?}: {}", paths[error.document], error.cause))?
             .counts
     } else {
         let documents = paths

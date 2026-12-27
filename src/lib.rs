@@ -1,7 +1,10 @@
-//! Núcleo de referencia de Zeldslayer Keyboard Analyzer (unidad U1).
+//! Núcleo de Zeldslayer Keyboard Analyzer.
 //!
-//! El flujo es [`corpus::process`] y después [`statistics::count`]. Este núcleo
-//! prioriza la corrección verificable sobre el rendimiento (Q8).
+//! - U1, referencia: [`corpus::process`] y después [`statistics::count`].
+//! - U2: [`import`] convierte bytes en texto y analiza archivos sin retenerlo.
+//! - U3: identidad documental y perfil estadístico de un corpus.
+//!
+//! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
 pub mod corpus;
 pub mod import;
