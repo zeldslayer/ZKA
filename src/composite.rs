@@ -283,11 +283,11 @@ impl Composite {
             .map(|member| &member.component.profile)
             .collect();
         let each = |wanted| profiles.iter().any(|p| p.uncertainty() == wanted);
-        let mut pairs = profiles
-            .iter()
-            .enumerate()
-            .flat_map(|(at, one)| profiles[at + 1..].iter().map(move |other| (one, other)));
-        let overlapping = pairs.any(|(one, other)| shared_documents(one, other) > Some(0));
+        // Una pasada: en un manifiesto no se repiten huellas, así que una ya
+        // vista es de otro corpus.
+        let mut seen = BTreeSet::new();
+        let mut fingerprints = profiles.iter().filter_map(|p| p.manifest()).flatten();
+        let overlapping = fingerprints.any(|(fingerprint, _)| !seen.insert(fingerprint));
         let unverifiable = profiles.len() > 1 && profiles.iter().any(|p| p.manifest().is_none());
         if profiles.is_empty() || each(Uncertainty::Unavailable) || overlapping {
             Uncertainty::Unavailable
