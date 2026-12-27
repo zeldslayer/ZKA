@@ -262,15 +262,21 @@ impl Dictionary {
         Ok(id)
     }
 
-    /// El diccionario de esos grafemas, numerados en su orden.
-    pub(crate) fn restore(grapheme_names: Vec<String>) -> Self {
+    /// El diccionario de esos grafemas, numerados en su orden; `None` si no
+    /// están en orden creciente, alguno está vacío o no caben en `u32`.
+    pub(crate) fn restore(grapheme_names: Vec<String>) -> Option<Self> {
+        let increasing = grapheme_names.windows(2).all(|pair| pair[0] < pair[1]);
+        let empty = grapheme_names.first().is_some_and(String::is_empty);
         let mut dictionary = Self::default();
+        if !increasing || empty || grapheme_names.len() as u64 > dictionary.capacity {
+            return None;
+        }
         for (id, name) in (0..).zip(grapheme_names) {
             let name: Box<str> = name.into();
             dictionary.ids.insert(name.clone(), id);
             dictionary.names.push(name);
         }
-        dictionary
+        Some(dictionary)
     }
 
     /// Los grafemas en el orden de sus números.
@@ -342,15 +348,19 @@ impl Tally {
     }
 
     /// Los conteos con esos grafemas y, por familia, total de ventanas y entradas.
-    pub(crate) fn restore(graphemes: u64, tables: Vec<(u64, Vec<(Key, u64)>)>) -> Self {
-        let table = |(windows, entries): (u64, Vec<(Key, u64)>)| Table {
-            windows,
-            patterns: entries.into_iter().collect(),
+    /// `None` si algún total no es la suma de sus conteos.
+    pub(crate) fn restore(graphemes: u64, tables: Vec<(u64, Vec<(Key, u64)>)>) -> Option<Self> {
+        let table = |(windows, entries): (u64, Vec<(Key, u64)>)| {
+            let counted = entries.iter().try_fold(0, |total, (_, c)| sum(total, *c));
+            (counted == Ok(windows)).then(|| Table {
+                windows,
+                patterns: entries.into_iter().collect(),
+            })
         };
-        Self {
+        Some(Self {
             graphemes,
-            tables: tables.into_iter().map(table).collect(),
-        }
+            tables: tables.into_iter().map(table).collect::<Option<_>>()?,
+        })
     }
 
     /// Total de ventanas y entradas en orden de tupla, por familia.

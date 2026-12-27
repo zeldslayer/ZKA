@@ -5,12 +5,14 @@ use std::io::{self, Read};
 
 mod builder;
 mod partition;
+mod restore;
 
 pub use builder::ProfileBuilder;
 pub(crate) use partition::Part;
 pub use partition::{
     supports_cross_validation, Fold, PartitionCount, PartitionSummary, Uncertainty,
 };
+pub(crate) use restore::Stored;
 
 use crate::corpus;
 use crate::identity::Fingerprint;
@@ -124,37 +126,7 @@ pub struct CorpusProfile {
     origins: Origins,
 }
 
-/// Lo que hay que guardar de un perfil: todo menos lo que se calcula de ello.
-pub(crate) struct Stored {
-    pub(crate) configuration: Configuration,
-    pub(crate) partition_count: PartitionCount,
-    pub(crate) dictionary: Dictionary,
-    pub(crate) parts: BTreeMap<u32, Part>,
-    pub(crate) documents: u64,
-    pub(crate) manifest: BTreeMap<Fingerprint, u64>,
-    pub(crate) observations: Observations,
-    pub(crate) origins: Origins,
-}
-
 impl CorpusProfile {
-    /// El perfil con lo guardado.
-    pub(crate) fn restore(stored: Stored) -> Result<Self, &'static str> {
-        let tallies = stored.parts.values().map(|part| &part.tally);
-        let counts = materialize(&stored.dictionary, &stored.configuration.families, tallies)
-            .map_err(|_| "los totales no caben en 64 bits")?;
-        Ok(Self {
-            configuration: stored.configuration,
-            partition_count: stored.partition_count,
-            counts,
-            dictionary: stored.dictionary,
-            parts: stored.parts,
-            documents: stored.documents,
-            manifest: stored.manifest,
-            observations: stored.observations,
-            origins: stored.origins,
-        })
-    }
-
     pub(crate) fn dictionary(&self) -> &Dictionary {
         &self.dictionary
     }

@@ -197,7 +197,12 @@ impl Record {
         for (grapheme, code) in &self.rules {
             rules.push((grapheme.as_str(), action(*code)?));
         }
-        let processing = Profile::new(rules).map_err(|error| corrupt(error.to_string()))?;
+        let processing =
+            Profile::new(rules.iter().copied()).map_err(|error| corrupt(error.to_string()))?;
+        // Las claves guardadas ya estaban normalizadas y sin repetir.
+        if !processing.rules().eq(rules) {
+            return Err(corrupt("las reglas no están en su forma guardada"));
+        }
         let mut families = Vec::new();
         for (kind, between) in self.families {
             families.push(family(kind, between)?);
@@ -205,17 +210,20 @@ impl Record {
 
         let mut encodings = BTreeMap::new();
         for (code, count) in self.encodings {
-            encodings.insert(encoding(code)?, count);
+            unrepeated(encodings.insert(encoding(code)?, count))?;
         }
         let mut invisible = BTreeMap::new();
         for (code, count) in self.invisible {
             let character = char::from_u32(code).ok_or_else(|| corrupt("carácter inexistente"))?;
-            invisible.insert(character, count);
+            unrepeated(invisible.insert(character, count))?;
         }
 
         let graphemes = self.graphemes.len() as u64;
         let mut parts = BTreeMap::new();
         for record in self.parts {
+            if record.blocks.len() != families.len() {
+                return Err(corrupt("faltan o sobran bloques"));
+            }
             let mut tables = Vec::new();
             for (family, (windows, bytes)) in families.iter().zip(record.blocks) {
                 let entries = codec::decode(&bytes, family.pattern_length(), graphemes);
@@ -224,12 +232,16 @@ impl Record {
             let part = Part {
                 documents: record.documents,
                 unique_documents: record.unique_documents,
-                tally: Tally::restore(record.graphemes, tables),
+                tally: Tally::restore(record.graphemes, tables)
+                    .ok_or_else(|| corrupt("un total no es la suma de sus conteos"))?,
             };
-            parts.insert(record.index, part);
+            unrepeated(parts.insert(record.index, part))?;
         }
 
-        let manifest = self.manifest.into_iter();
+        let mut manifest = BTreeMap::new();
+        for (bytes, copies) in self.manifest {
+            unrepeated(manifest.insert(Fingerprint::from_bytes(bytes), copies))?;
+        }
         let stored = Stored {
             configuration: Configuration {
                 processing,
@@ -237,12 +249,11 @@ impl Record {
             },
             partition_count: PartitionCount::new(self.partitions)
                 .ok_or_else(|| corrupt("número de particiones fuera de rango"))?,
-            dictionary: Dictionary::restore(self.graphemes),
+            dictionary: Dictionary::restore(self.graphemes)
+                .ok_or_else(|| corrupt("el diccionario no está en orden"))?,
             parts,
             documents,
-            manifest: manifest
-                .map(|(bytes, copies)| (Fingerprint::from_bytes(bytes), copies))
-                .collect(),
+            manifest,
             observations: Observations {
                 encodings,
                 byte_order_marks,
@@ -260,6 +271,14 @@ impl Record {
             },
         };
         CorpusProfile::restore(stored).map_err(corrupt)
+    }
+}
+
+/// Falla si al insertar ya había algo con esa clave.
+fn unrepeated<T>(previous: Option<T>) -> Result<(), StoreError> {
+    match previous {
+        Some(_) => Err(corrupt("hay filas repetidas")),
+        None => Ok(()),
     }
 }
 
@@ -337,5 +356,107 @@ fn family(kind: i64, between: u64) -> Result<Family, StoreError> {
         (2, 0) => Ok(Family::Trigrams),
         (3, _) => skip().ok_or_else(|| corrupt("separación de skipgram no válida")),
         _ => Err(corrupt("familia desconocida")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Un resumen correcto no basta: quien manipula puede recalcularlo.
+    use super::*;
+    use crate::import::{EncodingChoice, InvalidPolicy, Limits, Options};
+    use crate::profile::ProfileBuilder;
+
+    /// Dos particiones, `ab` dos veces en una y `banana` en la otra.
+    fn profile() -> CorpusProfile {
+        let configuration = Configuration {
+            processing: Profile::new([(",", Action::Remove)]).unwrap(),
+            families: vec![Family::Unigrams, Family::Bigrams],
+        };
+        let limits = Limits {
+            max_grapheme_bytes: 64,
+            max_entries: 1000,
+        };
+        let options = Options {
+            encoding: EncodingChoice::Automatic,
+            invalid: InvalidPolicy::Reject,
+            max_text_bytes: 1000,
+        };
+        let partitions = PartitionCount::new(256).unwrap();
+        ProfileBuilder::new(configuration, partitions, limits)
+            .add_lines(&b"ab\nab\nbanana\n"[..], options)
+            .unwrap()
+            .finish()
+    }
+
+    type Change = fn(&mut Record);
+
+    #[test]
+    fn rows_that_break_an_invariant_are_corrupt() {
+        let original = profile();
+        assert_eq!(Record::of(&original).profile().unwrap(), original);
+        let changes: [(&str, Change); 30] = [
+            ("K cero", |r| r.partitions = 0),
+            ("K excesivo", |r| r.partitions = 65_537),
+            ("partición fuera de K", |r| r.parts[1].index = 300),
+            ("huella fuera de su partición", |r| r.parts[1].index += 1),
+            ("documentos", |r| r.counters[0] += 1),
+            ("origen", |r| r.counters[7] += 1),
+            ("orígenes que desbordan", |r| r.counters[6] = u64::MAX),
+            ("marcas", |r| r.counters[1] = 4),
+            ("finales de línea", |r| r.counters[2] = 4),
+            ("composición", |r| r.counters[3] = 4),
+            ("reparados", |r| (r.counters[4], r.counters[5]) = (4, 4)),
+            ("sustituciones sin reparados", |r| r.counters[5] = 1),
+            ("reparados sin sustituciones", |r| r.counters[4] = 1),
+            ("codificaciones", |r| r.encodings[0].1 += 1),
+            ("codificación a cero", |r| r.encodings.push((1, 0))),
+            ("invisible a cero", |r| r.invisible.push((0x200d, 0))),
+            ("copias a cero", |r| r.manifest.push(([0; 32], 0))),
+            ("manifiesto", |r| r.manifest[0].1 += 1),
+            ("copias que desbordan", |r| r.manifest[0].1 = u64::MAX),
+            ("distintos", |r| r.parts[0].unique_documents += 1),
+            ("partición sin documentos", |r| {
+                r.parts.push(PartRecord {
+                    index: 255,
+                    documents: 0,
+                    unique_documents: 0,
+                    graphemes: 0,
+                    blocks: vec![(0, vec![]), (0, vec![])],
+                });
+            }),
+            ("unigramas y grafemas", |r| r.parts[0].graphemes += 1),
+            ("más ventanas que grafemas", |r| r.parts[0].graphemes = 0),
+            ("total de ventanas", |r| r.parts[0].blocks[1].0 -= 1),
+            ("falta un bloque", |r| drop(r.parts[0].blocks.pop())),
+            ("familias repetidas", |r| r.families[1] = r.families[0]),
+            ("diccionario desordenado", |r| r.graphemes.swap(0, 1)),
+            ("grafema vacío", |r| r.graphemes[0].clear()),
+            ("regla sin normalizar", |r| r.rules[0].0 = "e\u{301}".into()),
+            ("regla repetida", |r| r.rules.push(r.rules[0].clone())),
+        ];
+        for (name, change) in changes {
+            let mut record = Record::of(&original);
+            change(&mut record);
+            let found = record.profile();
+            assert!(
+                matches!(found, Err(StoreError::Corrupt { .. })),
+                "{name}: {found:?}"
+            );
+        }
+    }
+
+    /// Cada partición cabe en 64 bits, pero su suma no.
+    #[test]
+    fn totals_past_the_maximum_are_corrupt() {
+        let mut record = Record::of(&profile());
+        for part in &mut record.parts {
+            part.graphemes = u64::MAX;
+            part.blocks[0] = (u64::MAX, codec::encode(&[([0; 3], u64::MAX)], 1));
+        }
+        let found = record.profile();
+        assert!(
+            matches!(found, Err(StoreError::Corrupt { .. })),
+            "{found:?}"
+        );
     }
 }
