@@ -5,9 +5,11 @@
 //! - U3: identidad documental y perfil estadístico de un corpus.
 //! - U4: particiones, pliegues, corpus de archivos, líneas y texto manual, y
 //!   [`store`], que guarda los perfiles en disco.
+//! - U5: [`composite`], mezcla y suma directa de corpus.
 //!
 //! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
+pub mod composite;
 pub mod corpus;
 pub mod identity;
 pub mod import;
