@@ -117,15 +117,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         counts.graphemes() as f64 / seconds
     );
     print_peak("contar");
-    if let (Some(path), Some(profile)) = (store, built) {
-        drop(counts);
-        save_and_load(&path, profile)?;
+    drop(counts);
+    // Al final: calcular los pliegues ocupa memoria que ensuciaría las medidas.
+    if let Some(profile) = built {
+        let profile = match store {
+            Some(path) => save_and_load(&path, profile)?,
+            None => profile,
+        };
+        print_partitions(&profile);
     }
     Ok(())
 }
 
+/// Ocupación, concentración y grafemas por partición ocupada y por pliegue.
+fn print_partitions(profile: &CorpusProfile) {
+    let partitions = profile.partition_count().get();
+    let mut sizes: Vec<u64> = (0..partitions)
+        .filter_map(|index| profile.partition(index))
+        .map(|summary| summary.graphemes)
+        .filter(|graphemes| *graphemes > 0)
+        .collect();
+    sizes.sort_unstable();
+    println!(
+        "ocupadas {} de {partitions}  concentración {:?}",
+        profile.occupied_partitions(),
+        profile.concentration()
+    );
+    print_sizes("partición", &sizes);
+    // Diez pliegues, o uno por partición si hay menos.
+    let folds = profile.folds(partitions.min(10)).unwrap_or_default();
+    let mut sizes: Vec<u64> = folds.iter().map(|fold| fold.summary.graphemes).collect();
+    sizes.sort_unstable();
+    print_sizes("pliegue", &sizes);
+}
+
+/// Mínimo, mediana y máximo de unos tamaños ya ordenados.
+fn print_sizes(name: &str, sizes: &[u64]) {
+    if let (Some(min), Some(max)) = (sizes.first(), sizes.last()) {
+        let median = sizes[sizes.len() / 2];
+        println!("grafemas por {name}  mín {min}  mediana {median}  máx {max}");
+    }
+}
+
 /// Publica, suelta el perfil y lo vuelve a cargar, con tiempos y memoria.
-fn save_and_load(path: &Path, profile: CorpusProfile) -> Result<(), Box<dyn std::error::Error>> {
+fn save_and_load(
+    path: &Path,
+    profile: CorpusProfile,
+) -> Result<CorpusProfile, Box<dyn std::error::Error>> {
     let mut store = if path.exists() {
         Store::open(path)?
     } else {
@@ -144,7 +182,7 @@ fn save_and_load(path: &Path, profile: CorpusProfile) -> Result<(), Box<dyn std:
     println!("cargar  segundos {:.2}", start.elapsed().as_secs_f64());
     print_peak("cargar");
     println!("documentos cargados {}", loaded.documents());
-    Ok(())
+    Ok(loaded)
 }
 
 /// Solo Linux: memoria máxima residente del proceso desde el último reinicio.
