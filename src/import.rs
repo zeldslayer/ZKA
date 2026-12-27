@@ -212,7 +212,13 @@ pub fn extract(source: impl Read, options: &Options) -> Result<Extraction, Impor
     let opened = open(source, options, &monitor)?;
     let (encoding, had_byte_order_mark) = (opened.encoding, opened.had_byte_order_mark);
     let text = monitor.base_text(opened).collect();
-    let (replaced, invisible) = monitor.finish()?;
+    // Aquí el único límite es el del texto: demasiadas marcas seguidas es que no cabe.
+    let (replaced, invisible) = monitor.finish().map_err(|error| match error {
+        ImportError::GraphemeTooLong { .. } => ImportError::TooLarge {
+            max_text_bytes: options.max_text_bytes,
+        },
+        other => other,
+    })?;
     Ok(Extraction {
         segments: vec![text],
         encoding,
