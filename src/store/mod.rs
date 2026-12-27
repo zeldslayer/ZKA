@@ -487,6 +487,8 @@ mod tests {
         assert_eq!(other.load("a", 1).unwrap(), profile());
         drop(writing);
         assert_eq!(other.publish("a", &profile()).unwrap(), 2);
+        // Windows no borra un archivo abierto.
+        drop((one, other));
         fs::remove_file(path).unwrap();
     }
 
@@ -504,6 +506,8 @@ mod tests {
             }
         }
         assert!(matches!(failed, Err(StoreError::Storage(_))), "{failed:?}");
+        // Windows no borra un archivo abierto.
+        drop(store);
         fs::remove_file(path).unwrap();
     }
 
@@ -543,6 +547,8 @@ mod tests {
         assert_eq!(add_version(&writing, "b", &record).unwrap(), 1);
         drop(writing);
         assert_eq!(store.list().unwrap(), before);
+        // Windows no borra un archivo abierto.
+        drop(store);
         fs::remove_file(path).unwrap();
     }
 
@@ -556,6 +562,8 @@ mod tests {
         let failed = store.publish("b", &profile());
         assert!(matches!(failed, Err(StoreError::Storage(_))), "{failed:?}");
         assert_eq!(fs::read(&path).unwrap(), before);
+        // Windows no borra un archivo abierto.
+        drop(store);
         fs::remove_file(path).unwrap();
     }
 }
