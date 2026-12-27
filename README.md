@@ -2,7 +2,7 @@
 
 Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
 
-**Estado:** U1 (núcleo de referencia) y U2 (lectura de archivos) aceptadas; U3 (identidad y perfil de corpus) pendiente de aceptación. Ver [docs/U1.md](docs/U1.md) y [docs/U2.md](docs/U2.md).
+**Estado:** U1 (núcleo de referencia), U2 (lectura de archivos) y U3 (identidad y perfil) aceptadas; U4 (particiones, líneas y almacén) terminada, pendiente de aceptación. Ver `docs/U1.md` a `docs/U4.md`.
 
 ## Probar
 
@@ -27,6 +27,7 @@ Requiere Rust 1.100.1; `rustup` lo selecciona solo.
 | `src/identity.rs` | Huella de cada documento |
 | `src/profile.rs` | Perfil estadístico de un corpus |
 | `docs/U3.md` | Estado de U3 |
+| `docs/U4.md` | Estado de U4 |
 | `docs/U2.md` | Estado de U2 |
 | `docs/APROBACIONES.md` | Decisiones de la reconstrucción, desde Q49 |
 | `docs/OBJETIVOS.md` | Objetivos del propietario y su cobertura |
