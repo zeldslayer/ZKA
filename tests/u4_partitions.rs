@@ -2,6 +2,7 @@
 
 use std::io;
 
+use zka_core::corpus::{Action, Profile};
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{
     supports_cross_validation, Configuration, CorpusProfile, PartitionCount, PartitionSummary,
@@ -218,4 +219,56 @@ fn cross_validation_needs_two_folds_with_graphemes() {
         &build(&["ab"]).folds(10).unwrap()
     ));
     assert!(!supports_cross_validation(&[]));
+}
+
+fn extended_within(
+    profile: &CorpusProfile,
+    text: &str,
+    max_entries: usize,
+) -> Result<CorpusProfile, String> {
+    let limits = Limits {
+        max_entries,
+        ..LIMITS
+    };
+    let extended = profile.extended([source(text)], &limits);
+    extended.map_err(|error| format!("{}: {:?}", error.document, error.cause))
+}
+
+/// `max_entries`: patrones guardados en todas las particiones, patrones del
+/// documento en curso y grafemas de su ventana.
+#[test]
+fn the_entry_limit_counts_each_partition_apart() {
+    let original = build(&["ab"]);
+    // Tres guardados; `ba` trae otros tres y dos grafemas, en otra particion.
+    let found = extended_within(&original, "ba", 7);
+    assert_eq!(found, Err("0: TooManyEntries { max_entries: 7 }".into()));
+    let both = extended_within(&original, "ba", 8).unwrap();
+    assert_eq!(both.occupied_partitions(), 2);
+    // Ahora hay seis guardados, aunque solo cuatro patrones distintos.
+    assert!(extended_within(&both, "", 6).is_ok());
+    assert!(extended_within(&both, "", 5).is_err());
+    // En la misma particion no se repiten.
+    let twice = extended_within(&original, "ab", 8).unwrap();
+    assert!(extended_within(&twice, "", 3).is_ok());
+}
+
+/// T-105.1 a T-105.3: la particion depende del texto base, no del procesamiento.
+#[test]
+fn the_partition_does_not_depend_on_processing_or_encoding_forms() {
+    let occupied = |text: &str, comma: Action| {
+        let configuration = Configuration {
+            processing: Profile::new([(",", comma)]).unwrap(),
+            ..configuration()
+        };
+        let profile = CorpusProfile::build(configuration, [source(text)], &LIMITS).unwrap();
+        let found: Vec<_> = (0..256)
+            .filter(|k| profile.partition(*k).unwrap().documents > 0)
+            .collect();
+        found
+    };
+    let expected = occupied("\u{e9},\n", Action::Preserve);
+    assert_eq!(expected.len(), 1);
+    assert_eq!(occupied("\u{e9},\n", Action::Remove), expected);
+    assert_eq!(occupied("\u{e9},\r\n", Action::Preserve), expected);
+    assert_eq!(occupied("e\u{301},\n", Action::Preserve), expected);
 }
