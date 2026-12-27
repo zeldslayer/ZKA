@@ -299,19 +299,19 @@ fn unrepeated<T>(previous: Option<T>) -> Result<(), StoreError> {
 }
 
 /// Escritor de la forma canónica.
-struct Canonical(Sha256);
+pub(super) struct Canonical(pub(super) Sha256);
 
 impl Canonical {
-    fn number(&mut self, value: u64) {
+    pub(super) fn number(&mut self, value: u64) {
         self.0.update(value.to_be_bytes());
     }
 
-    fn bytes(&mut self, bytes: &[u8]) {
+    pub(super) fn bytes(&mut self, bytes: &[u8]) {
         self.number(bytes.len() as u64);
         self.0.update(bytes);
     }
 
-    fn text(&mut self, text: &str) {
+    pub(super) fn text(&mut self, text: &str) {
         self.bytes(text.as_bytes());
     }
 }

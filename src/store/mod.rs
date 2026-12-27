@@ -13,6 +13,7 @@ use rusqlite::{
 use unicode_normalization::UnicodeNormalization;
 
 mod codec;
+mod composite;
 mod error;
 mod record;
 mod rows;
@@ -160,7 +161,7 @@ impl Store {
     pub fn load(&self, corpus: &str, version: u32) -> Result<CorpusProfile, StoreError> {
         // Una transacción: todas las tablas se leen del mismo estado.
         let snapshot = self.connection.unchecked_transaction().sql()?;
-        let id = find(&snapshot, corpus, version)?;
+        let id = find(&snapshot, "corpus", "version", corpus, version)?;
         if version == 0 {
             return Err(corrupt("hay una versión 0"));
         }
@@ -178,7 +179,7 @@ impl Store {
     /// se vuelve a usar. No promete un borrado irrecuperable.
     pub fn delete(&mut self, corpus: &str, version: u32) -> Result<(), StoreError> {
         let transaction = self.write()?;
-        let id = find(&transaction, corpus, version)?;
+        let id = find(&transaction, "corpus", "version", corpus, version)?;
         // Las demás tablas caen en cascada.
         let statement = "DELETE FROM version WHERE id = ?1";
         transaction.execute(statement, [id]).sql()?;
@@ -297,9 +298,22 @@ fn add(total: u64, stored: [u8; 8]) -> Result<u64, StoreError> {
 
 /// Añade la siguiente versión del corpus, sin confirmar la transacción.
 fn add_version(connection: &Connection, corpus: &str, record: &Record) -> Result<u32, StoreError> {
-    let query = "SELECT id, last_version FROM corpus WHERE name = ?1";
+    let (id, version) = next_version(connection, "corpus", "version", corpus)?;
+    rows::insert(connection, id, version, record)?;
+    Ok(version)
+}
+
+/// Reserva el siguiente número de versión del nombre, en la tabla de nombres
+/// `owners` cuyas versiones están en `versions`. Devuelve la fila del nombre.
+fn next_version(
+    connection: &Connection,
+    owners: &str,
+    versions: &str,
+    name: &str,
+) -> Result<(i64, u32), StoreError> {
+    let query = format!("SELECT id, last_version FROM {owners} WHERE name = ?1");
     let found = connection
-        .query_row(query, [corpus], |row| {
+        .query_row(&query, [name], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, u32>(1)?))
         })
         .optional()
@@ -307,23 +321,22 @@ fn add_version(connection: &Connection, corpus: &str, record: &Record) -> Result
     let (id, last) = match found {
         Some(found) => found,
         None => {
-            let statement = "INSERT INTO corpus(name, last_version) VALUES (?1, 0)";
-            connection.execute(statement, [corpus]).sql()?;
+            let statement = format!("INSERT INTO {owners}(name, last_version) VALUES (?1, 0)");
+            connection.execute(&statement, [name]).sql()?;
             (connection.last_insert_rowid(), 0)
         }
     };
-    let query = "SELECT max(version) FROM version WHERE corpus = ?1";
-    let highest: Option<u32> = connection.query_row(query, [id], |row| row.get(0)).sql()?;
+    let query = format!("SELECT max(version) FROM {versions} WHERE {owners} = ?1");
+    let highest: Option<u32> = connection.query_row(&query, [id], |row| row.get(0)).sql()?;
     if let Some(highest) = highest {
         check_number(highest, last)?;
     }
     let version = last
         .checked_add(1)
         .ok_or_else(|| corrupt("no quedan números de versión"))?;
-    let statement = "UPDATE corpus SET last_version = ?2 WHERE id = ?1";
-    connection.execute(statement, params![id, version]).sql()?;
-    rows::insert(connection, id, version, record)?;
-    Ok(version)
+    let statement = format!("UPDATE {owners} SET last_version = ?2 WHERE id = ?1");
+    connection.execute(&statement, params![id, version]).sql()?;
+    Ok((id, version))
 }
 
 /// Junto a `path` no hay diarios de otra base: SQLite se los aplicaría a la que
@@ -426,12 +439,21 @@ fn valid_name(name: &str) -> Result<String, StoreError> {
         .ok_or(StoreError::InvalidName)
 }
 
-/// Fila de la versión.
-fn find(connection: &Connection, corpus: &str, version: u32) -> Result<i64, StoreError> {
-    let corpus = normalized(corpus);
-    let query = "SELECT version.id FROM version JOIN corpus ON corpus.id = version.corpus
-         WHERE corpus.name = ?1 AND version.version = ?2";
-    let found = connection.query_row(query, params![corpus, version], |row| row.get(0));
+/// Fila de la versión de ese nombre; las tablas, como en [`next_version`].
+fn find(
+    connection: &Connection,
+    owners: &str,
+    versions: &str,
+    name: &str,
+    version: u32,
+) -> Result<i64, StoreError> {
+    let name = normalized(name);
+    let query = format!(
+        "SELECT {versions}.id FROM {versions}
+         JOIN {owners} ON {owners}.id = {versions}.{owners}
+         WHERE {owners}.name = ?1 AND {versions}.version = ?2"
+    );
+    let found = connection.query_row(&query, params![name, version], |row| row.get(0));
     found.optional().sql()?.ok_or(StoreError::UnknownProfile)
 }
 
