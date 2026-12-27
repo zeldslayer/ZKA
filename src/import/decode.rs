@@ -1,5 +1,6 @@
 //! Marcas, decodificadores y lectura de la fuente.
 
+use std::collections::VecDeque;
 use std::io::{ErrorKind, Read};
 
 use super::stream::Monitor;
@@ -63,6 +64,8 @@ pub(super) struct SourceChars<'a, R> {
     text: String,
     /// Bytes de `text` ya entregados.
     delivered: usize,
+    /// Sustituciones aún no entregadas: posición en `text` y en el archivo.
+    replacements: VecDeque<(usize, u64)>,
     /// Cómo termina la fuente una vez entregado `text`; `None` si queda por leer.
     end: Option<Result<(), ImportError>>,
 }
@@ -94,6 +97,7 @@ pub(super) fn open<'a, R: Read>(
         pending: head,
         text: String::new(),
         delivered: 0,
+        replacements: VecDeque::new(),
         end: None,
     };
     chars.decode_pending();
@@ -128,12 +132,13 @@ impl<R: Read> SourceChars<'_, R> {
         self.offset += consumed as u64;
     }
 
-    /// Sustituye un fragmento inválido, si está autorizado.
+    /// Sustituye un fragmento inválido, si está autorizado. Se anota al entregar
+    /// el U+FFFD, para que cuente en la línea que lo contiene.
     fn replace_invalid(&mut self, offset: u64) -> bool {
         let authorized = self.invalid == InvalidPolicy::Replace;
         if authorized {
+            self.replacements.push_back((self.text.len(), offset));
             self.text.push(char::REPLACEMENT_CHARACTER);
-            self.monitor.note_replacement(offset);
         }
         authorized
     }
@@ -168,6 +173,12 @@ impl<R: Read> Iterator for SourceChars<'_, R> {
     fn next(&mut self) -> Option<char> {
         loop {
             if let Some(c) = self.text[self.delivered..].chars().next() {
+                if let Some(&(at, offset)) = self.replacements.front() {
+                    if at == self.delivered {
+                        self.replacements.pop_front();
+                        self.monitor.note_replacement(offset);
+                    }
+                }
                 self.delivered += c.len_utf8();
                 return Some(c);
             }

@@ -3,13 +3,23 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read};
 
-use crate::corpus;
-use crate::identity::{Fingerprint, Hasher};
-use crate::import::{
-    analyze_document, measure, AnalysisError, DocumentReport, Encoding, ImportError, Invisible,
-    Limits, Options,
+mod builder;
+mod partition;
+mod restore;
+
+pub use builder::ProfileBuilder;
+pub(crate) use partition::Part;
+pub use partition::{
+    supports_cross_validation, Fold, PartitionCount, PartitionSummary, Uncertainty,
 };
-use crate::statistics::{Accumulator, Counts, Family};
+pub(crate) use restore::Stored;
+
+use crate::corpus;
+use crate::identity::Fingerprint;
+use crate::import::{
+    AnalysisError, DocumentReport, Encoding, ImportError, Invisible, Limits, Options,
+};
+use crate::statistics::{materialize, Counts, Dictionary, Family};
 
 /// Con qué se calcula un perfil.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -88,17 +98,44 @@ impl Observations {
     }
 }
 
+/// De dónde vienen los documentos de un perfil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Origins {
+    /// Documentos que eran un archivo entero.
+    pub files: u64,
+    /// Documentos que eran una línea.
+    pub lines: u64,
+    /// Documentos de texto manual.
+    pub texts: u64,
+    /// Líneas sin caracteres, que no son documentos.
+    pub empty_lines: u64,
+}
+
 /// Perfil inmutable de un corpus. No conserva texto, rutas ni nombres.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CorpusProfile {
     configuration: Configuration,
+    partition_count: PartitionCount,
     counts: Counts,
+    dictionary: Dictionary,
+    /// Solo las particiones con algún documento.
+    parts: BTreeMap<u32, Part>,
     documents: u64,
     manifest: BTreeMap<Fingerprint, u64>,
     observations: Observations,
+    origins: Origins,
 }
 
 impl CorpusProfile {
+    pub(crate) fn dictionary(&self) -> &Dictionary {
+        &self.dictionary
+    }
+
+    /// Solo las particiones con algún documento.
+    pub(crate) fn parts(&self) -> &BTreeMap<u32, Part> {
+        &self.parts
+    }
+
     /// Analiza las fuentes en orden. Un corpus sin documentos es válido.
     pub fn build<F, R>(
         configuration: Configuration,
@@ -109,17 +146,11 @@ impl CorpusProfile {
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
-        let mut configuration = configuration;
-        configuration.families.sort_unstable();
-        configuration.families.dedup();
-        let empty = Self {
-            counts: Accumulator::new(&configuration.families).finish(),
-            configuration,
-            documents: 0,
-            manifest: BTreeMap::new(),
-            observations: Observations::default(),
-        };
-        empty.extended(sources, limits)
+        let builder = ProfileBuilder::new(configuration, PartitionCount::default(), *limits);
+        let builder = sources
+            .into_iter()
+            .try_fold(builder, ProfileBuilder::add_file)?;
+        Ok(builder.finish())
     }
 
     /// Un perfil nuevo con estos documentos además de los actuales; `self` no
@@ -133,64 +164,89 @@ impl CorpusProfile {
         F: FnMut() -> io::Result<R>,
         R: Read,
     {
-        let mut profile = self.clone();
-        let mut accumulator = Accumulator::resume(std::mem::take(&mut profile.counts));
-        for (document, source) in sources.into_iter().enumerate() {
-            profile
-                .add(source, limits, &mut accumulator)
-                .map_err(|cause| AnalysisError { document, cause })?;
-        }
-        profile.counts = accumulator.finish();
-        Ok(profile)
-    }
-
-    /// La serialización de la huella exige la longitud antes del contenido: la
-    /// primera lectura mide y la segunda cuenta y calcula la huella a la vez. Si
-    /// hay varios motivos de fallo, mandan los que ya ve la primera.
-    fn add<F, R>(
-        &mut self,
-        mut source: Source<F>,
-        limits: &Limits,
-        accumulator: &mut Accumulator,
-    ) -> Result<(), ImportError>
-    where
-        F: FnMut() -> io::Result<R>,
-        R: Read,
-    {
-        let mut open = || (source.open)().map_err(ImportError::Read);
-        let length = measure(open()?, &source.options, limits)?;
-        let mut hasher = Hasher::new(1);
-        hasher.start_segment(length);
-        let mut found = 0;
-        let processing = &self.configuration.processing;
-        let report = analyze_document(
-            open()?,
-            &source.options,
-            processing,
-            limits,
-            accumulator,
-            |c| {
-                found += c.len_utf8() as u64;
-                hasher.update(c.encode_utf8(&mut [0; 4]));
-            },
-        )?;
-        if found != length {
-            return Err(ImportError::SourceChanged);
-        }
-        // Un documento que no añade nada no llega a comprobar el total heredado.
-        if accumulator.entries() > limits.max_entries {
-            return Err(ImportError::TooManyEntries {
-                max_entries: limits.max_entries,
-            });
-        }
-        self.observations.add(report)?;
-        increment(&mut self.documents)?;
-        increment(self.manifest.entry(hasher.finish()).or_default())
+        let builder = ProfileBuilder::extending(self, *limits);
+        let builder = sources
+            .into_iter()
+            .try_fold(builder, ProfileBuilder::add_file)?;
+        Ok(builder.finish())
     }
 
     /// Configuración con la que se calculó.
     pub fn configuration(&self) -> &Configuration {
         &self.configuration
+    }
+
+    /// Particiones en que se reparten los documentos (K).
+    pub fn partition_count(&self) -> PartitionCount {
+        self.partition_count
+    }
+
+    /// Lo que hay en una partición; `None` si `index` no es menor que K.
+    pub fn partition(&self, index: u32) -> Option<PartitionSummary> {
+        (index < self.partition_count.get()).then(|| {
+            let families = &self.configuration.families;
+            match self.parts.get(&index) {
+                Some(part) => part.summary(families),
+                None => Part::default().summary(families),
+            }
+        })
+    }
+
+    /// Conteos de una partición; `None` si `index` no es menor que K.
+    pub fn partition_counts(&self, index: u32) -> Option<Counts> {
+        (index < self.partition_count.get()).then(|| self.sum(self.parts.get(&index).into_iter()))
+    }
+
+    /// F pliegues: la partición k va al pliegue k mod F. `None` si F no está
+    /// entre 1 y K.
+    pub fn folds(&self, folds: u32) -> Option<Vec<Fold>> {
+        let partitions = self.partition_count.get();
+        if !(1..=partitions).contains(&folds) {
+            return None;
+        }
+        let mut members = vec![Vec::new(); folds as usize];
+        for (index, part) in &self.parts {
+            members[(index % folds) as usize].push(part);
+        }
+        let fold = |(f, parts): (u32, Vec<&Part>)| Fold {
+            partitions: partitions / folds + u32::from(f < partitions % folds),
+            summary: Part::merge(parts.iter().copied()).summary(&self.configuration.families),
+            counts: self.sum(parts.into_iter()),
+        };
+        Some((0..).zip(members).map(fold).collect())
+    }
+
+    /// Particiones con algún grafema procesado (M).
+    pub fn occupied_partitions(&self) -> u32 {
+        self.occupied_sizes().map(|_| 1).sum()
+    }
+
+    /// Qué incertidumbre permiten las particiones ocupadas.
+    pub fn uncertainty(&self) -> Uncertainty {
+        match self.occupied_partitions() {
+            0 | 1 => Uncertainty::Unavailable,
+            2..=5 => Uncertainty::Exploratory,
+            _ => Uncertainty::Available,
+        }
+    }
+
+    /// Concentración de los grafemas entre particiones (K_balance): tantas como
+    /// M si son iguales y cerca de 1 si una domina. `None` sin grafemas.
+    pub fn concentration(&self) -> Option<f64> {
+        partition::concentration(self.occupied_sizes())
+    }
+
+    /// Grafemas de cada partición ocupada.
+    fn occupied_sizes(&self) -> impl Iterator<Item = u64> + '_ {
+        let sizes = self.parts.values().map(|part| part.tally.graphemes());
+        sizes.filter(|size| *size > 0)
+    }
+
+    /// Conteos sumados de esas particiones.
+    fn sum<'a>(&'a self, parts: impl Iterator<Item = &'a Part>) -> Counts {
+        let tallies = parts.map(|part| &part.tally);
+        materialize(&self.dictionary, &self.configuration.families, tallies)
+            .expect("los totales ya se comprobaron al añadir")
     }
 
     /// Conteos sumados de todos los documentos.
@@ -216,6 +272,11 @@ impl CorpusProfile {
     /// Lo observado al leer los documentos.
     pub fn observations(&self) -> &Observations {
         &self.observations
+    }
+
+    /// De dónde vienen los documentos.
+    pub fn origins(&self) -> &Origins {
+        &self.origins
     }
 
     /// Compara qué documentos tiene cada perfil, no cómo se procesaron.

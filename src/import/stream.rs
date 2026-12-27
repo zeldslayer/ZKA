@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
-use unicode_normalization::char::canonical_combining_class;
+use unicode_normalization::char::{canonical_combining_class, decompose_canonical};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -14,6 +14,13 @@ use crate::corpus::{unify_line_endings, Action, Profile};
 /// canónico viene como mucho de 4 bytes, y uno compuesto (2 bytes o más) reúne
 /// como mucho cuatro.
 const MAX_SHRINKAGE: usize = 8;
+
+/// Avisos de un documento.
+pub(super) struct Report {
+    pub(super) replaced: Option<Replaced>,
+    pub(super) invisible: Invisible,
+    pub(super) composition_changed: bool,
+}
 
 /// Estado compartido por las etapas de una importación. Las etapas son iteradores
 /// que terminan antes de tiempo si hay un fallo; el primero queda registrado aquí.
@@ -73,6 +80,20 @@ impl Monitor {
     /// NFC cambió algún texto.
     pub(super) fn composition_changed(&self) -> bool {
         self.composition_changed.get()
+    }
+
+    /// El primer fallo o, si no lo hubo, los avisos acumulados desde la llamada
+    /// anterior, que se olvidan.
+    pub(super) fn take_report(&self) -> Result<Report, ImportError> {
+        if let Some(error) = self.failure.borrow_mut().take() {
+            return Err(error);
+        }
+        self.unmatched.borrow_mut().clear();
+        Ok(Report {
+            replaced: self.replaced.take(),
+            invisible: self.invisible.take(),
+            composition_changed: self.composition_changed.replace(false),
+        })
     }
 
     /// Termina la importación: el primer fallo, o los avisos si no lo hubo.
@@ -138,9 +159,9 @@ impl Monitor {
     ) -> impl Iterator<Item = char> + 'a {
         let mut marks = 0;
         chars.map_while(move |c| {
-            marks = match canonical_combining_class(c) {
-                0 => 0,
-                _ => marks + c.len_utf8(),
+            marks = match starts_with_mark(c) {
+                false => 0,
+                true => marks + c.len_utf8(),
             };
             if marks > self.max_grapheme_bytes.saturating_mul(MAX_SHRINKAGE) {
                 self.fail(ImportError::GraphemeTooLong {
@@ -151,6 +172,16 @@ impl Monitor {
             Some(c)
         })
     }
+}
+
+/// NFC retiene todo carácter cuya descomposición canónica empieza por una marca,
+/// aunque su propia clase combinante sea 0 (U+0F73).
+fn starts_with_mark(c: char) -> bool {
+    let mut first = None;
+    decompose_canonical(c, |part| {
+        first.get_or_insert(part);
+    });
+    first.is_some_and(|part| canonical_combining_class(part) != 0)
 }
 
 /// Caracteres de un tramo tras una única pasada de reglas.
