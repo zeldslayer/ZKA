@@ -29,36 +29,55 @@ fn write(bytes: &mut Vec<u8>, mut value: u64) {
     bytes.push(value as u8);
 }
 
-/// Lee un bloque cuyos identificadores son menores que `graphemes`.
+/// Lee un bloque cuyos identificadores son menores que `graphemes`. Solo admite
+/// lo que [`encode`] escribe con conteos positivos y tuplas en orden creciente.
 pub(super) fn decode(
     mut bytes: &[u8],
     length: usize,
     graphemes: u64,
 ) -> Result<Vec<Entry>, &'static str> {
-    let mut entries = Vec::new();
-    let mut previous = 0;
+    let mut entries: Vec<Entry> = Vec::new();
     while !bytes.is_empty() {
+        let previous = entries.last().map(|(key, _)| *key);
         let mut key: Key = [0; 3];
         for (position, id) in key[..length].iter_mut().enumerate() {
             let mut value = read(&mut bytes)?;
             if position == 0 {
-                value += previous;
-                previous = value;
+                let base = previous.map_or(0, |key| u64::from(key[0]));
+                value = value.checked_add(base).ok_or("identificador fuera")?;
             }
-            *id = value as u32;
+            *id = u32::try_from(value)
+                .ok()
+                .filter(|_| value < graphemes)
+                .ok_or("identificador fuera del diccionario")?;
         }
-        entries.push((key, read(&mut bytes)?));
+        if previous.is_some_and(|previous| previous >= key) {
+            return Err("entradas sin orden creciente");
+        }
+        let count = read(&mut bytes)?;
+        if count == 0 {
+            return Err("conteo cero");
+        }
+        entries.push((key, count));
     }
     Ok(entries)
 }
 
+/// Un LEB128 sin signo de longitud mínima.
 fn read(bytes: &mut &[u8]) -> Result<u64, &'static str> {
     let mut value = 0;
     for shift in (0..64).step_by(7) {
         let (byte, rest) = bytes.split_first().ok_or("entrada incompleta")?;
         *bytes = rest;
-        value |= u64::from(byte & 0x7f) << shift;
+        let digit = u64::from(byte & 0x7f);
+        if shift == 63 && digit > 1 {
+            break;
+        }
+        value |= digit << shift;
         if byte & 0x80 == 0 {
+            if shift > 0 && digit == 0 {
+                return Err("LEB128 no mínimo");
+            }
             return Ok(value);
         }
     }
@@ -112,6 +131,28 @@ mod tests {
     fn blocks_are_read_back() {
         for (length, entries, bytes) in table() {
             assert_eq!(decode(&hex(bytes), length, 1 << 32), Ok(entries));
+        }
+    }
+
+    #[test]
+    fn a_block_that_is_not_canonical_is_rejected() {
+        let cases = [
+            ("identificador fuera", 1, "0301"),
+            ("segundo identificador fuera", 2, "000301"),
+            ("tupla repetida", 1, "00010001"),
+            ("segundo identificador decreciente", 2, "000201000101"),
+            ("conteo cero", 1, "0000"),
+            ("LEB128 no minimo", 1, "800001"),
+            ("conteo no minimo", 1, "008100"),
+            ("mas de 64 bits", 1, "00ffffffffffffffffff02"),
+            ("once bytes", 1, "00808080808080808080800100"),
+            ("sobra un byte", 1, "000100"),
+            ("entrada a medias", 2, "0001"),
+            ("numero sin fin", 1, "0080"),
+            ("diferencia que desborda", 1, "0101ffffffffffffffffff0101"),
+        ];
+        for (name, length, bytes) in cases {
+            assert!(decode(&hex(bytes), length, 3).is_err(), "{name}");
         }
     }
 }
