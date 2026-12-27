@@ -2,9 +2,11 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{
     params, Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
 };
@@ -222,6 +224,25 @@ impl Store {
         Ok(())
     }
 
+    /// Copia coherente del almacén en un archivo que no existe. Se escribe
+    /// aparte, se verifica y solo entonces recibe su nombre.
+    pub fn back_up(&self, destination: &Path) -> Result<(), StoreError> {
+        if fs::symlink_metadata(destination).is_ok() {
+            return Err(StoreError::AlreadyExists);
+        }
+        let copy = Temporary::beside(destination)?;
+        {
+            let mut target = Self::connect(&copy.0)?;
+            let backup = Backup::new(&self.connection, &mut target.connection).sql()?;
+            // Un solo paso: o está toda o no se reintenta sin fin.
+            if backup.step(-1).sql()? != StepResult::Done {
+                return Err(StoreError::Busy);
+            }
+        }
+        Self::open(&copy.0)?.verify()?;
+        copy.rename(destination)
+    }
+
     fn wait_when_busy(&self, timeout: Duration) -> Result<(), StoreError> {
         self.connection.busy_timeout(timeout).sql()
     }
@@ -258,6 +279,50 @@ fn add_version(connection: &Connection, corpus: &str, record: &Record) -> Result
     connection.execute(statement, params![id, version]).sql()?;
     rows::insert(connection, id, version, record)?;
     Ok(version)
+}
+
+/// Archivo a medio escribir, que desaparece si no llega a recibir su nombre.
+struct Temporary(PathBuf);
+
+impl Temporary {
+    /// Crea un archivo vacío en el mismo directorio que `destination`.
+    fn beside(destination: &Path) -> Result<Self, StoreError> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let directory = destination.parent().unwrap_or(Path::new(""));
+        loop {
+            let next = NEXT.fetch_add(1, Ordering::Relaxed);
+            let name = format!(".zka-respaldo-{}-{next}.tmp", std::process::id());
+            let path = directory.join(name);
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(_) => return Ok(Self(path)),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(storage(error)),
+            }
+        }
+    }
+
+    /// Da al archivo su nombre definitivo sin pisar otro.
+    fn rename(self, destination: &Path) -> Result<(), StoreError> {
+        // Un enlace falla si el destino ha aparecido entretanto; `rename` no.
+        match fs::hard_link(&self.0, destination) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+                Err(StoreError::AlreadyExists)
+            }
+            // Hay sistemas de archivos sin enlaces.
+            Err(_) if fs::symlink_metadata(destination).is_err() => {
+                fs::rename(&self.0, destination).map_err(storage)
+            }
+            Err(error) => Err(storage(error)),
+        }
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        // Con el enlace ya hecho, esto retira solo el nombre provisional.
+        let _ = fs::remove_file(&self.0);
+    }
 }
 
 /// El perfil de la versión de fila `id`, con todas las comprobaciones.

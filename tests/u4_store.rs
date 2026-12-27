@@ -618,3 +618,40 @@ fn verify_finds_damage_that_loading_does_not_see() {
         "{failed:?}"
     );
 }
+
+#[test]
+fn a_backup_is_a_verified_copy_that_never_overwrites() {
+    let folder = Folder::new();
+    let mut store = empty_store(&folder);
+    let profile = varied();
+    store.publish("a", &profile).unwrap();
+    let copy = folder.file("copia de ayer.zka");
+    store.back_up(&copy).unwrap();
+    assert_eq!(folder.names(), ["a.zka", "copia de ayer.zka"]);
+    let restored = Store::open(&copy).unwrap();
+    assert_eq!(restored.load("a", 1).unwrap(), profile);
+
+    store.publish("b", &table()).unwrap();
+    let before = std::fs::read(&copy).unwrap();
+    let error = store.back_up(&copy).unwrap_err();
+    assert_eq!(format!("{error:?}"), "AlreadyExists");
+    assert_eq!(std::fs::read(&copy).unwrap(), before);
+}
+
+#[test]
+fn a_failed_backup_leaves_neither_the_copy_nor_a_temporary_file() {
+    let folder = Folder::new();
+    let mut store = empty_store(&folder);
+    store.publish("a", &table()).unwrap();
+    sql(
+        &folder.file("a.zka"),
+        "UPDATE version SET digest = zeroblob(32)",
+    );
+    let failed = store.back_up(&folder.file("copia.zka")).unwrap_err();
+    assert!(matches!(failed, StoreError::Corrupt { .. }), "{failed:?}");
+    assert_eq!(folder.names(), ["a.zka"]);
+    let nowhere = folder.file("no existe").join("copia.zka");
+    let failed = store.back_up(&nowhere).unwrap_err();
+    assert!(matches!(failed, StoreError::Storage(_)), "{failed:?}");
+    assert_eq!(folder.names(), ["a.zka"]);
+}
