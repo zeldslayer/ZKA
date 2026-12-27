@@ -137,3 +137,17 @@ fn partitions_match_the_table() {
         assert_eq!(found, [of_256, of_10, 0], "{segments:.40?}");
     }
 }
+
+#[test]
+fn a_fingerprint_is_a_value_shown_in_lowercase_hex() {
+    use std::collections::{BTreeSet, HashSet};
+    let empty = Fingerprint::of_segments::<&str>(&[]);
+    let hex = "906846099a6a972e1f6ac66ff75bbdf98556e9caebba398cf9d34ff6a82e1879";
+    assert_eq!(format!("{empty:?}"), hex);
+    assert_eq!(empty.as_bytes()[..4], [0x90, 0x68, 0x46, 0x09]);
+    let copy = empty;
+    let other = Fingerprint::of_segments(&[""]);
+    assert!(other < copy, "se ordena por sus bytes: 0f < 90");
+    assert_eq!(BTreeSet::from([empty, copy, other]).len(), 2);
+    assert_eq!(HashSet::from([empty, copy, other]).len(), 2);
+}

@@ -13,7 +13,7 @@ pub const SCHEME: &str = "KLS-FP/1";
 const VERSION: u16 = 1;
 
 /// Huella de un documento: SHA-256 de sus segmentos con sus longitudes.
-#[derive(PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Fingerprint([u8; 32]);
 
 impl Fingerprint {
@@ -34,6 +34,11 @@ impl Fingerprint {
         Self(hasher.finalize().into())
     }
 
+    /// Los 32 bytes del SHA-256.
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     /// Partición de 0 a `partitions - 1`: los primeros 8 bytes, big-endian, módulo K.
     pub fn partition(&self, partitions: NonZeroU64) -> u64 {
         let first = self.0.first_chunk().expect("la huella tiene 32 bytes");
@@ -44,5 +49,11 @@ impl Fingerprint {
 impl std::fmt::Display for Fingerprint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}
+
+impl std::fmt::Debug for Fingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
     }
 }
