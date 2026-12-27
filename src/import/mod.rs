@@ -444,7 +444,7 @@ fn count_graphemes(
 fn push(accumulator: &mut Accumulator, grapheme: String, limits: &Limits, monitor: &Monitor) {
     if accumulator.push(&grapheme).is_err() {
         monitor.fail(ImportError::CountOverflow);
-    } else if accumulator.entries() > limits.max_entries {
+    } else if accumulator.exceeds(limits.max_entries) {
         monitor.fail(ImportError::TooManyEntries {
             max_entries: limits.max_entries,
         });

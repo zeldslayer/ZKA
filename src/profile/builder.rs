@@ -150,7 +150,7 @@ impl ProfileBuilder {
     ) -> Result<(), ImportError> {
         let overflow = |_| ImportError::CountOverflow;
         // Un documento que no añade nada no llega a comprobar el total heredado.
-        if self.accumulator.entries() > self.limits.max_entries {
+        if self.accumulator.exceeds(self.limits.max_entries) {
             return Err(ImportError::TooManyEntries {
                 max_entries: self.limits.max_entries,
             });

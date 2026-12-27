@@ -262,6 +262,11 @@ impl Dictionary {
         Ok(id)
     }
 
+    /// Grafemas distintos vistos.
+    pub(crate) fn len(&self) -> usize {
+        self.names.len()
+    }
+
     pub(crate) fn name(&self, id: u32) -> &str {
         &self.names[id as usize]
     }
@@ -457,6 +462,12 @@ impl Accumulator {
     /// Patrones guardados, patrones en curso y grafemas de la ventana en curso.
     pub(crate) fn entries(&self) -> usize {
         self.stored + self.tally.entries() + self.recent.len()
+    }
+
+    /// Lo retenido supera `max_entries`: los patrones con los grafemas de la
+    /// ventana, o los grafemas distintos, que se guardan aunque no formen ninguno.
+    pub(crate) fn exceeds(&self, max_entries: usize) -> bool {
+        self.entries() > max_entries || self.dictionary.len() > max_entries
     }
 
     /// Entrega lo contado y empieza de cero, sin olvidar el diccionario.
