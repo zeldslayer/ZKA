@@ -85,30 +85,8 @@ impl Store {
     pub fn publish(&mut self, corpus: &str, profile: &CorpusProfile) -> Result<u32, StoreError> {
         let corpus = valid_name(corpus)?;
         let record = Record::of(profile);
-        let behavior = TransactionBehavior::Immediate;
-        let transaction = self.connection.transaction_with_behavior(behavior).sql()?;
-        let found = transaction
-            .query_row(
-                "SELECT id, last_version FROM corpus WHERE name = ?1",
-                [&corpus],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, u32>(1)?)),
-            )
-            .optional()
-            .sql()?;
-        let (id, last) = match found {
-            Some(found) => found,
-            None => {
-                let statement = "INSERT INTO corpus(name, last_version) VALUES (?1, 0)";
-                transaction.execute(statement, [&corpus]).sql()?;
-                (transaction.last_insert_rowid(), 0)
-            }
-        };
-        let version = last
-            .checked_add(1)
-            .ok_or_else(|| corrupt("no quedan números de versión"))?;
-        let statement = "UPDATE corpus SET last_version = ?2 WHERE id = ?1";
-        transaction.execute(statement, params![id, version]).sql()?;
-        rows::insert(&transaction, id, version, &record)?;
+        let transaction = self.write()?;
+        let version = add_version(&transaction, &corpus, &record)?;
         transaction.commit().sql()?;
         Ok(version)
     }
@@ -205,7 +183,6 @@ impl Store {
         let path = Path::new(".").join(path);
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let connection = Connection::open_with_flags(path, flags).sql()?;
-        connection.busy_timeout(BUSY_TIMEOUT).sql()?;
         for (name, value) in [
             ("synchronous", "FULL"),
             ("foreign_keys", "ON"),
@@ -216,7 +193,13 @@ impl Store {
             let pragma = format!("PRAGMA {name} = {value};");
             connection.execute_batch(&pragma).sql()?;
         }
-        Ok(Self { connection })
+        let store = Self { connection };
+        store.wait_when_busy(BUSY_TIMEOUT)?;
+        Ok(store)
+    }
+
+    fn wait_when_busy(&self, timeout: Duration) -> Result<(), StoreError> {
+        self.connection.busy_timeout(timeout).sql()
     }
 
     fn journal(&self) -> Result<(), StoreError> {
@@ -225,6 +208,32 @@ impl Store {
                 .pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()));
         update.sql()
     }
+}
+
+/// Añade la siguiente versión del corpus, sin confirmar la transacción.
+fn add_version(connection: &Connection, corpus: &str, record: &Record) -> Result<u32, StoreError> {
+    let query = "SELECT id, last_version FROM corpus WHERE name = ?1";
+    let found = connection
+        .query_row(query, [corpus], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, u32>(1)?))
+        })
+        .optional()
+        .sql()?;
+    let (id, last) = match found {
+        Some(found) => found,
+        None => {
+            let statement = "INSERT INTO corpus(name, last_version) VALUES (?1, 0)";
+            connection.execute(statement, [corpus]).sql()?;
+            (connection.last_insert_rowid(), 0)
+        }
+    };
+    let version = last
+        .checked_add(1)
+        .ok_or_else(|| corrupt("no quedan números de versión"))?;
+    let statement = "UPDATE corpus SET last_version = ?2 WHERE id = ?1";
+    connection.execute(statement, params![id, version]).sql()?;
+    rows::insert(connection, id, version, record)?;
+    Ok(version)
 }
 
 /// Los nombres se guardan y se comparan en NFC.
@@ -249,4 +258,85 @@ fn find(connection: &Connection, corpus: &str, version: u32) -> Result<i64, Stor
          WHERE corpus.name = ?1 AND version.version = ?2";
     let found = connection.query_row(query, params![corpus, version], |row| row.get(0));
     found.optional().sql()?.ok_or(StoreError::UnknownProfile)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::import::{EncodingChoice, InvalidPolicy, Limits, Options};
+    use crate::profile::{Configuration, PartitionCount, ProfileBuilder};
+    use crate::statistics::Family;
+
+    fn profile() -> CorpusProfile {
+        let configuration = Configuration {
+            processing: Default::default(),
+            families: vec![Family::Unigrams],
+        };
+        let limits = Limits {
+            max_grapheme_bytes: 64,
+            max_entries: 100,
+        };
+        let options = Options {
+            encoding: EncodingChoice::Automatic,
+            invalid: InvalidPolicy::Reject,
+            max_text_bytes: 100,
+        };
+        ProfileBuilder::new(configuration, PartitionCount::default(), limits)
+            .add_lines(&b"ab\ncd\n"[..], options)
+            .unwrap()
+            .finish()
+    }
+
+    /// Un almacén en un directorio propio, con una versión publicada.
+    fn published(name: &str) -> (std::path::PathBuf, Store) {
+        let file = format!("zka-{name}-{}.zka", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let _ = fs::remove_file(&path);
+        let mut store = Store::create(&path).unwrap();
+        store.publish("a", &profile()).unwrap();
+        (path, store)
+    }
+
+    #[test]
+    fn writing_while_another_connection_writes_is_busy() {
+        let (path, mut one) = published("ocupado");
+        let mut other = Store::open(&path).unwrap();
+        other.wait_when_busy(Duration::from_millis(10)).unwrap();
+        let writing = one.write().unwrap();
+        let busy = |result: Result<(), StoreError>| {
+            assert!(matches!(result, Err(StoreError::Busy)), "{result:?}");
+        };
+        busy(other.publish("a", &profile()).map(drop));
+        busy(other.rename("a", "b"));
+        busy(other.delete("a", 1));
+        assert_eq!(other.load("a", 1).unwrap(), profile());
+        drop(writing);
+        assert_eq!(other.publish("a", &profile()).unwrap(), 2);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn an_abandoned_transaction_changes_nothing() {
+        let (path, mut store) = published("abandono");
+        let before = store.list().unwrap();
+        let writing = store.write().unwrap();
+        let record = Record::of(&profile());
+        assert_eq!(add_version(&writing, "b", &record).unwrap(), 1);
+        drop(writing);
+        assert_eq!(store.list().unwrap(), before);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_publication_that_fails_halfway_leaves_nothing() {
+        let (path, mut store) = published("fallo");
+        let before = fs::read(&path).unwrap();
+        let fail = "CREATE TEMP TRIGGER fail BEFORE INSERT ON main.block
+             BEGIN SELECT RAISE(ABORT, 'fallo'); END;";
+        store.connection.execute_batch(fail).unwrap();
+        let failed = store.publish("b", &profile());
+        assert!(matches!(failed, Err(StoreError::Storage(_))), "{failed:?}");
+        assert_eq!(fs::read(&path).unwrap(), before);
+        fs::remove_file(path).unwrap();
+    }
 }
