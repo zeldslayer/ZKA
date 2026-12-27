@@ -75,6 +75,8 @@ pub struct ManualText {
     pub segments: Vec<String>,
     /// Se retiró un U+FEFF al inicio del texto.
     pub had_byte_order_mark: bool,
+    /// Había algún CR en algún segmento; todos pasan a LF.
+    pub line_endings_changed: bool,
     /// Caracteres invisibles presentes.
     pub invisible: Invisible,
 }
@@ -99,6 +101,8 @@ pub struct Extraction {
     pub encoding: Encoding,
     /// Se retiró una marca de orden de bytes inicial.
     pub had_byte_order_mark: bool,
+    /// Había algún CR: CRLF y CR pasan a LF.
+    pub line_endings_changed: bool,
     /// Sustituciones realizadas, si las hubo.
     pub replaced: Option<Replaced>,
     /// Caracteres invisibles presentes.
@@ -215,6 +219,7 @@ pub fn extract(source: impl Read, options: &Options) -> Result<Extraction, Impor
     let (encoding, had_byte_order_mark) = (opened.encoding, opened.had_byte_order_mark);
     let text = monitor.base_text(opened).collect();
     // Aquí el único límite es el del texto: demasiadas marcas seguidas es que no cabe.
+    let line_endings_changed = monitor.line_endings_changed();
     let (replaced, invisible) = monitor.finish().map_err(|error| match error {
         ImportError::GraphemeTooLong { .. } => ImportError::TooLarge {
             max_text_bytes: options.max_text_bytes,
@@ -225,6 +230,7 @@ pub fn extract(source: impl Read, options: &Options) -> Result<Extraction, Impor
         segments: vec![text],
         encoding,
         had_byte_order_mark,
+        line_endings_changed,
         replaced,
         invisible,
     })
@@ -242,10 +248,12 @@ pub fn manual(segments: &[&str]) -> Result<ManualText, ImportError> {
         .chain(rest)
         .map(|segment| monitor.base_text(segment.chars()).collect())
         .collect();
+    let line_endings_changed = monitor.line_endings_changed();
     let (_, invisible) = monitor.finish()?;
     Ok(ManualText {
         segments,
         had_byte_order_mark: unmarked.is_some(),
+        line_endings_changed,
         invisible,
     })
 }
@@ -267,6 +275,8 @@ pub struct DocumentReport {
     pub encoding: Encoding,
     /// Se retiró una marca de orden de bytes inicial.
     pub had_byte_order_mark: bool,
+    /// Había algún CR: CRLF y CR pasan a LF.
+    pub line_endings_changed: bool,
     /// Sustituciones realizadas, si las hubo.
     pub replaced: Option<Replaced>,
     /// Caracteres invisibles presentes en el texto base, antes de aplicar reglas.
@@ -365,10 +375,12 @@ fn analyze_document(
         finished |= monitor.failed();
     }
     drop(graphemes);
+    let line_endings_changed = monitor.line_endings_changed();
     let (replaced, invisible) = monitor.finish()?;
     Ok(DocumentReport {
         encoding,
         had_byte_order_mark,
+        line_endings_changed,
         replaced,
         invisible,
     })

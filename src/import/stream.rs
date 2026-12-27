@@ -21,6 +21,7 @@ pub(super) struct Monitor {
     failure: RefCell<Option<ImportError>>,
     replaced: Cell<Option<Replaced>>,
     invisible: RefCell<Invisible>,
+    line_endings_changed: Cell<bool>,
 }
 
 impl Monitor {
@@ -31,6 +32,7 @@ impl Monitor {
             failure: RefCell::new(None),
             replaced: Cell::new(None),
             invisible: RefCell::default(),
+            line_endings_changed: Cell::new(false),
         }
     }
 
@@ -56,6 +58,11 @@ impl Monitor {
         }));
     }
 
+    /// Alguna fuente traía un CR.
+    pub(super) fn line_endings_changed(&self) -> bool {
+        self.line_endings_changed.get()
+    }
+
     /// Termina la importación: el primer fallo, o los avisos si no lo hubo.
     pub(super) fn finish(self) -> Result<(Option<Replaced>, Invisible), ImportError> {
         match self.failure.into_inner() {
@@ -70,7 +77,12 @@ impl Monitor {
         chars: impl Iterator<Item = char> + 'a,
     ) -> impl Iterator<Item = char> + 'a {
         let mut length = 0;
-        base_chars(self.bounded_marks(chars)).map_while(move |c| {
+        let chars = self.bounded_marks(chars).inspect(|&c| {
+            if c == '\r' {
+                self.line_endings_changed.set(true);
+            }
+        });
+        base_chars(chars).map_while(move |c| {
             length += c.len_utf8();
             if length > self.max_text_bytes {
                 self.fail(ImportError::TooLarge {
