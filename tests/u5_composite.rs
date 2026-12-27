@@ -5,7 +5,7 @@ mod u5_common;
 
 use u5_common::*;
 use zka_core::composite::{Composite, CompositeError, Processing};
-use zka_core::statistics::Family;
+use zka_core::statistics::{Family, Unavailable};
 
 fn half_and_half() -> Composite {
     let components = vec![(es(), 1.0), (en(), 1.0)];
@@ -141,4 +141,50 @@ fn unusable_weights_are_refused() {
     assert_eq!(Composite::sum(vec![]), Err(CompositeError::NoComponents));
     let message = CompositeError::InvalidWeight(reference("en")).to_string();
     assert_eq!(message, "el peso de «en» (versión 1) no es válido");
+}
+
+fn empty(name: &str) -> zka_core::composite::Component {
+    component(name, corpus(&[]))
+}
+
+#[test]
+fn an_empty_corpus_cannot_carry_weight() {
+    let with_empty = |weight| {
+        let components = vec![(es(), 1.0), (empty("vacio"), weight)];
+        Composite::mix(components, Processing::MustMatch)
+    };
+    assert_eq!(
+        with_empty(1.0),
+        Err(CompositeError::EmptyWithWeight(reference("vacio")))
+    );
+    let alone = Composite::mix(vec![(es(), 1.0)], Processing::MustMatch).unwrap();
+    let ignored = with_empty(0.0).unwrap();
+    assert_eq!(ignored.members().len(), 2);
+    for family in [N1, N2, skip1()] {
+        assert_eq!(bits(&ignored, family), bits(&alone, family));
+    }
+}
+
+#[test]
+fn a_sum_of_empty_corpora_has_undefined_rates() {
+    let sum = Composite::sum(vec![empty("a"), empty("b")]).unwrap();
+    assert_eq!(sum.counts().unwrap().graphemes(), 0);
+    let counted = sum.counts().unwrap().pattern(N1, &["a"]).unwrap();
+    assert_eq!(counted.count, Ok(0));
+    let rates = sum.pattern(N1, &["a"]).unwrap();
+    assert_eq!(rates.per_grapheme, Err(Unavailable::ZeroDenominator));
+    assert_eq!(rates.share, Err(Unavailable::ZeroDenominator));
+    assert_eq!(sum.family(N1), Err(Unavailable::ZeroDenominator));
+    assert!(sum.members().iter().all(|m| m.weight().is_none()));
+}
+
+#[test]
+fn a_family_without_windows_has_rates_but_no_share() {
+    let one = |name, text| component(name, build(configuration(&[N2]), 256, &[text]));
+    let components = vec![(one("a", "a"), 1.0), (one("b", "b"), 1.0)];
+    let mix = Composite::mix(components, Processing::MustMatch).unwrap();
+    let rates = mix.pattern(N2, &["a", "b"]).unwrap();
+    assert_eq!(rates.per_grapheme, Ok(0.0));
+    assert_eq!(rates.share, Err(Unavailable::ZeroDenominator));
+    assert_eq!(mix.family(N2).unwrap().windows_per_grapheme, 0.0);
 }

@@ -111,6 +111,8 @@ pub enum CompositeError {
     InvalidWeight(Reference),
     /// Ningún peso es positivo.
     NoPositiveWeight,
+    /// Un corpus sin grafemas no tiene tasas que ponderar.
+    EmptyWithWeight(Reference),
     /// Los totales de la suma directa no caben en 64 bits.
     CountOverflow,
 }
@@ -127,6 +129,9 @@ impl fmt::Display for CompositeError {
             Self::NoComponents => f.write_str("no hay ningún corpus que componer"),
             Self::InvalidWeight(reference) => write!(f, "el peso de {reference} no es válido"),
             Self::NoPositiveWeight => f.write_str("ningún peso es positivo"),
+            Self::EmptyWithWeight(reference) => {
+                write!(f, "{reference} no tiene grafemas y su peso es positivo")
+            }
             Self::CountOverflow => CountOverflow.fmt(f),
         }
     }
@@ -187,6 +192,11 @@ impl Composite {
         };
         let mut members = sorted(components.into_iter().map(member))?;
         normalize(&mut members)?;
+        let empty = |member: &&Member| member.takes_part() && member.graphemes() == 0;
+        if let Some(member) = members.iter().find(empty) {
+            let reference = member.component.reference.clone();
+            return Err(CompositeError::EmptyWithWeight(reference));
+        }
         Ok(Self {
             members,
             counts: None,
