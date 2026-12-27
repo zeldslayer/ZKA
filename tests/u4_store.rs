@@ -320,3 +320,24 @@ fn a_corpus_name_has_1_to_200_characters_without_controls_or_outer_spaces() {
         assert_eq!(store.publish(name, &profile).unwrap(), 1, "{name:?}");
     }
 }
+
+#[test]
+fn rename_changes_the_label_of_every_version() {
+    let folder = Folder::new();
+    let mut store = empty_store(&folder);
+    let profile = table();
+    for name in ["viejo", "viejo", "otro"] {
+        store.publish(name, &profile).unwrap();
+    }
+    let mut failure = |corpus, name| format!("{:?}", store.rename(corpus, name).unwrap_err());
+    assert_eq!(failure("viejo", "otro"), "NameTaken");
+    assert_eq!(failure("nadie", "libre"), "UnknownProfile");
+    assert_eq!(failure("viejo", " mal"), "InvalidName");
+    store.rename("viejo", "viejo").unwrap();
+    store.rename("viejo", "an\u{303}o").unwrap();
+    let expected = [("a\u{f1}o", 1), ("a\u{f1}o", 2), ("otro", 1)];
+    let expected = expected.map(|(name, version)| (name.to_owned(), version));
+    assert_eq!(corpora(&store), expected);
+    assert_eq!(store.load("a\u{f1}o", 2).unwrap(), profile);
+    assert_eq!(store.publish("viejo", &profile).unwrap(), 1);
+}

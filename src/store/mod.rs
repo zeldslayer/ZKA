@@ -5,7 +5,9 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
+use rusqlite::{
+    params, Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
+};
 use unicode_normalization::UnicodeNormalization;
 
 mod codec;
@@ -147,12 +149,39 @@ impl Store {
         Ok(entries)
     }
 
+    /// Cambia el nombre de un corpus, y con él el de todas sus versiones.
+    pub fn rename(&mut self, corpus: &str, name: &str) -> Result<(), StoreError> {
+        let (corpus, name) = (normalized(corpus), valid_name(name)?);
+        let transaction = self.write()?;
+        let id = |name: &str| {
+            let query = "SELECT id FROM corpus WHERE name = ?1";
+            let found = transaction.query_row(query, [name], |row| row.get::<_, i64>(0));
+            found.optional().sql()
+        };
+        let renamed = id(&corpus)?.ok_or(StoreError::UnknownProfile)?;
+        if id(&name)?.is_some_and(|other| other != renamed) {
+            return Err(StoreError::NameTaken);
+        }
+        let statement = "UPDATE corpus SET name = ?2 WHERE id = ?1";
+        transaction
+            .execute(statement, params![renamed, name])
+            .sql()?;
+        transaction.commit().sql()
+    }
+
     /// El perfil publicado como esa versión del corpus.
     pub fn load(&self, corpus: &str, version: u32) -> Result<CorpusProfile, StoreError> {
         // Una transacción: todas las tablas se leen del mismo estado.
         let snapshot = self.connection.unchecked_transaction().sql()?;
         let id = find(&snapshot, corpus, version)?;
         rows::select(&snapshot, id)?.profile()
+    }
+
+    /// Toda escritura es una transacción: sin confirmarla no cambia nada. Toma
+    /// el bloqueo desde el principio para no tener que ampliarlo a mitad.
+    fn write(&mut self) -> Result<Transaction<'_>, StoreError> {
+        let behavior = TransactionBehavior::Immediate;
+        self.connection.transaction_with_behavior(behavior).sql()
     }
 
     fn connect(path: &Path) -> Result<Self, StoreError> {
