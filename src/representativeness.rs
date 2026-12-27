@@ -4,6 +4,7 @@
 //! No bloquean ni cambian ningún resultado. Que no haya ninguna no significa que
 //! el corpus sea representativo de un idioma, un autor o un uso.
 
+use crate::composite::{shared_documents, Composite, Member, Reference};
 use crate::profile::CorpusProfile;
 
 /// A partir de dónde se advierte.
@@ -49,6 +50,98 @@ pub enum Warning {
         /// Documentos distintos.
         unique: u64,
     },
+}
+
+/// Algo que conviene saber de un compuesto. Solo se advierte de los corpus que
+/// intervienen.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CompositeWarning {
+    /// Una advertencia de uno de sus corpus.
+    Component {
+        /// De cuál.
+        reference: Reference,
+        /// Qué.
+        warning: Warning,
+    },
+    /// En una mezcla, una muestra pequeña con mucho peso.
+    SmallSampleHighWeight {
+        /// De qué corpus.
+        reference: Reference,
+        /// Grafemas procesados (N).
+        graphemes: u64,
+        /// Peso normalizado.
+        weight: f64,
+    },
+    /// Se mezclan corpus procesados con reglas distintas.
+    DifferentProcessing,
+    /// Dos corpus tienen documentos en común.
+    Overlap {
+        /// El de referencia menor.
+        one: Reference,
+        /// El otro.
+        other: Reference,
+        /// Documentos distintos en común.
+        documents: u64,
+    },
+    /// No conserva huellas: no se sabe si comparte documentos con los demás.
+    UnverifiableOverlap {
+        /// Qué corpus.
+        reference: Reference,
+    },
+}
+
+impl Composite {
+    /// Las advertencias del compuesto: las de cada corpus por orden de
+    /// referencia y después las del conjunto.
+    pub fn warnings(&self, thresholds: &Thresholds) -> Vec<CompositeWarning> {
+        let members: Vec<&Member> = self.taking_part().collect();
+        let mut warnings = Vec::new();
+        for member in &members {
+            let component = member.component();
+            let reference = &component.reference;
+            for warning in component.profile.warnings(thresholds) {
+                warnings.push(CompositeWarning::Component {
+                    reference: reference.clone(),
+                    warning,
+                });
+            }
+            let graphemes = component.profile.counts().graphemes();
+            let mixed = self.counts().is_none();
+            let weight = member.weight().filter(|weight| {
+                mixed && *weight >= thresholds.high_weight && graphemes < thresholds.small_sample
+            });
+            if let Some(weight) = weight {
+                warnings.push(CompositeWarning::SmallSampleHighWeight {
+                    reference: reference.clone(),
+                    graphemes,
+                    weight,
+                });
+            }
+        }
+        if self.differs() {
+            warnings.push(CompositeWarning::DifferentProcessing);
+        }
+        let components = members.iter().map(|member| member.component());
+        for (at, one) in components.clone().enumerate() {
+            for other in components.clone().skip(at + 1) {
+                let shared = shared_documents(&one.profile, &other.profile);
+                if let Some(documents @ 1..) = shared {
+                    warnings.push(CompositeWarning::Overlap {
+                        one: one.reference.clone(),
+                        other: other.reference.clone(),
+                        documents,
+                    });
+                }
+            }
+        }
+        if members.len() > 1 {
+            let bare = components.filter(|c| c.profile.manifest().is_none());
+            warnings.extend(bare.map(|c| CompositeWarning::UnverifiableOverlap {
+                reference: c.reference.clone(),
+            }));
+        }
+        warnings
+    }
 }
 
 impl CorpusProfile {

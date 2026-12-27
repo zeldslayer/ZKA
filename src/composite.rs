@@ -271,9 +271,7 @@ impl Composite {
     /// saber si los hay, es como mucho exploratoria.
     pub fn uncertainty(&self) -> Uncertainty {
         let profiles: Vec<&CorpusProfile> = self
-            .members
-            .iter()
-            .filter(|member| member.takes_part())
+            .taking_part()
             .map(|member| &member.component.profile)
             .collect();
         let each = |wanted| profiles.iter().any(|p| p.uncertainty() == wanted);
@@ -296,9 +294,7 @@ impl Composite {
     /// cada K, y el mismo K o F divisor de todos.
     pub fn has_coherent_folds(&self, folds: u32) -> bool {
         let partitions: Vec<u32> = self
-            .members
-            .iter()
-            .filter(|member| member.takes_part())
+            .taking_part()
             .map(|member| member.component.profile.partition_count().get())
             .collect();
         let same = partitions.windows(2).all(|pair| pair[0] == pair[1]);
@@ -312,6 +308,16 @@ impl Composite {
     fn population(&self) -> impl Iterator<Item = &Member> {
         let all = self.counts.is_some();
         self.members.iter().filter(move |m| all || m.takes_part())
+    }
+
+    /// Los miembros que intervienen en los resultados.
+    pub(crate) fn taking_part(&self) -> impl Iterator<Item = &Member> {
+        self.members.iter().filter(|member| member.takes_part())
+    }
+
+    /// Se mezclan corpus procesados con reglas distintas.
+    pub(crate) fn differs(&self) -> bool {
+        self.differs
     }
 
     /// Una familia completa.
@@ -391,7 +397,7 @@ impl Composite {
 
     /// Los conteos que se promedian, cada uno con su peso.
     fn weighted(&self) -> impl Iterator<Item = (f64, &Counts)> {
-        let members = self.members.iter().filter(|member| member.takes_part());
+        let members = self.taking_part();
         members.filter_map(|member| Some((member.weight?, member.component.profile.counts())))
     }
 }

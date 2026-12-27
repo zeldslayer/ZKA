@@ -4,8 +4,10 @@
 mod u5_common;
 
 use u5_common::*;
+use zka_core::composite::{Component, Composite, Processing};
+use zka_core::corpus::{Action, Profile};
 use zka_core::profile::CorpusProfile;
-use zka_core::representativeness::{Thresholds, Warning};
+use zka_core::representativeness::{CompositeWarning, Thresholds, Warning};
 
 /// Un documento con `graphemes` veces `a`.
 fn sized(graphemes: usize) -> CorpusProfile {
@@ -57,4 +59,89 @@ fn a_corpus_warns_about_its_size_concentration_and_repetitions() {
     };
     assert_eq!(repeated.warnings(&lax), [warning]);
     assert_eq!(repeated.without_fingerprints().warnings(&lax), [warning]);
+}
+
+fn own(name: &str, warning: Warning) -> CompositeWarning {
+    CompositeWarning::Component {
+        reference: reference(name),
+        warning,
+    }
+}
+
+fn mix(components: Vec<(Component, f64)>) -> Composite {
+    Composite::mix(components, Processing::MayDiffer).unwrap()
+}
+
+/// Solo la muestra pequeña: la concentración no puede alcanzar el umbral.
+fn only_size() -> Thresholds {
+    Thresholds {
+        concentration: 2.0,
+        ..Thresholds::default()
+    }
+}
+
+#[test]
+fn a_small_sample_with_a_high_weight_is_warned_twice() {
+    let small = || component("a", sized(100));
+    let big = || component("b", sized(10_000));
+    let size = own("a", Warning::SmallSample { graphemes: 100 });
+    let high = |weight| CompositeWarning::SmallSampleHighWeight {
+        reference: reference("a"),
+        graphemes: 100,
+        weight,
+    };
+    let found = |one, other| {
+        let composite = mix(vec![(small(), one), (big(), other)]);
+        composite.warnings(&only_size())
+    };
+    // El umbral de peso se alcanza con el peso normalizado, 0,2.
+    assert_eq!(found(1.0, 4.0), [size.clone(), high(0.2)]);
+    assert_eq!(found(199.0, 801.0), std::slice::from_ref(&size));
+    // Con peso cero no se advierte de él.
+    assert_eq!(found(0.0, 1.0), []);
+    // En la suma directa no hay pesos que advertir.
+    let sum = Composite::sum(vec![small()]).unwrap();
+    assert_eq!(sum.warnings(&only_size()), [size]);
+}
+
+#[test]
+fn composite_warnings_come_in_a_fixed_order() {
+    let mut removing = configuration(&[N1]);
+    removing.processing = Profile::new([("z", Action::Remove)]).unwrap();
+    let c = component("c", build(removing, 256, &["ab", "cd", "x"]));
+    let a = component("a", corpus(&["ab", "cd", "cd"]));
+    let b = component("b", corpus(&["ab", "q"]).without_fingerprints());
+    let d = component("d", corpus(&["cd", "r"]));
+    let ignored = component("e", corpus(&["ab"]).without_fingerprints());
+    let components = vec![(d, 1.0), (ignored, 0.0), (c, 1.0), (b, 1.0), (a, 1.0)];
+    let lax = Thresholds {
+        small_sample: 0,
+        ..only_size()
+    };
+    let overlap = |one, other, documents| CompositeWarning::Overlap {
+        one: reference(one),
+        other: reference(other),
+        documents,
+    };
+    let repeated = Warning::RepeatedDocuments {
+        documents: 3,
+        unique: 2,
+    };
+    assert_eq!(
+        mix(components).warnings(&lax),
+        [
+            own("a", repeated),
+            CompositeWarning::DifferentProcessing,
+            overlap("a", "c", 2),
+            overlap("a", "d", 1),
+            overlap("c", "d", 1),
+            CompositeWarning::UnverifiableOverlap {
+                reference: reference("b")
+            },
+        ]
+    );
+    // Con un solo corpus no hay solapamiento que verificar.
+    let bare = component("b", corpus(&["ab"]).without_fingerprints());
+    let alone = Composite::sum(vec![bare]).unwrap();
+    assert_eq!(alone.warnings(&lax), []);
 }
