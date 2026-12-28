@@ -1,8 +1,11 @@
 //! Cómo se escribe cada grafema: las pulsaciones de su ruta.
 
-use std::collections::HashMap;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap};
 
-use crate::keyboard::{Finger, Function, Keyboard, Legend, Level};
+use unicode_normalization::UnicodeNormalization;
+
+use crate::keyboard::{Finger, Function, Keyboard, Legend, Level, DEAD_KEYS};
 
 use super::ShiftHand;
 
@@ -12,6 +15,14 @@ pub(super) struct Route {
     pub keys: Vec<usize>,
     /// Las veces que Shift no es de la mano preferida.
     pub fallbacks: usize,
+    /// Alguna tecla que se mantiene no es de la mano preferida.
+    other: bool,
+    /// Usa una tecla muerta.
+    dead: bool,
+    /// Las teclas que escriben, sin las que se mantienen.
+    pressed: Vec<usize>,
+    /// Sus sitios.
+    sites: Vec<(Option<String>, Level)>,
 }
 
 /// Lo que hace falta de un teclado para buscar rutas.
@@ -25,6 +36,8 @@ pub(super) struct Router {
     preferred: ShiftHand,
     /// Dónde se escribe cada grafema.
     sites: HashMap<String, Vec<Site>>,
+    /// Dónde está cada tecla muerta, por su marca suelta.
+    dead: HashMap<char, Vec<Site>>,
 }
 
 /// Un sitio de una tecla.
@@ -40,27 +53,26 @@ impl Router {
         let (mut shifts, mut altgrs) = (Vec::new(), Vec::new());
         let mut layers: HashMap<String, Vec<usize>> = HashMap::new();
         let mut sites: HashMap<String, Vec<Site>> = HashMap::new();
+        let mut dead: HashMap<char, Vec<Site>> = HashMap::new();
         for (at, key) in keyboard.keys().iter().enumerate() {
             for (slot, legend) in keyboard.slots(&key.id) {
-                let written = match legend {
-                    Legend::Text(text) => text,
-                    Legend::Function(Function::Enter) => "\n".to_owned(),
-                    Legend::Function(function) => {
-                        match function {
-                            Function::Shift => shifts.push(at),
-                            Function::AltGr => altgrs.push(at),
-                            Function::Layer(name) => layers.entry(name).or_default().push(at),
-                            _ => {}
-                        }
-                        continue;
-                    }
-                    _ => continue,
-                };
-                sites.entry(written).or_default().push(Site {
+                let site = Site {
                     key: at,
                     layer: slot.layer.map(str::to_owned),
                     level: slot.level,
-                });
+                };
+                match legend {
+                    Legend::Text(text) => sites.entry(text).or_default().push(site),
+                    Legend::Dead(mark) => dead.entry(mark).or_default().push(site),
+                    Legend::Function(function) => match function {
+                        Function::Enter => sites.entry("\n".to_owned()).or_default().push(site),
+                        Function::Shift => shifts.push(at),
+                        Function::AltGr => altgrs.push(at),
+                        Function::Layer(name) => layers.entry(name).or_default().push(at),
+                        Function::Caps => {}
+                    },
+                    Legend::Label(_) => {}
+                }
             }
         }
         let fingers = keyboard.keys().iter().map(|key| keyboard.finger(&key.id));
@@ -71,6 +83,7 @@ impl Router {
             layers,
             preferred,
             sites,
+            dead,
         }
     }
 
@@ -78,12 +91,44 @@ impl Router {
         self.fingers.clone()
     }
 
-    /// La mejor ruta de un grafema.
+    /// La mejor ruta de un grafema: en un sitio que lo escribe, o con una
+    /// tecla muerta y su base.
     pub fn route(&self, grapheme: &str) -> Option<Route> {
-        let sites = self.sites.get(grapheme)?.iter();
-        sites
-            .filter_map(|site| self.through(site))
-            .min_by_key(Route::rank)
+        let direct = self.direct(grapheme);
+        let composed = composition(grapheme).and_then(|(mark, base)| {
+            let dead = self.best(self.dead.get(&mark)?);
+            let base = self.direct(&base.to_string());
+            let pairs = dead.iter().flat_map(|dead| {
+                let joined = base.iter().map(|base| dead.clone().then(base));
+                joined.collect::<Vec<_>>()
+            });
+            pairs.min_by(Route::compare)
+        });
+        direct.into_iter().chain(composed).min_by(Route::compare)
+    }
+
+    /// Las rutas de los sitios que escriben un grafema.
+    fn direct(&self, grapheme: &str) -> Vec<Route> {
+        self.sites
+            .get(grapheme)
+            .map_or_else(Vec::new, |sites| self.best(sites))
+    }
+
+    /// De las rutas de unos sitios, las que pueden acabar siendo la mejor: la
+    /// primera de cada número de pulsaciones y cada estado de las manos. Así no
+    /// se combinan miles con miles.
+    fn best(&self, sites: &[Site]) -> Vec<Route> {
+        let mut found: BTreeMap<(usize, bool), Route> = BTreeMap::new();
+        for route in sites.iter().filter_map(|site| self.through(site)) {
+            let class = (route.keys.len(), route.other);
+            match found.get(&class) {
+                Some(kept) if kept.rank() <= route.rank() => {}
+                _ => {
+                    found.insert(class, route);
+                }
+            }
+        }
+        found.into_values().collect()
     }
 
     /// La ruta `[Shift][AltGr][capa][tecla]` de un sitio, si es válida: cada
@@ -110,6 +155,10 @@ impl Router {
         keys.push(site.key);
         Some(Route {
             fallbacks: usize::from(shift.is_some() && others.first() == Some(&true)),
+            other: others.contains(&true),
+            dead: false,
+            pressed: vec![site.key],
+            sites: vec![site.order()],
             keys,
         })
     }
@@ -160,12 +209,69 @@ impl Router {
     }
 }
 
+/// Lo que decide entre dos rutas: cuanto menor, mejor.
+type Rank<'a> = (
+    usize,
+    bool,
+    bool,
+    &'a [usize],
+    &'a [(Option<String>, Level)],
+    &'a [usize],
+);
+
 impl Route {
-    /// Cuanto menor, mejor: menos pulsaciones, con las manos preferidas y en
-    /// el orden de las teclas.
-    fn rank(&self) -> (usize, bool, Vec<usize>) {
-        (self.keys.len(), self.fallbacks > 0, self.keys.clone())
+    /// Menos pulsaciones; sin tecla muerta; con todas las manos preferidas; el
+    /// orden de las teclas que escriben y el de sus sitios; y, por último, el de
+    /// las teclas que se mantienen.
+    fn rank(&self) -> Rank<'_> {
+        (
+            self.keys.len(),
+            self.dead,
+            self.other,
+            &self.pressed,
+            &self.sites,
+            &self.keys,
+        )
     }
+
+    fn compare(&self, other: &Self) -> Ordering {
+        self.rank().cmp(&other.rank())
+    }
+
+    /// La ruta de una tecla muerta seguida de la de su base.
+    fn then(mut self, base: &Route) -> Self {
+        self.keys.extend(&base.keys);
+        self.pressed.extend(&base.pressed);
+        self.sites.extend(base.sites.iter().cloned());
+        self.fallbacks += base.fallbacks;
+        self.other |= base.other;
+        self.dead = true;
+        self
+    }
+}
+
+impl Site {
+    /// `base` antes que las capas, y en cada una el orden de los niveles.
+    fn order(&self) -> (Option<String>, Level) {
+        (self.layer.clone(), self.level)
+    }
+}
+
+/// La marca suelta y la base con que se escribe un grafema de un carácter cuya
+/// descomposición es exactamente una base y la combinante de una tecla muerta;
+/// la marca suelta se escribe con la muerta y el espacio.
+fn composition(grapheme: &str) -> Option<(char, char)> {
+    let mut chars = grapheme.chars();
+    let only = chars.next().filter(|_| chars.next().is_none())?;
+    if DEAD_KEYS.iter().any(|(mark, _)| *mark == only) {
+        return Some((only, ' '));
+    }
+    let parts: Vec<char> = std::iter::once(only).nfd().take(3).collect();
+    let [base, combining] = parts[..] else {
+        return None;
+    };
+    let mark = DEAD_KEYS.iter().find(|(_, added)| *added == combining)?;
+    Some((mark.0, base))
 }
 
 /// La mano izquierda.

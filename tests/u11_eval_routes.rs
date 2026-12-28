@@ -129,3 +129,29 @@ fn a_key_without_finger_writes_nothing() {
     assert_eq!(found.route("a"), Some(vec!["C01"]));
     assert_eq!(found.route("b"), None);
 }
+
+#[test]
+fn a_dead_key_writes_the_composed_letter_and_its_loose_mark() {
+    let found = evaluate(&iso(), "¿Qué?", &Options::default());
+    let routes: Vec<_> = ["¿", "Q", "u", "é", "?"]
+        .map(|grapheme| found.route(grapheme).unwrap())
+        .into();
+    assert_eq!(
+        routes,
+        [
+            vec!["B99", "E12"],
+            vec!["B11", "D01"],
+            vec!["D07"],
+            vec!["C11", "D03"],
+            vec!["B99", "E11"],
+        ]
+    );
+    assert_eq!(found.activations().unwrap().count(), Some(9));
+    let found = evaluate(&iso(), "´ü", &Options::default());
+    assert_eq!(found.route("´"), Some(vec!["C11", "A03"]));
+    assert_eq!(found.route("ü"), Some(vec!["B99", "C11", "D07"]));
+    // Sin tecla muerta que lo componga, o con dos marcas, no hay ruta.
+    let found = evaluate(&iso(), "ǘå", &Options::default());
+    assert_eq!(found.route("ǘ"), None);
+    assert_eq!(found.route("å"), None);
+}
