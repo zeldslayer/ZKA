@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
-use zka_core::store::Store;
+use zka_core::store::{Store, StoreError};
 
 use crate::confirm;
 use crate::fail::Failure;
@@ -13,7 +13,7 @@ use crate::table;
 use crate::text::Lang;
 
 pub fn init(project: &Project, lang: Lang) -> Result<(), Failure> {
-    Store::create(&project.path)?;
+    Store::create(&project.path).map_err(|error| project.failed(error))?;
     let what = lang.pick("proyecto creado", "project created");
     confirm(&format!("{what}: {}", project.path.display()), lang);
     Ok(())
@@ -47,7 +47,14 @@ pub fn verify(project: &Project, lang: Lang) -> Result<(), Failure> {
 }
 
 pub fn backup(project: &Project, destination: &Path, lang: Lang) -> Result<(), Failure> {
-    project.open()?.back_up(destination)?;
+    let copied = project.open()?.back_up(destination);
+    copied.map_err(|error| match error {
+        StoreError::AlreadyExists | StoreError::Storage(_) => Failure::Project {
+            path: destination.to_owned(),
+            error,
+        },
+        other => other.into(),
+    })?;
     let what = lang.pick("copia creada", "backup created");
     confirm(&format!("{what}: {}", destination.display()), lang);
     Ok(())

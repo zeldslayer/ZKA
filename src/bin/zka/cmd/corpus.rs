@@ -5,11 +5,12 @@ use std::ffi::OsString;
 use unicode_normalization::UnicodeNormalization;
 use zka_core::profile::{CorpusProfile, ProfileBuilder};
 use zka_core::representativeness::Thresholds;
+use zka_core::store::StoreError;
 
 use crate::args::Args;
 use crate::cmd::import;
 use crate::fail::{Failure, CONFLICT};
-use crate::project::Project;
+use crate::project::{missing, Project};
 use crate::settings;
 use crate::table;
 use crate::target::{check_new_name, Target};
@@ -128,7 +129,11 @@ pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
 
 pub fn rename(project: &Project, name: &str, new: &str, lang: Lang) -> Result<(), Failure> {
     check_new_name(new, lang)?;
-    Ok(project.open()?.rename(name, new)?)
+    let mut store = project.open()?;
+    match store.rename(name, new) {
+        Err(StoreError::UnknownProfile) => Err(missing(&store, false, name, name)?),
+        renamed => Ok(renamed?),
+    }
 }
 
 pub fn delete(project: &Project, written: &str, args: &Args, lang: Lang) -> Result<(), Failure> {

@@ -22,6 +22,23 @@ pub enum Failure {
     /// Un motivo propio del programa, ya en el idioma elegido.
     Message(u8, String),
     Store(StoreError),
+    /// Un fallo al crear, abrir o copiar el proyecto que está en esa ruta.
+    Project {
+        path: PathBuf,
+        error: StoreError,
+    },
+    /// El nombre o la versión pedidos no están.
+    Missing {
+        /// Se buscaba un compuesto y no un corpus.
+        composite: bool,
+        /// Como se escribió, sin `corpus:` ni `compose:`.
+        written: String,
+        name: String,
+        /// El nombre está, pero no esa versión.
+        name_exists: bool,
+        /// Hay uno de la otra clase con ese nombre.
+        other_exists: bool,
+    },
     Import(AnalysisError),
     /// Un fallo al leer una ruta y, si se sabe, en qué línea.
     Reading {
@@ -60,7 +77,8 @@ impl Failure {
     pub fn code(&self) -> u8 {
         match self {
             Self::Message(code, _) => *code,
-            Self::Store(error) => store_code(error),
+            Self::Store(error) | Self::Project { error, .. } => store_code(error),
+            Self::Missing { .. } => MISSING,
             Self::Import(error) => import_code(&error.cause),
             Self::Reading { cause, .. } => import_code(cause),
             Self::Composite(_) => INVALID,
@@ -72,6 +90,38 @@ impl Failure {
         match self {
             Self::Message(_, message) => message.clone(),
             Self::Store(error) => text::store_error(error, lang),
+            Self::Project { path, error } => project_error(path, error, lang),
+            Self::Missing {
+                composite,
+                written,
+                name,
+                name_exists,
+                other_exists,
+            } => {
+                let what = match (name_exists, composite) {
+                    (true, _) => lang.pick("no existe la versión", "no such version"),
+                    (false, true) => lang.pick("no existe el compuesto", "no such composite"),
+                    (false, false) => lang.pick("no existe el corpus", "no such corpus"),
+                };
+                let hint = match (other_exists, composite) {
+                    (false, _) => String::new(),
+                    (true, true) => {
+                        let hint = lang.pick(
+                            "hay un corpus con ese nombre: se escribe",
+                            "there is a corpus with that name: write",
+                        );
+                        format!("; {hint} corpus:{name}")
+                    }
+                    (true, false) => {
+                        let hint = lang.pick(
+                            "hay un compuesto con ese nombre: se escribe",
+                            "there is a composite with that name: write",
+                        );
+                        format!("; {hint} compose:{name}")
+                    }
+                };
+                format!("{what}: {written}{hint}")
+            }
             Self::Import(error) => text::import_error(&error.cause, lang),
             Self::Reading { path, line, cause } => {
                 let word = lang.pick("línea", "line");
@@ -87,6 +137,46 @@ impl Failure {
             }
         }
     }
+}
+
+/// El fallo con la ruta del proyecto y, si lo que estorba es un diario de
+/// SQLite, la del diario.
+fn project_error(path: &Path, error: &StoreError, lang: Lang) -> String {
+    let shown = path.display();
+    match error {
+        StoreError::NotFound => {
+            let what = lang.pick("el proyecto no existe", "the project does not exist");
+            let how = lang.pick(
+                "se elige con --project o ZKA_PROJECT",
+                "choose it with --project or ZKA_PROJECT",
+            );
+            format!("{what}: {shown} ({how})")
+        }
+        StoreError::AlreadyExists => match leftover(path) {
+            Some(journal) => {
+                let what = lang.pick(
+                    "no se puede crear por este archivo, que quedó de otro proyecto",
+                    "cannot create it because of this file, left by another project",
+                );
+                format!("{what}: {}", journal.display())
+            }
+            None => format!("{}: {shown}", text::store_error(error, lang)),
+        },
+        _ => format!("{shown}: {}", text::store_error(error, lang)),
+    }
+}
+
+/// El diario que impide crear `path`, si el propio `path` no existe.
+fn leftover(path: &Path) -> Option<PathBuf> {
+    let exists = |path: &Path| std::fs::symlink_metadata(path).is_ok();
+    if exists(path) {
+        return None;
+    }
+    ["-journal", "-wal", "-shm"].into_iter().find_map(|suffix| {
+        let mut journal = path.as_os_str().to_owned();
+        journal.push(suffix);
+        Some(PathBuf::from(journal)).filter(|journal| exists(journal))
+    })
 }
 
 fn store_code(error: &StoreError) -> u8 {

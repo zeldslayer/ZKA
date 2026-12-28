@@ -57,6 +57,7 @@ fn names_are_written_escaped() {
 fn paths_and_arguments_are_written_escaped_on_one_line() {
     let dir = Dir::new("argumentos ocultos");
     let odd = "x\u{202e}";
+    dir.ok(&["project", "init"]);
     let (out, _) = clean(&dir, &["--project", odd, "project", "init"]);
     assert!(out.contains("x[U+202E]"), "{out}");
     for arguments in [
@@ -67,6 +68,7 @@ fn paths_and_arguments_are_written_escaped_on_one_line() {
         &["corpus", "text", "c", "x", "--a\u{202e}"],
         &["corpus", "text", "c", "x", "--remove", "a\u{202e}b"],
         &["compose", "mix", "m", "x\u{202e}"],
+        &["stats", "show", "no\u{1b}[31m\nhay\u{2028}"],
         &["corpus", "delete", "x\u{202e}"],
     ] {
         let (out, notes) = clean(&dir, arguments);

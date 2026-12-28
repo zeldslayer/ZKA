@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use unicode_normalization::UnicodeNormalization;
 use zka_core::store::{CompositeEntry, Entry, Store, StoreError};
 
 use crate::args::Args;
@@ -30,8 +31,16 @@ impl Project {
         Ok(Self { path })
     }
 
+    /// Un fallo del almacén al crear o abrir este proyecto.
+    pub fn failed(&self, error: StoreError) -> Failure {
+        Failure::Project {
+            path: self.path.clone(),
+            error,
+        }
+    }
+
     pub fn open(&self) -> Result<Store, Failure> {
-        Ok(Store::open(&self.path)?)
+        Store::open(&self.path).map_err(|error| self.failed(error))
     }
 
     /// Las versiones de corpus; ninguna si el proyecto aún no existe.
@@ -39,7 +48,7 @@ impl Project {
         match Store::open(&self.path) {
             Ok(store) => Ok(store.list()?),
             Err(StoreError::NotFound) => Ok(Vec::new()),
-            Err(error) => Err(error.into()),
+            Err(error) => Err(self.failed(error)),
         }
     }
 
@@ -52,8 +61,11 @@ impl Project {
     ) -> Result<T, Failure> {
         let (mut store, created) = match Store::open(&self.path) {
             Ok(store) => (store, false),
-            Err(StoreError::NotFound) => (Store::create(&self.path)?, true),
-            Err(error) => return Err(error.into()),
+            Err(StoreError::NotFound) => {
+                let created = Store::create(&self.path);
+                (created.map_err(|error| self.failed(error))?, true)
+            }
+            Err(error) => return Err(self.failed(error)),
         };
         match publication(&mut store) {
             Ok(published) => {
@@ -76,20 +88,48 @@ impl Project {
     /// El proyecto abierto y la versión de corpus que pide el objetivo.
     pub fn corpus(&self, written: &str) -> Result<(Store, Entry), Failure> {
         let store = self.open()?;
-        let wanted = Target::parse(written.strip_prefix("corpus:").unwrap_or(written));
+        let written = written.strip_prefix("corpus:").unwrap_or(written);
+        let wanted = Target::parse(written);
         let mut entries = store.list()?;
-        let found = wanted.position(&entries, |e| (&e.corpus, e.version));
-        let entry = entries.swap_remove(found.ok_or(StoreError::UnknownProfile)?);
-        Ok((store, entry))
+        match wanted.position(&entries, |e| (&e.corpus, e.version)) {
+            Some(found) => Ok((store, entries.swap_remove(found))),
+            None => Err(missing(&store, false, written, &wanted.name)?),
+        }
     }
 
     /// El proyecto abierto y la versión de compuesto que pide el objetivo.
     pub fn composite(&self, written: &str) -> Result<(Store, CompositeEntry), Failure> {
         let store = self.open()?;
-        let wanted = Target::parse(written.strip_prefix("compose:").unwrap_or(written));
+        let written = written.strip_prefix("compose:").unwrap_or(written);
+        let wanted = Target::parse(written);
         let mut entries = store.list_composites()?;
-        let found = wanted.position(&entries, |e| (&e.name, e.version));
-        let entry = entries.swap_remove(found.ok_or(StoreError::UnknownProfile)?);
-        Ok((store, entry))
+        match wanted.position(&entries, |e| (&e.name, e.version)) {
+            Some(found) => Ok((store, entries.swap_remove(found))),
+            None => Err(missing(&store, true, written, &wanted.name)?),
+        }
     }
+}
+
+/// Qué decir de algo que no está: `name` en NFC, sin versión.
+pub fn missing(
+    store: &Store,
+    composite: bool,
+    written: &str,
+    name: &str,
+) -> Result<Failure, StoreError> {
+    let name: String = name.nfc().collect();
+    let corpus = store.list()?.iter().any(|e| e.corpus == name);
+    let composed = store.list_composites()?.iter().any(|c| c.name == name);
+    let (name_exists, other_exists) = if composite {
+        (composed, corpus)
+    } else {
+        (corpus, composed)
+    };
+    Ok(Failure::Missing {
+        composite,
+        written: written.to_owned(),
+        name,
+        name_exists,
+        other_exists,
+    })
 }

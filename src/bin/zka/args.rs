@@ -124,7 +124,11 @@ impl Args {
             };
             let Some((name, valued)) = known(&name) else {
                 let what = lang.pick("opción desconocida", "unknown option");
-                return Err(Failure::usage(format!("{what}: {name}")));
+                let how = lang.pick(
+                    "un texto que empieza por - va tras -- ; un valor, como --opción=valor",
+                    "text starting with - goes after -- ; a value, as in --option=value",
+                );
+                return Err(Failure::usage(format!("{what}: {name} ({how})")));
             };
             let value = match (valued, joined) {
                 (true, Some(value)) => value,
