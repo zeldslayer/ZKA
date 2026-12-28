@@ -183,3 +183,25 @@ fn a_failure_of_the_whole_file_names_no_line() {
     ]);
     english(&["corpus", "add", "s", "a.txt", "--lines"]);
 }
+
+/// PowerShell parte `n1,n2` en dos argumentos: también vale `+`.
+#[test]
+fn families_can_be_joined_with_a_plus_sign() {
+    let dir = Dir::new("familias con más");
+    dir.ok(&["corpus", "text", "f", "abcd", "--families", "n1+n2+n3+s1"]);
+    dir.ok(&["corpus", "text", "g", "abcd", "--families=n1+s2,n2"]);
+    let report = dir.ok(&["profile", "show", "f"]);
+    assert!(
+        report.contains("n1 (4), n2 (3), n3 (2), s1 (2)"),
+        "{report}"
+    );
+    let report = dir.ok(&["profile", "show", "g"]);
+    assert!(report.contains("n1 (4), n2 (3), s2 (1)"), "{report}");
+    for families in ["n1+", "n1++n2", "n1 n2"] {
+        dir.fails(2, &["corpus", "text", "x", "a", "--families", families]);
+    }
+    for lang in ["es", "en"] {
+        let help = dir.ok(&["--lang", lang, "--help"]);
+        assert!(help.contains("n1+n2+n3+s1"), "{help}");
+    }
+}

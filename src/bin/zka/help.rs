@@ -18,7 +18,7 @@ Generales:   --project ARCHIVO  --lang es|en  --help  -h  --version  -- (fin de 
 Nombres:     --new-version (import, text, mix, sum)    --yes (delete)
 Archivos:    --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
              --replace-invalid  (import, add)
-Conteo:      --remove G  --boundary G  --families n1,n2,n3,s1  --partitions K
+Conteo:      --remove G  --boundary G  --families n1+n2+n3+s1  --partitions K
              --no-fingerprints  (import, text)
              --max-patterns N  (import, text, add)
 Mezcla:      --allow-different-rules
@@ -45,7 +45,7 @@ General:     --project FILE  --lang es|en  --help  -h  --version  -- (end of opt
 Names:       --new-version (import, text, mix, sum)    --yes (delete)
 Files:       --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
              --replace-invalid  (import, add)
-Counting:    --remove G  --boundary G  --families n1,n2,n3,s1  --partitions K
+Counting:    --remove G  --boundary G  --families n1+n2+n3+s1  --partitions K
              --no-fingerprints  (import, text)
              --max-patterns N  (import, text, add)
 Mixing:      --allow-different-rules

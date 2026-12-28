@@ -65,7 +65,7 @@ fn families(args: &Args, lang: Lang) -> Result<Vec<Family>, Failure> {
         ]);
     };
     let family = |name| query::family(name).ok_or_else(|| text::invalid("--families", lang));
-    names.split(',').map(family).collect()
+    names.split([',', '+']).map(family).collect()
 }
 
 /// Las reglas de `--remove` y `--boundary`, que se pueden repetir.
