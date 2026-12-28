@@ -38,3 +38,6 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q79 | 2026-12-28 | «Si» | Excepción a T-101.1: V1 se puede cerrar sin la prueba en un Windows 10 limpio y sin red. No cuenta como superada; hay que hacerla antes de dar ZKA a otras personas |
 | Q80 | 2026-12-28 | «Si» | Confirma TP-001 (K=256), TP-002, TP-003, TP-012 (F=10), TP-016, TP-022 en su parte de V1, TP-026 y TP-028 como registro. Siguen provisionales TP-025 y TP-027 |
 | Q81 | 2026-12-28 | «Si» | V1 aceptada, con U8 y U9, en el commit a7ccceb, con los límites documentados y la excepción de Q79. La condición, abrir el proyecto en un segundo equipo, se cumplió el mismo día |
+| Q82 | 2026-12-28 | «Sí» | Orden de V2: U10 teclado, U11 primer análisis, U12 elegir la ventana, U13 editor visual, U14 esfuerzo y distancias, U15 comparar y cerrar. El análisis va antes que los prototipos, al revés que en `norma/ROADMAP.md`. Detalle en `PLAN-V2.md` |
+| Q83 | 2026-12-28 | «Sí, también contemplar otros formatos.» | Autoriza solo U10: geometrías ANSI, ISO, JIS, Corne y Sofle, asignación de letras, digitación, KLE de entrada y salida y dibujo SVG, desde la consola. Qué «otros formatos» entran está por precisar (Q85) |
+| Q84 | 2026-12-28 | «Sí» | Teclado de referencia: ISO, distribución de España, digitación tradicional y espacio con el pulgar derecho. Editable por teclado |
