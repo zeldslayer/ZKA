@@ -3,11 +3,13 @@
 //! `docs/ENCARGO-U11.md`, partes B y C.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use crate::keyboard::{Finger, Hand, Keyboard};
 use crate::statistics::Family;
 
 mod amount;
+mod caps;
 mod frequencies;
 mod measure;
 mod routes;
@@ -72,6 +74,8 @@ pub struct Options {
     /// Qué Shift se prefiere. Si ninguno de esa mano sirve, se usa otro y se
     /// cuenta.
     pub shift: ShiftHand,
+    /// Las rachas de mayúsculas se escriben con Bloq Mayús.
+    pub caps_lock: bool,
     /// Por grafema, la tecla en que deben acabar sus rutas.
     pub chosen: BTreeMap<String, String>,
 }
@@ -79,7 +83,20 @@ pub struct Options {
 /// Por qué no se puede analizar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum AnalysisError {}
+pub enum AnalysisError {
+    /// Se pide Bloq Mayús y no hay ninguna tecla `caps` con dedo.
+    NoCapsKey,
+}
+
+impl fmt::Display for AnalysisError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoCapsKey => f.write_str("no hay ninguna tecla Caps con dedo"),
+        }
+    }
+}
+
+impl std::error::Error for AnalysisError {}
 
 /// Lo que resulta de analizar un teclado con un texto.
 #[derive(Debug, Clone)]
@@ -97,8 +114,9 @@ pub struct Analysis {
     far: BTreeMap<usize, Option<[Amount; 3]>>,
     routes: BTreeMap<String, Route>,
     required: Amount,
-    /// Grafemas distintos requeridos.
+    /// Grafemas distintos requeridos y escritos.
     distinct: u64,
+    produced: u64,
     missing: BTreeMap<String, Amount>,
     /// Por tecla.
     presses: Vec<Amount>,
@@ -190,7 +208,7 @@ impl Analysis {
 
     /// Los grafemas distintos que se escriben y los que se piden.
     pub fn unique(&self) -> Option<(u64, u64)> {
-        let unique = (self.routes.len() as u64, self.distinct);
+        let unique = (self.produced, self.distinct);
         self.counted.then_some(unique)
     }
 
@@ -286,6 +304,9 @@ pub fn analyze(
         zero: frequencies.zero(),
     };
     let router = Router::new(keyboard, options);
+    if options.caps_lock && router.caps().is_none() {
+        return Err(AnalysisError::NoCapsKey);
+    }
     let mut found = measure(keyboard, &router, &tables, options);
     let shared = found.shared_pressed(keyboard);
     if options.thumbs == Thumbs::Include && !shared.is_empty() {

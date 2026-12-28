@@ -34,6 +34,8 @@ pub(super) struct Router {
     /// Por capa, las teclas que la activan.
     layers: HashMap<String, Vec<usize>>,
     preferred: ShiftHand,
+    /// La tecla Bloq Mayús, si se usa.
+    caps: Option<usize>,
     /// Por grafema, la tecla en que deben acabar sus rutas.
     chosen: HashMap<String, usize>,
     /// Dónde se escribe cada grafema.
@@ -56,6 +58,7 @@ impl Router {
         let mut layers: HashMap<String, Vec<usize>> = HashMap::new();
         let mut sites: HashMap<String, Vec<Site>> = HashMap::new();
         let mut dead: HashMap<char, Vec<Site>> = HashMap::new();
+        let mut caps = None;
         for (at, key) in keyboard.keys().iter().enumerate() {
             for (slot, legend) in keyboard.slots(&key.id) {
                 let site = Site {
@@ -71,6 +74,9 @@ impl Router {
                         Function::Shift => shifts.push(at),
                         Function::AltGr => altgrs.push(at),
                         Function::Layer(name) => layers.entry(name).or_default().push(at),
+                        Function::Caps if keyboard.finger(&key.id).is_some() => {
+                            caps = caps.or(Some(at));
+                        }
                         Function::Caps => {}
                     },
                     Legend::Label(_) => {}
@@ -84,6 +90,7 @@ impl Router {
             altgrs,
             layers,
             preferred: options.shift,
+            caps: caps.filter(|_| options.caps_lock),
             chosen: options
                 .chosen
                 .iter()
@@ -113,15 +120,28 @@ impl Router {
         self
     }
 
+    pub fn caps(&self) -> Option<usize> {
+        self.caps
+    }
+
     /// La mejor ruta de un grafema: en un sitio que lo escribe, o con una
     /// tecla muerta y su base.
     pub fn route(&self, grapheme: &str) -> Option<Route> {
+        self.search(grapheme, true)
+    }
+
+    /// La mejor ruta sin Shift.
+    pub fn unshifted(&self, grapheme: &str) -> Option<Route> {
+        self.search(grapheme, false)
+    }
+
+    fn search(&self, grapheme: &str, shift: bool) -> Option<Route> {
         let wanted = self.chosen.get(grapheme).copied();
-        let direct = self.direct(grapheme, wanted);
+        let direct = self.direct(grapheme, wanted, shift);
         let composed = composition(grapheme).and_then(|(mark, base)| {
-            let dead = self.best(self.dead.get(&mark)?, None);
+            let dead = self.best(self.dead.get(&mark)?, None, shift);
             // La tecla pedida es la de la base, la última de la ruta.
-            let base = self.direct(&base.to_string(), wanted);
+            let base = self.direct(&base.to_string(), wanted, shift);
             let pairs = dead.iter().flat_map(|dead| {
                 let joined = base.iter().map(|base| dead.clone().then(base));
                 joined.collect::<Vec<_>>()
@@ -132,20 +152,21 @@ impl Router {
     }
 
     /// Las rutas de los sitios que escriben un grafema.
-    fn direct(&self, grapheme: &str, wanted: Option<usize>) -> Vec<Route> {
+    fn direct(&self, grapheme: &str, wanted: Option<usize>, shift: bool) -> Vec<Route> {
         self.sites
             .get(grapheme)
-            .map_or_else(Vec::new, |sites| self.best(sites, wanted))
+            .map_or_else(Vec::new, |sites| self.best(sites, wanted, shift))
     }
 
     /// De las rutas de unos sitios, las que pueden acabar siendo la mejor: la
     /// primera de cada número de pulsaciones y cada estado de las manos. Así no
     /// se combinan miles con miles.
-    fn best(&self, sites: &[Site], wanted: Option<usize>) -> Vec<Route> {
+    fn best(&self, sites: &[Site], wanted: Option<usize>, shift: bool) -> Vec<Route> {
         let mut found: BTreeMap<(usize, bool), Route> = BTreeMap::new();
         let sites = sites
             .iter()
-            .filter(|site| wanted.is_none_or(|key| site.key == key));
+            .filter(|site| wanted.is_none_or(|key| site.key == key))
+            .filter(|site| shift || !site.shifted());
         for route in sites.filter_map(|site| self.through(site)) {
             let class = (route.keys.len(), route.other);
             match found.get(&class) {
@@ -163,7 +184,7 @@ impl Router {
     fn through(&self, site: &Site) -> Option<Route> {
         let finger = self.fingers[site.key]?;
         let opposite = !left(finger);
-        let shift = matches!(site.level, Level::Shift | Level::ShiftAltGr).then(|| {
+        let shift = site.shifted().then(|| {
             let wanted = match self.preferred {
                 ShiftHand::Opposite => opposite,
                 ShiftHand::Left => true,
@@ -261,6 +282,18 @@ impl Route {
         )
     }
 
+    /// Con la pulsación de esa tecla antes.
+    pub fn preceded_by(mut self, key: usize) -> Self {
+        self.keys.insert(0, key);
+        self
+    }
+
+    /// Con la pulsación de esa tecla después.
+    pub fn followed_by(mut self, key: usize) -> Self {
+        self.keys.push(key);
+        self
+    }
+
     fn compare(&self, other: &Self) -> Ordering {
         self.rank().cmp(&other.rank())
     }
@@ -278,6 +311,10 @@ impl Route {
 }
 
 impl Site {
+    fn shifted(&self) -> bool {
+        matches!(self.level, Level::Shift | Level::ShiftAltGr)
+    }
+
     /// `base` antes que las capas, y en cada una el orden de los niveles.
     fn order(&self) -> (Option<String>, Level) {
         (self.layer.clone(), self.level)
