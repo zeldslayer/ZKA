@@ -10,6 +10,10 @@ use std::collections::HashMap;
 use unicode_normalization::is_nfc;
 use unicode_segmentation::UnicodeSegmentation;
 
+mod preset;
+
+pub use preset::{Fingering, Letters, Preset};
+
 /// Los límites del modelo.
 const MOST_KEYS: usize = 1000;
 const FARTHEST: f64 = 1000.0;
@@ -172,6 +176,8 @@ pub enum KeyboardError {
         /// La tecla.
         id: String,
     },
+    /// La digitación simétrica solo es de ANSI, ISO y JIS.
+    NoSymmetric,
 }
 
 /// Un teclado que cumple sus invariantes.
