@@ -31,13 +31,13 @@ jobs:
           Invoke-WebRequest $enlace -OutFile motor.cab
           $firma = Get-AuthenticodeSignature motor.cab
           "Firma: $($firma.Status) $($firma.SignerCertificate.Subject)"
-          New-Item -ItemType Directory extraido, paquete | Out-Null
+          New-Item -ItemType Directory extraido, zka-tauri | Out-Null
           expand motor.cab -F:* extraido | Select-Object -Last 2
-          Move-Item (Get-ChildItem extraido -Recurse -Filter msedgewebview2.exe | Select-Object -First 1).Directory.FullName paquete\motor
-          Copy-Item prototipos\tauri\target\release\prototipo-tauri.exe "paquete\ZKA prototipo Tauri.exe"
-          Get-ChildItem paquete\motor | Select-Object Name, Length | Format-Table
-          Compress-Archive paquete tauri.zip
-          "Extraído: {0:N0} MB; ZIP: {1:N0} MB" -f ((Get-ChildItem paquete -Recurse | Measure-Object Length -Sum).Sum / 1MB), ((Get-Item tauri.zip).Length / 1MB)
+          Move-Item (Get-ChildItem extraido -Recurse -Filter msedgewebview2.exe | Select-Object -First 1).Directory.FullName zka-tauri\motor
+          Copy-Item prototipos\tauri\target\release\prototipo-tauri.exe "zka-tauri\ZKA prototipo Tauri.exe"
+          Get-ChildItem zka-tauri\motor | Select-Object Name, Length | Format-Table
+          Compress-Archive zka-tauri tauri.zip
+          "Extraído: {0:N0} MB; ZIP: {1:N0} MB" -f ((Get-ChildItem zka-tauri -Recurse | Measure-Object Length -Sum).Sum / 1MB), ((Get-Item tauri.zip).Length / 1MB)
       - name: Quitar el motor del sistema
         run: |
           $ErrorActionPreference = "Stop"
@@ -53,10 +53,10 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $destino = "C:\prueba ñ (1)"; Expand-Archive tauri.zip $destino
-          $p = Start-Process "$destino\paquete\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\admin.json" -PassThru
+          $p = Start-Process "$destino\zka-tauri\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\admin.json" -PassThru
           if (-not $p.WaitForExit(90000)) { $p.Kill($true); throw "no terminó" }
           "Salida $($p.ExitCode)"; Get-Content C:\admin.json
-          icacls "$destino\paquete\motor"
+          icacls "$destino\zka-tauri\motor"
       - name: Usuario estándar, sin internet
         if: always()
         run: |
@@ -72,11 +72,11 @@ jobs:
           Expand-Archive C:\estandar\tauri.zip C:\estandar\zka
           "administrador: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) > C:\estandar\notas.txt
           try { Invoke-WebRequest https://github.com -UseBasicParsing -TimeoutSec 10 | Out-Null; "con internet" } catch { "sin internet" } | Out-File -Append C:\estandar\notas.txt
-          $p = Start-Process "C:\estandar\zka\paquete\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\estandar\r.json" -PassThru
+          $p = Start-Process "C:\estandar\zka\zka-tauri\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\estandar\r.json" -PassThru
           $bien = $p.WaitForExit(90000)
           "termina: $bien; salida: $($p.ExitCode)" | Out-File -Append C:\estandar\notas.txt
           if (-not $bien) { $p.Kill() }
-          icacls C:\estandar\zka\paquete\motor | Out-File -Append C:\estandar\notas.txt
+          icacls C:\estandar\zka\zka-tauri\motor | Out-File -Append C:\estandar\notas.txt
           '@
           Set-Content C:\estandar\g.ps1 $guion -Encoding utf8BOM
           $credencial = [pscredential]::new("$env:COMPUTERNAME\zkaprueba", $clave)
