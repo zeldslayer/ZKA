@@ -1,11 +1,11 @@
 //! `stats import`, `list`, `rename` y `delete`: la estadística externa.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::Read as _;
 use std::path::Path;
 
 use unicode_normalization::UnicodeNormalization;
-use zka_core::external::{read, ExternalProfile, Kind, ReadOptions};
+use zka_core::external::{read_with_header, ExternalProfile, Kind, Read, ReadOptions};
 use zka_core::store::StoreError;
 
 use crate::args::Args;
@@ -25,6 +25,7 @@ use crate::{confirm, note};
 pub const OPTIONS: &[&str] = &[
     "--add",
     "--complete",
+    "--delimiter",
     "--encoding",
     "--family",
     "--new-version",
@@ -35,8 +36,8 @@ pub const OPTIONS: &[&str] = &[
     "--values",
 ];
 
-/// Cómo leer el archivo, según las opciones y su extensión.
-fn reading(file: &Path, args: &Args, lang: Lang) -> Result<ReadOptions, Failure> {
+/// Cómo leer el archivo, según las opciones.
+fn reading(args: &Args, lang: Lang) -> Result<ReadOptions, Failure> {
     let values = match args.text("--values", lang)? {
         None => None,
         Some("counts") => Some(Kind::Counts),
@@ -51,8 +52,14 @@ fn reading(file: &Path, args: &Args, lang: Lang) -> Result<ReadOptions, Failure>
         None => None,
         Some(number) => Some(number.parse().map_err(|_| text::invalid("--total", lang))?),
     };
+    let delimiter = match args.text("--delimiter", lang)? {
+        None => None,
+        Some("tab") => Some('\t'),
+        Some("semicolon") => Some(';'),
+        Some("comma") => Some(','),
+        Some(_) => return Err(text::invalid("--delimiter", lang)),
+    };
     let column = |name| Ok::<_, Failure>(args.text(name, lang)?.map(str::to_owned));
-    let extension = file.extension().and_then(|e| e.to_str()).unwrap_or("");
     Ok(ReadOptions {
         family,
         values,
@@ -60,7 +67,7 @@ fn reading(file: &Path, args: &Args, lang: Lang) -> Result<ReadOptions, Failure>
         complete: args.flag("--complete"),
         pattern_column: column("--pattern-column")?,
         value_column: column("--value-column")?,
-        tab_separated: extension.eq_ignore_ascii_case("tsv"),
+        delimiter,
         encoding: encoding(args, lang)?,
         ..ReadOptions::default()
     })
@@ -73,7 +80,7 @@ pub fn import(
     args: &Args,
     lang: Lang,
 ) -> Result<(), Failure> {
-    let options = reading(file, args, lang)?;
+    let options = reading(args, lang)?;
     let add = args.flag("--add");
     if add && args.flag("--new-version") {
         return Err(Failure::usage(lang.pick(
@@ -92,10 +99,11 @@ pub fn import(
     File::open(file)
         .and_then(|found| found.take(options.max_bytes + 1).read_to_end(&mut bytes))
         .map_err(|error| Failure::read(file, error))?;
-    let tables = read(&bytes, &options).map_err(|error| Failure::Table {
-        path: file.to_owned(),
-        error,
-    })?;
+    let Read { tables, header } =
+        read_with_header(&bytes, &options).map_err(|error| Failure::Table {
+            path: file.to_owned(),
+            error,
+        })?;
     let listed: Vec<String> = tables
         .iter()
         .filter(|table| table.of_listed())
@@ -132,6 +140,11 @@ pub fn import(
         .collect();
     let shown = format!("external:{name}@{version} · {}", families.join(" · "));
     confirm(&shown, lang);
+    if let Some(header) = header {
+        let what = lang.pick("encabezado", "header");
+        let fields: Vec<String> = header.iter().map(|field| table::visible(field)).collect();
+        note(&format!("{what}: {}", fields.join(" | ")));
+    }
     let warning = lang.pick("aviso", "warning");
     if published.source().is_none() {
         let what = lang.pick(

@@ -14,7 +14,7 @@ use crate::statistics::{Family, Pattern};
 
 mod read;
 
-pub use read::{read, Kind, Problem, ReadError, ReadOptions};
+pub use read::{read, read_with_header, Kind, Problem, Read, ReadError, ReadOptions};
 
 /// Decimales que admite un porcentaje.
 const DECIMALS: u32 = 18;

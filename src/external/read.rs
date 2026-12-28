@@ -34,9 +34,10 @@ pub struct ReadOptions {
     pub pattern_column: Option<String>,
     /// Columna de los valores, por nombre o número desde 1.
     pub value_column: Option<String>,
-    /// Es un TSV: separa el tabulador. Si no, el separador que aparezca en la
-    /// primera línea, con prioridad tabulador, `;` y `,`.
-    pub tab_separated: bool,
+    /// El separador. Sin él, entre tabulador, `;` y `,`, el que da el mismo
+    /// número de columnas, dos o más, en las primeras 20 filas; en empate, en
+    /// ese orden.
+    pub delimiter: Option<char>,
     /// Codificación.
     pub encoding: EncodingChoice,
     /// Filas de datos como mucho.
@@ -54,7 +55,7 @@ impl Default for ReadOptions {
             complete: false,
             pattern_column: None,
             value_column: None,
-            tab_separated: false,
+            delimiter: None,
             encoding: EncodingChoice::Automatic,
             max_rows: 5_000_000,
             max_bytes: 256 << 20,
@@ -90,6 +91,16 @@ pub enum Problem {
     Quotes,
     /// La fila no llega a la columna.
     MissingColumn,
+    /// La fila no tiene las columnas de la primera.
+    Columns {
+        /// Las de la primera.
+        expected: usize,
+        /// Las de esta.
+        found: usize,
+    },
+    /// Sin encabezado, la tercera columna es un número: la coma puede ser la de
+    /// unos decimales y no separar.
+    DecimalComma,
     /// El encabezado no tiene una columna de ese nombre.
     NoColumn(String),
     /// Ni se dijo ni el encabezado dice si son conteos o porcentajes.
@@ -102,6 +113,10 @@ pub enum Problem {
     BadPattern,
     /// El valor no es un número de la clase que toca.
     NotANumber(String),
+    /// Un valor como `<0.00000001`, del que no se sabe cuánto es.
+    BelowPrecision,
+    /// Es lo que escribe `stats export --literal`, que no se vuelve a leer.
+    LiteralExport,
     /// Un porcentaje mayor que 100.
     PercentRange,
     /// Un porcentaje con más de 18 decimales.
@@ -112,6 +127,8 @@ pub enum Problem {
     UnknownFamily(String),
     /// Se dio un total con porcentajes.
     TotalWithPercentages,
+    /// Se dio un total y hay más de una familia.
+    TotalWithFamilies,
     /// El total dado no es el de la columna `windows`, o esta no es la misma en
     /// toda la familia.
     TotalDiffers,
@@ -144,28 +161,44 @@ fn whole(problem: Problem) -> ReadError {
 
 /// Lee las tablas de un archivo, una por familia, en orden.
 pub fn read(bytes: &[u8], options: &ReadOptions) -> Result<Vec<Table>, ReadError> {
+    Ok(read_with_header(bytes, options)?.tables)
+}
+
+/// Lo que se leyó de un archivo.
+#[derive(Debug)]
+pub struct Read {
+    /// Las tablas, una por familia, en orden.
+    pub tables: Vec<Table>,
+    /// Los campos de la primera fila, si se tomó por encabezado.
+    pub header: Option<Vec<String>>,
+}
+
+/// Como [`read`], diciendo además qué se tomó por encabezado.
+pub fn read_with_header(bytes: &[u8], options: &ReadOptions) -> Result<Read, ReadError> {
     let text = decode(bytes, options)?;
-    let delimiter = match options.tab_separated {
-        true => '\t',
-        false => sniff(&text),
-    };
-    let mut records = Records {
-        chars: text.chars().peekable(),
-        delimiter,
-        line: 1,
-    };
+    let delimiter = options.delimiter.unwrap_or_else(|| sniff(&text));
+    let mut records = Records::new(&text, delimiter);
     let Some(first) = records.next().transpose()? else {
         return Err(whole(Problem::Table(TableError::NoRows)));
     };
-    let columns = Columns::read(&first, options)?;
+    let mut records = records.peekable();
+    let data = records.peek().and_then(|record| record.as_ref().ok());
+    let columns = Columns::read(&first, data, options)?;
     let mut rows = Rows::new(options, &columns, delimiter);
     if !columns.header {
         rows.add(&first)?;
     }
     for record in records {
-        rows.add(&record?)?;
+        let record = record?;
+        let (expected, found) = (first.fields.len(), record.fields.len());
+        if expected != found {
+            return Err(at(record.line, Problem::Columns { expected, found }));
+        }
+        rows.add(&record)?;
     }
-    rows.finish()
+    let tables = rows.finish()?;
+    let header = columns.header.then_some(first.fields);
+    Ok(Read { tables, header })
 }
 
 fn decode(bytes: &[u8], options: &ReadOptions) -> Result<String, ReadError> {
@@ -204,27 +237,31 @@ fn decode(bytes: &[u8], options: &ReadOptions) -> Result<String, ReadError> {
     }
 }
 
-/// El separador que aparece en la primera línea con algo, sin contar lo que va
-/// entre comillas.
+/// Filas en que se mira cuál es el separador.
+const SAMPLE: usize = 20;
+
+/// El separador que da el mismo número de columnas, dos o más, en las primeras
+/// filas; los candidatos van en orden de preferencia. Si ninguno, para que el
+/// error se pueda situar, el primero que parte la primera fila.
 fn sniff(text: &str) -> char {
-    let line = text.lines().find(|line| !line.is_empty()).unwrap_or("");
-    let mut outside = String::new();
-    let (mut quoted, mut start) = (false, true);
-    for c in line.chars() {
-        match c {
-            '"' if quoted => quoted = false,
-            '"' if start => quoted = true,
-            c if !quoted => outside.push(c),
-            _ => {}
-        }
-        start = !quoted && matches!(c, ',' | ';' | '\t');
-    }
-    // Unas comillas sin cerrar no esconden nada.
-    let line = if quoted { line } else { &outside };
-    ['\t', ';']
-        .into_iter()
-        .find(|delimiter| line.contains(*delimiter))
-        .unwrap_or(',')
+    let candidates = ['\t', ';', ','];
+    let widths = |delimiter| -> Result<Vec<usize>, ReadError> {
+        let rows = Records::new(text, delimiter).take(SAMPLE);
+        rows.map(|row| row.map(|row| row.fields.len())).collect()
+    };
+    let same = |delimiter: &char| {
+        widths(*delimiter).is_ok_and(|widths| {
+            let first = widths.first().copied().unwrap_or(0);
+            first >= 2 && widths.iter().all(|width| *width == first)
+        })
+    };
+    let splits = |delimiter: &char| {
+        let first = Records::new(text, *delimiter).next();
+        first.is_some_and(|row| row.is_ok_and(|row| row.fields.len() >= 2))
+    };
+    let consistent = candidates.into_iter().find(same);
+    let found = consistent.or_else(|| candidates.into_iter().find(splits));
+    found.unwrap_or(',')
 }
 
 /// Una fila y la línea en que empieza.
@@ -233,15 +270,24 @@ struct Record {
     fields: Vec<String>,
 }
 
-/// Las filas con algo. Salvo en un TSV, con las comillas de RFC 4180. Los saltos
-/// ya son todos LF.
+/// Las filas con algo, con las comillas de RFC 4180; con tabulador, una fila es
+/// una línea y un campo mal entrecomillado se toma tal cual. Los saltos ya son
+/// todos LF.
 struct Records<'a> {
     chars: Peekable<Chars<'a>>,
     delimiter: char,
     line: u64,
 }
 
-impl Records<'_> {
+impl<'a> Records<'a> {
+    fn new(text: &'a str, delimiter: char) -> Self {
+        Self {
+            chars: text.chars().peekable(),
+            delimiter,
+            line: 1,
+        }
+    }
+
     /// Los campos de la línea en que se está; `None` si no queda nada.
     fn record(&mut self) -> Result<Option<Record>, ReadError> {
         if self.chars.peek().is_none() {
@@ -278,6 +324,11 @@ impl Records<'_> {
                     Some(c) => field.push(c),
                 }
             };
+            // Con tabulador, solo unas comillas bien formadas son comillas.
+            if let Some(inner) = unquoted(&field).filter(|_| self.delimiter == '\t') {
+                quoted_any = true;
+                field = inner;
+            }
             fields.push(field);
             if end.is_none() {
                 break;
@@ -304,6 +355,14 @@ impl Iterator for Records<'_> {
     }
 }
 
+/// Lo de dentro de un campo que empieza y acaba en comillas, con las de dentro
+/// dobladas.
+fn unquoted(field: &str) -> Option<String> {
+    let inner = field.strip_prefix('"')?.strip_suffix('"')?;
+    let lone = inner.replace("\"\"", "").contains('"');
+    (!lone).then(|| inner.replace("\"\"", "\""))
+}
+
 /// Qué hay en cada columna.
 struct Columns {
     header: bool,
@@ -315,17 +374,34 @@ struct Columns {
 }
 
 impl Columns {
-    fn read(first: &Record, options: &ReadOptions) -> Result<Self, ReadError> {
+    /// `data` es la segunda fila, la primera de datos si hay encabezado.
+    fn read(
+        first: &Record,
+        data: Option<&Record>,
+        options: &ReadOptions,
+    ) -> Result<Self, ReadError> {
+        let literal = ["grapheme_1", "grapheme_2", "grapheme_3"];
+        if literal
+            .iter()
+            .all(|name| first.fields.iter().any(|f| f == name))
+        {
+            return Err(at(first.line, Problem::LiteralExport));
+        }
         let number = |written: &Option<String>| {
             let number: Option<usize> = written.as_ref()?.parse().ok();
             number.and_then(|number| number.checked_sub(1))
         };
         let named = |written: &Option<String>| written.is_some() && number(written).is_none();
-        // Hay encabezado si el valor de la primera fila no es un número.
+        // Hay encabezado si el valor de la primera fila no tiene ningún dígito;
+        // con alguno y sin ser un número, la fila falla al leerla.
         let value = number(&options.value_column).unwrap_or(1);
         let header = named(&options.value_column)
             || named(&options.pattern_column)
-            || first.fields.get(value).is_some_and(|v| !is_number(v));
+            || first.fields.get(value).is_some_and(|v| !has_digits(v));
+        let third = first.fields.get(2).is_some_and(|v| is_number(v));
+        if !header && options.value_column.is_none() && third {
+            return Err(at(first.line, Problem::DecimalComma));
+        }
         let names: &[String] = if header { &first.fields } else { &[] };
         let find = |name: &str| names.iter().position(|found| found.trim() == name);
         let chosen = |written: &Option<String>| match written {
@@ -338,11 +414,18 @@ impl Columns {
         let pattern = chosen(&options.pattern_column)?
             .or_else(|| find("pattern"))
             .unwrap_or(0);
+        // Sin conteo en la primera fila de datos, lo que hay son porcentajes.
+        let count = find("count").filter(|at| {
+            let written = data.and_then(|data| data.fields.get(*at));
+            written.is_none_or(|count| !count.is_empty())
+        });
         let value = chosen(&options.value_column)?
             .or_else(|| match options.values {
                 Some(Kind::Counts) => find("count"),
                 Some(Kind::Percentages) => find("share_percent"),
-                None => find("count").or_else(|| find("share_percent")),
+                None => count
+                    .or_else(|| find("share_percent"))
+                    .or_else(|| find("count")),
             })
             .unwrap_or(1);
         let said = match names.get(value).map(|name| name.trim()) {
@@ -369,6 +452,10 @@ impl Columns {
             kind,
         })
     }
+}
+
+fn has_digits(text: &str) -> bool {
+    text.chars().any(char::is_numeric)
 }
 
 /// Un número como los que puede dar una columna de valores.
@@ -446,6 +533,10 @@ impl<'a> Rows<'a> {
                 family
             }
         };
+        let another = |found: &Family| *found != family;
+        if self.options.total.is_some() && self.tables.keys().any(another) {
+            return Err(whole(Problem::TotalWithFamilies));
+        }
         let windows = match self.columns.windows {
             Some(column) if !field(column)?.is_empty() => {
                 let text = field(column)?;
@@ -475,6 +566,9 @@ impl<'a> Rows<'a> {
             return Err(fail(Problem::TotalDiffers));
         }
         let text = field(self.columns.value)?.trim();
+        if text.starts_with('<') {
+            return Err(fail(Problem::BelowPrecision));
+        }
         let number = || fail(Problem::NotANumber(text.to_owned()));
         let added = match self.columns.kind {
             Kind::Counts => table.count(pattern, integer(text).ok_or_else(number)?),

@@ -227,6 +227,16 @@ pub fn table_problem(problem: &Problem, lang: Lang) -> String {
             "faltan columnas: hacen falta la del patrón y la del valor",
             "columns are missing: a pattern and a value are needed",
         ),
+        Problem::Columns { expected, found } => lang.pick(
+            format!("columnas: {found}, y la primera fila tiene {expected}"),
+            format!("columns: {found}, and the first row has {expected}"),
+        ),
+        Problem::DecimalComma => fixed(
+            "sin encabezado, la tercera columna es un número: puede ser una coma decimal; \
+             se elige la columna con --value-column o el separador con --delimiter",
+            "with no header the third column is a number: it may be a decimal comma; \
+             choose the column with --value-column or the separator with --delimiter",
+        ),
         Problem::NoColumn(name) => {
             let what = lang.pick(
                 "el encabezado no tiene la columna",
@@ -253,6 +263,21 @@ pub fn table_problem(problem: &Problem, lang: Lang) -> String {
             let what = lang.pick("valor que no es un número", "value that is not a number");
             format!("{what}: \"{}\"", table::visible(text))
         }
+        Problem::BelowPrecision => fixed(
+            "un valor con < no dice cuánto es: exporte en JSON (profile export), que es exacto",
+            "a value with < does not say how much it is: export as JSON (profile export), \
+             which is exact",
+        ),
+        Problem::LiteralExport => fixed(
+            "es una exportación con --literal, que no se vuelve a importar: exporte sin \
+             --literal (protegida) o en JSON (profile export)",
+            "it is a --literal export, which cannot be imported back: export without \
+             --literal (protected) or as JSON (profile export)",
+        ),
+        Problem::TotalWithFamilies => fixed(
+            "--total vale para una sola familia (--family)",
+            "--total is for a single family (--family)",
+        ),
         Problem::PercentRange => fixed("porcentaje mayor que 100", "percentage above 100"),
         Problem::TooManyDecimals => fixed(
             "porcentaje con más de 18 decimales",

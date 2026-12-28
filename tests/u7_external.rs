@@ -229,7 +229,7 @@ mod reading {
     }
 
     #[test]
-    fn the_separator_is_the_tab_of_a_tsv_or_the_first_found_in_the_first_line() {
+    fn the_separator_gives_the_same_columns_and_can_be_fixed() {
         let rows = counts_of(&[("he", 1), ("th", 3)]);
         for text in ["th,3\nhe,1\n", "th;3\nhe;1", "th\t3\nhe\t1\n"] {
             let table = one(text, counted());
@@ -244,13 +244,13 @@ mod reading {
         assert_eq!(listed(&one(",;3\n", counted())), counts_of(&[(",", 3)]));
         // Lo entrecomillado no cuenta para elegirlo.
         assert_eq!(listed(&one("\";\",3\n", counted())), counts_of(&[(";", 3)]));
-        // En un TSV no hay comillas ni otro separador.
-        let tsv = ReadOptions {
-            tab_separated: true,
+        // Fijado, no se mira cuál cuadra.
+        let tab = ReadOptions {
+            delimiter: Some('\t'),
             ..counted()
         };
         assert_eq!(
-            listed(&one("\"\t3\n;\t1\n", tsv)),
+            listed(&one("\"\t3\n;\t1\n", tab)),
             counts_of(&[("\"", 3), (";", 1)])
         );
     }
@@ -310,9 +310,14 @@ mod reading {
             (Some(1), Problem::NoColumn("veces".into()))
         );
         assert_eq!(
-            refused("th,3\nhe\n", counted()),
-            (Some(2), Problem::MissingColumn)
+            refused("th\n", counted()),
+            (Some(1), Problem::MissingColumn)
         );
+        let columns = Problem::Columns {
+            expected: 2,
+            found: 1,
+        };
+        assert_eq!(refused("th,3\nhe\n", counted()), (Some(2), columns));
     }
 
     #[test]

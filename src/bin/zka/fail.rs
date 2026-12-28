@@ -103,7 +103,9 @@ impl Failure {
             Self::Reading { cause, .. } => import_code(cause),
             Self::Composite(_) => INVALID,
             Self::Table { error, .. } => match error.problem {
-                Problem::ValuesUnknown | Problem::TotalWithPercentages => USAGE,
+                Problem::ValuesUnknown
+                | Problem::TotalWithPercentages
+                | Problem::TotalWithFamilies => USAGE,
                 _ => INVALID,
             },
             Self::Exchange { error, .. } => match error {
