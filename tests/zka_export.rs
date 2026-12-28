@@ -50,7 +50,13 @@ fn a_csv_has_every_counted_family_with_protected_patterns() {
         ])
     );
     // Dice qué contiene y el riesgo.
-    for word in ["t.csv", "c@1", "n1, n2, n3, s1", "n-gramas", "partes de los textos"] {
+    for word in [
+        "t.csv",
+        "c@1",
+        "n1, n2, n3, s1",
+        "n-gramas",
+        "partes de los textos",
+    ] {
         assert!(notes.contains(word), "{word}: {notes}");
     }
 }
@@ -75,7 +81,10 @@ fn an_existing_destination_needs_overwrite_and_a_failure_leaves_nothing() {
     assert_eq!(read(&dir, "t.csv"), "mío");
     // Un fallo a medias no toca el que había ni deja temporales.
     let family = ["--family", "s2", "--overwrite"];
-    dir.fails(3, &[&["stats", "export", "c", "t.csv"][..], &family].concat());
+    dir.fails(
+        3,
+        &[&["stats", "export", "c", "t.csv"][..], &family].concat(),
+    );
     assert_eq!(read(&dir, "t.csv"), "mío");
     dir.fails(3, &["stats", "export", "c", "u.csv", "--family", "s2"]);
     assert_eq!(files(&dir), ["t.csv"]);
@@ -127,4 +136,32 @@ fn a_semicolon_file_uses_decimal_commas() {
     assert!(read(&dir, "t.csv").contains("n1,«;»,1,2,50.00000000,50.00000000\r\n"));
     let other = ["stats", "export", "c", "u.csv"];
     dir.fails(2, &[&other[..], &["--delimiter", "tab"]].concat());
+}
+
+#[test]
+fn the_format_comes_from_the_extension_or_from_the_option() {
+    let dir = Dir::new("formatos");
+    dir.ok(&["corpus", "text", "c", ",\""]);
+    dir.ok(&["stats", "export", "c", "t.TSV", "--family", "n1"]);
+    let tsv = crlf(&[
+        "family\tpattern\tcount\twindows\tshare_percent\tper_100_graphemes",
+        "n1\t«\"»\t1\t2\t50.00000000\t50.00000000",
+        "n1\t«,»\t1\t2\t50.00000000\t50.00000000",
+    ]);
+    assert_eq!(read(&dir, "t.TSV"), tsv);
+    let other = ["stats", "export", "c", "t.txt", "--family", "n1"];
+    let message = dir.fails(2, &other);
+    assert!(message.contains("--format"), "{message}");
+    dir.ok(&[&other[..], &["--format", "tsv"]].concat());
+    assert_eq!(read(&dir, "t.txt"), tsv);
+    dir.ok(&[&other[..], &["--format=csv", "--overwrite"]].concat());
+    assert!(read(&dir, "t.txt").contains("n1,\"«,»\",1"));
+    for wrong in [
+        &["stats", "export", "c", "u"][..],
+        &["stats", "export", "c", "u.csv", "--format", "xlsx"],
+        &["stats", "export", "c", "u.tsv", "--delimiter", "semicolon"],
+        &["stats", "export", "c", "u.tsv", "--delimiter", "comma"],
+    ] {
+        dir.fails(2, wrong);
+    }
 }

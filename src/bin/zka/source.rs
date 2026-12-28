@@ -136,9 +136,8 @@ impl Source {
             Data::Corpus(profile) => profile.configuration().families.clone(),
             Data::Composite(composite) => {
                 let members = composite.members().iter();
-                let counted = members.flat_map(|member| {
-                    &member.component().profile.configuration().families
-                });
+                let counted =
+                    members.flat_map(|member| &member.component().profile.configuration().families);
                 let counted: BTreeSet<Family> = counted.copied().collect();
                 counted
                     .into_iter()

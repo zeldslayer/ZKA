@@ -22,13 +22,9 @@ pub fn export(
     lang: Lang,
 ) -> Result<(), Failure> {
     let mut query = Query::read(args, "share", lang)?;
-    let delimiter = match args.text("--delimiter", lang)? {
-        None | Some("comma") => ',',
-        Some("semicolon") => ';',
-        Some(_) => return Err(text::invalid("--delimiter", lang)),
-    };
+    let kind = Kind::read(file, args, lang)?;
     // Con `;`, para un Excel de coma decimal.
-    query.format.separator = if delimiter == ';' { ',' } else { '.' };
+    query.format.separator = if kind == Kind::Csv(';') { ',' } else { '.' };
     let source = Source::load(project, target)?;
     let families = match args.value("--family") {
         Some(_) => vec![query.family],
@@ -44,7 +40,7 @@ pub fn export(
             "share_percent",
             "per_100_graphemes",
         ];
-        record(out, delimiter, header)?;
+        record(out, kind, header)?;
         for family in &families {
             query.family = *family;
             let distribution = source.distribution(*family, lang)?;
@@ -52,7 +48,7 @@ pub fn export(
             for (pattern, raw) in matching(&query, &distribution) {
                 let pattern = format!("«{}»", table::plain(pattern));
                 let [count, windows, share, per] = figures(&distribution, raw, query.format);
-                record(out, delimiter, [&name, &pattern, &count, &windows, &share, &per])?;
+                record(out, kind, [&name, &pattern, &count, &windows, &share, &per])?;
             }
         }
         Ok(())
@@ -61,17 +57,62 @@ pub fn export(
     Ok(())
 }
 
-/// Una línea, con comillas donde las pide RFC 4180.
-fn record<const N: usize>(
-    out: &mut impl Write,
-    delimiter: char,
-    fields: [&str; N],
-) -> io::Result<()> {
+/// Qué se escribe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Separado por ese carácter, `,` o `;`.
+    Csv(char),
+    Tsv,
+}
+
+impl Kind {
+    /// El de `--format` o, si no se da, el de la extensión; y con `--delimiter`,
+    /// que solo es del CSV.
+    fn read(file: &Path, args: &Args, lang: Lang) -> Result<Self, Failure> {
+        let extension = file.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let name = match args.text("--format", lang)? {
+            Some(name) => name.to_owned(),
+            None => extension.to_ascii_lowercase(),
+        };
+        let delimiter = match args.text("--delimiter", lang)? {
+            None => None,
+            Some("comma") => Some(','),
+            Some("semicolon") => Some(';'),
+            Some(_) => return Err(text::invalid("--delimiter", lang)),
+        };
+        let kind = match name.as_str() {
+            "csv" => Self::Csv(delimiter.unwrap_or(',')),
+            "tsv" => Self::Tsv,
+            _ if args.flag("--format") => return Err(text::invalid("--format", lang)),
+            _ => {
+                return Err(Failure::usage(lang.pick(
+                    "no se sabe qué formato es por la extensión; indica --format csv|tsv",
+                    "the extension does not tell the format; use --format csv|tsv",
+                )))
+            }
+        };
+        if delimiter.is_some() && !matches!(kind, Self::Csv(_)) {
+            return Err(Failure::usage(lang.pick(
+                "--delimiter solo vale para CSV",
+                "--delimiter is only for CSV",
+            )));
+        }
+        Ok(kind)
+    }
+}
+
+/// Una línea; en CSV, con comillas donde las pide RFC 4180. TSV no tiene.
+fn record<const N: usize>(out: &mut impl Write, kind: Kind, fields: [&str; N]) -> io::Result<()> {
+    let delimiter = match kind {
+        Kind::Csv(delimiter) => delimiter,
+        Kind::Tsv => '\t',
+    };
     for (at, field) in fields.into_iter().enumerate() {
         if at > 0 {
             write!(out, "{delimiter}")?;
         }
-        if field.contains([delimiter, '"', '\r', '\n']) {
+        let quoted = matches!(kind, Kind::Csv(_)) && field.contains([delimiter, '"', '\r', '\n']);
+        if quoted {
             write!(out, "\"{}\"", field.replace('"', "\"\""))?;
         } else {
             out.write_all(field.as_bytes())?;
