@@ -8,6 +8,13 @@ use std::path::PathBuf;
 #[cfg(windows)]
 const MOTOR: &str = "motor";
 
+/// Sin conexiones propias del motor: las tres primeras desactivaciones son las
+/// que Tauri pone solo; la última regla impide encontrar cualquier servidor.
+pub const OPCIONES: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+    --disable-background-networking --disable-component-update --disable-domain-reliability \
+    --disable-sync --no-pings \
+    --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE tauri.localhost, EXCLUDE ipc.localhost\"";
+
 fn carpeta() -> PathBuf {
     let programa = std::env::current_exe().expect("el programa tiene ruta");
     programa.parent().expect("y carpeta").to_path_buf()

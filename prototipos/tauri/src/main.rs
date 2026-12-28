@@ -199,6 +199,7 @@ fn main() {
             WebviewWindowBuilder::new(app, "principal", WebviewUrl::default())
                 .title("ZKA · prototipo Tauri")
                 .inner_size(1280.0, 720.0)
+                .additional_browser_args(motor::OPCIONES)
                 .data_directory(datos)
                 .build()?;
             app.get_webview_window("principal")

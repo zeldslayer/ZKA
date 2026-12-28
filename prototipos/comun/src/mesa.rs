@@ -530,9 +530,10 @@ impl Mesa {
         let capa = (self.capa == Capa::Numeros).then_some(NUMEROS);
         let (hoja, cuentas) = self.hoja_mut();
         let mut nuevo = hoja.teclado.clone();
-        nuevo
-            .swap_layer(a, b, capa)
-            .map_err(|e| format!("no se pueden intercambiar {a} y {b}: {e:?}"))?;
+        nuevo.swap_layer(a, b, capa).map_err(|_| {
+            "Ese cambio no vale: una tecla de función, como Mayús, ocupa la tecla entera."
+                .to_owned()
+        })?;
         hoja.cambiar(nuevo, cuentas);
         Ok(())
     }
