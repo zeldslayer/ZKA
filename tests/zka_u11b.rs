@@ -366,3 +366,63 @@ fn a_share_below_one_hundred_is_never_written_as_one_hundred() {
     assert!(row("compose:m", "0", "Grafemas escritos").ends_with("|>99 %"));
     assert!(row("d", "0", "Grafemas escritos").ends_with("|100 %"));
 }
+
+#[test]
+fn a_kle_export_says_only_what_it_will_lose() {
+    let dir = with("iso", "perdidas");
+    let warned = |arguments: &[&str]| {
+        let arguments = [&["keyboard", "export"][..], arguments, &["--overwrite"]].concat();
+        let output = dir.run(&arguments);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        stderr(&output)
+    };
+    let line = |text: &str, about: &str| -> String {
+        let found = text.lines().find(|line| line.contains(about));
+        found
+            .unwrap_or_else(|| panic!("{about}: {text}"))
+            .to_owned()
+    };
+    // De fábrica, un ISO español solo pierde las teclas muertas.
+    let said = warned(&["k.json", "o.json"]);
+    assert!(
+        line(&said, "teclas muertas").ends_with(": E04 D11 C11"),
+        "{said}"
+    );
+    for absent in ["capa", "anulad", "pareja"] {
+        assert!(!said.contains(absent), "{absent}: {said}");
+    }
+    // Sin nada que perder, solo lo de los dedos.
+    let us = Dir::new("sin-perdidas");
+    us.ok(&["keyboard", "new", "k.json", "--preset", "ansi"]);
+    let output = us.run(&["keyboard", "export", "k.json", "o.json"]);
+    assert_eq!(stderr(&output).lines().count(), 1, "{}", stderr(&output));
+    for arguments in [
+        &["set", "k.json", "C01", "--clear", "--level", "shift"][..],
+        &["set", "k.json", "A03", "x", "--level", "altgr"],
+        &["set", "k.json", "A01", "--hold-layer", "f"],
+        &["set", "k.json", "D01", "1", "--layer", "f"],
+        &["set", "k.json", "D02", "--dead", "~", "--layer", "f"],
+    ] {
+        dir.ok(&[&["keyboard"][..], arguments].concat());
+    }
+    let said = warned(&["k.json", "o.json"]);
+    assert!(line(&said, "anuladas").ends_with(": C01"), "{said}");
+    assert!(line(&said, "sin pareja").ends_with(": A03"), "{said}");
+    assert!(line(&said, "activa").ends_with(": A01"), "{said}");
+    assert!(line(&said, "no caben").ends_with(": f"), "{said}");
+    assert!(
+        line(&said, "teclas muertas").ends_with(": E04 D11 C11"),
+        "{said}"
+    );
+    // De una capa, lo de esa capa.
+    let said = warned(&["k.json", "o.json", "--layer", "f"]);
+    assert!(line(&said, "teclas muertas").ends_with(": D02"), "{said}");
+    assert!(
+        !said.contains("anuladas") && !said.contains("activa"),
+        "{said}"
+    );
+    let english = dir.run(&["--lang", "en", "keyboard", "export", "k.json", "en.json"]);
+    assert_english(&stderr(&english));
+    // Un SVG no avisa de nada de esto.
+    assert_eq!(warned(&["k.json", "o.svg"]), "");
+}

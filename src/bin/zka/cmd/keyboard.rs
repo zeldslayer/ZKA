@@ -267,8 +267,36 @@ fn export(
             );
             note(&format!("{what}: {}", keyboard.layers().join(" ")));
         }
+        for (loss, keys) in kle::losses(&keyboard, layer) {
+            let what = lost(loss, lang);
+            note(&format!("{what}: {}", keys.join(" ")));
+        }
     }
     Ok(())
+}
+
+/// Lo que KLE no conserva, en claro.
+fn lost(loss: kle::Loss, lang: Lang) -> &'static str {
+    let [es, en] = match loss {
+        kle::Loss::DeadKeys => [
+            "aviso: KLE no conserva las teclas muertas, que vuelven como letras",
+            "warning: KLE does not keep dead keys, which come back as characters",
+        ],
+        kle::Loss::LayerKeys => [
+            "aviso: KLE no conserva qué tecla activa cada capa; vuelve como rótulo en",
+            "warning: KLE does not keep which key activates a layer; it comes back as a \
+             label on",
+        ],
+        kle::Loss::SilencedCapitals => [
+            "aviso: KLE no conserva las mayúsculas anuladas",
+            "warning: KLE does not keep silenced capitals",
+        ],
+        kle::Loss::UnpairedLevels => [
+            "aviso: KLE no conserva los niveles sin pareja (algo solo y con Shift)",
+            "warning: KLE does not keep levels without a pair (something alone and with Shift)",
+        ],
+    };
+    lang.pick(es, en)
 }
 
 fn finger(

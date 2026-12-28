@@ -507,6 +507,64 @@ fn item(
     items
 }
 
+/// Algo del teclado que no vuelve al leer lo exportado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loss {
+    /// Una tecla muerta vuelve como letra.
+    DeadKeys,
+    /// La tecla que activa una capa vuelve como rótulo.
+    LayerKeys,
+    /// Una mayúscula anulada vuelve a escribirse.
+    SilencedCapitals,
+    /// Los niveles solo se reconocen con algo en `plain` y en `shift`.
+    UnpairedLevels,
+}
+
+/// Lo que se perderá al exportar la base (`None`) o una capa, con las teclas
+/// afectadas; solo lo que haya.
+pub fn losses<'a>(keyboard: &'a Keyboard, layer: Option<&str>) -> Vec<(Loss, Vec<&'a str>)> {
+    let slot = |level| Slot { layer, level };
+    let dead = |id: &str| {
+        let mut levels = Level::ALL.into_iter();
+        levels.any(|level| matches!(keyboard.explicit(id, slot(level)), Some(Legend::Dead(_))))
+    };
+    let holds_layer = |id: &str| {
+        let plain = keyboard.explicit(id, slot(Level::Plain));
+        matches!(plain, Some(Legend::Function(Function::Layer(_))))
+    };
+    let silenced = |id: &str| {
+        let pairs = [
+            (Level::Plain, Level::Shift),
+            (Level::AltGr, Level::ShiftAltGr),
+        ];
+        pairs.into_iter().any(|(below, above)| {
+            let has_capital = matches!(keyboard.explicit(id, slot(below)),
+                Some(Legend::Text(text)) if capital(text).is_some());
+            has_capital && keyboard.is_silenced(id, slot(above))
+        })
+    };
+    let unpaired = |id: &str| {
+        let more = [Level::Shift, Level::AltGr, Level::ShiftAltGr];
+        let mut more = more.into_iter();
+        let paired = keyboard.explicit(id, slot(Level::Plain)).is_some()
+            && keyboard.effective(id, slot(Level::Shift)).is_some();
+        !paired && more.any(|level| keyboard.explicit(id, slot(level)).is_some())
+    };
+    let keys = |lost: &dyn Fn(&str) -> bool| -> Vec<&'a str> {
+        let ids = keyboard.keys().iter().map(|key| key.id.as_str());
+        ids.filter(|id| lost(id)).collect()
+    };
+    [
+        (Loss::DeadKeys, keys(&dead)),
+        (Loss::LayerKeys, keys(&holds_layer)),
+        (Loss::SilencedCapitals, keys(&silenced)),
+        (Loss::UnpairedLevels, keys(&unpaired)),
+    ]
+    .into_iter()
+    .filter(|(_, keys)| !keys.is_empty())
+    .collect()
+}
+
 /// El teclado como lo abre KLE, con su nombre en los metadatos. Primero las
 /// teclas sin girar, por filas; cada tecla girada va en su fila, con el origen
 /// del giro en su centro. No lleva dedos, reposos, pulgar compartido ni capas.
