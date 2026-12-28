@@ -29,14 +29,19 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 y U11 e
 
 ## U12
 
-**Autorizada (Q104). Preguntado y sin respuesta:**
+**Autorizada (Q104). Decidido: Q106 a Q108** (`APROBACIONES.md`). El propietario prefiere Tauri (Q105).
 
-- **Q105.** Candidato Rust frente a Tauri + React: egui (la norma deja elegir entre egui, iced y Slint). Slint tiene licencia propia y la de ZKA no está decidida (TP-013).
-- **Q106.** Orden de criterios para elegir: que funcione sin instalar nada, edición cómoda, legibilidad, tablas fluidas, y al final tamaño y memoria.
-- **Q107.** Una sola pantalla, igual en los dos, con las tareas de ARCHITECTURE: teclado, arrastre, capas, métricas al momento, tabla de 100.000 filas, zoom y giro, y una tarea larga con progreso.
-- **Q108.** Prueba en los dos equipos del propietario; en el de Windows 10, sin red. No sustituye a un Windows 10 limpio.
+**Preguntado y sin respuesta:**
 
-**Averiguado el 2026-12-28:** eframe 0.38.1, iced 0.14.0, slint 1.19.1 y tauri 2.13.1. El paquete de WebView2 para x64 ronda los 284 MB en el catálogo de Microsoft; el tamaño real de la versión fija se mide en el prototipo. Desde este entorno se puede compilar para Windows en GitHub, pero no usar la ventana: la fluidez y el arrastre los juzga el propietario.
+- **Q109.** Mantener los dos prototipos, Tauri + React y egui, como pide D-101. La alternativa es hacer solo Tauri y recurrir a egui si no pasa el primer criterio de Q106.
+- **Q110.** Licencia Apache-2.0 con archivo `NOTICE` a nombre de «zeldslayer». Cierra la parte de licencia de TP-013.
+
+**Averiguado el 2026-12-28:**
+
+- Versiones: eframe 0.38.1, iced 0.14.0, slint 1.19.1 y tauri 2.13.1. Tauri y egui son MIT o Apache-2.0; iced, MIT; Slint, GPL, gratuita con atribución propia o de pago.
+- WebView2 de versión fija: más de 250 MB, según Microsoft. En Windows 10, desde la versión 120 y sin empaquetar como MSIX, hay que dar permisos a su carpeta con `icacls`: el prototipo debe hacerlo solo y sin administrador. No funciona desde una carpeta de red. Fuente: learn.microsoft.com, «Distribute your app and the WebView2 Runtime».
+- WebView2 no es software libre y tiene condiciones propias, que no se han leído: hacerlo antes de repartir nada con él.
+- Desde este entorno se compila para Windows en GitHub, pero no se usa la ventana: la comodidad la juzga el propietario.
 
 ## Decisiones que esperan a su unidad
 

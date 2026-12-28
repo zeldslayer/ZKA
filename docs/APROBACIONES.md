@@ -62,3 +62,7 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q102 | 2026-12-28 | «Sí» | Confirma el alcance de U11. Se puede escribir el encargo |
 | Q103 | 2026-12-28 | «Si» y «Probé el exe, y si fusiona correctamente» | U11 aceptada tras probar el ejecutable, en el commit 0f97506 y con los límites de `U11.md`; desde aquí Q42 protege su código. Autoriza la fusión a `main` |
 | Q104 | 2026-12-28 | «Si» | Autoriza U12: dos prototipos de ventana desechables y ADR 0025 |
+| Q105 | 2026-12-28 | «puede ser Tauri? comparar con las otras. Sobre la licencia, quiero una que sea libre pero con atribucion» | Prefiere Tauri, sin descartar el resto: pide la comparación. Tauri ya era uno de los dos prototipos; si se hace también el de Rust se pregunta en Q109. Licencia de ZKA: libre y con atribución; cuál se pregunta en Q110 |
+| Q106 | 2026-12-28 | «Sí» | Criterios para elegir, por orden: funciona al extraer el ZIP, sin instalar nada ni internet (si falla, descartado); mover teclas es cómodo; se lee bien, también ampliado; tablas grandes fluidas; tamaño y memoria |
+| Q107 | 2026-12-28 | «Si» | Una sola pantalla, igual en los prototipos: ISO y ErgoDox con zoom y giro, arrastrar para intercambiar y deshacer, niveles y capas, SFB y carga por dedo tras cada movimiento, tabla de 100.000 filas con búsqueda y orden, tarea larga con progreso y cancelar. Textos inventados; no guardan nada en los proyectos |
+| Q108 | 2026-12-28 | «Si» | El propietario los prueba en sus dos equipos; el de Windows 10, sin internet. No sustituye a un Windows 10 limpio |
