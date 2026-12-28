@@ -11,6 +11,12 @@ use super::{is_text, Geometry, Key, Keyboard, Legend, ReadError, ReadProblem};
 pub struct Imported {
     /// Sin dedos, reposos, `stagger` ni `split`.
     pub keyboard: Keyboard,
+    /// Adornos, que no son teclas.
+    pub decals: usize,
+    /// Teclas fantasma, que no son teclas.
+    pub ghosts: usize,
+    /// Leyendas que no quedan, o que quedan recortadas.
+    pub lost: usize,
 }
 
 /// Lo que el editor arrastra de una tecla a otra.
@@ -24,6 +30,10 @@ struct State {
     angle: f64,
     /// Origen del giro.
     origin: (f64, f64),
+    /// Alineación de las leyendas.
+    alignment: usize,
+    decal: bool,
+    ghost: bool,
 }
 
 /// A seis decimales y sin cero con signo.
@@ -41,6 +51,9 @@ impl State {
             second: [0.0; 4],
             angle: 0.0,
             origin: (0.0, 0.0),
+            alignment: 4,
+            decal: false,
+            ghost: false,
         }
     }
 
@@ -74,6 +87,19 @@ impl State {
         for (at, name) in ["x2", "y2", "w2", "h2"].into_iter().enumerate() {
             if let Some(value) = given(name)? {
                 self.second[at] = value;
+            }
+        }
+        if let Some(alignment) = number("a")? {
+            let found = (0..ALIGNMENTS.len()).find(|at| *at as f64 == alignment);
+            let place = format!("{place}.a");
+            self.alignment = found.ok_or_else(|| invalid(&place, ReadProblem::Value))?;
+        }
+        for (name, value) in fields {
+            let flag = || value.boolean(&format!("{place}.{name}"));
+            match name.as_str() {
+                "d" => self.decal = flag()?,
+                "g" => self.ghost = flag()?,
+                _ => {}
             }
         }
         Ok(())
@@ -112,6 +138,7 @@ impl State {
         self.x += self.w;
         (self.w, self.h) = (1.0, 1.0);
         self.second = [0.0; 4];
+        self.decal = false;
     }
 }
 
@@ -139,21 +166,75 @@ fn rows(text: &str) -> Result<(Option<String>, Vec<Value>), ReadError> {
     Ok((name, values))
 }
 
-/// Lo que se ve en la tecla.
-fn legend(written: &str) -> Option<Legend> {
-    let parts: Vec<&str> = written.split('\n').collect();
-    let mut chosen = *parts.first()?;
-    if let Some(lower) = parts.get(1).filter(|lower| !lower.is_empty()) {
-        chosen = lower;
+/// Dónde pone el editor cada trozo de la leyenda, según la alineación: 0 a 8
+/// son la cara, de arriba a la izquierda a abajo a la derecha; 9 a 11, el
+/// frente; -1 no se ve. Es la tabla `labelMap` de `serial.js`.
+#[rustfmt::skip]
+const ALIGNMENTS: [[i8; 12]; 8] = [
+    [0, 6, 2, 8, 9, 11, 3, 5, 1, 4, 7, 10],
+    [1, 7, -1, -1, 9, 11, 4, -1, -1, -1, -1, 10],
+    [3, -1, 5, -1, 9, 11, -1, -1, 4, -1, -1, 10],
+    [4, -1, -1, -1, 9, 11, -1, -1, -1, -1, -1, 10],
+    [0, 6, 2, 8, 10, -1, 3, 5, 1, 4, 7, -1],
+    [1, 7, -1, -1, 10, -1, 4, -1, -1, -1, -1, -1],
+    [3, -1, 5, -1, 10, -1, -1, -1, 4, -1, -1, -1],
+    [4, -1, -1, -1, 10, -1, -1, -1, -1, -1, -1, -1],
+];
+
+/// Un grafema que se escribe: no es una flecha, un símbolo técnico ni de uso
+/// privado.
+fn written_by_a_key(text: &str) -> bool {
+    let symbol = |c: char| {
+        matches!(c, '\u{2190}'..='\u{21ff}' | '\u{2300}'..='\u{23ff}'
+            | '\u{2b00}'..='\u{2bff}' | '\u{e000}'..='\u{f8ff}')
+    };
+    is_text(text) && !text.chars().any(symbol)
+}
+
+/// Lo que se ve en la tecla y cuántas de sus leyendas no quedan.
+fn legend(written: &str, alignment: usize) -> (Option<Legend>, usize) {
+    // Por posición; la de delante no se conserva.
+    let mut face: [Option<&str>; 9] = [None; 9];
+    let mut all = 0;
+    for (at, part) in written.split('\n').enumerate() {
+        if part.is_empty() {
+            continue;
+        }
+        all += 1;
+        let place = ALIGNMENTS[alignment].get(at).copied().unwrap_or(-1);
+        if let Some(slot) = usize::try_from(place).ok().and_then(|p| face.get_mut(p)) {
+            *slot = Some(part);
+        }
     }
-    if chosen.is_empty() {
-        return None;
-    }
-    let chosen: String = chosen.nfc().collect();
-    if is_text(&chosen) {
-        return Some(Legend::Text(chosen.to_lowercase()));
-    }
-    Some(Legend::Label(chosen))
+    let shown: Vec<&str> = face.into_iter().flatten().collect();
+    let pair = [(0, 6), (1, 7)]
+        .into_iter()
+        .find_map(|(upper, lower)| face[upper].and(face[lower]));
+    let (chosen, mut kept) = match pair {
+        Some(lower) => (lower.to_owned(), 1),
+        None => (shown.join(" "), shown.len()),
+    };
+    // Los controles, como tabuladores, no caben en una leyenda.
+    let chosen: String = chosen
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .nfc()
+        .collect();
+    let found = if chosen.is_empty() {
+        None
+    } else if (pair.is_some() || kept == 1) && written_by_a_key(&chosen) {
+        let lower: String = chosen.to_lowercase().nfc().collect();
+        let lowered = if is_text(&lower) { lower } else { chosen };
+        Some(Legend::Text(lowered))
+    } else {
+        let short: String = chosen.chars().take(40).collect();
+        // Una recortada tampoco se conserva.
+        if short != chosen {
+            kept -= 1;
+        }
+        Some(Legend::Label(short))
+    };
+    (found, all - kept)
 }
 
 /// Lee un archivo de KLE de 4 MiB y 1000 teclas como mucho: JSON o los datos
@@ -164,6 +245,7 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
     let mut state = State::new();
     let mut keys = Vec::new();
     let mut legends = Vec::new();
+    let (mut decals, mut ghosts, mut lost) = (0, 0, 0);
     for (row, items) in rows.into_iter().enumerate() {
         let place = format!("[{row}]");
         for (at, item) in items.list(&place)?.into_iter().enumerate() {
@@ -172,11 +254,19 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
                 Value::Object(fields) => state.apply(&fields, &place)?,
                 item => {
                     let written = item.text(&place)?;
-                    let id = format!("K{:03}", keys.len() + 1);
-                    if let Some(legend) = legend(&written) {
-                        legends.push((id.clone(), legend));
+                    if state.decal {
+                        decals += 1;
+                    } else if state.ghost {
+                        ghosts += 1;
+                    } else {
+                        let id = format!("K{:03}", keys.len() + 1);
+                        let (legend, dropped) = legend(&written, state.alignment);
+                        lost += dropped;
+                        if let Some(legend) = legend {
+                            legends.push((id.clone(), legend));
+                        }
+                        keys.push(state.key(id));
                     }
-                    keys.push(state.key(id));
                     state.advance();
                 }
             }
@@ -198,5 +288,10 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
     for (id, legend) in legends {
         keyboard.set_legend(&id, Some(legend)).map_err(model)?;
     }
-    Ok(Imported { keyboard })
+    Ok(Imported {
+        keyboard,
+        decals,
+        ghosts,
+        lost,
+    })
 }

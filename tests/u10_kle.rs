@@ -75,3 +75,63 @@ fn the_raw_data_of_the_web_is_read_with_its_second_rectangle() {
     let given = kle::import(br#"[{"name":"suyo"},["a"]]"#, Some("otro")).unwrap();
     assert_eq!(given.keyboard.name(), "otro");
 }
+
+/// La leyenda que queda de una sola tecla y cuántas no se conservan.
+fn legend(written: &str, alignment: u8) -> (String, usize) {
+    let written = written.replace('"', "\\\"").replace('\n', "\\n");
+    let found = import(&format!(r#"[[{{"a":{alignment}}},"{written}"]]"#));
+    (worn(&found.keyboard).remove(0), found.lost)
+}
+
+#[test]
+fn the_legend_of_a_key_is_chosen_by_where_the_editor_shows_it() {
+    // Con la alineación 4: 0 arriba a la izquierda, 1 abajo a la izquierda,
+    // 2 arriba a la derecha, 3 abajo a la derecha, 4 delante, 8 arriba al
+    // centro y 10 abajo al centro.
+    for (written, alignment, expected, lost) in [
+        // Superior e inferior, a la izquierda o al centro: vale la inferior.
+        ("!\n1", 4, "1", 1),
+        ("\n\n\n\n\n\n\n\n+\n\n*", 4, "*", 1),
+        ("!\n1\n\"", 4, "1", 2),
+        // Una sola, esté donde esté.
+        ("\n\n\nX", 4, "x", 0),
+        ("Ñ", 7, "ñ", 0),
+        // Varias sin pareja: un rótulo con todas, en el orden en que se ven.
+        ("A\n\n€", 4, "[A €]", 0),
+        ("a\n\n\nb", 4, "[a b]", 0),
+        // Lo de delante no cuenta.
+        ("\n\n\n\nfront", 4, "-", 1),
+        ("x\n\n\n\nfront", 4, "x", 1),
+        // Lo que no es un solo grafema, las flechas, los símbolos técnicos y
+        // los de uso privado son rótulos.
+        ("F1", 4, "[F1]", 0),
+        ("←", 4, "[←]", 0),
+        ("⌘", 4, "[⌘]", 0),
+        ("⬆", 4, "[⬆]", 0),
+        ("\u{f8ff}", 4, "[\u{f8ff}]", 0),
+        ("é", 4, "é", 0),
+        ("e\u{301}", 4, "é", 0),
+        ("", 4, "-", 0),
+    ] {
+        let found = legend(written, alignment);
+        assert_eq!(found, (expected.to_owned(), lost), "{written:?}");
+    }
+    let long = "x".repeat(45);
+    assert_eq!(legend(&long, 4), (format!("[{}]", "x".repeat(40)), 1));
+    // `a` dura hasta que se cambia: con la 7, el segundo trozo no se ve.
+    let found = import(r#"[[{"a":7},"a"],["\nb"]]"#);
+    assert_eq!(
+        (worn(&found.keyboard), found.lost),
+        (vec!["a".into(), "-".into()], 1)
+    );
+}
+
+#[test]
+fn decals_and_ghosts_are_counted_and_are_not_keys() {
+    let found = import(r#"[[{"d":true},"nota","a",{"g":true},"b"],["c",{"g":false},"d"]]"#);
+    assert_eq!(worn(&found.keyboard), ["a", "d"]);
+    assert_eq!((found.decals, found.ghosts), (1, 2));
+    // Ocupan su sitio.
+    close(&found.keyboard.keys()[0], 1.5, 0.5);
+    close(&found.keyboard.keys()[1], 1.5, 1.5);
+}
