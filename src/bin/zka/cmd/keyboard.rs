@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::keyboard::{
@@ -15,11 +15,17 @@ use crate::args::Args;
 use crate::cmd::{unicode, unknown};
 use crate::fail::{Failure, CONFLICT, INVALID, MISSING, USAGE};
 use crate::output::{self, Destination};
+use crate::project::Project;
 use crate::table;
 use crate::text::{self, Lang};
 use crate::{confirm, note};
 
+/// Lo que empieza así es una base de SQLite, como cualquier proyecto.
+const SQLITE: &[u8] = b"SQLite format 3\0";
+
 pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
+    // No se usa, pero nunca se escribe encima de él, exista o no.
+    let keep = Project::locate(args, lang)?.path;
     let words = args.positionals();
     let word = words.get(1).and_then(|word| word.to_str()).unwrap_or("");
     match (word, &words[words.len().min(2)..]) {
@@ -38,7 +44,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
                 ],
                 lang,
             )?;
-            new(Path::new(file), args, lang)
+            new(Path::new(file), &keep, args, lang)
         }
         ("show", [file]) => {
             args.allow(&[], lang)?;
@@ -47,31 +53,33 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
         ("set", [file, key, text @ ..]) if text.len() <= 1 => {
             args.allow(&["--clear", "--label"], lang)?;
             let text = text.first().map(|text| unicode(text, lang)).transpose()?;
-            set(Path::new(file), unicode(key, lang)?, text, args, lang)
+            let file = protect(Path::new(file), &keep, lang)?;
+            set(file, &keep, unicode(key, lang)?, text, args, lang)
         }
         ("swap", [file, one, other]) => {
             args.allow(&[], lang)?;
             let keys = (unicode(one, lang)?, unicode(other, lang)?);
-            swap(Path::new(file), keys, lang)
+            swap(protect(Path::new(file), &keep, lang)?, &keep, keys, lang)
         }
         ("finger", [file, key, code @ ..]) if code.len() <= 1 => {
             args.allow(&["--clear", "--rest", "--shared-thumb"], lang)?;
             let code = code.first().map(|code| unicode(code, lang)).transpose()?;
-            finger(Path::new(file), unicode(key, lang)?, code, args, lang)
+            let file = protect(Path::new(file), &keep, lang)?;
+            finger(file, &keep, unicode(key, lang)?, code, args, lang)
         }
         ("import", [source, file]) => {
             args.allow(&["--name", "--overwrite"], lang)?;
-            import(Path::new(source), Path::new(file), args, lang)
+            import(Path::new(source), Path::new(file), &keep, args, lang)
         }
         ("export", [file, destination]) => {
             args.allow(&["--format", "--overwrite", "--with-fingers"], lang)?;
-            export(Path::new(file), Path::new(destination), args, lang)
+            export(Path::new(file), Path::new(destination), &keep, args, lang)
         }
         _ => Err(unknown(lang)),
     }
 }
 
-fn import(source: &Path, file: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
+fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
     let name = args.text("--name", lang)?;
     let read = kle::import(&bytes(source)?, None).map_err(|error| Failure::Keyboard {
         path: source.to_owned(),
@@ -83,7 +91,7 @@ fn import(source: &Path, file: &Path, args: &Args, lang: Lang) -> Result<(), Fai
             .rename(name)
             .map_err(|error| refused(error, lang))?;
     }
-    save(&keyboard, file, args.flag("--overwrite"), lang)?;
+    save(&keyboard, file, args.flag("--overwrite"), keep, lang)?;
     let worn = |text: bool| {
         let legends = keyboard.keys().iter().map(|key| keyboard.legend(&key.id));
         legends
@@ -165,7 +173,13 @@ impl Kind {
     }
 }
 
-fn export(file: &Path, destination: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
+fn export(
+    file: &Path,
+    destination: &Path,
+    keep: &Path,
+    args: &Args,
+    lang: Lang,
+) -> Result<(), Failure> {
     let kind = Kind::read(destination, args, lang)?;
     let with_fingers = args.flag("--with-fingers");
     if with_fingers && kind != Kind::Svg {
@@ -183,6 +197,7 @@ fn export(file: &Path, destination: &Path, args: &Args, lang: Lang) -> Result<()
         );
         Failure::new(CONFLICT, format!("{what}: {}", destination.display()))
     })?;
+    protect(destination, keep, lang)?;
     let written = match kind {
         Kind::Kle => kle::export(&keyboard),
         Kind::Svg => svg::draw(&keyboard, with_fingers),
@@ -190,7 +205,7 @@ fn export(file: &Path, destination: &Path, args: &Args, lang: Lang) -> Result<()
     let target = Destination {
         path: destination,
         overwrite: args.flag("--overwrite"),
-        keep: None,
+        keep: Some(keep),
     };
     output::write(target, lang, |out| Ok(out.write_all(written.as_bytes())?))?;
     let what = lang.pick("exportado", "exported");
@@ -206,6 +221,7 @@ fn export(file: &Path, destination: &Path, args: &Args, lang: Lang) -> Result<()
 
 fn finger(
     file: &Path,
+    keep: &Path,
     key: &str,
     code: Option<&str>,
     args: &Args,
@@ -240,7 +256,7 @@ fn finger(
     let id = key_of(&keyboard, key, lang)?;
     let withdrawn =
         give(&mut keyboard, &id, chosen, rest, shared).map_err(|error| refused(error, lang))?;
-    rewrite(&keyboard, file, lang)?;
+    rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("cambiado", "changed");
     let now = chosen.map_or("·", Finger::code);
     confirm(&format!("{what}: {id} {now}"), lang);
@@ -285,14 +301,14 @@ fn give(
     Ok(withdrawn)
 }
 
-fn swap(file: &Path, (one, other): (&str, &str), lang: Lang) -> Result<(), Failure> {
+fn swap(file: &Path, keep: &Path, (one, other): (&str, &str), lang: Lang) -> Result<(), Failure> {
     let mut keyboard = load(file)?;
     let one = key_of(&keyboard, one, lang)?;
     let other = key_of(&keyboard, other, lang)?;
     keyboard
         .swap(&one, &other)
         .map_err(|error| refused(error, lang))?;
-    rewrite(&keyboard, file, lang)?;
+    rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("intercambiado", "swapped");
     let (first, second) = (worn(&keyboard, &one), worn(&keyboard, &other));
     confirm(&format!("{what}: {one} {first}, {other} {second}"), lang);
@@ -333,11 +349,11 @@ fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<String, Fail
 
 /// Vuelve a escribir el archivo leído, con sus permisos; a través de un enlace,
 /// el archivo al que lleva.
-fn rewrite(keyboard: &Keyboard, file: &Path, lang: Lang) -> Result<(), Failure> {
+fn rewrite(keyboard: &Keyboard, file: &Path, keep: &Path, lang: Lang) -> Result<(), Failure> {
     let followed = file
         .canonicalize()
         .map_err(|error| Failure::read(file, error))?;
-    save(keyboard, &followed, true, lang)
+    save(keyboard, &followed, true, keep, lang)
 }
 
 /// Lo que se escribe como `TEXTO`: tal cual, o un punto de código `U+00F1`.
@@ -355,7 +371,14 @@ fn typed(written: &str, lang: Lang) -> Result<String, Failure> {
     Ok(std::iter::once(found).nfc().collect())
 }
 
-fn set(file: &Path, key: &str, text: Option<&str>, args: &Args, lang: Lang) -> Result<(), Failure> {
+fn set(
+    file: &Path,
+    keep: &Path,
+    key: &str,
+    text: Option<&str>,
+    args: &Args,
+    lang: Lang,
+) -> Result<(), Failure> {
     let label = args.text("--label", lang)?;
     let clear = args.flag("--clear");
     let legend = match (text, label, clear) {
@@ -374,10 +397,55 @@ fn set(file: &Path, key: &str, text: Option<&str>, args: &Args, lang: Lang) -> R
     keyboard
         .set_legend(&id, legend)
         .map_err(|error| refused(error, lang))?;
-    rewrite(&keyboard, file, lang)?;
+    rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("cambiado", "changed");
     confirm(&format!("{what}: {id} {}", worn(&keyboard, &id)), lang);
     Ok(())
+}
+
+/// La ruta entera, aunque el archivo no exista.
+fn whole(path: &Path) -> Option<PathBuf> {
+    let found = path.canonicalize().ok().or_else(|| {
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty());
+        let parent = parent.unwrap_or(Path::new(".")).canonicalize().ok()?;
+        Some(parent.join(path.file_name()?))
+    })?;
+    // Windows y macOS no distinguen mayúsculas en los nombres.
+    Some(match cfg!(any(windows, target_os = "macos")) {
+        true => PathBuf::from(found.as_os_str().to_ascii_lowercase()),
+        false => found,
+    })
+}
+
+/// Devuelve la ruta si se puede escribir en ella: no es el proyecto elegido ni
+/// un diario suyo, ni una base de SQLite.
+fn protect<'a>(path: &'a Path, keep: &Path, lang: Lang) -> Result<&'a Path, Failure> {
+    let refused = |es: &str, en: &str| {
+        let what = lang.pick(es, en);
+        Failure::new(CONFLICT, format!("{what}: {}", path.display()))
+    };
+    output::not_the_project(path, keep, lang)?;
+    if whole(path).is_some_and(|found| Some(found) == whole(keep)) {
+        return Err(refused(
+            "el destino es el proyecto",
+            "the destination is the project",
+        ));
+    }
+    // Solo de un archivo: leer de una tubería no acabaría.
+    if path.is_file() {
+        let mut head = Vec::new();
+        let read =
+            File::open(path).and_then(|file| file.take(SQLITE.len() as u64).read_to_end(&mut head));
+        if read.is_ok() && head == SQLITE {
+            return Err(refused(
+                "el destino es una base de SQLite, como un proyecto",
+                "the destination is an SQLite database, like a project",
+            ));
+        }
+    }
+    Ok(path)
 }
 
 /// Los bytes de un archivo, y uno de más si pasa de lo admitido.
@@ -461,7 +529,14 @@ fn choice<T>(
 }
 
 /// Escribe el teclado en su archivo.
-fn save(keyboard: &Keyboard, file: &Path, overwrite: bool, lang: Lang) -> Result<(), Failure> {
+fn save(
+    keyboard: &Keyboard,
+    file: &Path,
+    overwrite: bool,
+    keep: &Path,
+    lang: Lang,
+) -> Result<(), Failure> {
+    protect(file, keep, lang)?;
     let written = keyboard.to_json();
     // Lo que no se podría volver a leer no se escribe.
     if written.len() > MAX_BYTES {
@@ -474,7 +549,7 @@ fn save(keyboard: &Keyboard, file: &Path, overwrite: bool, lang: Lang) -> Result
     let destination = Destination {
         path: file,
         overwrite,
-        keep: None,
+        keep: Some(keep),
     };
     output::write(destination, lang, |out| {
         Ok(out.write_all(written.as_bytes())?)
@@ -490,7 +565,7 @@ fn shown(legend: &Legend) -> String {
     }
 }
 
-fn new(file: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
+fn new(file: &Path, keep: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
     let names: Vec<&str> = Preset::ALL.iter().map(|preset| preset.name()).collect();
     let names = names.join("|");
     let preset = choice(args, "--preset", Preset::from_name, &names, lang)?;
@@ -524,7 +599,7 @@ fn new(file: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
     if let Some(name) = args.text("--name", lang)? {
         built.rename(name).map_err(|error| refused(error, lang))?;
     }
-    save(&built, file, args.flag("--overwrite"), lang)?;
+    save(&built, file, args.flag("--overwrite"), keep, lang)?;
     let [what, keys, with] = lang.pick(
         ["creado", "teclas", "letras"],
         ["created", "keys", "letters"],

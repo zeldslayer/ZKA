@@ -627,3 +627,64 @@ fn a_keyboard_too_large_to_be_read_back_is_not_written() {
     );
     assert_english(&english);
 }
+
+/// Cada orden que escribe, con `destination` como archivo escrito.
+fn writers(destination: &str) -> [Vec<&str>; 6] {
+    [
+        vec!["new", destination, "--preset", "iso", "--overwrite"],
+        vec!["import", "k.kle", destination, "--overwrite"],
+        vec![
+            "export",
+            "k.json",
+            destination,
+            "--format",
+            "svg",
+            "--overwrite",
+        ],
+        vec!["set", destination, "C01", "x"],
+        vec!["swap", destination, "C01", "C02"],
+        vec!["finger", destination, "C01", "LR"],
+    ]
+}
+
+#[test]
+fn the_project_and_any_sqlite_database_are_never_replaced() {
+    let dir = iso("proyecto a salvo");
+    dir.write("k.kle", r#"[["a"]]"#);
+    dir.ok(&["project", "init"]);
+    dir.ok(&["--project", "otro.zka", "project", "init"]);
+    for database in [
+        "proyecto de prueba.zka",
+        "./proyecto de prueba.zka",
+        "otro.zka",
+    ] {
+        let before = std::fs::read(dir.path(database)).unwrap();
+        for order in writers(database) {
+            let arguments = [&["keyboard"][..], &order].concat();
+            contains(&dir.fails(6, &arguments), &[database]);
+            let english = [&["--lang", "en"][..], &arguments].concat();
+            assert_english(&dir.fails(6, &english).replace(database, ""));
+            assert_eq!(
+                std::fs::read(dir.path(database)).unwrap(),
+                before,
+                "{order:?}"
+            );
+        }
+    }
+    // El proyecto elegido no tiene que existir todavía.
+    for destination in ["nuevo.zka", "./nuevo.zka", "nuevo.zka-wal"] {
+        for order in writers(destination) {
+            let arguments = [&["--project", "nuevo.zka", "keyboard"][..], &order].concat();
+            contains(&dir.fails(6, &arguments), &[destination]);
+            assert!(!dir.path(destination).exists(), "{order:?}");
+        }
+    }
+    let output = dir
+        .command()
+        .env("ZKA_PROJECT", "de entorno.zka")
+        .args(["keyboard", "new", "de entorno.zka", "--preset", "iso"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(6), "{}", stderr(&output));
+    assert!(!dir.path("de entorno.zka").exists());
+}
