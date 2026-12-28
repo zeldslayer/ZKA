@@ -3,6 +3,7 @@
 use crate::keyboard::Finger;
 
 use super::amount::{Amount, Fraction};
+use super::routes::left;
 
 /// Lo que se busca en las ventanas de pulsaciones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -51,8 +52,4 @@ impl Windows {
         };
         Some(Fraction::new(part, whole))
     }
-}
-
-fn left(finger: Finger) -> bool {
-    (finger as usize) < 5
 }

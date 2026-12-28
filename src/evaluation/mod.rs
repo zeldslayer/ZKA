@@ -16,9 +16,25 @@ use routes::{Route, Router};
 pub use windows::Metric;
 use windows::Windows;
 
+/// Qué Shift se prefiere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShiftHand {
+    /// El de la mano contraria a la de la tecla que se pulsa.
+    #[default]
+    Opposite,
+    /// El de la izquierda.
+    Left,
+    /// El de la derecha.
+    Right,
+}
+
 /// Cómo se analiza.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Options {}
+pub struct Options {
+    /// Qué Shift se prefiere. Si ninguno de esa mano sirve, se usa otro y se
+    /// cuenta.
+    pub shift: ShiftHand,
+}
 
 /// Las frecuencias de un texto. No las copia.
 #[derive(Debug, Clone, Copy)]
@@ -46,6 +62,7 @@ pub struct Analysis {
     routes: BTreeMap<String, Route>,
     graphemes: Amount,
     activations: Amount,
+    fallbacks: Amount,
     windows: Windows,
 }
 
@@ -66,6 +83,11 @@ impl Analysis {
         Some(self.graphemes)
     }
 
+    /// Las pulsaciones de Shift en que no sirvió la mano preferida.
+    pub fn fallbacks(&self) -> Option<Amount> {
+        Some(self.fallbacks)
+    }
+
     /// KPG: A/G.
     pub fn keys_per_grapheme(&self) -> Option<Fraction> {
         Some(Fraction::new(self.activations, self.graphemes))
@@ -82,12 +104,13 @@ impl Analysis {
 pub fn analyze(
     keyboard: &Keyboard,
     frequencies: &Frequencies,
-    _options: &Options,
+    options: &Options,
 ) -> Result<Analysis, AnalysisError> {
-    let router = Router::new(keyboard);
+    let router = Router::new(keyboard, options.shift);
     let counts = frequencies.counts;
     let zero = Amount::Count(0);
     let (mut graphemes, mut activations) = (zero, zero);
+    let mut fallbacks = zero;
     let mut windows = Windows::new(zero);
     let fingers: Vec<Option<Finger>> = router.fingers();
 
@@ -100,6 +123,7 @@ pub fn analyze(
         };
         graphemes.add(count);
         activations.add(count.times(route.keys.len()));
+        fallbacks.add(count.times(route.fallbacks));
         routes.insert(pattern[0].clone(), route);
     }
     let found: HashMap<&str, &Route> = routes.iter().map(|(g, r)| (g.as_str(), r)).collect();
@@ -145,6 +169,7 @@ pub fn analyze(
         routes,
         graphemes,
         activations,
+        fallbacks,
         windows,
     })
 }
