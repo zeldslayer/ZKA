@@ -2,7 +2,7 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::{Key, Keyboard, Legend};
+use super::{Key, Keyboard, Legend, Level, Slot};
 
 /// Unidades del dibujo por `u`, y el margen de un cuarto de `u`.
 const UNIT: f64 = 54.0;
@@ -107,6 +107,11 @@ fn ems(grapheme: &str) -> f64 {
 /// no cabe nada.
 fn fitted(content: &str, key: &Key, largest: f64) -> Option<(f64, String)> {
     let [width, height] = [key.w, key.h].map(|side| side * UNIT - 4.0 * GAP);
+    fitted_in(content, width, height, largest)
+}
+
+/// Como [`fitted`], en un hueco de ese ancho y ese alto.
+fn fitted_in(content: &str, width: f64, height: f64, largest: f64) -> Option<(f64, String)> {
     if height < SMALLEST {
         return None;
     }
@@ -126,7 +131,44 @@ fn fitted(content: &str, key: &Key, largest: f64) -> Option<(f64, String)> {
     Some((SMALLEST, kept.chain(["…"]).collect()))
 }
 
-fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
+/// Lo puesto en los otros niveles, cada uno en su esquina y más pequeño.
+fn corners(
+    keyboard: &Keyboard,
+    key: &Key,
+    with_fingers: bool,
+    layer: Option<&str>,
+    cut: &mut Vec<String>,
+) -> String {
+    let (cx, cy) = (key.x * UNIT, key.y * UNIT);
+    let (half, high) = (key.w * UNIT / 2.0, key.h * UNIT / 2.0);
+    let (left, right) = (cx - half + GAP + 3.0, cx + half - GAP - 3.0);
+    // Con dedos, arriba va su código.
+    let top = cy - high + if with_fingers { 23.0 } else { 14.0 };
+    let bottom = cy + high - GAP - 4.0;
+    let places = [
+        (Level::Shift, left, top, "start"),
+        (Level::ShiftAltGr, right, top, "end"),
+        (Level::AltGr, right, bottom, "end"),
+    ];
+    let mut drawn = String::new();
+    for (level, x, y, anchor) in places {
+        let slot = Slot { layer, level };
+        let Some(content) = keyboard.explicit(&key.id, slot).map(Legend::face) else {
+            continue;
+        };
+        let found = fitted_in(&content, half - 3.0 * GAP, half * 2.0 - 4.0 * GAP, 11.0);
+        if found.as_ref().is_none_or(|(_, shown)| *shown != content) {
+            cut.push(content);
+        }
+        if let Some((size, shown)) = found {
+            let anchor = format!(" text-anchor=\"{anchor}\"");
+            drawn += &text(x, y, size, &anchor, &shown);
+        }
+    }
+    drawn
+}
+
+fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool, layer: Option<&str>) -> String {
     let (cx, cy) = (key.x * UNIT, key.y * UNIT);
     let turn = if key.angle == 0.0 {
         String::new()
@@ -156,7 +198,11 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
     // Lo que no se ve entero en la tecla.
     let mut cut: Vec<String> = Vec::new();
     let mut labels = String::new();
-    if let Some(legend) = keyboard.legend(&key.id).map(Legend::face) {
+    let plain = Slot {
+        layer,
+        level: Level::Plain,
+    };
+    if let Some(legend) = keyboard.explicit(&key.id, plain).map(Legend::face) {
         let largest = if legend.graphemes(true).count() == 1 {
             22.0
         } else {
@@ -170,6 +216,7 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
             labels += &text(cx, cy, size, " dy=\"0.35em\"", &shown);
         }
     }
+    labels += &corners(keyboard, key, with_fingers, layer, &mut cut);
     if let Some(own) = finger {
         let resting = keyboard.resting(&key.id);
         // El código del dedo y, detrás, los demás que reposan aquí.
@@ -205,6 +252,11 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
 /// `with_fingers`, cada dedo tiene su color y su código, y sus reposos una
 /// marca.
 pub fn draw(keyboard: &Keyboard, with_fingers: bool) -> String {
+    draw_layer(keyboard, with_fingers, None)
+}
+
+/// Como [`draw`], con lo de una capa en vez de la base (`None`).
+pub fn draw_layer(keyboard: &Keyboard, with_fingers: bool, layer: Option<&str>) -> String {
     let [left, top, right, bottom] = bounds(keyboard.keys());
     let (width, height) = (right - left + 2.0 * MARGIN, bottom - top + 2.0 * MARGIN);
     let view = [left - MARGIN, top - MARGIN, width, height]
@@ -219,7 +271,7 @@ pub fn draw(keyboard: &Keyboard, with_fingers: bool) -> String {
         escaped(keyboard.name())
     );
     for key in keyboard.keys() {
-        drawn += &group(keyboard, key, with_fingers);
+        drawn += &group(keyboard, key, with_fingers, layer);
     }
     drawn + "</svg>\n"
 }
