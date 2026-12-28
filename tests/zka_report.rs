@@ -327,6 +327,8 @@ fn how_to_read_the_tables_is_folded_away() {
         let html = report(&dir, "c", &["--lang", lang]);
         let opening = format!("<details>\n<summary>{title}</summary>\n<dl>");
         assert!(html.contains(&opening), "{html}");
+        // Impreso se lee aunque esté plegado.
+        assert!(html.contains("details::details-content { content-visibility: visible;"));
         assert_eq!(html.matches("</details>").count(), 1);
     }
 }

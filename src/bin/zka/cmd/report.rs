@@ -59,6 +59,7 @@ td { white-space: nowrap; }
     --bar: #35669c; --track: #e6ebf1; }
   main { max-width: none; padding: 0; }
   h2 { break-after: avoid; }
+  details::details-content { content-visibility: visible; height: auto; }
   tr { break-inside: avoid; }
   .bar, .bar span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
