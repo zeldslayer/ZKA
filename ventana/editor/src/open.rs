@@ -2,6 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
+
 use zka_core::keyboard::{kle, Fingering, Keyboard, Legend, Letters, Preset, ReadError, MAX_BYTES};
 use zka_core::presentation::{foreign::visible, keyboard_error, read_error};
 
@@ -23,6 +26,48 @@ pub enum Origin {
     },
     /// Un teclado de ZKA o un archivo de KLE.
     File(PathBuf),
+}
+
+/// `{"preset":{"preset":"iso","letters":"spanish","fingering":"traditional"}}`
+/// o `{"file":"…"}`. Sin letras ni dedos, los del teclado y la tradicional.
+impl<'de> Deserialize<'de> for Origin {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "snake_case", deny_unknown_fields)]
+        enum Written {
+            Preset {
+                preset: String,
+                letters: Option<String>,
+                fingering: Option<String>,
+            },
+            File(PathBuf),
+        }
+        let unknown = |what| D::Error::custom(format!("{what} desconocido"));
+        Ok(match Written::deserialize(from)? {
+            Written::File(path) => Self::File(path),
+            Written::Preset {
+                preset,
+                letters,
+                fingering,
+            } => {
+                let preset = Preset::from_name(&preset).ok_or_else(|| unknown("teclado"))?;
+                let letters = match letters {
+                    Some(name) => Letters::from_name(&name).ok_or_else(|| unknown("juego"))?,
+                    None => preset.letters(),
+                };
+                let fingering = match fingering.as_deref() {
+                    None | Some("traditional") => Fingering::Traditional,
+                    Some("symmetric") => Fingering::Symmetric,
+                    Some(_) => return Err(unknown("dedeo")),
+                };
+                Self::Preset {
+                    preset,
+                    letters,
+                    fingering,
+                }
+            }
+        })
+    }
 }
 
 /// El archivo en que se guarda el teclado y lo que tenía al leerlo o
