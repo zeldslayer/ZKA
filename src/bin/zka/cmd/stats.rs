@@ -1,14 +1,14 @@
 //! `stats`: patrones de un objetivo.
 
-use std::io::Write;
+use std::io::{BufWriter, Write};
 
 use zka_core::statistics::Pattern;
 
 use crate::args::Args;
 use crate::fail::Failure;
 use crate::project::Project;
-use crate::query::{self, Query};
-use crate::source::{Distribution, Source, Stat};
+use crate::query::Query;
+use crate::source::{Distribution, Raw, Source, Stat};
 use crate::table;
 use crate::text::{self, Lang};
 
@@ -19,7 +19,8 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
     let rows = matching(&query, &distribution);
     let shown = query.page(&rows);
     let family = text::family(query.family);
-    let mut out = std::io::stdout().lock();
+    // Con millones de filas, una escritura por línea sería lenta.
+    let mut out = BufWriter::new(std::io::stdout().lock());
     if query.plain {
         let header = [
             "family",
@@ -30,8 +31,9 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
             "per_100_graphemes",
         ];
         let windows = number(distribution.windows, "");
-        let mut table = vec![header.map(str::to_owned).to_vec()];
-        table.extend(shown.iter().map(|(pattern, stat)| {
+        let header = header.map(str::to_owned).to_vec();
+        let lines = shown.iter().map(|&(pattern, raw)| {
+            let stat = distribution.stat(raw);
             vec![
                 family.clone(),
                 table::plain(pattern),
@@ -40,12 +42,12 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
                 query.format.percent(stat.share),
                 query.format.percent(stat.per_grapheme),
             ]
-        }));
-        table::tabbed(&mut out, &table)?;
+        });
+        table::tabbed(&mut out, std::iter::once(header).chain(lines))?;
         return Ok(());
     }
     let windows = number(distribution.windows, "—");
-    let (distinct, shown_rows, matched) = (distribution.patterns.len(), shown.len(), rows.len());
+    let (distinct, shown_rows, matched) = (distribution.len(), shown.len(), rows.len());
     let label = &source.label;
     let title = lang.pick(
         format!(
@@ -62,37 +64,30 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
         ["patrón", "conteo", "%", "por 100 grafemas"],
         ["pattern", "count", "%", "per 100 graphemes"],
     );
-    let mut table = vec![header.map(str::to_owned).to_vec()];
-    table.extend(
-        shown
-            .iter()
-            .map(|(pattern, stat)| human(pattern, stat, &query)),
-    );
-    table::aligned(&mut out, &table)?;
+    let header = header.map(str::to_owned).to_vec();
+    let lines = shown
+        .iter()
+        .map(|&(pattern, raw)| human(pattern, &distribution.stat(raw), &query));
+    table::aligned(&mut out, std::iter::once(header).chain(lines))?;
     Ok(())
 }
 
 /// Los patrones que cumplen los filtros, en orden.
-fn matching(query: &Query, distribution: &Distribution) -> Vec<(Pattern, Stat)> {
-    let mut rows: Vec<(Pattern, Stat)> = match &query.pattern {
+fn matching<'a>(query: &'a Query, distribution: &'a Distribution) -> Vec<(&'a Pattern, Raw)> {
+    let mut rows: Vec<(&Pattern, Raw)> = Vec::new();
+    match &query.pattern {
         // Uno solo, observado o no; sin ventanas, ninguno.
         Some(wanted) => {
-            let found = distribution.patterns.get(wanted).copied();
-            let found = found.or(distribution.zero);
-            found
-                .map(|stat| (wanted.clone(), stat))
-                .into_iter()
-                .collect()
+            let found = distribution.get(wanted).or(distribution.zero);
+            rows.extend(found.map(|raw| (wanted, raw)));
         }
         None => {
-            let patterns = distribution.patterns.iter();
-            patterns.map(|(p, stat)| (p.clone(), *stat)).collect()
+            rows.reserve(distribution.len());
+            rows.extend(distribution.iter());
         }
-    };
+    }
     rows.retain(|(pattern, _)| query.accepts(pattern));
-    query.sort(&mut rows, |one, other| {
-        query::ascending(&one.share, &other.share)
-    });
+    query.sort(&mut rows, Raw::order);
     rows
 }
 

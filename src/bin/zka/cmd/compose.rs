@@ -137,7 +137,10 @@ pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
             components,
         ]);
     }
-    Ok(table::aligned(&mut std::io::stdout().lock(), &rows)?)
+    Ok(table::aligned(
+        &mut std::io::stdout().lock(),
+        rows.into_iter(),
+    )?)
 }
 
 pub fn rename(project: &Project, name: &str, new: &str, lang: Lang) -> Result<(), Failure> {

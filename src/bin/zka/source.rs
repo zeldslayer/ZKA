@@ -1,14 +1,15 @@
 //! Un objetivo cargado y lo que sabe de una familia.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use zka_core::composite::{Composite, FamilyRates};
+use zka_core::composite::{Composite, FamilyRates, PatternRates};
 use zka_core::corpus::Profile;
 use zka_core::profile::CorpusProfile;
 use zka_core::statistics::{Family, FamilyCounts, Pattern};
 
 use crate::fail::{Failure, MISSING};
-use crate::number::Value;
+use crate::number::{self, Value};
 use crate::project::Project;
 use crate::table;
 use crate::text::{self, Lang};
@@ -34,12 +35,98 @@ pub struct Stat {
     pub per_grapheme: Value,
 }
 
-pub struct Distribution {
+/// Lo que se guarda de cada fila mientras se ordena, que es poco: puede haber
+/// millones.
+#[derive(Debug, Clone, Copy)]
+pub enum Raw {
+    Count(u64),
+    Rates {
+        share: f64,
+        per_grapheme: f64,
+        /// La cuota con las cifras con que se ordena.
+        order: f64,
+    },
+}
+
+impl Raw {
+    fn rates(share: f64, per_grapheme: f64) -> Self {
+        let order = number::significant(share);
+        Self::Rates {
+            share,
+            per_grapheme,
+            order,
+        }
+    }
+
+    /// Orden por cuota de la familia de dos filas de una misma distribución.
+    pub fn order(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Self::Count(one), Self::Count(other)) => one.cmp(other),
+            (Self::Rates { order: one, .. }, Self::Rates { order: other, .. }) => {
+                one.total_cmp(other)
+            }
+            _ => Ordering::Equal,
+        }
+    }
+}
+
+/// Una familia de un objetivo. Los patrones no se copian: los conteos son los
+/// del objetivo cargado y las tasas de una mezcla, las que da la biblioteca.
+pub struct Distribution<'a> {
     pub windows: Option<u64>,
-    /// Los observados; sin ventanas no hay ninguno.
-    pub patterns: BTreeMap<Pattern, Stat>,
+    graphemes: u64,
+    counted: Option<&'a BTreeMap<Pattern, u64>>,
+    mixed: BTreeMap<Pattern, PatternRates>,
     /// Lo que vale un patrón no observado; `None` sin ventanas.
-    pub zero: Option<Stat>,
+    pub zero: Option<Raw>,
+}
+
+impl Distribution<'_> {
+    /// Cuántos patrones distintos se observaron.
+    pub fn len(&self) -> usize {
+        self.counted.map_or(self.mixed.len(), BTreeMap::len)
+    }
+
+    /// Los observados; sin ventanas no hay ninguno.
+    pub fn iter(&self) -> impl Iterator<Item = (&Pattern, Raw)> {
+        let counted = self.counted.into_iter().flatten();
+        let mixed = self.mixed.iter();
+        let mixed = mixed.map(|(p, r)| (p, Raw::rates(r.share, r.per_grapheme)));
+        counted
+            .map(|(p, &count)| (p, Raw::Count(count)))
+            .chain(mixed)
+    }
+
+    pub fn get(&self, pattern: &Pattern) -> Option<Raw> {
+        let counted = || Some(Raw::Count(*self.counted?.get(pattern)?));
+        let mixed = self.mixed.get(pattern);
+        mixed
+            .map(|r| Raw::rates(r.share, r.per_grapheme))
+            .or_else(counted)
+    }
+
+    pub fn stat(&self, raw: Raw) -> Stat {
+        match raw {
+            Raw::Count(count) => {
+                // Con un conteo que enseñar hay ventanas.
+                let windows = self.windows.unwrap_or_default();
+                Stat {
+                    count: Some(count),
+                    share: Value::Exact(count.into(), windows.into()),
+                    per_grapheme: Value::Exact(count.into(), self.graphemes.into()),
+                }
+            }
+            Raw::Rates {
+                share,
+                per_grapheme,
+                ..
+            } => Stat {
+                count: None,
+                share: Value::Float(share),
+                per_grapheme: Value::Float(per_grapheme),
+            },
+        }
+    }
 }
 
 impl Source {
@@ -75,7 +162,7 @@ impl Source {
         }
     }
 
-    pub fn distribution(&self, family: Family, lang: Lang) -> Result<Distribution, Failure> {
+    pub fn distribution(&self, family: Family, lang: Lang) -> Result<Distribution<'_>, Failure> {
         let missing = |lacking: Vec<String>| {
             let what = lang.pick("familia no contada", "family not counted");
             let message = format!("{what}: {} ({})", text::family(family), lacking.join(", "));
@@ -106,36 +193,24 @@ impl Source {
 }
 
 /// La distribución de unos conteos.
-fn exact(counted: &FamilyCounts, graphemes: u64) -> Distribution {
+fn exact(counted: &FamilyCounts, graphemes: u64) -> Distribution<'_> {
     let windows = counted.windows();
-    let stat = |count: u64| Stat {
-        count: Some(count),
-        share: Value::Exact(count.into(), windows.into()),
-        per_grapheme: Value::Exact(count.into(), graphemes.into()),
-    };
-    let patterns = counted.patterns().iter();
     Distribution {
         windows: Some(windows),
-        patterns: patterns
-            .map(|(p, &count)| (p.clone(), stat(count)))
-            .collect(),
-        zero: (windows > 0).then(|| stat(0)),
+        graphemes,
+        counted: Some(counted.patterns()),
+        mixed: BTreeMap::new(),
+        zero: (windows > 0).then_some(Raw::Count(0)),
     }
 }
 
 /// La distribución de una mezcla: tasas sin conteos.
-fn mixed(family: FamilyRates) -> Distribution {
-    let stat = |share, per_grapheme| Stat {
-        count: None,
-        share: Value::Float(share),
-        per_grapheme: Value::Float(per_grapheme),
-    };
-    let patterns = family.patterns.into_iter();
+fn mixed(family: FamilyRates) -> Distribution<'static> {
     Distribution {
         windows: None,
-        patterns: patterns
-            .map(|(pattern, rates)| (pattern, stat(rates.share, rates.per_grapheme)))
-            .collect(),
-        zero: (family.windows_per_grapheme > 0.0).then(|| stat(0.0, 0.0)),
+        graphemes: 0,
+        counted: None,
+        zero: (family.windows_per_grapheme > 0.0).then(|| Raw::rates(0.0, 0.0)),
+        mixed: family.patterns,
     }
 }

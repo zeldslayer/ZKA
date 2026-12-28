@@ -9,7 +9,7 @@ use zka_core::statistics::{Family, Pattern};
 
 use crate::args::Args;
 use crate::fail::Failure;
-use crate::number::{self, Format, Value};
+use crate::number::Format;
 use crate::text::{self, Lang};
 
 pub struct Query {
@@ -105,14 +105,16 @@ impl Query {
 
     /// Ordena por valor, de mayor a menor salvo `--ascending`, y los empates por
     /// patrón. Por patrón, siempre ascendente.
-    pub fn sort<T>(&self, rows: &mut [(Pattern, T)], value: impl Fn(&T, &T) -> Ordering) {
-        rows.sort_by(|one, other| {
+    pub fn sort<T>(&self, rows: &mut [(&Pattern, T)], value: impl Fn(&T, &T) -> Ordering) {
+        // Los patrones son distintos: el orden es total y no hace falta que sea
+        // estable, que pediría más memoria.
+        rows.sort_unstable_by(|one, other| {
             let order = match (self.by_pattern, self.ascending) {
                 (true, _) => Ordering::Equal,
                 (false, true) => value(&one.1, &other.1),
                 (false, false) => value(&other.1, &one.1),
             };
-            order.then_with(|| one.0.cmp(&other.0))
+            order.then_with(|| one.0.cmp(other.0))
         });
     }
 
@@ -182,15 +184,4 @@ fn graphemes(written: &str) -> Option<Pattern> {
     };
     let corpus = process(&[Document::from_segments([literal])], &Profile::default());
     Some(corpus.documents()[0].concat())
-}
-
-/// Orden de dos valores de una misma columna, que comparten denominador.
-pub fn ascending(one: &Value, other: &Value) -> Ordering {
-    match (*one, *other) {
-        (Value::Exact(one, _), Value::Exact(other, _)) => one.cmp(&other),
-        _ => {
-            let [one, other] = [one, other].map(|v| number::significant(v.approximate()));
-            one.total_cmp(&other)
-        }
-    }
 }

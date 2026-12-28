@@ -1,8 +1,7 @@
 //! `stats compare`: los porcentajes de dos objetivos y su diferencia B−A.
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
-use std::io::Write;
+use std::io::{BufWriter, Write};
 
 use zka_core::statistics::Pattern;
 
@@ -11,8 +10,8 @@ use crate::fail::Failure;
 use crate::note;
 use crate::number::{Format, Value};
 use crate::project::Project;
-use crate::query::{self, Query};
-use crate::source::{Distribution, Source};
+use crate::query::Query;
+use crate::source::{Distribution, Raw, Source};
 use crate::table;
 use crate::text::{self, Lang};
 
@@ -23,12 +22,8 @@ struct Difference {
     negative: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Row {
-    a: Option<Value>,
-    b: Option<Value>,
-    difference: Option<Difference>,
-}
+/// Un patrón en A y en B; `None` donde no hay ventanas.
+type Row = [Option<Raw>; 2];
 
 pub fn compare(
     project: &Project,
@@ -52,7 +47,8 @@ pub fn compare(
     }
     let shown = query.page(&rows);
     let family = text::family(query.family);
-    let mut out = std::io::stdout().lock();
+    let mut out = BufWriter::new(std::io::stdout().lock());
+    let cells = |row: &Row, unknown| cells_of(shares(&first, &second, row), query.format, unknown);
     if query.plain {
         let header = [
             "family",
@@ -61,13 +57,16 @@ pub fn compare(
             "share_percent_b",
             "difference_points",
         ];
-        let mut table = vec![header.map(str::to_owned).to_vec()];
-        table.extend(shown.iter().map(|(pattern, row)| {
-            let mut cells = vec![family.clone(), table::plain(pattern)];
-            cells.extend(cells_of(row, query.format, ""));
-            cells
-        }));
-        return Ok(table::tabbed(&mut out, &table)?);
+        let header = header.map(str::to_owned).to_vec();
+        let lines = shown.iter().map(|(pattern, row)| {
+            let mut line = vec![family.clone(), table::plain(pattern)];
+            line.extend(cells(row, ""));
+            line
+        });
+        return Ok(table::tabbed(
+            &mut out,
+            std::iter::once(header).chain(lines),
+        )?);
     }
     let (shown_rows, matched) = (shown.len(), rows.len());
     let (a, b) = (&a.label, &b.label);
@@ -80,46 +79,58 @@ pub fn compare(
         ["patrón", "% en A", "% en B", "diferencia B−A (puntos)"],
         ["pattern", "% in A", "% in B", "difference B−A (points)"],
     );
-    let mut table = vec![header.map(str::to_owned).to_vec()];
-    table.extend(shown.iter().map(|(pattern, row)| {
-        let mut cells = vec![table::readable(pattern, query.family)];
-        cells.extend(cells_of(row, query.format, "—"));
-        cells
-    }));
-    Ok(table::aligned(&mut out, &table)?)
+    let header = header.map(str::to_owned).to_vec();
+    let lines = shown.iter().map(|(pattern, row)| {
+        let mut line = vec![table::readable(pattern, query.family)];
+        line.extend(cells(row, "—"));
+        line
+    });
+    Ok(table::aligned(
+        &mut out,
+        std::iter::once(header).chain(lines),
+    )?)
+}
+
+/// Las cuotas de una fila en A y en B y su diferencia.
+fn shares(
+    a: &Distribution,
+    b: &Distribution,
+    row: &Row,
+) -> (Option<Value>, Option<Value>, Option<Difference>) {
+    let [first, second] = *row;
+    let (first, second) = (first.map(|r| a.stat(r)), second.map(|r| b.stat(r)));
+    let exact = first.and_then(|s| s.count).is_some() && second.and_then(|s| s.count).is_some();
+    let (first, second) = (first.map(|s| s.share), second.map(|s| s.share));
+    let difference = first.zip(second).map(|(a, b)| difference(a, b, exact));
+    (first, second, difference)
 }
 
 /// La unión de los patrones que cumplen los filtros, en orden.
-fn matching(query: &Query, a: &Distribution, b: &Distribution) -> Vec<(Pattern, Row)> {
-    let patterns: BTreeSet<&Pattern> = match &query.pattern {
+fn matching<'a>(
+    query: &'a Query,
+    a: &'a Distribution,
+    b: &'a Distribution,
+) -> Vec<(&'a Pattern, Row)> {
+    // Ausente donde hay ventanas es cero; sin ventanas, desconocido.
+    let row = |pattern: &'a Pattern| {
+        let found = |side: &Distribution| side.get(pattern).or(side.zero);
+        (pattern, [found(a), found(b)])
+    };
+    let mut rows: Vec<(&Pattern, Row)> = match &query.pattern {
         // Sin ventanas en ninguno no hay nada que mostrar.
         Some(wanted) => (a.zero.is_some() || b.zero.is_some())
-            .then_some(wanted)
+            .then(|| row(wanted))
             .into_iter()
             .collect(),
-        None => a.patterns.keys().chain(b.patterns.keys()).collect(),
+        None => {
+            let only_b = b.iter().filter(|(pattern, _)| a.get(pattern).is_none());
+            let all = a.iter().chain(only_b);
+            all.map(|(pattern, _)| row(pattern)).collect()
+        }
     };
-    let mut rows: Vec<(Pattern, Row)> = patterns
-        .into_iter()
-        .filter(|pattern| query.accepts(pattern))
-        .map(|pattern| {
-            // Ausente donde hay ventanas es cero; sin ventanas, desconocido.
-            let stat = |side: &Distribution| side.patterns.get(pattern).copied().or(side.zero);
-            let (first, second) = (stat(a), stat(b));
-            let exact =
-                first.and_then(|s| s.count).is_some() && second.and_then(|s| s.count).is_some();
-            let (first, second) = (first.map(|s| s.share), second.map(|s| s.share));
-            let difference = first.zip(second).map(|(a, b)| difference(a, b, exact));
-            let row = Row {
-                a: first,
-                b: second,
-                difference,
-            };
-            (pattern.clone(), row)
-        })
-        .collect();
+    rows.retain(|(pattern, _)| query.accepts(pattern));
     query.sort(&mut rows, |one, other| {
-        match (one.difference, other.difference) {
+        match (shares(a, b, one).2, shares(a, b, other).2) {
             (Some(one), Some(other)) => by_size(&one.size, &other.size),
             _ => Ordering::Equal,
         }
@@ -134,7 +145,8 @@ fn by_size(one: &Value, other: &Value) -> Ordering {
         (Value::Float(one), Value::Float(other)) => {
             (one * 1e14).round().total_cmp(&(other * 1e14).round())
         }
-        _ => query::ascending(one, other),
+        (Value::Exact(one, _), Value::Exact(other, _)) => one.cmp(&other),
+        _ => one.approximate().total_cmp(&other.approximate()),
     }
 }
 
@@ -165,12 +177,16 @@ fn difference(a: Value, b: Value, exact: bool) -> Difference {
 }
 
 /// Las tres columnas de números.
-fn cells_of(row: &Row, format: Format, unknown: &str) -> [String; 3] {
+fn cells_of(
+    (a, b, difference): (Option<Value>, Option<Value>, Option<Difference>),
+    format: Format,
+    unknown: &str,
+) -> [String; 3] {
     let percent = |value: Option<Value>| match value {
         Some(value) => format.percent(value),
         None => unknown.to_owned(),
     };
-    let difference = match row.difference {
+    let difference = match difference {
         None => unknown.to_owned(),
         Some(difference) => {
             let size = format.percent(difference.size);
@@ -182,5 +198,5 @@ fn cells_of(row: &Row, format: Format, unknown: &str) -> [String; 3] {
             format!("{sign}{size}")
         }
     };
-    [percent(row.a), percent(row.b), difference]
+    [percent(a), percent(b), difference]
 }

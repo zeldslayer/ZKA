@@ -54,12 +54,16 @@ pub fn readable(pattern: &Pattern, family: Family) -> String {
 }
 
 /// Columnas separadas por dos espacios; la primera a la izquierda y las demás,
-/// que son números, a la derecha.
-pub fn aligned(out: &mut impl Write, rows: &[Vec<String>]) -> io::Result<()> {
+/// que son números, a la derecha. Las filas se recorren dos veces, para medir y
+/// para escribir, y no se guardan.
+pub fn aligned(
+    out: &mut impl Write,
+    rows: impl Iterator<Item = Vec<String>> + Clone,
+) -> io::Result<()> {
     let mut widths: Vec<usize> = Vec::new();
-    for row in rows {
+    for row in rows.clone() {
         widths.resize(row.len().max(widths.len()), 0);
-        for (width, cell) in widths.iter_mut().zip(row) {
+        for (width, cell) in widths.iter_mut().zip(&row) {
             *width = cell.chars().count().max(*width);
         }
     }
@@ -73,10 +77,10 @@ pub fn aligned(out: &mut impl Write, rows: &[Vec<String>]) -> io::Result<()> {
         }
         writeln!(out)?;
     }
-    Ok(())
+    out.flush()
 }
 
-pub fn tabbed(out: &mut impl Write, rows: &[Vec<String>]) -> io::Result<()> {
-    rows.iter()
-        .try_for_each(|row| writeln!(out, "{}", row.join("\t")))
+pub fn tabbed(out: &mut impl Write, mut rows: impl Iterator<Item = Vec<String>>) -> io::Result<()> {
+    rows.try_for_each(|row| writeln!(out, "{}", row.join("\t")))?;
+    out.flush()
 }
