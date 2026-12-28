@@ -10,7 +10,7 @@ use zka_core::store::{Arrival, Imported, Selection};
 use crate::args::Args;
 use crate::cmd::corpus::summary;
 use crate::fail::Failure;
-use crate::output;
+use crate::output::{self, Destination};
 use crate::project::Project;
 use crate::table;
 use crate::target::check_new_name;
@@ -38,9 +38,12 @@ pub fn export(
             fingerprints,
         )?
     };
-    output::write(destination, args.flag("--overwrite"), lang, |file| {
-        Ok(document.write(file)?)
-    })?;
+    let written = Destination {
+        path: destination,
+        overwrite: args.flag("--overwrite"),
+        keep: Some(&project.path),
+    };
+    output::write(written, lang, |out| Ok(document.write(out)?))?;
     let what = lang.pick("exportado", "exported");
     confirm(&format!("{what}: {}", destination.display()), lang);
     contents(destination, &document, lang);

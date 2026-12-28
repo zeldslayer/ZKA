@@ -13,7 +13,7 @@ use zka_core::store::{Store, StoreError};
 
 use crate::args::Args;
 use crate::fail::{Failure, INVALID, SYSTEM};
-use crate::output::Draft;
+use crate::output::{Destination, Draft};
 use crate::project::Project;
 use crate::text::Lang;
 use crate::{confirm, note};
@@ -56,7 +56,12 @@ pub fn export(
     lang: Lang,
 ) -> Result<(), Failure> {
     let store = project.open()?;
-    let draft = Draft::beside(destination, args.flag("--overwrite"), lang)?;
+    let written = Destination {
+        path: destination,
+        overwrite: args.flag("--overwrite"),
+        keep: Some(&project.path),
+    };
+    let draft = Draft::beside(written, lang)?;
     let copy = draft.path(PROJECT);
     store.back_up(&copy)?;
     let archive = draft.path("respaldo.zip");
@@ -95,7 +100,12 @@ fn pack(copy: &Path, archive: &Path) -> io::Result<()> {
 
 pub fn import(project: &Project, source: &Path, lang: Lang) -> Result<(), Failure> {
     vacant(project)?;
-    let draft = Draft::beside(&project.path, false, lang)?;
+    let restored = Destination {
+        path: &project.path,
+        overwrite: false,
+        keep: None,
+    };
+    let draft = Draft::beside(restored, lang)?;
     let extracted = draft.path(PROJECT);
     unpack(source, &extracted, lang)?;
     // Se comprueba antes de darle el nombre; lo que este programa no lee de un

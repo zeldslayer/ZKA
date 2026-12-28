@@ -1,30 +1,51 @@
 //! Escritura de archivos: en un temporal junto al destino y luego su nombre. Si
-//! algo falla no queda nada, y lo que ya había solo se reemplaza si se pide.
+//! algo falla no queda nada, y lo que ya había solo se reemplaza si se pide. El
+//! proyecto abierto no se reemplaza nunca.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::ErrorKind;
+use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::fail::{Failure, CONFLICT, SYSTEM};
 use crate::text::Lang;
 
+/// El archivo que se va a escribir.
+#[derive(Debug, Clone, Copy)]
+pub struct Destination<'a> {
+    pub path: &'a Path,
+    /// Un archivo que ya exista se reemplaza.
+    pub overwrite: bool,
+    /// El proyecto abierto, que no puede ser el destino con ningún nombre.
+    pub keep: Option<&'a Path>,
+}
+
 /// Un archivo a medio hacer: una carpeta propia junto al destino, que
 /// desaparece con todo lo que tenga.
 pub struct Draft<'a> {
     folder: PathBuf,
-    destination: &'a Path,
-    overwrite: bool,
+    destination: Destination<'a>,
     lang: Lang,
 }
 
 impl<'a> Draft<'a> {
-    pub fn beside(destination: &'a Path, overwrite: bool, lang: Lang) -> Result<Self, Failure> {
-        if !overwrite && fs::symlink_metadata(destination).is_ok() {
-            return Err(taken(destination, lang));
+    pub fn beside(destination: Destination<'a>, lang: Lang) -> Result<Self, Failure> {
+        let path = destination.path;
+        if destination.keep.is_some_and(|kept| same_file(path, kept)) {
+            let what = lang.pick(
+                "el destino es el proyecto",
+                "the destination is the project",
+            );
+            return Err(Failure::new(
+                CONFLICT,
+                format!("{what}: {}", path.display()),
+            ));
+        }
+        if !destination.overwrite && fs::symlink_metadata(path).is_ok() {
+            return Err(taken(path, lang));
         }
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let parent = destination.parent().unwrap_or(Path::new(""));
+        let parent = path.parent().unwrap_or(Path::new(""));
         loop {
             let next = NEXT.fetch_add(1, Ordering::Relaxed);
             let folder = parent.join(format!(".zka-tmp-{}-{next}", std::process::id()));
@@ -33,12 +54,11 @@ impl<'a> Draft<'a> {
                     return Ok(Self {
                         folder,
                         destination,
-                        overwrite,
                         lang,
                     })
                 }
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(failed(destination, &error, lang)),
+                Err(error) => return Err(failed(path, &error, lang)),
             }
         }
     }
@@ -50,12 +70,12 @@ impl<'a> Draft<'a> {
 
     /// Da al archivo de ese nombre, ya cerrado, el nombre del destino.
     pub fn publish(self, name: &str) -> Result<(), Failure> {
-        let (made, destination) = (self.path(name), self.destination);
+        let (made, destination) = (self.path(name), self.destination.path);
         let failed = |error: std::io::Error| match error.kind() {
             ErrorKind::AlreadyExists => taken(destination, self.lang),
             _ => failed(destination, &error, self.lang),
         };
-        if self.overwrite {
+        if self.destination.overwrite {
             return fs::rename(made, destination).map_err(failed);
         }
         // Un enlace falla si el destino ha aparecido entretanto; `rename` no.
@@ -83,21 +103,47 @@ impl Drop for Draft<'_> {
     }
 }
 
+/// Los dos nombres llevan al mismo archivo: la misma ruta escrita de otra
+/// forma, un enlace simbólico o un enlace duro.
+#[cfg(unix)]
+fn same_file(one: &Path, other: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let identity = |path| fs::metadata(path).map(|found| (found.dev(), found.ino()));
+    matches!((identity(one), identity(other)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Windows no da en la biblioteca estándar la identidad de un archivo. Un
+/// enlace duro es el mismo archivo: mismo tamaño y mismas fechas de creación y
+/// cambio, con 100 ns de precisión.
+#[cfg(not(unix))]
+fn same_file(one: &Path, other: &Path) -> bool {
+    let stamp = |path| {
+        let found = fs::metadata(path)?;
+        Ok::<_, std::io::Error>((found.len(), found.created()?, found.modified()?))
+    };
+    let named = |path: &Path| path.canonicalize();
+    matches!((named(one), named(other)), (Ok(a), Ok(b)) if a == b)
+        || matches!((stamp(one), stamp(other)), (Ok(a), Ok(b)) if a == b)
+}
+
 /// Escribe el archivo que `content` rellena.
 pub fn write(
-    destination: &Path,
-    overwrite: bool,
+    destination: Destination<'_>,
     lang: Lang,
-    content: impl FnOnce(&mut File) -> Result<(), Failure>,
+    content: impl FnOnce(&mut BufWriter<File>) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
     const NAME: &str = "archivo";
-    let draft = Draft::beside(destination, overwrite, lang)?;
-    let system = |error: std::io::Error| failed(destination, &error, lang);
-    let mut file = File::create(draft.path(NAME)).map_err(system)?;
-    content(&mut file).map_err(|failure| match failure {
+    let draft = Draft::beside(destination, lang)?;
+    let system = |error: std::io::Error| failed(destination.path, &error, lang);
+    let mut out = BufWriter::new(File::create(draft.path(NAME)).map_err(system)?);
+    content(&mut out).map_err(|failure| match failure {
         Failure::Io(error) => system(error),
         other => other,
     })?;
+    out.flush().map_err(system)?;
+    let file = out
+        .into_inner()
+        .map_err(|error| system(error.into_error()))?;
     file.sync_all().map_err(system)?;
     // Windows no renombra un archivo abierto.
     drop(file);
