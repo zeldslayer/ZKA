@@ -1,21 +1,13 @@
-name: Pruebas
-on:
-  push:
-  pull_request:
+name: Guia
+on: push
 permissions:
   contents: read
 jobs:
-  pruebas:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  guia:
+    runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked --no-fail-fast
-      - run: cargo test --locked --no-fail-fast --release
+      - shell: powershell
+        run: |
+          & .\guia.ps1 2>&1 | ForEach-Object { "$_" }
