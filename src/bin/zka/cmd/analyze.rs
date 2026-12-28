@@ -222,6 +222,18 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
         ));
     }
     let mut out = io::BufWriter::new(io::stdout().lock());
+    // El informe ya los declara en sus límites.
+    let mut sections = sections;
+    sections[0].notes.push(
+        writer
+            .pick(
+                "Supuestos: Shift en cada carácter que lo necesita, un dedo fijo por tecla y un \
+                 orden de los modificadores convenido.",
+                "Assumptions: Shift for each character that needs it, a fixed finger per key \
+                 and an agreed order of modifiers.",
+            )
+            .to_owned(),
+    );
     print(&mut out, &sections)?;
     Ok(())
 }

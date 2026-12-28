@@ -221,3 +221,23 @@ fn a_warning_with_no_keys_to_name_has_no_list() {
     assert!(!said.contains("()"), "{said}");
     assert!(said.contains("comparten los pulgares"), "{said}");
 }
+
+#[test]
+fn the_console_states_the_assumptions_in_one_line() {
+    let dir = with("iso", "supuestos");
+    dir.ok(&["corpus", "text", "c", "Hola"]);
+    let said = dir.ok(&["keyboard", "analyze", "k.json", "c"]);
+    let line = said
+        .lines()
+        .find(|line| line.starts_with("Supuestos:"))
+        .unwrap();
+    for stated in [
+        "Shift en cada carácter",
+        "dedo fijo",
+        "orden de los modificadores",
+    ] {
+        assert!(line.contains(stated), "{stated}: {line}");
+    }
+    let english = dir.ok(&["--lang", "en", "keyboard", "analyze", "k.json", "c"]);
+    assert!(english.lines().any(|line| line.starts_with("Assumptions:")));
+}
