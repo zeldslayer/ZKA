@@ -46,3 +46,5 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q87 | 2026-12-28 | «Sí, aparte» | En U10 cada teclado es un archivo aparte; pasará al proyecto `.zka` cuando haya evaluaciones que guardar. Mientras, el respaldo del proyecto no los incluye |
 | Q88 | 2026-12-28 | «Si» | Un archivo JSON propio por teclado con forma, dedos y letras separados. Al importar de KLE los dedos quedan sin asignar y se avisa |
 | Q89 | 2026-12-28 | «Si» | Grupo `zka keyboard`: `presets`, `new`, `show`, `set`, `swap`, `finger`, `import` y `export` |
+| Q90 | 2026-12-28 | «Sí, pero después de probar el `.exe`» | Aceptación de U10 condicionada a que el propietario pruebe el ejecutable. Hasta que lo confirme, U10 no está aceptada ni se fusiona a `main` |
+| Q91 | 2026-12-28 | «Sí, despues de acpetar U10» | Autoriza U11 desde que U10 quede aceptada; antes, no se empieza |
