@@ -1,7 +1,6 @@
 //! `project export` y `project import`: el respaldo del proyecto entero en un
 //! ZIP (Q21).
 
-use std::fs;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
@@ -101,13 +100,7 @@ fn pack(copy: &Path, archive: &Path) -> io::Result<()> {
 }
 
 pub fn import(project: &Project, source: &Path, lang: Lang) -> Result<(), Failure> {
-    vacant(project)?;
-    let restored = Destination {
-        path: &project.path,
-        overwrite: false,
-        keep: None,
-    };
-    let draft = Draft::beside(restored, lang)?;
+    let draft = project.draft()?;
     let extracted = draft.path(PROJECT);
     unpack(source, &extracted, lang)?;
     // Se comprueba antes de darle el nombre; lo que este programa no lee de un
@@ -127,7 +120,7 @@ pub fn import(project: &Project, source: &Path, lang: Lang) -> Result<(), Failur
             path: source.to_owned(),
             error,
         })?;
-    draft.publish(PROJECT)?;
+    project.publish_draft(draft, PROJECT)?;
     if migrated {
         note(lang.pick(
             "el proyecto del respaldo era de la versión anterior y se ha migrado al formato 3",
@@ -136,19 +129,6 @@ pub fn import(project: &Project, source: &Path, lang: Lang) -> Result<(), Failur
     }
     let what = lang.pick("proyecto restaurado", "project restored");
     confirm(&format!("{what}: {}", project.path.display()), lang);
-    Ok(())
-}
-
-/// No hay nada con el nombre del proyecto, ni diarios que SQLite le aplicaría.
-fn vacant(project: &Project) -> Result<(), Failure> {
-    let taken = ["", "-journal", "-wal", "-shm"].iter().any(|suffix| {
-        let mut path = project.path.as_os_str().to_owned();
-        path.push(suffix);
-        fs::symlink_metadata(path).is_ok()
-    });
-    if taken {
-        return Err(project.failed(StoreError::AlreadyExists));
-    }
     Ok(())
 }
 

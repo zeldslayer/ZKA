@@ -10,6 +10,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::fail::{Failure, CONFLICT, SYSTEM};
 use crate::text::Lang;
 
+/// Los diarios que SQLite pone junto a un proyecto.
+pub const SIDECARS: [&str; 3] = ["-journal", "-wal", "-shm"];
+
 /// El archivo que se va a escribir.
 #[derive(Debug, Clone, Copy)]
 pub struct Destination<'a> {

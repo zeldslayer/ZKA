@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
-use zka_core::store::{Store, StoreError};
+use zka_core::store::StoreError;
 
 use crate::confirm;
 use crate::fail::Failure;
@@ -13,7 +13,7 @@ use crate::table;
 use crate::text::Lang;
 
 pub fn init(project: &Project, lang: Lang) -> Result<(), Failure> {
-    Store::create(&project.path).map_err(|error| project.failed(error))?;
+    project.create(|_| Ok(()))?;
     let what = lang.pick("proyecto creado", "project created");
     confirm(&format!("{what}: {}", project.path.display()), lang);
     Ok(())

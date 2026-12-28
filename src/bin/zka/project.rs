@@ -6,8 +6,9 @@ use unicode_normalization::UnicodeNormalization;
 use zka_core::store::{CompositeEntry, Entry, ExternalEntry, Store, StoreError};
 
 use crate::args::Args;
-use crate::fail::{Failure, Owner};
+use crate::fail::{Failure, Owner, CONFLICT};
 use crate::note;
+use crate::output::{Destination, Draft, SIDECARS};
 use crate::target::Target;
 use crate::text::Lang;
 
@@ -88,37 +89,66 @@ impl Project {
         }
     }
 
-    /// Hace `publication`, creando antes el proyecto si no existe. Si falla, el
-    /// proyecto que se creó se retira: un fallo no publica nada.
+    /// Hace `publication`, en un proyecto nuevo si no existe.
     pub fn publish<T>(
         &self,
         lang: Lang,
         publication: impl FnOnce(&mut Store) -> Result<T, StoreError>,
     ) -> Result<T, Failure> {
-        let (mut store, created) = match self.store() {
-            Ok(store) => (store, false),
+        match self.store() {
+            Ok(mut store) => Ok(publication(&mut store)?),
             Err(StoreError::NotFound) => {
-                let created = Store::create(&self.path);
-                (created.map_err(|error| self.failed(error))?, true)
-            }
-            Err(error) => return Err(self.failed(error)),
-        };
-        match publication(&mut store) {
-            Ok(published) => {
-                if created {
-                    let what = lang.pick("proyecto creado", "project created");
-                    note(&format!("{what}: {}", self.path.display()));
-                }
+                let published = self.create(publication)?;
+                let what = lang.pick("proyecto creado", "project created");
+                note(&format!("{what}: {}", self.path.display()));
                 Ok(published)
             }
-            Err(error) => {
-                drop(store);
-                if created {
-                    let _ = std::fs::remove_file(&self.path);
-                }
-                Err(error.into())
-            }
+            Err(error) => Err(self.failed(error)),
         }
+    }
+
+    /// Crea el proyecto con lo que haga `publication`: entero en un temporal, y
+    /// solo al final le da su nombre, sin pisar. Si algo falla, o alguien lo ha
+    /// creado entretanto, no toca lo que haya con ese nombre.
+    pub fn create<T>(
+        &self,
+        publication: impl FnOnce(&mut Store) -> Result<T, StoreError>,
+    ) -> Result<T, Failure> {
+        const NAME: &str = "project.zka";
+        let draft = self.draft()?;
+        let mut store = Store::create(&draft.path(NAME)).map_err(|error| self.failed(error))?;
+        let published = publication(&mut store)?;
+        // Windows no renombra un archivo abierto.
+        drop(store);
+        self.publish_draft(draft, NAME)?;
+        Ok(published)
+    }
+
+    /// Un borrador junto al proyecto, que no existe ni tiene diarios que SQLite
+    /// le aplicaría.
+    pub fn draft(&self) -> Result<Draft<'_>, Failure> {
+        let taken = SIDECARS.iter().copied().chain([""]).any(|suffix| {
+            let mut path = self.path.as_os_str().to_owned();
+            path.push(suffix);
+            std::fs::symlink_metadata(path).is_ok()
+        });
+        if taken {
+            return Err(self.failed(StoreError::AlreadyExists));
+        }
+        let destination = Destination {
+            path: &self.path,
+            overwrite: false,
+            keep: None,
+        };
+        Draft::beside(destination, self.lang)
+    }
+
+    /// Da al archivo de ese nombre del borrador el nombre del proyecto.
+    pub fn publish_draft(&self, draft: Draft<'_>, name: &str) -> Result<(), Failure> {
+        draft.publish(name).map_err(|failure| match failure.code() {
+            CONFLICT => self.failed(StoreError::AlreadyExists),
+            _ => failure,
+        })
     }
 
     /// El proyecto abierto y la versión de corpus que pide el objetivo.
@@ -188,4 +218,53 @@ pub fn missing(
         name_exists,
         other,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    //! Lo que pasa mientras se crea un proyecto no se ve desde fuera.
+    use super::*;
+
+    fn project(name: &str) -> (Project, PathBuf) {
+        let folder = std::env::temp_dir().join(format!("zka-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("p.zka");
+        (
+            Project {
+                path,
+                lang: Lang::Es,
+            },
+            folder,
+        )
+    }
+
+    #[test]
+    fn a_new_project_takes_its_name_only_when_it_is_whole() {
+        let (project, folder) = project("entero");
+        let seen = project.publish(Lang::Es, |_| Ok(project.path.exists()));
+        assert!(!seen.unwrap());
+        assert!(project.path.is_file());
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_project_created_meanwhile_by_another_is_a_conflict_and_is_not_touched() {
+        let (project, folder) = project("ajeno");
+        for fails in [false, true] {
+            let found = project.publish(Lang::Es, |_| {
+                std::fs::write(&project.path, "de otro").unwrap();
+                match fails {
+                    false => Ok(()),
+                    true => Err(StoreError::Busy),
+                }
+            });
+            assert_eq!(found.unwrap_err().code(), 6);
+            assert_eq!(std::fs::read_to_string(&project.path).unwrap(), "de otro");
+            assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+            std::fs::remove_file(&project.path).unwrap();
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }
