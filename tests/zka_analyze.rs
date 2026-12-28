@@ -1,7 +1,7 @@
 //! `zka keyboard analyze` (U11-C).
 
 mod zka_common;
-use zka_common::Dir;
+use zka_common::{assert_english, Dir};
 
 /// Un teclado iso español en `k.json` y un corpus `c` con ese texto.
 fn ready(name: &str, written: &str) -> Dir {
@@ -161,4 +161,36 @@ fn a_grapheme_that_starts_most_lines_is_reported() {
         output.contains("«-» empieza el 100,00 % de las líneas"),
         "{output}"
     );
+}
+
+/// Una mezcla no tiene conteos, y una suma sí; «indefinido» no es cero.
+#[test]
+fn composites_and_undefined_values_are_not_zero() {
+    let dir = ready("compuestos", "ab");
+    dir.ok(&["corpus", "text", "d", "a"]);
+    dir.ok(&["compose", "mix", "m", "c=1", "d=1"]);
+    dir.ok(&["compose", "sum", "s", "c", "d"]);
+    let output = dir.ok(&["keyboard", "analyze", "k.json", "compose:m"]);
+    assert!(output.contains("compose:m@1"), "{output}");
+    assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|—|100,00 %");
+    assert_eq!(row(&output, "Total"), "Total|—|100,00 %");
+    assert!(output.contains("no tiene conteos"), "{output}");
+    let output = dir.ok(&["keyboard", "analyze", "k.json", "compose:s"]);
+    assert_eq!(row(&output, "Total"), "Total|3|100,00 %");
+    // Un solo grafema: no hay ningún par en el que buscar.
+    let output = dir.ok(&["keyboard", "analyze", "k.json", "d"]);
+    assert_eq!(row(&output, "SKB"), "SKB: la misma tecla dos veces seguidas|0|indefinido|0");
+}
+
+#[test]
+fn everything_is_also_said_in_english() {
+    let dir = ready("ingles", "AB\n¤¤ c");
+    let output = analyze(&dir, &["--lang", "en", "--caps-lock", "--key", "a=C01"]);
+    assert_english(&output.replace('¤', ""));
+    for said in ["Keyboard analysis", "Coverage", "not available", "Ways to use Shift"] {
+        assert!(output.contains(said), "{said}: {output}");
+    }
+    assert_eq!(row(&output, "Graphemes typed"), "Graphemes typed|5 of 7|71.43%");
+    let message = dir.fails(4, &["--lang", "en", "keyboard", "analyze", "k.json", "external:x"]);
+    assert_english(&message);
 }
