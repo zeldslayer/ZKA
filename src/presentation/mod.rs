@@ -2,6 +2,7 @@
 //! consola y la ventana.
 
 mod analysis;
+mod errors;
 pub mod foreign;
 mod lang;
 mod names;
@@ -11,6 +12,7 @@ mod warnings;
 mod writer;
 
 pub use analysis::{sections, Analyzed, Section, Text};
+pub use errors::{keyboard_error, read_error};
 pub use lang::Lang;
 pub use names::{finger_name, named, reason};
 pub use warnings::{idle_labels, warnings};
