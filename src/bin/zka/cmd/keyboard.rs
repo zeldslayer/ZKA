@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::keyboard::{
-    kle, svg, Finger, Fingering, Key, Keyboard, KeyboardError, Legend, Letters, Preset, Stagger,
-    MAX_BYTES,
+    kle, svg, Finger, Fingering, Function, Key, Keyboard, KeyboardError, Legend, Letters, Level,
+    Preset, Slot, Stagger, DEAD_KEYS, MAX_BYTES,
 };
 
 use crate::args::Args;
@@ -51,7 +51,18 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             show(Path::new(file), lang)
         }
         ("set", [file, key, text @ ..]) if text.len() <= 1 => {
-            args.allow(&["--clear", "--label"], lang)?;
+            args.allow(
+                &[
+                    "--clear",
+                    "--dead",
+                    "--function",
+                    "--hold-layer",
+                    "--label",
+                    "--layer",
+                    "--level",
+                ],
+                lang,
+            )?;
             let text = text.first().map(|text| unicode(text, lang)).transpose()?;
             let file = protect(Path::new(file), &keep, lang)?;
             set(file, &keep, unicode(key, lang)?, text, args, lang)
@@ -405,6 +416,72 @@ fn typed(written: &str, lang: Lang) -> Result<String, Failure> {
     Ok(std::iter::once(found).nfc().collect())
 }
 
+/// La capa de `--layer`; `None` es la base.
+fn layer_of<'a>(args: &'a Args, lang: Lang) -> Result<Option<&'a str>, Failure> {
+    Ok(args.text("--layer", lang)?.filter(|name| *name != "base"))
+}
+
+/// El nivel de `--level`, si se da.
+fn level_of(args: &Args, lang: Lang) -> Result<Option<Level>, Failure> {
+    let names = Level::ALL.map(Level::name).join("|");
+    choice(args, "--level", Level::from_name, &names, lang)
+}
+
+/// Lo que `set` pone: `None` es `--clear`.
+fn asked(text: Option<&str>, args: &Args, lang: Lang) -> Result<Option<Legend>, Failure> {
+    let function = |name: &str| match name {
+        "shift" => Some(Function::Shift),
+        "altgr" => Some(Function::AltGr),
+        "caps" => Some(Function::Caps),
+        "enter" => Some(Function::Enter),
+        _ => None,
+    };
+    let function = choice(args, "--function", function, "shift|altgr|caps|enter", lang)?;
+    let dead = args.text("--dead", lang)?;
+    let dead = dead
+        .map(|written| {
+            let typed = typed(written, lang)?;
+            let mut chars = typed.chars();
+            match (chars.next(), chars.next()) {
+                (Some(mark), None) => Ok(Legend::Dead(mark)),
+                _ => {
+                    let what = lang.pick("tecla muerta desconocida", "unknown dead key");
+                    let marks: Vec<String> =
+                        DEAD_KEYS.iter().map(|dead| dead.0.to_string()).collect();
+                    let marks = marks.join(" ");
+                    Err(Failure::usage(format!("{what} ({marks})")))
+                }
+            }
+        })
+        .transpose()?;
+    let text = text
+        .map(|text| typed(text, lang).map(Legend::Text))
+        .transpose()?;
+    let label = args.text("--label", lang)?;
+    let held = args.text("--hold-layer", lang)?;
+    let mut given: Vec<Option<Legend>> = [
+        text,
+        label.map(|label| Legend::Label(label.nfc().collect())),
+        dead,
+        function.map(Legend::Function),
+        held.map(|name| Legend::Function(Function::Layer(name.to_owned()))),
+    ]
+    .into_iter()
+    .flatten()
+    .map(Some)
+    .collect();
+    if args.flag("--clear") {
+        given.push(None);
+    }
+    match <[_; 1]>::try_from(given) {
+        Ok([one]) => Ok(one),
+        Err(_) => Err(Failure::usage(lang.pick(
+            "se da una cosa: TEXTO, --label R, --dead M, --function F, --hold-layer N o --clear",
+            "give one of TEXT, --label L, --dead M, --function F, --hold-layer N or --clear",
+        ))),
+    }
+}
+
 fn set(
     file: &Path,
     keep: &Path,
@@ -413,30 +490,37 @@ fn set(
     args: &Args,
     lang: Lang,
 ) -> Result<(), Failure> {
-    let label = args.text("--label", lang)?;
-    let clear = args.flag("--clear");
-    let legend = match (text, label, clear) {
-        (Some(text), None, false) => Some(Legend::Text(typed(text, lang)?)),
-        (None, Some(label), false) => Some(Legend::Label(label.nfc().collect())),
-        (None, None, true) => None,
-        _ => {
-            return Err(Failure::usage(lang.pick(
-                "se da una cosa: TEXTO, --label R o --clear",
-                "give one of TEXT, --label L or --clear",
-            )))
-        }
+    let legend = asked(text, args, lang)?;
+    let slot = Slot {
+        layer: layer_of(args, lang)?,
+        level: level_of(args, lang)?.unwrap_or(Level::Plain),
     };
     let mut keyboard = load(file)?;
     let id = key_of(&keyboard, key, lang)?;
-    keyboard
-        .set_legend(&id, legend)
-        .map_err(|error| refused(error, lang))?;
+    let layers: Vec<String> = keyboard.layers().into_iter().map(str::to_owned).collect();
+    match legend {
+        Some(legend) => keyboard.set_slot(&id, slot, Some(legend)),
+        None => keyboard.clear(&id, slot),
+    }
+    .map_err(|error| refused(error, lang))?;
     rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("cambiado", "changed");
-    confirm(
-        &format!("{what}: {id} {}", worn(&keyboard, &id, lang)),
-        lang,
-    );
+    let mut place = id.clone();
+    if slot != Slot::PLAIN {
+        let layer = slot
+            .layer
+            .map_or(String::new(), |layer| format!("{layer} "));
+        place = format!("{id} ({layer}{})", slot.level.name());
+    }
+    let now = keyboard.effective(&id, slot);
+    let now = now.map_or_else(|| "·".to_owned(), |legend| shown(&legend, lang));
+    confirm(&format!("{what}: {place} {now}"), lang);
+    for layer in keyboard.layers() {
+        if !layers.iter().any(|known| known == layer) {
+            let what = lang.pick("capa creada", "layer created");
+            confirm(&format!("{what}: {layer}"), lang);
+        }
+    }
     Ok(())
 }
 
