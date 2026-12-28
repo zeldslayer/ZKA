@@ -1,0 +1,4 @@
+# El .exe debe abrir sin instalar nada, tampoco el redistribuible de Visual C++.
+# Cargo solo lee este archivo si se compila desde esta carpeta.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

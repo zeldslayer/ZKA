@@ -1,0 +1,24 @@
+[package]
+name = "prototipo-egui"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+comun = { path = "../comun" }
+# wgpu y no glow: en un Windows sin controlador gráfico, OpenGL se queda en la
+# versión 1.1 y glow no arranca; DirectX 12 trae un adaptador por software (WARP).
+eframe = { version = "0.38", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "wgpu",
+    "x11",
+] }
+egui_extras = { version = "0.38", default-features = false }
+serde_json = "1"
+
+[profile.release]
+strip = true
