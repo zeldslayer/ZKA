@@ -129,6 +129,10 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             let target = unicode(target, lang)?;
             exchange::export(&project, target, Path::new(destination), &args, lang)
         }
+        ("profile", "import", [source]) => {
+            args.allow(&["--name", "--new-version"], lang)?;
+            exchange::import(&project, Path::new(source), &args, lang)
+        }
         ("profile", "compare", [a, b]) => {
             args.allow(&[], lang)?;
             let names = (unicode(a, lang)?, unicode(b, lang)?);

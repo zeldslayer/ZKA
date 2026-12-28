@@ -4,6 +4,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use zka_core::composite::CompositeError;
+use zka_core::exchange::ExchangeError;
 use zka_core::import::{AnalysisError, ImportError};
 use zka_core::statistics::CountOverflow;
 use zka_core::store::StoreError;
@@ -47,6 +48,11 @@ pub enum Failure {
         cause: ImportError,
     },
     Composite(CompositeError),
+    /// Un archivo de intercambio que no se pudo leer.
+    Exchange {
+        path: PathBuf,
+        error: ExchangeError,
+    },
     Io(std::io::Error),
 }
 
@@ -82,6 +88,10 @@ impl Failure {
             Self::Import(error) => import_code(&error.cause),
             Self::Reading { cause, .. } => import_code(cause),
             Self::Composite(_) => INVALID,
+            Self::Exchange { error, .. } => match error {
+                ExchangeError::Io(_) => SYSTEM,
+                _ => INVALID,
+            },
             Self::Io(_) => SYSTEM,
         }
     }
@@ -131,6 +141,10 @@ impl Failure {
                 format!("{}{line}: {cause}", path.display())
             }
             Self::Composite(error) => text::composite_error(error, lang),
+            Self::Exchange { path, error } => {
+                let cause = text::exchange_error(error, lang);
+                format!("{}: {cause}", path.display())
+            }
             Self::Io(error) => {
                 let what = lang.pick("no se pudo leer o escribir", "could not read or write");
                 format!("{what}: {error}")

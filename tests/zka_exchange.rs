@@ -77,3 +77,101 @@ fn an_existing_file_is_only_replaced_on_request_and_a_failure_leaves_nothing() {
     dir.fails(1, &["profile", "export", "es", "carpeta", "--overwrite"]);
     assert_eq!(files(&dir), ["carpeta", "x.json"]);
 }
+
+/// La orden sobre otro proyecto.
+fn other<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
+    [&["--project", "otro.zka"][..], arguments].concat()
+}
+
+/// Exporta desde el proyecto de siempre un compuesto `m` de `es` y `abc`.
+fn exported(dir: &Dir) {
+    dir.ok(&["corpus", "text", "es", "banana"]);
+    dir.ok(&["corpus", "text", "abc", "abc"]);
+    dir.ok(&["compose", "mix", "m", "es=70", "abc=30"]);
+    dir.ok(&["profile", "export", "compose:m", "m.json"]);
+    dir.ok(&["profile", "export", "es", "es.json"]);
+}
+
+#[test]
+fn an_exported_file_is_imported_into_another_project() {
+    let dir = Dir::new("importar");
+    exported(&dir);
+    let out = dir.ok(&other(&["profile", "import", "m.json"]));
+    assert_eq!(
+        out,
+        "abc@1 · documentos: 1 · grafemas: 3\nes@1 · documentos: 1 · grafemas: 6\ncompose:m@1\n"
+    );
+    dir.ok(&other(&["profile", "export", "compose:m", "vuelta.json"]));
+    assert_eq!(read(&dir, "vuelta.json"), read(&dir, "m.json"));
+
+    let out = dir.ok(&other(&["profile", "import", "es.json"]));
+    assert_eq!(out, "es@1: ya estaba, idéntico\n");
+    let out = dir.ok(&other(&["--lang", "en", "profile", "import", "es.json"]));
+    assert_eq!(out, "es@1: already there, identical\n");
+
+    // El nombre `es` con otro contenido.
+    dir.ok(&["corpus", "text", "es", "bandana", "--new-version"]);
+    dir.ok(&["profile", "export", "es", "otra.json"]);
+    let message = dir.fails(6, &other(&["profile", "import", "otra.json"]));
+    assert!(
+        message.contains("es") && message.contains("--new-version"),
+        "{message}"
+    );
+    let english = dir.fails(
+        6,
+        &other(&["--lang", "en", "profile", "import", "otra.json"]),
+    );
+    assert_english(&english.replace(" es ", " "));
+    let out = dir.ok(&other(&["profile", "import", "otra.json", "--new-version"]));
+    assert!(out.starts_with("es@2 · "), "{out}");
+    let out = dir.ok(&other(&[
+        "profile",
+        "import",
+        "otra.json",
+        "--name",
+        "nuevo",
+    ]));
+    assert!(out.starts_with("nuevo@1 · "), "{out}");
+    let out = dir.ok(&other(&["profile", "import", "m.json", "--name=m2"]));
+    assert!(out.ends_with("compose:m2@1\n"), "{out}");
+    dir.ok(&other(&["project", "verify"]));
+}
+
+#[test]
+fn a_file_that_cannot_be_imported_publishes_nothing() {
+    let dir = Dir::new("importar mal");
+    exported(&dir);
+    let good = read(&dir, "es.json");
+    dir.write(
+        "campo.json",
+        good.replacen(r#""rules":[]"#, r#""rules":[],"x":1"#, 1),
+    );
+    dir.write(
+        "suma.json",
+        good.replacen(r#""graphemes":"6""#, r#""graphemes":"7""#, 1),
+    );
+    dir.write(
+        "versión.json",
+        good.replacen(r#""version":1,"#, r#""version":2,"#, 1),
+    );
+    dir.write("vacío.json", "");
+    for (file, spanish, english) in [
+        ("campo.json", "columna", "column"),
+        ("suma.json", "corpora[0]", "corpora[0]"),
+        ("versión.json", "no admite", "does not support"),
+        ("vacío.json", "intercambio", "exchange"),
+    ] {
+        let message = dir.fails(4, &other(&["profile", "import", file]));
+        assert!(
+            message.contains(file) && message.contains(spanish),
+            "{message}"
+        );
+        let message = dir.fails(4, &other(&["--lang", "en", "profile", "import", file]));
+        assert!(message.contains(english), "{message}");
+    }
+    dir.fails(1, &other(&["profile", "import", "no está.json"]));
+    for name in ["x@2", "compose:x", " x"] {
+        dir.fails(2, &other(&["profile", "import", "es.json", "--name", name]));
+    }
+    assert!(!dir.path("otro.zka").exists());
+}

@@ -1,14 +1,19 @@
-//! `profile export`: un corpus o un compuesto a un archivo de intercambio.
+//! `profile export` y `profile import`: corpus y compuestos de un proyecto a
+//! otro por un archivo de intercambio.
 
+use std::fs::File;
 use std::path::Path;
 
-use zka_core::exchange::Document;
-use zka_core::store::Selection;
+use zka_core::exchange::{Document, ReadLimits};
+use zka_core::store::{Arrival, Imported, Selection};
 
 use crate::args::Args;
+use crate::cmd::corpus::summary;
 use crate::fail::Failure;
 use crate::output;
 use crate::project::Project;
+use crate::table;
+use crate::target::check_new_name;
 use crate::text::Lang;
 use crate::{confirm, note};
 
@@ -68,4 +73,67 @@ fn contents(destination: &Path, document: &Document, lang: Lang) {
     note(&format!(
         "{warning}: {path} {holds}, {fingerprints}; {privacy}"
     ));
+}
+
+pub fn import(project: &Project, source: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
+    let failed = |error| Failure::Exchange {
+        path: source.to_owned(),
+        error,
+    };
+    let given = args.text("--name", lang)?;
+    let file = File::open(source).map_err(|error| Failure::read(source, error))?;
+    let document = Document::read(file, &ReadLimits::default()).map_err(failed)?;
+    check_names(&document, given, lang)?;
+    let arrival = Arrival {
+        name: given,
+        new_version: args.flag("--new-version"),
+    };
+    let imported = project.publish(lang, |store| store.import(&document, &arrival))?;
+    report(&document, &imported, lang);
+    Ok(())
+}
+
+/// Los nombres que se van a usar tienen que poder escribirse como objetivos.
+fn check_names(document: &Document, given: Option<&str>, lang: Lang) -> Result<(), Failure> {
+    if let Some(name) = given {
+        check_new_name(name, lang)?;
+    }
+    if let Some((name, _)) = document.composite() {
+        check_new_name(given.unwrap_or(name), lang)?;
+    }
+    let renamed = given.is_some() && document.composite().is_none();
+    for component in document.corpora().filter(|_| !renamed) {
+        check_new_name(&component.reference.corpus, lang)?;
+    }
+    Ok(())
+}
+
+/// En qué versión ha quedado cada cosa.
+fn report(document: &Document, imported: &Imported, lang: Lang) {
+    let reused = lang.pick("ya estaba, idéntico", "already there, identical");
+    for (published, component) in imported.corpora.iter().zip(document.corpora()) {
+        let (name, version) = (&published.name, published.version);
+        if published.reused {
+            confirm(&format!("{name}@{version}: {reused}"), lang);
+        } else {
+            let profile = &component.profile;
+            let graphemes = profile.counts().graphemes();
+            summary(
+                name,
+                version,
+                Some(profile.documents()),
+                Some(graphemes),
+                lang,
+            );
+        }
+    }
+    if let Some(published) = &imported.composite {
+        let shown = format!("compose:{}@{}", published.name, published.version);
+        let shown = table::visible(&shown);
+        if published.reused {
+            confirm(&format!("{shown}: {reused}"), lang);
+        } else {
+            confirm(&shown, lang);
+        }
+    }
 }

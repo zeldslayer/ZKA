@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 
 use zka_core::composite::{CompositeError, Reference};
+use zka_core::exchange::ExchangeError;
 use zka_core::import::ImportError;
 use zka_core::profile::Observations;
 use zka_core::representativeness::{CompositeWarning, Warning};
@@ -111,6 +112,45 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
             format!("{text}: {error}")
         }
         _ => fixed("falló el proyecto", "the project failed"),
+    }
+}
+
+/// El detalle (`reason`) viene de la biblioteca y no se traduce.
+pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {
+    let invalid = lang.pick(
+        "no es un intercambio válido",
+        "it is not a valid exchange file",
+    );
+    match error {
+        ExchangeError::Syntax {
+            line,
+            column,
+            reason,
+        } => {
+            let [at_line, at_column] = lang.pick(["línea", "columna"], ["line", "column"]);
+            format!("{invalid}: {at_line} {line}, {at_column} {column}: {reason}")
+        }
+        ExchangeError::Invalid { place, reason } => format!("{invalid}: {place}: {reason}"),
+        ExchangeError::Unsupported { field, found } => {
+            let what = lang.pick(
+                "este programa no admite ese valor de",
+                "this program does not support that value of",
+            );
+            format!("{what} {field}: {found:?}")
+        }
+        ExchangeError::TooLarge { max_bytes } => lang.pick(
+            format!("el intercambio ocupa más de {max_bytes} bytes"),
+            format!("the exchange file exceeds {max_bytes} bytes"),
+        ),
+        ExchangeError::TooManyPatterns { max_patterns } => lang.pick(
+            format!("el intercambio tiene más de {max_patterns} patrones"),
+            format!("the exchange file has more than {max_patterns} patterns"),
+        ),
+        ExchangeError::Io(error) => {
+            let what = lang.pick("no se pudo leer", "could not read");
+            format!("{what}: {error}")
+        }
+        _ => invalid.to_owned(),
     }
 }
 
