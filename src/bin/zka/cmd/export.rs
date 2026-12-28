@@ -1,6 +1,6 @@
 //! `stats export`: las cifras de `stats show` en un archivo.
 
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
 
 use crate::args::Args;
@@ -41,13 +41,28 @@ pub fn export(
             for (pattern, raw) in matching(&query, &distribution) {
                 let pattern = format!("«{}»", table::plain(pattern));
                 let [count, windows, share, per] = figures(&distribution, raw, query.format);
-                write!(out, "{name},{pattern},{count},{windows},{share},{per}\r\n")?;
+                record(out, [&name, &pattern, &count, &windows, &share, &per])?;
             }
         }
         Ok(())
     })?;
     notice(&source, &families, file, lang);
     Ok(())
+}
+
+/// Una línea, con comillas donde las pide RFC 4180.
+fn record<const N: usize>(out: &mut impl Write, fields: [&str; N]) -> io::Result<()> {
+    for (at, field) in fields.into_iter().enumerate() {
+        if at > 0 {
+            out.write_all(b",")?;
+        }
+        if field.contains([',', '"', '\r', '\n']) {
+            write!(out, "\"{}\"", field.replace('"', "\"\""))?;
+        } else {
+            out.write_all(field.as_bytes())?;
+        }
+    }
+    out.write_all(b"\r\n")
 }
 
 /// Qué se ha escrito y el riesgo de repartirlo.

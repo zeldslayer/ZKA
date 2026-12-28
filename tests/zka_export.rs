@@ -89,3 +89,22 @@ fn an_existing_destination_needs_overwrite_and_a_failure_leaves_nothing() {
     dir.fails(1, &["stats", "export", "c", "no hay/t.csv"]);
     assert_eq!(files(&dir), ["d.csv", "t.csv"]);
 }
+
+#[test]
+fn fields_are_quoted_as_rfc_4180_and_never_look_like_formulas() {
+    let dir = Dir::new("comillas");
+    dir.ok(&["corpus", "text", "c", "=,\""]);
+    dir.ok(&["corpus", "text", "f", "= 1"]);
+    dir.ok(&["stats", "export", "c", "t.csv", "--family", "n1"]);
+    assert_eq!(
+        read(&dir, "t.csv"),
+        crlf(&[
+            "family,pattern,count,windows,share_percent,per_100_graphemes",
+            "n1,\"«\"\"»\",1,3,33.33333333,33.33333333",
+            "n1,\"«,»\",1,3,33.33333333,33.33333333",
+            "n1,«=»,1,3,33.33333333,33.33333333",
+        ])
+    );
+    dir.ok(&["stats", "export", "f", "f.csv", "--family", "n3"]);
+    assert!(read(&dir, "f.csv").contains("n3,«= \\u{20} 1»,1,1,100.00000000,33.33333333\r\n"));
+}
