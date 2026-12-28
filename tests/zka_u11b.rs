@@ -211,3 +211,13 @@ fn an_analysis_says_how_its_target_was_counted() {
     let english = dir.ok(&["--lang", "en", "keyboard", "analyze", "k.json", "c"]);
     assert!(english.contains("remove U+002D") && english.contains("Of everything counted"));
 }
+
+#[test]
+fn a_warning_with_no_keys_to_name_has_no_list() {
+    let dir = with("iso", "sin-lista");
+    // Sin pares no se sabe cómo caen las rachas: no hay pulsaciones que decir.
+    dir.ok(&["corpus", "text", "c", "AB c d", "--families", "n1"]);
+    let said = dir.ok(&["keyboard", "analyze", "k.json", "c", "--caps-lock"]);
+    assert!(!said.contains("()"), "{said}");
+    assert!(said.contains("comparten los pulgares"), "{said}");
+}

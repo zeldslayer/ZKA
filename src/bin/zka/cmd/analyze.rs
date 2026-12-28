@@ -998,14 +998,18 @@ fn warnings(writer: Writer, board: &Keyboard, source: &Source, found: &Analysis)
             key.shared_thumb && found.key(&key.id).is_some_and(|presses| !presses.is_zero())
         });
         let shared: Vec<&str> = shared.map(|key| key.id.as_str()).collect();
-        let shared = shared.join(" ");
+        // Sin pulsaciones que decir no hay teclas que nombrar.
+        let shared = match shared.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", shared.join(" ")),
+        };
         notes.push(writer.pick(
             format!(
-                "Se pulsan teclas que comparten los pulgares ({shared}): el ritmo de las manos \
+                "Se pulsan teclas que comparten los pulgares{shared}: el ritmo de las manos \
                  depende de con cuál se pulsen."
             ),
             format!(
-                "Keys shared by both thumbs are pressed ({shared}): hand rhythm depends on \
+                "Keys shared by both thumbs are pressed{shared}: hand rhythm depends on \
                  which thumb presses them."
             ),
         ));
