@@ -139,7 +139,7 @@ fn swap_moves_a_layer_or_one_level() {
     assert_eq!(found.explicit("C02", on(Level::Shift)), Some(&text("|")));
     assert_eq!(found.explicit("C02", on(Level::Plain)), Some(&text("#")));
     let done = swap(&["D01", "D02", "--level", "shift"]);
-    assert!(done.contains("D01 (shift) Q, D02 (shift) W"), "{done}");
+    assert!(done.contains("D01 (shift) W, D02 (shift) Q"), "{done}");
     let before = std::fs::read(dir.path("k.json")).unwrap();
     for arguments in [
         &["D01", "B00", "--layer", "signos"][..],

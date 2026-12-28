@@ -618,9 +618,43 @@ impl Keyboard {
         self.exchange(one, other, layer, &Level::ALL)
     }
 
-    /// Intercambia un solo nivel.
+    /// Intercambia un solo nivel. En `shift` y `shift-altgr`, lo que cada
+    /// tecla hace ahí, contada la mayúscula implícita; en `plain` y `altgr`, lo
+    /// puesto, y la mayúscula implícita va con ello.
     pub fn swap_slot(&mut self, one: &str, other: &str, slot: Slot) -> Result<(), KeyboardError> {
-        self.exchange(one, other, slot.layer, &[slot.level])
+        let below = match slot.level {
+            Level::Shift => Level::Plain,
+            Level::ShiftAltGr => Level::AltGr,
+            Level::Plain | Level::AltGr => {
+                return self.exchange(one, other, slot.layer, &[slot.level])
+            }
+        };
+        let (one_at, other_at) = (self.place(one)?, self.place(other)?);
+        if let Some(name) = slot.layer {
+            check_layer(name)?;
+        }
+        if one_at == other_at {
+            return Ok(());
+        }
+        let below = Slot {
+            level: below,
+            ..slot
+        };
+        // Lo que coincide con la mayúscula de lo de debajo queda implícito.
+        let doing = |id: &str, at: usize, taken: Option<Legend>| {
+            let implied = match self.explicit(id, below) {
+                Some(Legend::Text(text)) => capital(text).map(Legend::Text),
+                _ => None,
+            };
+            let mut worn = self.worn[at].clone();
+            worn.put(slot, (taken != implied).then_some(taken));
+            (at, worn)
+        };
+        let changed = [
+            doing(one, one_at, self.effective(other, slot)),
+            doing(other, other_at, self.effective(one, slot)),
+        ];
+        self.commit(&changed)
     }
 
     fn exchange(

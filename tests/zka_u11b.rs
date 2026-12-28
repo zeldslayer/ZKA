@@ -44,3 +44,39 @@ fn what_is_empty_is_two_hyphens_and_a_dot_is_a_character() {
     let after = dir.ok(&["keyboard", "show", "k.json"]);
     assert!(after.contains("‹Caps› · d -- f"), "{after}");
 }
+
+#[test]
+fn swapping_one_level_exchanges_what_each_key_does_there() {
+    let dir = with("iso", "nivel");
+    let row = |id: &str| {
+        let shown = cells(&dir.ok(&["keyboard", "show", "k.json"]));
+        let found = shown.into_iter().find(|line| line.starts_with(id));
+        found.unwrap_or_else(|| panic!("{id}"))
+    };
+    let swap = |one: &str, other: &str| {
+        dir.ok(&["keyboard", "swap", "k.json", one, other, "--level", "shift"])
+    };
+    // Las mayúsculas implícitas también se intercambian, y vuelven a serlo.
+    let before = std::fs::read_to_string(dir.path("k.json")).unwrap();
+    swap("C01", "C02");
+    assert!(row("C01").starts_with("C01|a|S|"), "{}", row("C01"));
+    assert!(row("C02").starts_with("C02|s|A|"), "{}", row("C02"));
+    swap("C01", "C02");
+    assert_eq!(std::fs::read_to_string(dir.path("k.json")).unwrap(), before);
+    swap("E01", "C01");
+    assert!(row("E01").starts_with("E01|1|A|"), "{}", row("E01"));
+    assert!(row("C01").starts_with("C01|a|!|"), "{}", row("C01"));
+    // En `plain`, la mayúscula implícita va con su letra.
+    dir.ok(&["keyboard", "swap", "k.json", "C02", "C03", "--level", "plain"]);
+    assert!(row("C02").starts_with("C02|d|D|"), "{}", row("C02"));
+    assert!(row("C03").starts_with("C03|s|S|"), "{}", row("C03"));
+    // Vacío por vacío no cambia nada, y se dice.
+    let before = std::fs::read_to_string(dir.path("k.json")).unwrap();
+    let done = dir.ok(&["keyboard", "swap", "k.json", "B99", "B11", "--level", "altgr"]);
+    assert!(done.contains("no cambia nada"), "{done}");
+    let english = dir.ok(&[
+        "--lang", "en", "keyboard", "swap", "k.json", "B99", "B11", "--level", "altgr",
+    ]);
+    assert_english(&english);
+    assert_eq!(std::fs::read_to_string(dir.path("k.json")).unwrap(), before);
+}

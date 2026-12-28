@@ -380,13 +380,20 @@ fn swap(
     let mut keyboard = load(file)?;
     let one = key_of(&keyboard, one, lang)?;
     let other = key_of(&keyboard, other, lang)?;
+    let before = keyboard.clone();
     match level {
         Some(level) => keyboard.swap_slot(&one, &other, Slot { layer, level }),
         None => keyboard.swap_layer(&one, &other, layer),
     }
     .map_err(|error| refused(error, lang))?;
-    rewrite(&keyboard, file, keep, lang)?;
-    let what = lang.pick("intercambiado", "swapped");
+    let unchanged = keyboard == before;
+    if !unchanged {
+        rewrite(&keyboard, file, keep, lang)?;
+    }
+    let what = match unchanged {
+        true => lang.pick("no cambia nada", "nothing changes"),
+        false => lang.pick("intercambiado", "swapped"),
+    };
     let slot = Slot {
         layer,
         level: level.unwrap_or(Level::Plain),
