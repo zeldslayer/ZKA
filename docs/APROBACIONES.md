@@ -81,3 +81,9 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q121 | 2026-12-28 | «Sí» | Se guarda al pedirlo, con aviso de cambios sin guardar y copia de recuperación |
 | Q122 | 2026-12-28 | «Si» | Excepción a F07 y D-056: U13 no edita la forma física. Se elige un teclado de fábrica o se importa de KLE. Queda pendiente, sin fecha |
 | Q123 | 2026-12-28 | «Si» | Ventana solo en español, con los textos aparte para añadir el inglés antes de publicar (D-071) |
+| Q124 | 2026-12-28 | «Sí» | Permiso para llevar a una parte común el código aceptado de la consola que nombra métricas, da formato a las cifras y redacta avisos, sin cambiar nada de lo que escribe `zka` |
+| Q125 | 2026-12-28 | «Sí» | Un ZIP completo con ventana y consola, y otro ligero sin motor. La ventana se llama `ZKA Ventana.exe` |
+| Q126 | 2026-12-28 | «Sí» | A la vista: cobertura, SFB, SKB, SFS, alternancia, redirects y carga por dedo y mano. El resto, en «Ver todas»; las opciones, en un menú |
+| Q127 | 2026-12-28 | «Sí, que la señal sea clara» | Panel de la tecla: niveles, dedo y función. Un carácter repetido se permite, con un aviso que se vea bien: en las teclas afectadas y con texto, no solo con color |
+| Q128 | 2026-12-28 | «Sí» | Ofrece el último teclado y proyecto; las rutas quedan en la carpeta del programa y se pueden olvidar |
+| Colores | 2026-12-28 | «me gustaría mejorar los colores presentados para cada tecla y también la carga, buscar esquemas de colores adecuados y dejarme decidir cual iría, también puede ser (para más adelante) diferentes esquemas de color a gusto del usuario» | Se le enseñan varios esquemas y elige (Q129). Elegir el esquema desde la ventana queda para más adelante; los colores van juntos en un solo sitio para poder añadirlo |
