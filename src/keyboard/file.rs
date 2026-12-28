@@ -83,6 +83,7 @@ impl Keyboard {
                 Some(Legend::Label(label)) => {
                     letters.push(format!("{id}:{{\"label\":{}}}", quoted(label)));
                 }
+                Some(Legend::Dead(_)) => {}
                 None => {}
             }
         }

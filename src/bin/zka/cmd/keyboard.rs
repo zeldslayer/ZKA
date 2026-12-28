@@ -583,6 +583,7 @@ fn shown(legend: &Legend) -> String {
         Legend::Text(text) if text == " " => "␠".to_owned(),
         Legend::Text(text) => table::visible(text),
         Legend::Label(label) => format!("‹{}›", table::visible(label)),
+        Legend::Dead(mark) => format!("‹{mark}›"),
     }
 }
 

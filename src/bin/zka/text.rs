@@ -618,6 +618,11 @@ pub fn keyboard_error(error: &KeyboardError, lang: Lang) -> String {
             "only the shift and shift-altgr levels can be silenced",
             id,
         ),
+        KeyboardError::Dead(id) => named(
+            "tecla muerta desconocida (una de ´ ` ¨ ^ ~ ¸ ˇ ° ˘ ˛ ˙ ˝ ¯)",
+            "unknown dead key (one of ´ ` ¨ ^ ~ ¸ ˇ ° ˘ ˛ ˙ ˝ ¯)",
+            id,
+        ),
         KeyboardError::NoSymmetric => fixed(
             "la digitación symmetric es solo de ansi, iso y jis",
             "symmetric fingering is only for ansi, iso and jis",

@@ -150,6 +150,35 @@ pub enum Legend {
     Text(String),
     /// Un rótulo de 1 a 40 caracteres, que no escribe nada.
     Label(String),
+    /// Una tecla muerta: la marca suelta, una de [`DEAD_KEYS`].
+    Dead(char),
+}
+
+/// Las teclas muertas: la marca suelta y la combinante que añade a la base.
+pub const DEAD_KEYS: [(char, char); 13] = [
+    ('´', '\u{301}'),
+    ('`', '\u{300}'),
+    ('¨', '\u{308}'),
+    ('^', '\u{302}'),
+    ('~', '\u{303}'),
+    ('¸', '\u{327}'),
+    ('ˇ', '\u{30c}'),
+    ('°', '\u{30a}'),
+    ('˘', '\u{306}'),
+    ('˛', '\u{328}'),
+    ('˙', '\u{307}'),
+    ('˝', '\u{30b}'),
+    ('¯', '\u{304}'),
+];
+
+impl Legend {
+    /// Lo que se rotula en la tecla.
+    pub(crate) fn face(&self) -> String {
+        match self {
+            Self::Text(text) | Self::Label(text) => text.clone(),
+            Self::Dead(mark) => mark.to_string(),
+        }
+    }
 }
 
 /// Lo de cada nivel, en el orden de [`Level::ALL`].
@@ -195,6 +224,8 @@ pub enum KeyboardError {
     NoSymmetric,
     /// Solo se anulan los niveles `shift` y `shift-altgr` de esa tecla.
     Silence(String),
+    /// La tecla muerta de esa tecla no es una de [`DEAD_KEYS`].
+    Dead(String),
 }
 
 /// Un teclado que cumple sus invariantes.
@@ -357,9 +388,15 @@ impl Keyboard {
             Level::ShiftAltGr => Level::AltGr,
             Level::Plain | Level::AltGr => return None,
         };
-        match self.explicit(id, Slot { level: below, ..slot })? {
+        match self.explicit(
+            id,
+            Slot {
+                level: below,
+                ..slot
+            },
+        )? {
             Legend::Text(text) => capital(text).map(Legend::Text),
-            Legend::Label(_) => None,
+            Legend::Label(_) | Legend::Dead(_) => None,
         }
     }
 
@@ -391,6 +428,9 @@ impl Keyboard {
             }
             Some(Legend::Label(label)) if !is_label(label) => {
                 return Err(KeyboardError::Label(id.to_owned()))
+            }
+            Some(Legend::Dead(dead)) if !DEAD_KEYS.iter().any(|(mark, _)| mark == dead) => {
+                return Err(KeyboardError::Dead(id.to_owned()))
             }
             _ => {}
         }

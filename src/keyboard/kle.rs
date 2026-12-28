@@ -389,16 +389,16 @@ fn item(keyboard: &Keyboard, key: &Key, mut properties: Vec<(&str, f64)>) -> Vec
         .into_iter()
         .map(|(name, value)| format!("\"{name}\":{}", number(value)))
         .collect();
-    let legend = match keyboard.legend(&key.id) {
-        Some(Legend::Text(text) | Legend::Label(text)) => text,
-        None => "",
-    };
+    let legend = keyboard
+        .legend(&key.id)
+        .map(Legend::face)
+        .unwrap_or_default();
     let mut items = Vec::new();
     if !properties.is_empty() {
         items.push(format!("{{{}}}", properties.join(",")));
     }
     // Sin alineación, el primer trozo va arriba a la izquierda.
-    items.push(quoted(&escaped(legend)));
+    items.push(quoted(&escaped(&legend)));
     items
 }
 

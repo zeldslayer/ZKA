@@ -22,6 +22,7 @@ fn worn(keyboard: &Keyboard) -> Vec<String> {
     keys.map(|key| match keyboard.legend(&key.id) {
         Some(Legend::Text(text)) => text.clone(),
         Some(Legend::Label(label)) => format!("[{label}]"),
+        Some(Legend::Dead(mark)) => format!("‹{mark}›"),
         None => "-".to_owned(),
     })
     .collect()
@@ -263,6 +264,7 @@ fn same_keys(one: &Keyboard, other: &Keyboard) {
     // Al releer, un rótulo de un solo grafema es lo mismo que una letra.
     let shown = |keyboard: &Keyboard, id: &str| match keyboard.legend(id) {
         Some(Legend::Text(text) | Legend::Label(text)) => text.clone(),
+        Some(Legend::Dead(mark)) => mark.to_string(),
         None => String::new(),
     };
     for key in one.keys() {

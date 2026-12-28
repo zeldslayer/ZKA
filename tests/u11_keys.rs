@@ -2,7 +2,7 @@
 
 mod u10_common;
 use u10_common::{board, key};
-use zka_core::keyboard::{Keyboard, KeyboardError, Legend, Level, Slot};
+use zka_core::keyboard::{Keyboard, KeyboardError, Legend, Level, Slot, DEAD_KEYS};
 
 fn text(value: &str) -> Legend {
     Legend::Text(value.to_owned())
@@ -111,4 +111,42 @@ fn a_shift_level_can_be_silenced_or_cleared() {
         let error = found.silence("C01", slot).unwrap_err();
         assert_eq!(error, KeyboardError::Silence("C01".to_owned()));
     }
+}
+
+#[test]
+fn a_level_can_be_a_dead_key_of_the_thirteen() {
+    let mut found = two();
+    // La marca suelta y su combinante.
+    let table = [
+        ('´', '\u{301}'),
+        ('`', '\u{300}'),
+        ('¨', '\u{308}'),
+        ('^', '\u{302}'),
+        ('~', '\u{303}'),
+        ('¸', '\u{327}'),
+        ('ˇ', '\u{30c}'),
+        ('°', '\u{30a}'),
+        ('˘', '\u{306}'),
+        ('˛', '\u{328}'),
+        ('˙', '\u{307}'),
+        ('˝', '\u{30b}'),
+        ('¯', '\u{304}'),
+    ];
+    assert_eq!(DEAD_KEYS, table);
+    for (dead, _) in table {
+        found
+            .set_slot("C01", SHIFT, Some(Legend::Dead(dead)))
+            .unwrap();
+        assert_eq!(found.effective("C01", SHIFT), Some(Legend::Dead(dead)));
+    }
+    for bad in ['a', '\'', '\u{301}', '"'] {
+        let error = found
+            .set_slot("C01", SHIFT, Some(Legend::Dead(bad)))
+            .unwrap_err();
+        assert_eq!(error, KeyboardError::Dead("C01".to_owned()), "{bad:?}");
+    }
+    // Una tecla muerta no tiene mayúscula.
+    found.set_slot("C01", SHIFT, None).unwrap();
+    found.set_legend("C01", Some(Legend::Dead('´'))).unwrap();
+    assert_eq!(found.effective("C01", SHIFT), None);
 }

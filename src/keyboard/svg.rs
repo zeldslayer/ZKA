@@ -156,14 +156,14 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
     // Lo que no se ve entero en la tecla.
     let mut cut: Vec<String> = Vec::new();
     let mut labels = String::new();
-    if let Some(Legend::Text(legend) | Legend::Label(legend)) = keyboard.legend(&key.id) {
+    if let Some(legend) = keyboard.legend(&key.id).map(Legend::face) {
         let largest = if legend.graphemes(true).count() == 1 {
             22.0
         } else {
             14.0
         };
-        let found = fitted(legend, key, largest);
-        if found.as_ref().is_none_or(|(_, shown)| shown != legend) {
+        let found = fitted(&legend, key, largest);
+        if found.as_ref().is_none_or(|(_, shown)| *shown != legend) {
             cut.push(legend.clone());
         }
         if let Some((size, shown)) = found {

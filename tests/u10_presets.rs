@@ -101,6 +101,7 @@ fn worn(keyboard: &Keyboard, ids: &str) -> Vec<String> {
         .map(|id| match keyboard.legend(id) {
             Some(Legend::Text(text)) => text.clone(),
             Some(Legend::Label(label)) => format!("[{label}]"),
+            Some(Legend::Dead(mark)) => format!("‹{mark}›"),
             None => "-".to_owned(),
         })
         .collect()
@@ -114,6 +115,7 @@ fn unplaced(preset: Preset, letters: Letters) -> Vec<String> {
         .map(|legend| match legend {
             Legend::Text(text) => text,
             Legend::Label(label) => format!("[{label}]"),
+            Legend::Dead(mark) => format!("‹{mark}›"),
         })
         .collect();
     found.sort();
