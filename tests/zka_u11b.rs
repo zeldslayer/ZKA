@@ -241,3 +241,36 @@ fn the_console_states_the_assumptions_in_one_line() {
     let english = dir.ok(&["--lang", "en", "keyboard", "analyze", "k.json", "c"]);
     assert!(english.lines().any(|line| line.starts_with("Assumptions:")));
 }
+
+#[test]
+fn the_balance_of_the_thumb_policy_is_marked() {
+    let dir = with("iso", "equilibrio");
+    dir.ok(&["corpus", "text", "c", "a b"]);
+    let marked = |options: &[&str]| -> Vec<String> {
+        let arguments = [&["keyboard", "analyze", "k.json", "c"][..], options].concat();
+        let rows = cells(&dir.ok(&arguments)).into_iter();
+        let hands = rows.filter(|row| row.starts_with("Mano ") && row.contains("(equilibrio)"));
+        hands
+            .map(|row| row.split('|').next().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        marked(&[]),
+        [
+            "Mano izquierda, con pulgar (equilibrio)",
+            "Mano derecha, con pulgar (equilibrio)"
+        ]
+    );
+    assert_eq!(
+        marked(&["--thumbs", "exclude"]),
+        [
+            "Mano izquierda, sin pulgares (equilibrio)",
+            "Mano derecha, sin pulgares (equilibrio)"
+        ]
+    );
+    let english = dir.ok(&["--lang", "en", "keyboard", "analyze", "k.json", "c"]);
+    assert!(
+        english.contains("Left hand, with thumb (balance)"),
+        "{english}"
+    );
+}

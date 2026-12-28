@@ -195,7 +195,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
         subject(writer, &board, file, &source, &options, &found),
         coverage(writer, &source, &found),
         missing(writer, &found),
-        loads(writer, &found),
+        loads(writer, &found, options.thumbs),
         metrics(writer, &found),
         shifts(writer, &board, &frequencies, &options, lang)?,
         capitals(writer, &found),
@@ -549,7 +549,7 @@ fn finger_name(writer: Writer, finger: Finger) -> String {
 }
 
 /// La carga de cada dedo y de cada mano.
-fn loads(writer: Writer, found: &Analysis) -> Section {
+fn loads(writer: Writer, found: &Analysis, thumbs: Thumbs) -> Section {
     let mut section = Section::new(writer.pick("Carga por dedo y mano", "Load by finger and hand"));
     section.row([
         writer.pick("Dedo o mano", "Finger or hand"),
@@ -563,22 +563,36 @@ fn loads(writer: Writer, found: &Analysis) -> Section {
     for finger in Finger::ALL {
         row(&finger_name(writer, finger), found.finger(finger));
     }
-    row(
-        writer.pick("Mano izquierda, con pulgar", "Left hand, with thumb"),
-        found.hand(Hand::Left),
-    );
-    row(
-        writer.pick("Mano derecha, con pulgar", "Right hand, with thumb"),
-        found.hand(Hand::Right),
-    );
-    row(
-        writer.pick("Mano izquierda, sin pulgares", "Left hand, without thumbs"),
-        found.non_thumb_hand(Hand::Left),
-    );
-    row(
-        writer.pick("Mano derecha, sin pulgares", "Right hand, without thumbs"),
-        found.non_thumb_hand(Hand::Right),
-    );
+    // Las dos vistas van; se marca la de la política de pulgares (D-108).
+    let mark = writer.pick(" (equilibrio)", " (balance)");
+    let with = |name: &str, chosen: Thumbs| match thumbs == chosen {
+        true => format!("{name}{mark}"),
+        false => name.to_owned(),
+    };
+    for (hand, name) in [
+        (
+            Hand::Left,
+            writer.pick("Mano izquierda, con pulgar", "Left hand, with thumb"),
+        ),
+        (
+            Hand::Right,
+            writer.pick("Mano derecha, con pulgar", "Right hand, with thumb"),
+        ),
+    ] {
+        row(&with(name, Thumbs::Include), found.hand(hand));
+    }
+    for (hand, name) in [
+        (
+            Hand::Left,
+            writer.pick("Mano izquierda, sin pulgares", "Left hand, without thumbs"),
+        ),
+        (
+            Hand::Right,
+            writer.pick("Mano derecha, sin pulgares", "Right hand, without thumbs"),
+        ),
+    ] {
+        row(&with(name, Thumbs::Exclude), found.non_thumb_hand(hand));
+    }
     row(
         writer.pick("Los dos pulgares", "Both thumbs"),
         found.thumbs(),
@@ -603,6 +617,15 @@ fn loads(writer: Writer, found: &Analysis) -> Section {
         writer.pick(
             "Cuántas teclas se pulsan de media por cada grafema escrito (KPG).",
             "How many keys are pressed on average for each grapheme typed (KPG).",
+        ),
+    );
+    section.explain(
+        writer.pick("Equilibrio", "Balance"),
+        writer.pick(
+            "El reparto entre manos que corresponde a la política de pulgares elegida: con \
+             pulgar si cuentan, sin pulgares si se excluyen.",
+            "The split between hands that matches the chosen thumb policy: with thumbs if \
+             they count, without them if they are left out.",
         ),
     );
     section.map = true;
