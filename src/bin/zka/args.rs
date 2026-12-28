@@ -64,7 +64,8 @@ impl Args {
                 args.options.push(("--help", OsString::new()));
                 continue;
             }
-            let Some(name) = argument.to_str().filter(|a| a.starts_with("--")) else {
+            let dashed = |a: &&str| a.len() > 1 && a.starts_with('-');
+            let Some(name) = argument.to_str().filter(dashed) else {
                 args.positionals.push(argument);
                 continue;
             };

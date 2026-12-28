@@ -56,3 +56,14 @@ fn a_double_dash_ends_the_options() {
     let table = dir.ok(&["stats", "show", "--plain", "--", "--help"]);
     assert!(table.contains("\t-\t2\t"), "{table}");
 }
+
+#[test]
+fn a_single_dash_word_is_an_unknown_option() {
+    let dir = Dir::new("guion");
+    let message = dir.fails(2, &["corpus", "import", "c", "-x"]);
+    assert!(message.contains("-x"), "{message}");
+    assert!(!dir.path("proyecto de prueba.zka").exists());
+    // Un guion solo es un texto como otro cualquiera.
+    dir.ok(&["corpus", "text", "c", "-"]);
+    dir.ok(&["corpus", "text", "d", "--", "-x"]);
+}
