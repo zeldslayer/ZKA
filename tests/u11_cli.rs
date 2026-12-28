@@ -246,7 +246,7 @@ fn show_has_a_column_per_level_and_a_table_per_layer() {
     );
     // La mayúscula implícita se ve.
     assert!(
-        lines.iter().any(|line| line.starts_with("C01|a|A|·|·|LP|")),
+        lines.iter().any(|line| line.starts_with("C01|a|A|--|--|LP|")),
         "{lines:#?}"
     );
     assert!(
@@ -258,8 +258,8 @@ fn show_has_a_column_per_level_and_a_table_per_layer() {
     has(&lines, "1|2|3|4|5|6|7|8|9|0");
     has(&lines, "<|[|]|*|\"|'|¿|?|¡|!");
     has(&lines, "tecla|letra|Shift|AltGr|Shift+AltGr");
-    has(&lines, "D05|5|·|·|·");
-    has(&lines, "C02|#|ç|·|·");
+    has(&lines, "D05|5|·|--|--");
+    has(&lines, "C02|#|ç|--|--");
     assert!(
         !lines
             .iter()

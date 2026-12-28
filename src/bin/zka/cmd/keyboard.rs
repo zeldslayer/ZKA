@@ -23,6 +23,10 @@ use crate::{confirm, note};
 /// Lo que empieza así es una base de SQLite, como cualquier proyecto.
 const SQLITE: &[u8] = b"SQLite format 3\0";
 
+/// Cómo se escribe lo que no hay. `·` no sirve: es un carácter que algunas
+/// teclas escriben.
+const EMPTY: &str = "--";
+
 pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     // No se usa, pero nunca se escribe encima de él, exista o no.
     let keep = Project::locate(args, lang)?.path;
@@ -315,7 +319,7 @@ fn finger(
         give(&mut keyboard, &id, chosen, rest, shared).map_err(|error| refused(error, lang))?;
     rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("cambiado", "changed");
-    let now = chosen.map_or("·", Finger::code);
+    let now = chosen.map_or(EMPTY, Finger::code);
     confirm(&format!("{what}: {id} {now}"), lang);
     let warn = |key: &str, fingers: &[Finger]| {
         let what = lang.pick("deja de ser el reposo de", "is no longer the rest of");
@@ -388,9 +392,7 @@ fn swap(
         level: level.unwrap_or(Level::Plain),
     };
     let worn = |id: &str| {
-        let now = keyboard.effective(id, slot);
-        let now = now.map_or_else(|| "·".to_owned(), |legend| shown(&legend, lang));
-        format!("{} {now}", placed(id, slot))
+        format!("{} {}", placed(id, slot), held(&keyboard, id, slot, lang))
     };
     confirm(&format!("{what}: {}, {}", worn(&one), worn(&other)), lang);
     Ok(())
@@ -561,8 +563,7 @@ fn set(
     rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("cambiado", "changed");
     let place = placed(&id, slot);
-    let now = keyboard.effective(&id, slot);
-    let now = now.map_or_else(|| "·".to_owned(), |legend| shown(&legend, lang));
+    let now = held(&keyboard, &id, slot, lang);
     confirm(&format!("{what}: {place} {now}"), lang);
     for layer in keyboard.layers() {
         if !layers.iter().any(|known| known == layer) {
@@ -838,10 +839,10 @@ fn diagram(keyboard: &Keyboard, layer: Option<&str>, lang: Lang) -> Option<Vec<S
     Some(rows.into_values().map(line).collect())
 }
 
-/// Lo que hace una tecla en un sitio, o `·` si nada.
+/// Lo que hace una tecla en un sitio, o [`EMPTY`] si nada.
 fn held(keyboard: &Keyboard, id: &str, slot: Slot, lang: Lang) -> String {
     let now = keyboard.effective(id, slot);
-    now.map_or_else(|| "·".to_owned(), |legend| shown(&legend, lang))
+    now.map_or_else(|| EMPTY.to_owned(), |legend| shown(&legend, lang))
 }
 
 /// La tecla lleva algo en esa capa.
@@ -904,7 +905,7 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
             // Una compartida: su pulgar y después el otro.
             Some(Finger::Lt) if key.shared_thumb => "LT+RT",
             Some(Finger::Rt) if key.shared_thumb => "RT+LT",
-            finger => finger.map_or("·", Finger::code),
+            finger => finger.map_or(EMPTY, Finger::code),
         };
         let resting: Vec<&str> = keyboard
             .resting(&key.id)
@@ -912,7 +913,7 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
             .map(Finger::code)
             .collect();
         let resting = match resting.join("+") {
-            none if none.is_empty() => "·".to_owned(),
+            none if none.is_empty() => EMPTY.to_owned(),
             some => some,
         };
         let mut row = levels(&keyboard, &key.id, None, lang);

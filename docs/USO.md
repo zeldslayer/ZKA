@@ -275,15 +275,15 @@ partido: no
 ‹Ctrl› ‹Win› ‹Alt› ␠ ‹AltGr› ‹Win› ‹Menu› ‹Ctrl›
 
 tecla        letra       Shift       AltGr  Shift+AltGr   dedo  reposo       x    y
-E00              º           ª           \            ·     LP       ·     0,5  0,5
-E01              1           !           |            ·     LP       ·     1,5  0,5
-D03              e           E           €            ·     LM       ·       4  1,5
-D11     ‹` muerta›  ‹^ muerta›           [            ·     RP       ·      12  1,5
-C01              a           A           ·            ·     LP      LP    2,25  2,5
-B99        ‹Shift›           ·           ·            ·     LP       ·   0,625  3,5
+E00              º           ª           \           --     LP      --     0,5  0,5
+E01              1           !           |           --     LP      --     1,5  0,5
+D03              e           E           €           --     LM      --       4  1,5
+D11     ‹` muerta›  ‹^ muerta›           [           --     RP      --      12  1,5
+C01              a           A          --           --     LP      LP    2,25  2,5
+B99        ‹Shift›          --          --           --     LP      --   0,625  3,5
 ```
 
-(Aquí se han dejado solo algunas filas de la tabla.) Cada tecla puede hacer cuatro cosas: sola, con Shift, con AltGr y con los dos; `·` es nada. La mayúscula de una letra sale sola en Shift. `‹´ muerta›` es una tecla muerta; las otras cosas entre `‹ ›` son funciones (`Shift`, `AltGr`, `Caps`, `Enter`, una capa) o rótulos que no hacen nada (`Tab`, `Ctrl`). `␠` es el espacio.
+(Aquí se han dejado solo algunas filas de la tabla.) Cada tecla puede hacer cuatro cosas: sola, con Shift, con AltGr y con los dos; `--` es nada (`·` es un carácter, el que escribe Shift+3 en España). La mayúscula de una letra sale sola en Shift. `‹´ muerta›` es una tecla muerta; las otras cosas entre `‹ ›` son funciones (`Shift`, `AltGr`, `Caps`, `Enter`, una capa) o rótulos que no hacen nada (`Tab`, `Ctrl`). `␠` es el espacio.
 
 Para cambiarlo, una tecla se nombra por su id (`C01`) o por lo que escribe (`a`):
 
@@ -332,10 +332,10 @@ capa signos
 < [ ] * " ' ¿ ? ¡ !
 
 tecla  letra  Shift  AltGr  Shift+AltGr
-D01        1      ·      ·            ·
-D02        2      ·      ·            ·
-D03        3      ·      ·            ·
-D04        4      ·      ·            ·
+D01        1     --     --           --
+D02        2     --     --           --
+D03        3     --     --           --
+D04        4     --     --           --
 ```
 
 (De la segunda salida se ha dejado solo el principio de la capa.) «Sin sitio» es lo que el teclado clásico de ese idioma escribe y este no tiene en ninguna parte.

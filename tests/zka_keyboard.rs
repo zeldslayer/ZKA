@@ -181,9 +181,9 @@ fn a_keyboard_is_shown_as_a_diagram_and_a_table() {
     let lines = cells(&shown);
     for row in [
         "tecla|letra|Shift|AltGr|Shift+AltGr|dedo|reposo|x|y",
-        "C01|a|A|·|·|LP|LP|2,25|2,5",
-        "A03|␠|·|·|·|RT+LT|LT+RT|6,875|4,5",
-        "C13|‹Enter›|·|·|·|RP|·|14,375|2",
+        "C01|a|A|--|--|LP|LP|2,25|2,5",
+        "A03|␠|--|--|--|RT+LT|LT+RT|6,875|4,5",
+        "C13|‹Enter›|--|--|--|RP|--|14,375|2",
     ] {
         assert!(lines.iter().any(|line| line == row), "{row}: {shown}");
     }
@@ -192,7 +192,7 @@ fn a_keyboard_is_shown_as_a_diagram_and_a_table() {
         &english,
         &["name: iso", "keys: 62", "stagger: row", "split: no", "key"],
     );
-    contains(&cells(&english).join("\n"), &["C01|a|A|·|·|LP|LP|2.25|2.5"]);
+    contains(&cells(&english).join("\n"), &["C01|a|A|--|--|LP|LP|2.25|2.5"]);
     assert_english(&english.replace(['ñ', 'ç', '´', 'º', '¡', 'Ñ', 'Ç', '¿'], ""));
 }
 
