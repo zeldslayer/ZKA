@@ -1,5 +1,5 @@
-//! `profile export` y `profile import`: corpus y compuestos de un proyecto a
-//! otro por un archivo de intercambio.
+//! `profile export` y `profile import`: corpus, compuestos y estadística externa
+//! de un proyecto a otro por un archivo de intercambio.
 
 use std::fs::File;
 use std::path::Path;
@@ -26,7 +26,13 @@ pub fn export(
     lang: Lang,
 ) -> Result<(), Failure> {
     let fingerprints = args.flag("--with-fingerprints");
-    let document = if target.starts_with("compose:") {
+    let document = if target.starts_with("external:") {
+        let (store, entry) = project.external(target)?;
+        store.export(
+            Selection::External(&entry.name, entry.version),
+            fingerprints,
+        )?
+    } else if target.starts_with("compose:") {
         let (store, entry) = project.composite(target)?;
         store.export(
             Selection::Composite(&entry.name, entry.version),
@@ -53,6 +59,20 @@ pub fn export(
 
 /// Qué hay en el archivo y qué puede revelar (Q35.7).
 fn contents(destination: &Path, document: &Document, lang: Lang) {
+    let privacy = lang.pick(
+        "los n-gramas pueden revelar partes de los textos",
+        "n-grams can reveal parts of the texts",
+    );
+    let path = destination.display();
+    let warning = lang.pick("aviso", "warning");
+    if document.external().is_some() {
+        let holds = lang.pick(
+            "contiene el nombre, la procedencia y las tablas de n-gramas con sus valores",
+            "holds the name, the source and the n-gram tables with their values",
+        );
+        note(&format!("{warning}: {path} {holds}; {privacy}"));
+        return;
+    }
     let kept = document.corpora().any(|component| {
         component.profile.documents() > 0 && component.profile.manifest().is_some()
     });
@@ -68,12 +88,6 @@ fn contents(destination: &Path, document: &Document, lang: Lang) {
         "contiene nombres, reglas, grafemas, conteos de n-gramas y de documentos",
         "holds names, rules, graphemes, n-gram and document counts",
     );
-    let privacy = lang.pick(
-        "los n-gramas pueden revelar partes de los textos",
-        "n-grams can reveal parts of the texts",
-    );
-    let path = destination.display();
-    let warning = lang.pick("aviso", "warning");
     note(&format!(
         "{warning}: {path} {holds}, {fingerprints}; {privacy}"
     ));
@@ -109,6 +123,9 @@ fn check_names(document: &Document, given: Option<&str>, lang: Lang) -> Result<(
     if let Some((name, _)) = document.composite() {
         check_new_name(given.unwrap_or(name), lang)?;
     }
+    if let Some((name, _, _)) = document.external() {
+        check_new_name(given.unwrap_or(name), lang)?;
+    }
     let renamed = given.is_some() && document.composite().is_none();
     for component in document.corpora().filter(|_| !renamed) {
         check_new_name(&component.reference.corpus, lang)?;
@@ -133,6 +150,15 @@ fn report(document: &Document, imported: &Imported, lang: Lang) {
                 Some(graphemes),
                 lang,
             );
+        }
+    }
+    if let Some(published) = &imported.external {
+        let shown = format!("external:{}@{}", published.name, published.version);
+        let shown = table::visible(&shown);
+        if published.reused {
+            confirm(&format!("{shown}: {reused}"), lang);
+        } else {
+            confirm(&shown, lang);
         }
     }
     if let Some(published) = &imported.composite {

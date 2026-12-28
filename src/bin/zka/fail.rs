@@ -237,6 +237,7 @@ fn store_code(error: &StoreError) -> u8 {
         | StoreError::InUse
         | StoreError::NameTaken
         | StoreError::ImportConflict { .. }
+        | StoreError::ImportExternalConflict { .. }
         | StoreError::ComponentMismatch(_)
         | StoreError::Busy => CONFLICT,
         StoreError::InvalidName => USAGE,

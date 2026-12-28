@@ -49,6 +49,11 @@ pub enum StoreError {
         /// El nombre.
         name: String,
     },
+    /// Lo mismo con una estadística externa.
+    ImportExternalConflict {
+        /// El nombre.
+        name: String,
+    },
     /// El nombre no tiene de 1 a 200 caracteres, tiene controles o espacios en los extremos.
     InvalidName,
     /// El contenido está dañado o se ha manipulado.
@@ -83,7 +88,7 @@ impl fmt::Display for StoreError {
             Self::FamilyPresent(_) => f.write_str("ya tiene una tabla de esa familia"),
             Self::InUse => f.write_str("algún compuesto usa esa versión"),
             Self::NameTaken => f.write_str("ese nombre ya está en uso"),
-            Self::ImportConflict { name, .. } => {
+            Self::ImportConflict { name, .. } | Self::ImportExternalConflict { name } => {
                 write!(f, "{name:?} ya está en uso con otro contenido")
             }
             Self::InvalidName => f.write_str("el nombre no es válido"),

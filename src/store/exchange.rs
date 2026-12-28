@@ -6,9 +6,11 @@ use rusqlite::Connection;
 
 use super::error::{corrupt, Sql};
 use super::record::Record;
-use super::{add_version, composite, find, normalized, rows, valid_name, Store, StoreError};
+use super::{
+    add_version, composite, external, find, normalized, rows, valid_name, Store, StoreError,
+};
 use crate::composite::{Component, Reference};
-use crate::exchange::{Composed, Document, Exchanged};
+use crate::exchange::{Composed, Document, Exchanged, Outside};
 
 /// Qué se exporta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,13 +19,15 @@ pub enum Selection<'a> {
     Corpus(&'a str, u32),
     /// Una versión de un compuesto, con los corpus que usa.
     Composite(&'a str, u32),
+    /// Una versión de una estadística externa.
+    External(&'a str, u32),
 }
 
 /// Cómo se quiere importar.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Arrival<'a> {
-    /// Nombre del compuesto o, si no lo hay, del corpus; si falta, el del
-    /// documento.
+    /// Nombre del compuesto, de la estadística externa o, si no hay ninguno de
+    /// los dos, del corpus; si falta, el del documento.
     pub name: Option<&'a str>,
     /// Un nombre usado con otro contenido recibe una versión nueva.
     pub new_version: bool,
@@ -47,6 +51,8 @@ pub struct Imported {
     pub corpora: Vec<Published>,
     /// El compuesto, si lo había.
     pub composite: Option<Published>,
+    /// La estadística externa, si la había.
+    pub external: Option<Published>,
 }
 
 impl Store {
@@ -69,6 +75,13 @@ impl Store {
             let given = arrival.name.filter(|_| composed.is_none());
             names.push(valid_name(given.unwrap_or(own))?);
         }
+        let outside = document.external.as_ref();
+        let outside = outside
+            .map(|outside| {
+                let name = valid_name(arrival.name.unwrap_or(&outside.name))?;
+                Ok::<_, StoreError>((outside, name))
+            })
+            .transpose()?;
         let transaction = self.write()?;
         // Antes de publicar nada: dos versiones de un mismo nombre que lleguen
         // juntas no chocan entre sí.
@@ -125,12 +138,19 @@ impl Store {
                 Some(arrive(&transaction, name, wanted, arrival.new_version)?)
             }
         };
+        let external = outside
+            .map(|(outside, name)| arrive_external(&transaction, name, outside, arrival))
+            .transpose()?;
         transaction.commit().sql()?;
-        Ok(Imported { corpora, composite })
+        Ok(Imported {
+            corpora,
+            composite,
+            external,
+        })
     }
 
-    /// Un corpus, o un compuesto con sus componentes, listo para llevarlo a
-    /// otro proyecto. Sin `fingerprints` no lleva las huellas de sus documentos.
+    /// Un corpus, un compuesto con sus componentes o una estadística externa,
+    /// listo para llevarlo a otro proyecto. Sin `fingerprints` no lleva las huellas de sus documentos.
     pub fn export(
         &self,
         selection: Selection<'_>,
@@ -148,6 +168,19 @@ impl Store {
                 Ok(Document {
                     corpora,
                     composite: None,
+                    external: None,
+                })
+            }
+            Selection::External(name, version) => {
+                let id = find(&snapshot, "external", "external_version", name, version)?;
+                Ok(Document {
+                    corpora: Vec::new(),
+                    composite: None,
+                    external: Some(Outside {
+                        name: normalized(name),
+                        version,
+                        profile: external::load(&snapshot, id)?,
+                    }),
                 })
             }
             Selection::Composite(name, version) => composed(&snapshot, name, version, fingerprints),
@@ -230,6 +263,40 @@ fn arrive(
     })
 }
 
+/// Reutiliza la versión de ese nombre con ese contenido, o publica otra.
+fn arrive_external(
+    connection: &Connection,
+    name: String,
+    outside: &Outside,
+    arrival: &Arrival<'_>,
+) -> Result<Published, StoreError> {
+    let wanted = external::digest(&outside.profile);
+    let present = versions(connection, "external", "external_version", &name)?;
+    for (id, version) in &present {
+        let found = match external::load(connection, *id) {
+            // Con un formato que no se lee no puede saberse igual.
+            Err(StoreError::Incompatible { .. }) => continue,
+            found => found?,
+        };
+        if external::digest(&found) == wanted {
+            let (version, reused) = (*version, true);
+            return Ok(Published {
+                name,
+                version,
+                reused,
+            });
+        }
+    }
+    if !present.is_empty() && !arrival.new_version {
+        return Err(StoreError::ImportExternalConflict { name });
+    }
+    Ok(Published {
+        version: external::insert(connection, &name, &outside.profile)?,
+        name,
+        reused: false,
+    })
+}
+
 /// El compuesto de ese nombre y versión con todos sus corpus.
 fn composed(
     connection: &Connection,
@@ -264,6 +331,7 @@ fn composed(
             differs,
             components,
         }),
+        external: None,
     })
 }
 
@@ -319,6 +387,7 @@ mod tests {
                 program: program.into(),
             }],
             composite: None,
+            external: None,
         };
         let file = format!("zka-intercambio-{}.zka", std::process::id());
         let path = std::env::temp_dir().join(file);

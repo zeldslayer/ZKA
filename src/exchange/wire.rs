@@ -9,24 +9,25 @@ use serde::de::{self, Deserializer};
 use serde::ser::{SerializeSeq, Serializer};
 use serde::{Deserialize, Serialize};
 
-use super::{Composed, Document, ExchangeError, Exchanged, ReadLimits, Reason};
+use super::{Composed, Document, ExchangeError, Exchanged, Outside, ReadLimits, Reason};
 use crate::composite::{Component, Composite, Processing, Reference};
 use crate::corpus::{Action, Profile};
+use crate::external::{ExternalProfile, Percent, Table, TableBuilder, TableError, Values};
 use crate::identity::{Fingerprint, SCHEME};
 use crate::import::Encoding;
 use crate::profile::{
     Configuration, CorpusProfile, Observations as Observed, Origins, Part, PartitionCount, Stored,
 };
-use crate::statistics::{Dictionary, Family, Key, Tally};
-use crate::store::{content_digest, unicode, valid_name};
+use crate::statistics::{Dictionary, Family, Key, Pattern, Tally};
+use crate::store::{content_digest, external_digest, unicode, valid_name};
 
 const FORMAT: &str = "ZKA-EXCHANGE";
 const VERSION: u32 = 1;
 
-/// `C` son los corpus.
+/// `C` son los corpus y `E` la estadística externa.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct File<C> {
+struct File<C, E> {
     #[serde(deserialize_with = "own_format")]
     format: String,
     #[serde(deserialize_with = "own_version")]
@@ -39,6 +40,11 @@ struct File<C> {
     corpora: C,
     #[serde(deserialize_with = "optional_object")]
     composite: Option<Composition>,
+    #[serde(
+        deserialize_with = "optional_object",
+        bound(deserialize = "E: Deserialize<'de>")
+    )]
+    external: Option<E>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -60,6 +66,33 @@ struct Weighted {
     #[serde(deserialize_with = "Option::deserialize")]
     weight: Option<String>,
 }
+
+/// `T` son las tablas.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct External<T> {
+    name: String,
+    version: u32,
+    #[serde(deserialize_with = "Option::deserialize")]
+    source: Option<String>,
+    tables: T,
+    sha256: String,
+}
+
+/// `R` son las filas.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Frequencies<R> {
+    family: String,
+    values: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    total: Option<String>,
+    complete: bool,
+    patterns: R,
+}
+
+const COUNTS: &str = "counts";
+const PERCENTAGES: &str = "percentages";
 
 const MIX: &str = "mix";
 const SUM: &str = "sum";
@@ -566,10 +599,53 @@ pub(super) fn write(document: &Document, out: impl Write) -> io::Result<()> {
         fingerprint_scheme: SCHEME.into(),
         corpora: document.corpora.iter().map(corpus).collect::<Vec<_>>(),
         composite: document.composite.as_ref().map(composition),
+        external: document.external.as_ref().map(external),
     };
     let mut out = io::BufWriter::new(out);
     serde_json::to_writer(&mut out, &file)?;
     out.flush()
+}
+
+/// Las filas de una tabla, según se escriben.
+struct Rows<'a>(&'a Table);
+
+impl Serialize for Rows<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let table = self.0;
+        serializer.collect_seq(table.rows().iter().map(|(pattern, &value)| {
+            let value = match table.values() {
+                Values::Counts { .. } => value.to_string(),
+                Values::Percentages => Table::percent_of(value).to_string(),
+            };
+            (pattern, value)
+        }))
+    }
+}
+
+type WrittenTables<'a> = Vec<Frequencies<Rows<'a>>>;
+
+fn external(outside: &Outside) -> External<WrittenTables<'_>> {
+    let table = |table| {
+        let table: &Table = table;
+        let (values, total) = match table.values() {
+            Values::Counts { total } => (COUNTS, total),
+            Values::Percentages => (PERCENTAGES, None),
+        };
+        Frequencies {
+            family: family(table.family()),
+            values: values.into(),
+            total: total.map(|total| total.to_string()),
+            complete: table.complete(),
+            patterns: Rows(table),
+        }
+    };
+    External {
+        name: outside.name.clone(),
+        version: outside.version,
+        source: outside.profile.source().map(str::to_owned),
+        tables: outside.profile.tables().iter().map(table).collect(),
+        sha256: hex(&external_digest(&outside.profile)),
+    }
 }
 
 fn composition(composed: &Composed) -> Composition {
@@ -701,7 +777,69 @@ fn encoding_name(encoding: Encoding) -> &'static str {
 }
 
 type ReadCorpus = Corpus<Vec<Object<Print>>, Vec<Object<Partition>>>;
-type ReadFile = Object<File<Vec<Object<ReadCorpus>>>>;
+type ReadExternal = External<Vec<Object<Frequencies<ReadRows>>>>;
+type ReadFile = Object<File<Vec<Object<ReadCorpus>>, ReadExternal>>;
+
+/// Las filas leídas de una tabla: patrón y valor.
+struct ReadRows(Vec<(Pattern, String)>);
+
+impl<'de> Deserialize<'de> for ReadRows {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_seq(ReadEveryRow)
+    }
+}
+
+struct ReadEveryRow;
+
+impl<'de> de::Visitor<'de> for ReadEveryRow {
+    type Value = ReadRows;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a list of patterns and values")
+    }
+
+    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<ReadRows, A::Error> {
+        let mut rows = Vec::new();
+        while let Some((ShortPattern(pattern), value)) = seq.next_element()? {
+            take_room()?;
+            rows.push((pattern, value));
+        }
+        Ok(ReadRows(rows))
+    }
+}
+
+/// Un patrón de como mucho tres grafemas, sin guardar más.
+struct ShortPattern(Pattern);
+
+impl<'de> Deserialize<'de> for ShortPattern {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_seq(ReadShortPattern)
+    }
+}
+
+struct ReadShortPattern;
+
+impl<'de> de::Visitor<'de> for ReadShortPattern {
+    type Value = ShortPattern;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a pattern of at most three graphemes")
+    }
+
+    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<ShortPattern, A::Error> {
+        let mut pattern = Vec::new();
+        while let Some(grapheme) = seq.next_element()? {
+            if pattern.len() == 3 {
+                return Err(own_error(why(
+                    "un patrón tiene como mucho tres grafemas",
+                    "a pattern has at most three graphemes",
+                )));
+            }
+            pattern.push(grapheme);
+        }
+        Ok(ShortPattern(pattern))
+    }
+}
 
 pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, ExchangeError> {
     REFUSAL.set(None);
@@ -715,7 +853,16 @@ pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, E
     let file: ReadFile = serde_json::from_reader(BufReader::new(source))
         .map_err(|error| REFUSAL.take().unwrap_or_else(|| syntax(error)))?;
     let file = file.0;
-    if file.composite.is_none() && file.corpora.len() != 1 {
+    if file.external.is_some() && (file.composite.is_some() || !file.corpora.is_empty()) {
+        return Err(invalid(
+            "external",
+            why(
+                "con estadística externa no van corpus ni compuesto",
+                "with external statistics there is no corpus or composite",
+            ),
+        ));
+    }
+    if file.external.is_none() && file.composite.is_none() && file.corpora.len() != 1 {
         return Err(invalid(
             "corpora",
             why(
@@ -733,8 +880,89 @@ pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, E
     let composite = composite.map(|found| restore_composite(found, &corpora));
     Ok(Document {
         composite: composite.transpose()?,
+        external: file.external.map(restore_external).transpose()?,
         corpora,
     })
+}
+
+/// La estadística externa que describe el JSON, si todo lo que dice se sostiene.
+fn restore_external(found: ReadExternal) -> Result<Outside, ExchangeError> {
+    let wrong = |reason| invalid("external", reason);
+    if valid_name(&found.name).ok().as_ref() != Some(&found.name) {
+        return Err(wrong(why("nombre no válido", "invalid name")));
+    }
+    if found.version == 0 {
+        return Err(wrong(why(
+            "la versión 0 no existe",
+            "there is no version 0",
+        )));
+    }
+    if found.source.as_deref() == Some("") {
+        return Err(wrong(why(
+            "la procedencia está vacía",
+            "the source is empty",
+        )));
+    }
+    let tables = found.tables.into_iter().enumerate();
+    let tables =
+        tables.map(|(at, table)| restore_table(table.0, &format!("external.tables[{at}]")));
+    let tables: Vec<Table> = tables.collect::<Result<_, _>>()?;
+    ordered(tables.iter().map(Table::family), "external.tables")?;
+    let profile =
+        ExternalProfile::new(found.source, tables).map_err(|error| wrong(Reason::Table(error)))?;
+    if hex(&external_digest(&profile)) != found.sha256 {
+        return Err(wrong(why(
+            "el contenido no coincide con su resumen",
+            "the content does not match its digest",
+        )));
+    }
+    Ok(Outside {
+        name: found.name,
+        version: found.version,
+        profile,
+    })
+}
+
+fn restore_table(found: Frequencies<ReadRows>, place: &str) -> Result<Table, ExchangeError> {
+    let wrong = |reason| invalid(place, reason);
+    let table = |error: TableError| wrong(Reason::Table(error));
+    let family = parse_family(&found.family)
+        .ok_or_else(|| wrong(why("familia no válida", "invalid family")))?;
+    let count = |text: &str| {
+        canonical::<u64>(text)
+            .ok_or_else(|| wrong(why("número no canónico", "number not in canonical form")))
+    };
+    let total = found.total.as_deref().map(count).transpose()?;
+    let values = match found.values.as_str() {
+        COUNTS => Values::Counts { total },
+        PERCENTAGES if total.is_none() => Values::Percentages,
+        PERCENTAGES => {
+            return Err(wrong(why(
+                "una tabla de porcentajes no lleva total",
+                "a percentage table has no total",
+            )))
+        }
+        _ => return Err(wrong(why("clase de valores desconocida", "unknown values"))),
+    };
+    let ReadRows(rows) = found.patterns;
+    ordered(rows.iter().map(|(pattern, _)| pattern), place)?;
+    let mut builder = TableBuilder::new(family, values);
+    for (pattern, value) in rows {
+        match values {
+            Values::Counts { .. } => builder.count(pattern, count(&value)?),
+            Values::Percentages => {
+                let percent = canonical::<Percent>(&value).ok_or_else(|| {
+                    wrong(why(
+                        "porcentaje no canónico",
+                        "percentage not in canonical form",
+                    ))
+                })?;
+                builder.percent(pattern, percent)
+            }
+        }
+        .map_err(table)?;
+    }
+    builder.finish(found.complete).map_err(table)
 }
 
 /// El compuesto que describe el JSON, si se puede formar con esos corpus.

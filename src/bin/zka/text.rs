@@ -104,17 +104,18 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
             "a composite uses that version",
         ),
         StoreError::NameTaken => fixed("ese nombre ya está en uso", "that name is already in use"),
-        StoreError::ImportConflict { composite, name } => {
-            let what = match composite {
-                true => lang.pick("el compuesto", "the composite"),
-                false => lang.pick("el corpus", "the corpus"),
-            };
-            let taken = lang.pick(
-                "ya existe con otro contenido; para otra versión, --new-version",
-                "already exists with other content; for another version, --new-version",
-            );
-            format!("{what} {} {taken}", table::visible(name))
+        StoreError::ImportConflict {
+            composite: true,
+            name,
+        } => name_taken(lang.pick("el compuesto", "the composite"), name, lang),
+        StoreError::ImportConflict { name, .. } => {
+            name_taken(lang.pick("el corpus", "the corpus"), name, lang)
         }
+        StoreError::ImportExternalConflict { name } => name_taken(
+            lang.pick("la estadística externa", "the external statistics"),
+            name,
+            lang,
+        ),
         StoreError::InvalidName => fixed(
             "nombre no válido: de 1 a 200 caracteres, sin controles ni espacios en los extremos",
             "invalid name: 1 to 200 characters, without controls or surrounding spaces",
@@ -138,6 +139,7 @@ fn exchange_reason(reason: &Reason, lang: Lang) -> String {
         Reason::Fixed { es, en } => lang.pick(es, en).to_string(),
         Reason::Rules(error) => rules_error(error, lang),
         Reason::Composite(error) => composite_error(error, lang),
+        Reason::Table(error) => table_error(error, lang),
         Reason::Json(text) => lang.pick(
             format!("el lector de JSON dice «{text}»"),
             format!("the JSON reader says \"{text}\""),
@@ -307,6 +309,15 @@ fn table_error(error: &TableError, lang: Lang) -> String {
         TableError::NoRows => fixed("no hay ninguna fila", "there are no rows"),
         _ => fixed("la tabla no vale", "the table is not valid"),
     }
+}
+
+/// Al importar, un nombre que ya se usa con otro contenido.
+fn name_taken(what: &str, name: &str, lang: Lang) -> String {
+    let taken = lang.pick(
+        "ya existe con otro contenido; para otra versión, --new-version",
+        "already exists with other content; for another version, --new-version",
+    );
+    format!("{what} {} {taken}", table::visible(name))
 }
 
 pub fn import_error(error: &ImportError, lang: Lang) -> String {

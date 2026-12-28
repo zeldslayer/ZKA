@@ -313,3 +313,51 @@ fn what_is_wrong_in_an_exchange_file_is_said_in_both_languages() {
     );
     assert_english(&message);
 }
+
+#[test]
+fn external_statistics_travel_to_another_project() {
+    let from = Dir::new("externa origen");
+    from.write("t.csv", "pattern,share_percent\ne,12.5\nt,9.1\n");
+    from.ok(&["stats", "import", "es", "t.csv", "--source", "Autor"]);
+    let output = from.run(&["profile", "export", "external:es", "x.json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let note = stderr(&output);
+    for expected in ["procedencia", "tablas de n-gramas", "revelar"] {
+        assert!(note.contains(expected), "{expected}: {note}");
+    }
+    assert!(!note.contains("huellas"), "{note}");
+    let text = read(&from, "x.json");
+    assert!(text.contains(r#""external":{"name":"es""#), "{text}");
+
+    let to = Dir::new("externa destino");
+    to.write("x.json", &text);
+    let found = to.ok(&["profile", "import", "x.json"]);
+    assert_eq!(found, "external:es@1\n");
+    let found = to.ok(&["profile", "import", "x.json"]);
+    assert_eq!(found, "external:es@1: ya estaba, idéntico\n");
+    let shown = to.ok(&["stats", "show", "external:es", "--plain"]);
+    assert!(
+        shown.contains("n1\te\t\t\t12.50000000\t12.50000000"),
+        "{shown}"
+    );
+
+    to.write("y.csv", "pattern,share_percent\na,1\n");
+    to.ok(&["stats", "import", "otra", "y.csv", "--source", "Autor"]);
+    let message = to.fails(6, &["profile", "import", "x.json", "--name", "otra"]);
+    assert!(
+        message.contains("estadística externa") && message.contains("--new-version"),
+        "{message}"
+    );
+    let found = to.ok(&[
+        "--lang",
+        "en",
+        "profile",
+        "import",
+        "x.json",
+        "--name",
+        "otra",
+        "--new-version",
+    ]);
+    assert_eq!(found, "external:otra@2\n");
+    to.fails(2, &["profile", "import", "x.json", "--name", "external:z"]);
+}

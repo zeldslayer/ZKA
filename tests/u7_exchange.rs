@@ -83,7 +83,7 @@ const BANANA: &str = concat!(
     r#"{"windows":"4","patterns":[[0,0,"2"],[1,2,"1"],[2,2,"1"]]}]}],"#,
     r#""empty_partitions":[[0,21],[23,255]],"#,
     r#""sha256":"c58d6584d9d6048ab52ec62b71f6f8258dc54bd3234e04366614ced2ed57c81f"}],"#,
-    r#""composite":null}"#
+    r#""composite":null,"external":null}"#
 );
 
 #[test]
@@ -202,6 +202,7 @@ fn only_the_fields_of_the_contract_are_read() {
         ("falta", r#""unicode":"18.0.0","#, ""),
         ("faltan las huellas", r#""fingerprints":null,"#, ""),
         ("falta el compuesto", r#","composite":null"#, ""),
+        ("falta la externa", r#","external":null"#, ""),
         ("tipo", r#""total":"1""#, r#""total":1"#),
         ("índice en texto", r#""index":22"#, r#""index":"22""#),
         ("índice con decimales", r#""index":22"#, r#""index":22.0"#),
@@ -221,8 +222,8 @@ fn only_the_fields_of_the_contract_are_read() {
         ("patrón con cola", r#"[0,"3"]"#, r#"[0,"3",1]"#),
         (
             "detrás sobra",
-            r#""composite":null}"#,
-            r#""composite":null}{}"#,
+            r#""external":null}"#,
+            r#""external":null}{}"#,
         ),
         ("con marca", r#"{"format""#, "\u{feff}{\"format\""),
     ] {
@@ -673,11 +674,11 @@ fn a_composite_travels_with_its_components() {
     for (name, expected) in [
         (
             "mezcla",
-            r#"],"composite":{"name":"mezcla","version":1,"mode":"mix","rules_may_differ":true,"components":[{"corpus":"en","version":1,"weight":"30"},{"corpus":"es","version":1,"weight":"70"}]}}"#,
+            r#"],"composite":{"name":"mezcla","version":1,"mode":"mix","rules_may_differ":true,"components":[{"corpus":"en","version":1,"weight":"30"},{"corpus":"es","version":1,"weight":"70"}]},"external":null}"#,
         ),
         (
             "suma",
-            r#"],"composite":{"name":"suma","version":1,"mode":"sum","rules_may_differ":false,"components":[{"corpus":"abc","version":1,"weight":null},{"corpus":"es","version":1,"weight":null}]}}"#,
+            r#"],"composite":{"name":"suma","version":1,"mode":"sum","rules_may_differ":false,"components":[{"corpus":"abc","version":1,"weight":null},{"corpus":"es","version":1,"weight":null}]},"external":null}"#,
         ),
     ] {
         let selection = Selection::Composite(name, 1);

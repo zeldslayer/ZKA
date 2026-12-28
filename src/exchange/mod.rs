@@ -1,4 +1,4 @@
-//! Intercambio de corpus y compuestos entre proyectos: el formato
+//! Intercambio de corpus, compuestos y estadística externa entre proyectos: el formato
 //! `ZKA-EXCHANGE`, un JSON que no lleva textos, rutas ni fechas. Su contrato
 //! está en `docs/U7.md`.
 
@@ -7,10 +7,12 @@ use std::io::{self, Read, Write};
 
 use crate::composite::{Component, CompositeError, Reference};
 use crate::corpus::ProfileError;
+use crate::external::{ExternalProfile, TableError};
 
 mod wire;
 
-/// Un corpus o un compuesto con sus componentes, tal como viajan de un proyecto
+/// Un corpus, un compuesto con sus componentes o una estadística externa, como
+/// viajan de un proyecto
 /// a otro. Solo se obtiene de un almacén o leyendo un intercambio, así que lo
 /// que contiene ya está comprobado.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +20,16 @@ pub struct Document {
     /// Por nombre y versión.
     pub(crate) corpora: Vec<Exchanged>,
     pub(crate) composite: Option<Composed>,
+    /// Si la hay, va sola.
+    pub(crate) external: Option<Outside>,
+}
+
+/// Una estadística externa con su nombre y versión de origen.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Outside {
+    pub(crate) name: String,
+    pub(crate) version: u32,
+    pub(crate) profile: ExternalProfile,
 }
 
 /// Un compuesto de los corpus del documento, todos los cuales usa.
@@ -107,6 +119,8 @@ pub enum Reason {
     Rules(ProfileError),
     /// Con esos corpus no se puede formar el compuesto.
     Composite(CompositeError),
+    /// Unas filas no forman una tabla.
+    Table(TableError),
     /// Lo que dice el lector de JSON, en inglés.
     Json(String),
 }
@@ -118,6 +132,7 @@ impl fmt::Display for Reason {
             Self::Fixed { es, .. } => f.write_str(es),
             Self::Rules(error) => error.fmt(f),
             Self::Composite(error) => error.fmt(f),
+            Self::Table(error) => error.fmt(f),
             Self::Json(text) => f.write_str(text),
         }
     }
@@ -174,5 +189,11 @@ impl Document {
     pub fn composite(&self) -> Option<(&str, u32)> {
         let composite = self.composite.as_ref()?;
         Some((&composite.name, composite.version))
+    }
+
+    /// Nombre y versión de origen de la estadística externa, y su contenido.
+    pub fn external(&self) -> Option<(&str, u32, &ExternalProfile)> {
+        let external = self.external.as_ref()?;
+        Some((&external.name, external.version, &external.profile))
     }
 }

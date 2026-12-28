@@ -25,6 +25,7 @@ pub use composite::CompositeEntry;
 pub use error::StoreError;
 use error::{corrupt, storage, Sql};
 pub use exchange::{Arrival, Imported, Published, Selection};
+pub(crate) use external::digest as external_digest;
 pub use external::{ExternalEntry, TableSummary};
 pub(crate) use record::unicode;
 use record::Record;
