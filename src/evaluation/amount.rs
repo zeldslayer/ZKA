@@ -72,8 +72,15 @@ impl Amount {
     }
 }
 
-/// Unos sucesos sobre su total.
+/// Unos sucesos sobre su total. Solo los da el análisis: quien lo presenta no
+/// calcula cocientes (`ARCHITECTURE.md`).
+///
+/// ```compile_fail
+/// use zka_core::evaluation::{Amount, Fraction};
+/// let _ = Fraction { part: Amount::Count(1), whole: Amount::Count(2) };
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Fraction {
     /// Los sucesos.
     pub part: Amount,

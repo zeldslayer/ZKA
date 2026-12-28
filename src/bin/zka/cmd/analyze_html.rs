@@ -4,7 +4,7 @@
 
 use std::io::Write;
 
-use zka_core::evaluation::{Analysis, Fraction};
+use zka_core::evaluation::Analysis;
 use zka_core::keyboard::{svg, Key, Keyboard, Legend};
 
 use super::{Section, Writer};
@@ -213,7 +213,7 @@ fn map(
 ) -> std::io::Result<()> {
     let heading = writer.pick("Mapa de pulsaciones", "Key press map");
     writeln!(out, "<h2>{heading}</h2>")?;
-    let Some(total) = found.activations() else {
+    if found.activations().is_none() {
         return writeln!(out, "<p>{}</p>", writer.unavailable());
     };
     let what = writer.pick(
@@ -276,9 +276,6 @@ fn map(
                 (h - 2.0 * GAP).max(0.0),
             )?;
         }
-        let part = found
-            .key(&key.id)
-            .map(|part| Fraction { part, whole: total });
         let (size, label) = face(writer, board, key);
         writeln!(
             out,
@@ -287,7 +284,7 @@ fn map(
             cy - 2.0,
             escape(&label),
             cy + 15.0,
-            escape(&writer.percent(part))
+            escape(&writer.percent(found.key_share(&key.id)))
         )?;
     }
     writeln!(out, "</svg></div>")

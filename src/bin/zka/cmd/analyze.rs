@@ -124,12 +124,6 @@ impl Writer {
         text
     }
 
-    /// Por cada mil del total.
-    fn per_mille(self, found: Option<Fraction>) -> String {
-        // `percent` multiplica por 100.
-        self.quotient(found, 10, 1).unwrap_or_default()
-    }
-
     /// La parte entre el total, sin multiplicar.
     fn plain_quotient(self, found: Option<Fraction>) -> String {
         self.quotient(found, 1, 100).unwrap_or_default()
@@ -145,18 +139,16 @@ impl Writer {
     }
 
     /// `12 de 14` y su porcentaje.
-    fn covered(self, produced: Option<Amount>, required: Option<Amount>) -> [String; 2] {
-        let both = produced.zip(required);
+    fn covered(self, found: Option<Fraction>) -> [String; 2] {
         let of = self.pick("de", "of");
-        let counted = match both {
+        let counted = match found.map(|found| (found.part, found.whole)) {
             None => self.unavailable(),
             Some((Amount::Count(produced), Amount::Count(required))) => {
                 format!("{produced} {of} {required}")
             }
             Some(_) => "—".to_owned(),
         };
-        let part = both.map(|(part, whole)| Fraction { part, whole });
-        [counted, self.percent(part)]
+        [counted, self.percent(found)]
     }
 }
 
@@ -208,16 +200,15 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     let source = Source::load(&project, target)?;
     let frequencies = frequencies(&source, lang)?;
     let found = analyzed(&board, &frequencies, &options, lang)?;
-    let sections = vec![
+    let mut sections = vec![
         subject(writer, &board, file, &source, &options, &found),
-        coverage(writer, &source, &found),
+        coverage(writer, &found),
         missing(writer, &found),
         loads(writer, &found, options.thumbs),
         metrics(writer, &found),
         shifts(writer, &board, &frequencies, &options, lang)?,
         capitals(writer, &found),
     ];
-    let mut sections = sections;
     sections.extend(other_thumb(writer, &found));
     sections.push(warnings(writer, &board, &source, &found));
     if let Some(report) = report {
@@ -240,7 +231,6 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     }
     let mut out = io::BufWriter::new(io::stdout().lock());
     // El informe ya los declara en sus límites.
-    let mut sections = sections;
     sections[0].notes.push(
         writer
             .pick(
@@ -471,38 +461,30 @@ fn subject(
 }
 
 /// Cuánto del texto se puede escribir.
-fn coverage(writer: Writer, source: &Source, found: &Analysis) -> Section {
+fn coverage(writer: Writer, found: &Analysis) -> Section {
     let mut section = Section::new(writer.pick("Cobertura", "Coverage"));
     section.row([
         writer.pick("Medida", "Measure"),
         writer.pick("Cuántos", "How many"),
         "%",
     ]);
-    let [counted, percent] = writer.covered(found.graphemes(), found.required());
-    let what = writer.pick("Grafemas escritos", "Graphemes typed");
-    section.row([what, &counted, &percent]);
-    let unique = found.unique().map(|(produced, required)| {
+    for (what, fraction) in [
         (
-            Amount::Count(produced.into()),
-            Amount::Count(required.into()),
-        )
-    });
-    let [counted, percent] = writer.covered(unique.map(|u| u.0), unique.map(|u| u.1));
-    let what = writer.pick("Grafemas distintos", "Distinct graphemes");
-    section.row([what, &counted, &percent]);
-    // Fuera del ámbito también cuenta aquí.
-    let all = match &source.data {
-        Data::Corpus(profile) => Some(Amount::Count(profile.counts().graphemes().into())),
-        Data::Composite(composite) => {
-            Some(composite.counts().map_or(Amount::Rate(1.0), |counts| {
-                Amount::Count(counts.graphemes().into())
-            }))
-        }
-        Data::External(_) => None,
-    };
-    let [counted, percent] = writer.covered(found.graphemes(), all);
-    let what = writer.pick("De todo lo contado", "Of everything counted");
-    section.row([what, &counted, &percent]);
+            writer.pick("Grafemas escritos", "Graphemes typed"),
+            found.coverage(),
+        ),
+        (
+            writer.pick("Grafemas distintos", "Distinct graphemes"),
+            found.unique_coverage(),
+        ),
+        (
+            writer.pick("De todo lo contado", "Of everything counted"),
+            found.total_coverage(),
+        ),
+    ] {
+        let [counted, percent] = writer.covered(fraction);
+        section.row([what, &counted, &percent]);
+    }
     section.map = true;
     section.explain(
         writer.pick("Grafemas escritos", "Graphemes typed"),
@@ -649,11 +631,7 @@ fn loads(writer: Writer, found: &Analysis, thumbs: Thumbs) -> Section {
         writer.pick("Los dos pulgares", "Both thumbs"),
         found.thumbs(),
     );
-    let total = found.activations().map(|all| Fraction {
-        part: all,
-        whole: all,
-    });
-    row("Total", total);
+    row("Total", found.total_load());
     let per = writer.pick("Pulsaciones por carácter", "Key presses per character");
     let found = writer.plain_quotient(found.keys_per_grapheme());
     section.row([per, &found]);
@@ -910,18 +888,12 @@ fn metrics(writer: Writer, found: &Analysis) -> Section {
     ]);
     for metric in listed(found) {
         let fraction = found.metric(metric);
-        let per = fraction
-            .zip(found.graphemes())
-            .map(|(fraction, graphemes)| Fraction {
-                part: fraction.part,
-                whole: graphemes,
-            });
         let name = metric_name(writer, metric);
         section.row([
             &name,
             &writer.amount(fraction.map(|f| f.part)),
             &writer.percent(fraction),
-            &writer.per_mille(per),
+            &writer.plain_quotient(found.per_thousand(metric)),
         ]);
         section.explain(&name, &sentence(writer, metric));
     }
@@ -1036,7 +1008,7 @@ fn other_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
         writer.pick("Pulgar contrario", "Other thumb"),
     ]);
     let [both, contrary] = [found, other].map(|found| {
-        let [_, coverage] = writer.covered(found.graphemes(), found.required());
+        let [_, coverage] = writer.covered(found.coverage());
         [
             coverage,
             writer.percent(found.metric(Metric::Alternation)),

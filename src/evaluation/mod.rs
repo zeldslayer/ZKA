@@ -298,6 +298,41 @@ impl Analysis {
         self.pressed().then_some(self.presses[at])
     }
 
+    /// La parte de las pulsaciones que hace una tecla.
+    pub fn key_share(&self, id: &str) -> Option<Fraction> {
+        Some(Fraction::new(self.key(id)?, self.activations))
+    }
+
+    /// Todas las pulsaciones sobre sí mismas: la fila del total.
+    pub fn total_load(&self) -> Option<Fraction> {
+        let all = self.activations()?;
+        Some(Fraction::new(all, all))
+    }
+
+    /// Los grafemas que se escriben de los que pide el texto.
+    pub fn coverage(&self) -> Option<Fraction> {
+        Some(Fraction::new(self.graphemes()?, self.required))
+    }
+
+    /// Lo mismo contando cada grafema una vez.
+    pub fn unique_coverage(&self) -> Option<Fraction> {
+        let (produced, distinct) = self.unique()?;
+        let amount = |count: u64| Amount::Count(count.into());
+        Some(Fraction::new(amount(produced), amount(distinct)))
+    }
+
+    /// Los grafemas que se escriben de todo lo contado, también lo de fuera
+    /// del ámbito.
+    pub fn total_coverage(&self) -> Option<Fraction> {
+        Some(Fraction::new(self.graphemes()?, self.counted_graphemes))
+    }
+
+    /// Los sucesos de una métrica por cada mil grafemas escritos.
+    pub fn per_thousand(&self, metric: Metric) -> Option<Fraction> {
+        let events = self.metric(metric)?.part;
+        Some(Fraction::new(events.times(1000), self.graphemes()?))
+    }
+
     /// KPG: A/G.
     pub fn keys_per_grapheme(&self) -> Option<Fraction> {
         let found = Fraction::new(self.activations, self.graphemes);

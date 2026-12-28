@@ -318,7 +318,7 @@ fn a_chosen_key_is_named_as_in_the_other_orders() {
     ] {
         let said = analyze(key);
         let row = format!("Teclas elegidas|{shown}");
-        assert!(said.iter().any(|line| *line == row), "{key}: {said:#?}");
+        assert!(said.contains(&row), "{key}: {said:#?}");
     }
     let fails =
         |code, key: &str| dir.fails(code, &["keyboard", "analyze", "k.json", "c", "--key", key]);

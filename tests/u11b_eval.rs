@@ -2,7 +2,7 @@
 
 mod u11_eval_common;
 use u11_eval_common::{board, evaluate, exact, shift, text};
-use zka_core::evaluation::{Options, Unreachable};
+use zka_core::evaluation::{Metric, Options, Scope, Unreachable};
 use zka_core::keyboard::Finger::{Li, Lp};
 use zka_core::keyboard::{Function, Legend, Level, Slot};
 
@@ -60,4 +60,23 @@ fn a_chosen_key_that_cannot_be_pressed_is_the_cause() {
     };
     let found = evaluate(&two, "a", &options);
     assert_eq!(found.why_missing("a"), Some(Unreachable::ChosenKey));
+}
+
+#[test]
+fn the_analysis_gives_the_quotients_that_are_shown() {
+    let built = board(&[("C01", Lp, text("a")), ("C02", Li, text("b"))]);
+    let options = Options {
+        scope: Scope::Alphabetic,
+        ..Options::default()
+    };
+    let found = evaluate(&built, "abaz-", &options);
+    // Se piden `abaz`, se escriben `aba` y lo contado son cinco grafemas.
+    assert_eq!(exact(found.coverage()), (3, 4));
+    assert_eq!(exact(found.unique_coverage()), (2, 3));
+    assert_eq!(exact(found.total_coverage()), (3, 5));
+    assert_eq!(exact(found.total_load()), (3, 3));
+    assert_eq!(exact(found.key_share("C01")), (2, 3));
+    assert!(found.key_share("Z9").is_none());
+    // Dos parejas de una mano en tres grafemas escritos, por mil.
+    assert_eq!(exact(found.per_thousand(Metric::SameHand)), (2000, 3));
 }
