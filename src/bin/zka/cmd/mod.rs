@@ -47,7 +47,7 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         args.allow(&[], lang)?;
         return Ok(write!(std::io::stdout(), "{help}")?);
     }
-    let project = Project::locate(&args)?;
+    let project = Project::locate(&args, lang)?;
     let words = args.positionals();
     let word = |at: usize| words.get(at).and_then(|word| word.to_str()).unwrap_or("");
     match (word(0), word(1), &words[words.len().min(2)..]) {

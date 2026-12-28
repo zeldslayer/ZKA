@@ -110,16 +110,28 @@ pub fn import(project: &Project, source: &Path, lang: Lang) -> Result<(), Failur
     unpack(source, &extracted, lang)?;
     // Se comprueba antes de darle el nombre; lo que este programa no lee de un
     // proyecto sano se restaura igual, como al respaldarlo.
-    Store::open(&extracted)
-        .and_then(|store| match store.verify() {
-            Err(StoreError::Incompatible { .. }) => Ok(()),
-            verified => verified,
+    // Uno de la versión anterior se migra antes de darle el nombre.
+    let migrated = match Store::open(&extracted) {
+        Err(StoreError::Outdated) => Store::migrate(&extracted),
+        _ => Ok(false),
+    };
+    let migrated = migrated
+        .and_then(|migrated| Ok((migrated, Store::open(&extracted)?)))
+        .and_then(|(migrated, store)| match store.verify() {
+            Err(StoreError::Incompatible { .. }) => Ok(migrated),
+            verified => verified.map(|()| migrated),
         })
         .map_err(|error| Failure::Project {
             path: source.to_owned(),
             error,
         })?;
     draft.publish(PROJECT)?;
+    if migrated {
+        note(lang.pick(
+            "el proyecto del respaldo era de la versión anterior y se ha migrado al formato 3",
+            "the project in the backup was from the earlier version and was migrated to format 3",
+        ));
+    }
     let what = lang.pick("proyecto restaurado", "project restored");
     confirm(&format!("{what}: {}", project.path.display()), lang);
     Ok(())

@@ -15,11 +15,12 @@ const DEFAULT_NAME: &str = "zka-project.zka";
 
 pub struct Project {
     pub path: PathBuf,
+    lang: Lang,
 }
 
 impl Project {
     /// `--project`, `ZKA_PROJECT` o el archivo junto al ejecutable.
-    pub fn locate(args: &Args) -> Result<Self, Failure> {
+    pub fn locate(args: &Args, lang: Lang) -> Result<Self, Failure> {
         let chosen = args
             .value("--project")
             .cloned()
@@ -28,7 +29,7 @@ impl Project {
             Some(path) => path.into(),
             None => std::env::current_exe()?.with_file_name(DEFAULT_NAME),
         };
-        Ok(Self { path })
+        Ok(Self { path, lang })
     }
 
     /// Un fallo del almacén al crear o abrir este proyecto.
@@ -40,12 +41,33 @@ impl Project {
     }
 
     pub fn open(&self) -> Result<Store, Failure> {
-        Store::open(&self.path).map_err(|error| self.failed(error))
+        self.store().map_err(|error| self.failed(error))
+    }
+
+    /// El almacén del proyecto, migrado antes si es de la versión anterior.
+    fn store(&self) -> Result<Store, StoreError> {
+        match Store::open(&self.path) {
+            Err(StoreError::Outdated) => {
+                if Store::migrate(&self.path)? {
+                    let what = self.lang.pick(
+                        "proyecto migrado al formato 3: se han añadido las tablas de \
+                         estadística externa, sin cambiar lo que había; las versiones \
+                         anteriores de zka ya no lo abren",
+                        "project migrated to format 3: the tables for external statistics \
+                         were added, without changing what was there; earlier versions of \
+                         zka no longer open it",
+                    );
+                    note(&format!("{what}: {}", self.path.display()));
+                }
+                Store::open(&self.path)
+            }
+            opened => opened,
+        }
     }
 
     /// Las versiones de corpus; ninguna si el proyecto aún no existe.
     pub fn corpora(&self) -> Result<Vec<Entry>, Failure> {
-        match Store::open(&self.path) {
+        match self.store() {
             Ok(store) => Ok(store.list()?),
             Err(StoreError::NotFound) => Ok(Vec::new()),
             Err(error) => Err(self.failed(error)),
@@ -59,7 +81,7 @@ impl Project {
         lang: Lang,
         publication: impl FnOnce(&mut Store) -> Result<T, StoreError>,
     ) -> Result<T, Failure> {
-        let (mut store, created) = match Store::open(&self.path) {
+        let (mut store, created) = match self.store() {
             Ok(store) => (store, false),
             Err(StoreError::NotFound) => {
                 let created = Store::create(&self.path);
