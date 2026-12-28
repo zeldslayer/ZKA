@@ -7,7 +7,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::keyboard::{Finger, Function, Hand, Keyboard, Legend, Level, DEAD_KEYS};
 
-use super::{Options, ShiftHand};
+use super::{Options, ShiftHand, Unreachable};
 
 /// Las pulsaciones que escriben un grafema, en orden: posiciones de teclas.
 #[derive(Debug, Clone)]
@@ -155,6 +155,71 @@ impl Router {
             pairs.min_by(Route::compare)
         });
         direct.into_iter().chain(composed).min_by(Route::compare)
+    }
+
+    /// Por qué no hay ruta para un grafema: la causa del primer sitio que lo
+    /// escribe, en el orden de las teclas.
+    pub fn why_not(&self, grapheme: &str) -> Unreachable {
+        let chosen = self.chosen.get(grapheme);
+        if chosen.is_some() && !self.best_of_all(grapheme).is_empty() {
+            return Unreachable::ChosenKey;
+        }
+        let direct = self.sites.get(grapheme).into_iter().flatten();
+        // Con tecla muerta, fallan la muerta o la base.
+        let composed = composition(grapheme).and_then(|(mark, base)| {
+            let dead = self.dead.get(&mark)?;
+            let base = self.sites.get(&base.to_string())?;
+            Some(dead.iter().chain(base))
+        });
+        let mut sites = direct.chain(composed.into_iter().flatten());
+        sites
+            .find_map(|site| self.blocked(site))
+            .unwrap_or(Unreachable::NotOnKeyboard)
+    }
+
+    /// Las rutas de un grafema sin mirar la tecla elegida.
+    fn best_of_all(&self, grapheme: &str) -> Vec<Route> {
+        let direct = self.direct(grapheme, None, true);
+        if !direct.is_empty() {
+            return direct;
+        }
+        let composed = composition(grapheme).and_then(|(mark, base)| {
+            let dead = self.best(self.dead.get(&mark)?, None, true);
+            let base = self.direct(&base.to_string(), None, true);
+            Some(dead.first()?.clone().then(base.first()?))
+        });
+        composed.into_iter().collect()
+    }
+
+    /// Qué impide pulsar un sitio.
+    fn blocked(&self, site: &Site) -> Option<Unreachable> {
+        if self.through(site).is_some() {
+            return None;
+        }
+        if self.fingers[site.key].is_none() {
+            return Some(Unreachable::NoFinger);
+        }
+        let altgr = matches!(site.level, Level::AltGr | Level::ShiftAltGr);
+        let layer = site.layer.as_ref().map(|name| {
+            let keys = self.layers.get(name);
+            keys.map_or(&[][..], Vec::as_slice)
+        });
+        if layer.is_some_and(<[usize]>::is_empty) {
+            return Some(Unreachable::IdleLayer);
+        }
+        if (site.shifted() && self.shifts.is_empty()) || (altgr && self.altgrs.is_empty()) {
+            return Some(Unreachable::NoModifier);
+        }
+        let held = [
+            site.shifted().then_some(&self.shifts[..]),
+            altgr.then_some(&self.altgrs[..]),
+            layer,
+        ];
+        let unfingered = |keys: &[usize]| keys.iter().all(|key| self.fingers[*key].is_none());
+        if held.into_iter().flatten().any(unfingered) {
+            return Some(Unreachable::NoFinger);
+        }
+        Some(Unreachable::FingerClash)
     }
 
     /// Las rutas de los sitios que escriben un grafema.

@@ -7,7 +7,7 @@ use std::path::Path;
 use zka_core::corpus::{Action, Profile};
 use zka_core::evaluation::{
     analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Metric, Options, Scope,
-    ShiftHand, Starts, Thumbs,
+    ShiftHand, Starts, Thumbs, Unreachable,
 };
 use zka_core::keyboard::{is_text, Finger, Hand, Keyboard};
 use zka_core::statistics::Family;
@@ -524,12 +524,36 @@ fn missing(writer: Writer, found: &Analysis) -> Section {
     section.row([
         writer.pick("Grafema", "Grapheme"),
         writer.pick("Veces", "Times"),
+        writer.pick("% de lo contado", "% of what was counted"),
+        writer.pick("Por qué", "Why"),
     ]);
     for (grapheme, times) in missing.into_iter().take(MOST_MISSING) {
         let shown = table::readable(&vec![grapheme.clone()], Family::Unigrams);
-        section.row([&shown, &writer.amount(Some(times))]);
+        let why = found.why_missing(grapheme);
+        section.row([
+            &shown,
+            &writer.amount(Some(times)),
+            &writer.percent(found.missing_share(grapheme)),
+            &why.map_or_else(|| writer.unavailable(), |why| reason(writer, why)),
+        ]);
     }
     section
+}
+
+/// La causa en claro.
+fn reason(writer: Writer, why: Unreachable) -> String {
+    let [es, en] = match why {
+        Unreachable::NotOnKeyboard => ["no está en el teclado", "not on the keyboard"],
+        Unreachable::NoFinger => ["en una tecla sin dedo", "on a key with no finger"],
+        Unreachable::IdleLayer => [
+            "en una capa que nada activa",
+            "on a layer nothing activates",
+        ],
+        Unreachable::NoModifier => ["falta Shift o AltGr", "no Shift or AltGr key"],
+        Unreachable::FingerClash => ["los dedos chocan", "the fingers clash"],
+        Unreachable::ChosenKey => ["por --key", "because of --key"],
+    };
+    writer.pick(es, en).to_owned()
 }
 
 fn finger_name(writer: Writer, finger: Finger) -> String {

@@ -104,6 +104,23 @@ impl fmt::Display for AnalysisError {
 
 impl std::error::Error for AnalysisError {}
 
+/// Por qué no se puede escribir un grafema.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unreachable {
+    /// Ninguna tecla lo lleva.
+    NotOnKeyboard,
+    /// Está, o se activa, en una tecla sin dedo.
+    NoFinger,
+    /// Está en una capa que ninguna tecla activa.
+    IdleLayer,
+    /// Pide Shift o AltGr y el teclado no tiene esa tecla.
+    NoModifier,
+    /// Las teclas que hay que pulsar a la vez son de un mismo dedo.
+    FingerClash,
+    /// La tecla elegida no da ninguna ruta y otra sí.
+    ChosenKey,
+}
+
 /// Lo que resulta de analizar un teclado con un texto.
 #[derive(Debug, Clone)]
 pub struct Analysis {
@@ -124,6 +141,9 @@ pub struct Analysis {
     distinct: u64,
     produced: u64,
     missing: BTreeMap<String, Amount>,
+    why: BTreeMap<String, Unreachable>,
+    /// Todos los grafemas contados, entren o no en el ámbito.
+    counted_graphemes: Amount,
     /// Por tecla.
     presses: Vec<Amount>,
     graphemes: Amount,
@@ -210,6 +230,17 @@ impl Analysis {
     /// Lo que no se puede escribir, con sus veces.
     pub fn missing(&self) -> Option<&BTreeMap<String, Amount>> {
         self.counted.then_some(&self.missing)
+    }
+
+    /// Por qué no se puede escribir un grafema de [`Analysis::missing`].
+    pub fn why_missing(&self, grapheme: &str) -> Option<Unreachable> {
+        self.why.get(grapheme).copied()
+    }
+
+    /// Lo que no se escribe de un grafema, sobre todo lo contado.
+    pub fn missing_share(&self, grapheme: &str) -> Option<Fraction> {
+        let part = *self.missing()?.get(grapheme)?;
+        Some(Fraction::new(part, self.counted_graphemes))
     }
 
     /// Los grafemas distintos que se escriben y los que se piden.
@@ -312,6 +343,7 @@ pub fn analyze(
         three: frequencies.table(Family::Trigrams),
         far: frequencies.far_skips().collect(),
         zero: frequencies.zero(),
+        graphemes: frequencies.graphemes(),
     };
     let router = Router::new(keyboard, options);
     if options.caps_lock && router.caps().is_none() {

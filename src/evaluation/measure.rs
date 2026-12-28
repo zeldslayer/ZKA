@@ -21,6 +21,8 @@ pub(super) struct Tables<'a> {
     /// Skipgrams a 2 o más.
     pub far: Vec<(usize, Table<'a>)>,
     pub zero: Amount,
+    /// Todos los grafemas contados: en una mezcla, 1.
+    pub graphemes: Amount,
 }
 
 /// Mide un teclado con sus rutas sobre las familias de un texto.
@@ -57,6 +59,7 @@ pub(super) fn measure(
     let (mut required, mut distinct, mut produced) = (zero, 0, 0);
     let (mut graphemes, mut activations, mut fallbacks) = (zero, zero, zero);
     let mut missing = BTreeMap::new();
+    let mut why = BTreeMap::new();
     let mut presses = vec![zero; keyboard.keys().len()];
     // Todo grafema del texto se escribe con una sola pulsación.
     let mut plain =
@@ -73,6 +76,7 @@ pub(super) fn measure(
             }
             let Some(route) = entry.route(how) else {
                 missing.insert(grapheme.to_owned(), times);
+                why.insert(grapheme.to_owned(), router.why_not(grapheme));
                 continue;
             };
             typed = true;
@@ -165,6 +169,8 @@ pub(super) fn measure(
         distinct,
         produced,
         missing,
+        why,
+        counted_graphemes: tables.graphemes,
         presses,
         graphemes,
         activations,

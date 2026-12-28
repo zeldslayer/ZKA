@@ -1,0 +1,51 @@
+//! Correcciones de la revisión de U11 en el cálculo (`docs/ENCARGO-U11B.md`).
+
+mod u11_eval_common;
+use u11_eval_common::{board, evaluate, exact, shift, text};
+use zka_core::evaluation::{Options, Unreachable};
+use zka_core::keyboard::Finger::{Li, Lp};
+use zka_core::keyboard::{Function, Legend, Level, Slot};
+
+#[test]
+fn what_cannot_be_typed_says_why_and_its_share_of_what_was_counted() {
+    let layer = Legend::Function(Function::Layer("viva".to_owned()));
+    let mut built = board(&[
+        ("C01", Lp, text("a")),
+        ("C02", Li, text("b")),
+        ("C03", Lp, shift()),
+        ("C04", Li, layer),
+        ("C05", Li, text("x")),
+    ]);
+    built.assign("C02", None).unwrap();
+    let on = |name| Slot::on(name, Level::Plain);
+    // En una capa sin tecla que la active; con un Shift de su mismo dedo; en
+    // AltGr, que no hay; y en una capa cuya tecla es de su mismo dedo.
+    built
+        .set_slot("C05", on("muerta"), Some(text("c")))
+        .unwrap();
+    built
+        .set_slot("C01", Slot::base(Level::Shift), Some(text("d")))
+        .unwrap();
+    built
+        .set_slot("C05", Slot::base(Level::AltGr), Some(text("e")))
+        .unwrap();
+    built.set_slot("C05", on("viva"), Some(text("f"))).unwrap();
+    let options = Options {
+        chosen: [("x".to_owned(), "C05".to_owned())].into(),
+        ..Options::default()
+    };
+    let found = evaluate(&built, "aabcdefz", &options);
+    for (grapheme, why) in [
+        ("b", Unreachable::NoFinger),
+        ("c", Unreachable::IdleLayer),
+        ("d", Unreachable::FingerClash),
+        ("e", Unreachable::NoModifier),
+        ("f", Unreachable::FingerClash),
+        ("z", Unreachable::NotOnKeyboard),
+    ] {
+        assert_eq!(found.why_missing(grapheme), Some(why), "{grapheme}");
+        assert_eq!(exact(found.missing_share(grapheme)), (1, 8), "{grapheme}");
+    }
+    assert_eq!(found.why_missing("a"), None);
+    assert!(found.missing_share("a").is_none());
+}

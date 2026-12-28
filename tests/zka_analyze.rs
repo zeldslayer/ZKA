@@ -78,7 +78,7 @@ fn what_is_missing_is_listed_most_frequent_first() {
     );
     let at = |wanted: &str| output.find(wanted).unwrap_or_else(|| panic!("{output}"));
     assert!(at("§") < at("¤") && at("¤") < at("∑"));
-    assert_eq!(row(&output, "§"), "§|3");
+    assert_eq!(row(&output, "§"), "§|3|37,50 %|no está en el teclado");
     let output = analyze(&dir, &["--scope", "alphabetic"]);
     assert_eq!(
         row(&output, "Grafemas escritos"),

@@ -274,3 +274,29 @@ fn the_balance_of_the_thumb_policy_is_marked() {
         "{english}"
     );
 }
+
+#[test]
+fn the_list_of_what_is_missing_gives_its_share_and_why() {
+    let dir = with("iso", "causas");
+    dir.ok(&["corpus", "text", "c", "aa§§a€"]);
+    dir.ok(&["keyboard", "finger", "k.json", "D03", "--clear"]);
+    let said = cells(&dir.ok(&["keyboard", "analyze", "k.json", "c"]));
+    for row in [
+        "Grafema|Veces|% de lo contado|Por qué",
+        "§|2|33,33 %|no está en el teclado",
+        "€|1|16,67 %|en una tecla sin dedo",
+    ] {
+        assert!(said.iter().any(|line| line == row), "{row}: {said:#?}");
+    }
+    // En una mezcla no hay veces: queda la parte.
+    dir.ok(&["corpus", "text", "d", "§a"]);
+    dir.ok(&["compose", "mix", "m", "c=1", "d=1"]);
+    let said = cells(&dir.ok(&["keyboard", "analyze", "k.json", "compose:m"]));
+    assert!(
+        said.iter()
+            .any(|line| line == "§|—|41,67 %|no está en el teclado"),
+        "{said:#?}"
+    );
+    let english = dir.ok(&["--lang", "en", "keyboard", "analyze", "k.json", "c"]);
+    assert!(english.contains("not on the keyboard") && english.contains("% of what was counted"));
+}

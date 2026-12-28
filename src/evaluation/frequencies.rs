@@ -45,6 +45,14 @@ impl<'a> Frequencies<'a> {
         }
     }
 
+    /// Todos los grafemas contados: en una mezcla, 1.
+    pub(super) fn graphemes(&self) -> Amount {
+        match self.0 {
+            Origin::Counts(counts) => Amount::Count(counts.graphemes().into()),
+            Origin::Mix(_) => Amount::Rate(1.0),
+        }
+    }
+
     /// Una familia, si está.
     pub(super) fn table(&self, family: Family) -> Option<Table<'a>> {
         match self.0 {
