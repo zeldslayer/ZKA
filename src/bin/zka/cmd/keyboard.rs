@@ -68,9 +68,10 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             set(file, &keep, unicode(key, lang)?, text, args, lang)
         }
         ("swap", [file, one, other]) => {
-            args.allow(&[], lang)?;
+            args.allow(&["--layer", "--level"], lang)?;
             let keys = (unicode(one, lang)?, unicode(other, lang)?);
-            swap(protect(Path::new(file), &keep, lang)?, &keep, keys, lang)
+            let file = protect(Path::new(file), &keep, lang)?;
+            swap(file, &keep, keys, args, lang)
         }
         ("finger", [file, key, code @ ..]) if code.len() <= 1 => {
             args.allow(&["--clear", "--rest", "--shared-thumb"], lang)?;
@@ -340,18 +341,49 @@ fn give(
     Ok(withdrawn)
 }
 
-fn swap(file: &Path, keep: &Path, (one, other): (&str, &str), lang: Lang) -> Result<(), Failure> {
+fn swap(
+    file: &Path,
+    keep: &Path,
+    (one, other): (&str, &str),
+    args: &Args,
+    lang: Lang,
+) -> Result<(), Failure> {
+    let layer = layer_of(args, lang)?;
+    let level = level_of(args, lang)?;
     let mut keyboard = load(file)?;
     let one = key_of(&keyboard, one, lang)?;
     let other = key_of(&keyboard, other, lang)?;
-    keyboard
-        .swap(&one, &other)
-        .map_err(|error| refused(error, lang))?;
+    match level {
+        Some(level) => keyboard.swap_slot(&one, &other, Slot { layer, level }),
+        None => keyboard.swap_layer(&one, &other, layer),
+    }
+    .map_err(|error| refused(error, lang))?;
     rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("intercambiado", "swapped");
-    let (first, second) = (worn(&keyboard, &one, lang), worn(&keyboard, &other, lang));
-    confirm(&format!("{what}: {one} {first}, {other} {second}"), lang);
+    let slot = Slot {
+        layer,
+        level: level.unwrap_or(Level::Plain),
+    };
+    let worn = |id: &str| {
+        let now = keyboard.effective(id, slot);
+        let now = now.map_or_else(|| "·".to_owned(), |legend| shown(&legend, lang));
+        format!("{} {now}", placed(id, slot))
+    };
+    confirm(&format!("{what}: {}, {}", worn(&one), worn(&other)), lang);
     Ok(())
+}
+
+/// Una tecla y, si no es `base`/`plain`, el sitio.
+fn placed(id: &str, slot: Slot) -> String {
+    if slot == Slot::PLAIN {
+        return id.to_owned();
+    }
+    let level = slot.level.name();
+    match slot.layer {
+        None => format!("{id} ({level})"),
+        Some(layer) if slot.level == Level::Plain => format!("{id} ({layer})"),
+        Some(layer) => format!("{id} ({layer} {level})"),
+    }
 }
 
 /// El id de la tecla que se pide: por su id, sin distinguir mayúsculas, o por

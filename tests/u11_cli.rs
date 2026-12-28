@@ -118,3 +118,35 @@ fn a_wrong_way_of_setting_a_level_is_refused_and_the_file_stays() {
     }
     assert_eq!(std::fs::read(dir.path("k.json")).unwrap(), before);
 }
+
+#[test]
+fn swap_moves_a_layer_or_one_level() {
+    let dir = with("corne", "intercambiar");
+    let swap =
+        |arguments: &[&str]| dir.ok(&[&["keyboard", "swap", "k.json"][..], arguments].concat());
+    let on = |level| Slot::on("signos", level);
+    let done = swap(&["D01", "D02", "--layer", "signos"]);
+    assert!(done.contains("D01 (signos) 2, D02 (signos) 1"), "{done}");
+    let found = board(&dir, "k.json");
+    assert_eq!(found.explicit("D01", on(Level::Plain)), Some(&text("2")));
+    assert_eq!(found.legend("D01"), Some(&text("q")));
+    let done = swap(&["C01", "C02", "--layer", "signos", "--level", "shift"]);
+    assert!(done.contains("C02 (signos shift) |"), "{done}");
+    let found = board(&dir, "k.json");
+    assert_eq!(found.explicit("C02", on(Level::Shift)), Some(&text("|")));
+    assert_eq!(found.explicit("C02", on(Level::Plain)), Some(&text("#")));
+    let done = swap(&["D01", "D02", "--level", "shift"]);
+    assert!(done.contains("D01 (shift) Q, D02 (shift) W"), "{done}");
+    let before = std::fs::read(dir.path("k.json")).unwrap();
+    for arguments in [
+        &["D01", "B00", "--layer", "signos"][..],
+        &["D01", "D02", "--layer", "No"],
+        &["D01", "D02", "--level", "no"],
+    ] {
+        dir.fails(
+            2,
+            &[&["keyboard", "swap", "k.json"][..], arguments].concat(),
+        );
+    }
+    assert_eq!(std::fs::read(dir.path("k.json")).unwrap(), before);
+}
