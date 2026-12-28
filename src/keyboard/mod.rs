@@ -332,6 +332,32 @@ impl Keyboard {
         Ok(())
     }
 
+    /// Lo que hace la tecla en ese sitio: lo puesto o, en `shift` y
+    /// `shift-altgr` vacíos, la mayúscula de lo de `plain` o `altgr`.
+    pub fn effective(&self, id: &str, slot: Slot) -> Option<Legend> {
+        if let Some(found) = self.explicit(id, slot) {
+            return Some(found.clone());
+        }
+        let below = match slot.level {
+            Level::Shift => Level::Plain,
+            Level::ShiftAltGr => Level::AltGr,
+            Level::Plain | Level::AltGr => return None,
+        };
+        match self.explicit(id, Slot { level: below, ..slot })? {
+            Legend::Text(text) => capital(text).map(Legend::Text),
+            Legend::Label(_) => None,
+        }
+    }
+
+    /// Todo lo que hace la tecla, contada la mayúscula implícita, en el orden
+    /// de los sitios.
+    pub fn slots(&self, id: &str) -> Vec<(Slot<'_>, Legend)> {
+        let slots = Level::ALL.into_iter().map(Slot::base);
+        slots
+            .filter_map(|slot| Some((slot, self.effective(id, slot)?)))
+            .collect()
+    }
+
     /// Pone o quita lo que lleva una tecla en `base`/`plain`.
     pub fn set_legend(&mut self, id: &str, legend: Option<Legend>) -> Result<(), KeyboardError> {
         self.set_slot(id, Slot::PLAIN, legend)
@@ -407,6 +433,16 @@ pub fn is_text(text: &str) -> bool {
         && text.graphemes(true).count() == 1
         && is_nfc(text)
         && !text.chars().any(char::is_control)
+}
+
+/// La mayúscula de un texto de un carácter, si es otro carácter y uno solo.
+pub fn capital(text: &str) -> Option<String> {
+    let only = |mut chars: std::str::Chars| chars.next().filter(|_| chars.next().is_none());
+    let lower = only(text.chars())?;
+    let mut upper = lower.to_uppercase();
+    let upper = upper.next().filter(|_| upper.len() == 0)?;
+    let upper = upper.to_string();
+    (upper != text && is_text(&upper)).then_some(upper)
 }
 
 /// De 1 a 40 caracteres, sin controles.

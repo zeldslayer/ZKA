@@ -34,3 +34,50 @@ fn a_key_holds_one_thing_on_each_of_its_four_levels() {
     assert_eq!(names, ["plain", "shift", "altgr", "shift-altgr"]);
     assert_eq!(Level::from_name("shift-altgr"), Some(Level::ShiftAltGr));
 }
+
+#[test]
+fn an_empty_shift_level_writes_the_capital_without_keeping_it() {
+    let mut found = two();
+    for (plain, capital) in [
+        ("a", Some("A")),
+        ("ñ", Some("Ñ")),
+        ("ç", Some("Ç")),
+        // Sin mayúscula, o con una de más de un carácter.
+        ("1", None),
+        ("º", None),
+        ("ß", None),
+        ("A", None),
+        (" ", None),
+        // Más de un carácter.
+        ("q\u{301}", None),
+    ] {
+        found.set_legend("C01", Some(text(plain))).unwrap();
+        found.set_slot("C01", ALTGR, Some(text(plain))).unwrap();
+        for slot in [SHIFT, SHIFT_ALTGR] {
+            assert_eq!(found.effective("C01", slot), capital.map(text), "{plain}");
+            assert_eq!(found.explicit("C01", slot), None);
+        }
+        assert_eq!(found.effective("C01", Slot::PLAIN), Some(text(plain)));
+    }
+    found.set_legend("C01", Some(text("a"))).unwrap();
+    found.set_slot("C01", ALTGR, None).unwrap();
+    // Se sustituye por otra cosa.
+    found.set_slot("C01", SHIFT, Some(text("?"))).unwrap();
+    assert_eq!(found.effective("C01", SHIFT), Some(text("?")));
+    found.set_slot("C01", SHIFT, None).unwrap();
+    assert_eq!(found.effective("C01", SHIFT), Some(text("A")));
+    // Un rótulo no tiene mayúscula.
+    found
+        .set_legend("C01", Some(Legend::Label("a".into())))
+        .unwrap();
+    assert_eq!(found.effective("C01", SHIFT), None);
+    // Todo lo que escribe la tecla, en el orden de los sitios.
+    found.set_legend("C01", Some(text("e"))).unwrap();
+    found.set_slot("C01", ALTGR, Some(text("€"))).unwrap();
+    let all = [
+        (Slot::PLAIN, text("e")),
+        (SHIFT, text("E")),
+        (ALTGR, text("€")),
+    ];
+    assert_eq!(found.slots("C01"), all);
+}
