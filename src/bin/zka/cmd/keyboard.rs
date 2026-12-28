@@ -13,7 +13,7 @@ use zka_core::keyboard::{
 
 use crate::args::Args;
 use crate::cmd::{unicode, unknown};
-use crate::fail::{Failure, CONFLICT, MISSING, USAGE};
+use crate::fail::{Failure, CONFLICT, INVALID, MISSING, USAGE};
 use crate::output::{self, Destination};
 use crate::table;
 use crate::text::{self, Lang};
@@ -462,13 +462,22 @@ fn choice<T>(
 
 /// Escribe el teclado en su archivo.
 fn save(keyboard: &Keyboard, file: &Path, overwrite: bool, lang: Lang) -> Result<(), Failure> {
+    let written = keyboard.to_json();
+    // Lo que no se podría volver a leer no se escribe.
+    if written.len() > MAX_BYTES {
+        let what = lang.pick(
+            format!("el teclado ocuparía más de {MAX_BYTES} bytes"),
+            format!("the keyboard would exceed {MAX_BYTES} bytes"),
+        );
+        return Err(Failure::new(INVALID, format!("{}: {what}", file.display())));
+    }
     let destination = Destination {
         path: file,
         overwrite,
         keep: None,
     };
     output::write(destination, lang, |out| {
-        Ok(out.write_all(keyboard.to_json().as_bytes())?)
+        Ok(out.write_all(written.as_bytes())?)
     })
 }
 

@@ -594,3 +594,19 @@ fn the_help_covers_the_group_and_its_options() {
     }
     dir.fails(2, &["keyboard", "nothing"]);
 }
+
+#[test]
+fn a_keyboard_too_large_to_be_read_back_is_not_written() {
+    let dir = Dir::new("enorme");
+    // Un solo grafema que casi llena lo que se admite de KLE.
+    let marks = "\u{301}".repeat(((4 << 20) - 20) / 2);
+    dir.write("k.kle", format!("[[\"x{marks}\"]]"));
+    let message = dir.fails(4, &["keyboard", "import", "k.kle", "k.json"]);
+    contains(&message, &["k.json", "4194304"]);
+    assert!(!dir.path("k.json").exists());
+    let english = dir.fails(
+        4,
+        &["--lang", "en", "keyboard", "import", "k.kle", "k.json"],
+    );
+    assert_english(&english);
+}
