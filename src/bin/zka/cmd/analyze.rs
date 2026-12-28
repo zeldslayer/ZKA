@@ -5,15 +5,16 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use zka_core::evaluation::{
-    analyze, Amount, Analysis, Fraction, Frequencies, Metric, Options, Scope,
+    analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Metric, Options, Scope,
+    ShiftHand, Thumbs,
 };
-use zka_core::keyboard::{Finger, Hand, Keyboard};
+use zka_core::keyboard::{is_text, Finger, Hand, Keyboard};
 use zka_core::statistics::Family;
 
 use crate::args::Args;
 use crate::cmd::keyboard;
 use crate::cmd::unicode;
-use crate::fail::{Failure, INVALID};
+use crate::fail::{Failure, INVALID, MISSING};
 use crate::number::{Format, Value};
 use crate::project::Project;
 use crate::source::{Data, Source};
@@ -133,7 +134,17 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     let [_, _, file, target] = words else {
         return Err(crate::cmd::unknown(lang));
     };
-    args.allow(&["--decimals", "--scope"], lang)?;
+    args.allow(
+        &[
+            "--caps-lock",
+            "--decimals",
+            "--key",
+            "--scope",
+            "--shift",
+            "--thumbs",
+        ],
+        lang,
+    )?;
     let project = Project::locate(args, lang)?;
     let writer = Writer {
         lang,
@@ -142,10 +153,15 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             separator: lang.pick(',', '.'),
         },
     };
+    let options = options(args, lang)?;
+    let target = unicode(target, lang)?;
+    // Llega en otra unidad: no se busca siquiera.
+    if target.starts_with("external:") {
+        return Err(external(lang));
+    }
     let file = Path::new(file);
     let board = keyboard::load(file)?;
-    let source = Source::load(&project, unicode(target, lang)?)?;
-    let options = options(args, lang)?;
+    let source = Source::load(&project, target)?;
     let frequencies = frequencies(&source, lang)?;
     let found = analyzed(&board, &frequencies, &options, lang)?;
     let sections = vec![
@@ -177,6 +193,36 @@ fn options(args: &Args, lang: Lang) -> Result<Options, Failure> {
     };
     let scope = keyboard::choice(args, "--scope", scope, "text|alphabetic", lang)?;
     options.scope = scope.unwrap_or_default();
+    let thumbs = |name: &str| match name {
+        "include" => Some(Thumbs::Include),
+        "exclude" => Some(Thumbs::Exclude),
+        _ => None,
+    };
+    let thumbs = keyboard::choice(args, "--thumbs", thumbs, "include|exclude", lang)?;
+    options.thumbs = thumbs.unwrap_or_default();
+    let shift = |name: &str| match name {
+        "opposite" => Some(ShiftHand::Opposite),
+        "left" => Some(ShiftHand::Left),
+        "right" => Some(ShiftHand::Right),
+        _ => None,
+    };
+    let shift = keyboard::choice(args, "--shift", shift, "opposite|left|right", lang)?;
+    options.shift = shift.unwrap_or_default();
+    options.caps_lock = args.flag("--caps-lock");
+    for written in args.values("--key") {
+        let invalid = || crate::text::invalid("--key", lang);
+        let written = written.to_str().ok_or_else(invalid)?;
+        // El carácter puede ser `=`; el id de una tecla, no.
+        let (character, key) = written.rsplit_once('=').ok_or_else(invalid)?;
+        let character = keyboard::typed(character, lang)?;
+        if !is_text(&character) && character != "\n" || key.is_empty() {
+            return Err(invalid());
+        }
+        let key = key.to_ascii_uppercase();
+        if options.chosen.insert(character, key).is_some() {
+            return Err(invalid());
+        }
+    }
     Ok(options)
 }
 
@@ -202,10 +248,38 @@ fn analyzed(
     board: &Keyboard,
     frequencies: &Frequencies,
     options: &Options,
-    _lang: Lang,
+    lang: Lang,
 ) -> Result<Analysis, Failure> {
-    analyze(board, frequencies, options)
-        .map_err(|error| Failure::new(INVALID, error.to_string()))
+    analyze(board, frequencies, options).map_err(|error| match error {
+        AnalysisError::NoCapsKey => Failure::usage(lang.pick(
+            "--caps-lock necesita una tecla Caps con dedo (zka keyboard set ARCHIVO TECLA \
+             --function caps)",
+            "--caps-lock needs a Caps key with a finger (zka keyboard set FILE KEY \
+             --function caps)",
+        )),
+        AnalysisError::NoFingers => Failure::new(
+            INVALID,
+            lang.pick(
+                "no se puede escribir nada: faltan dedos en las teclas; se asignan con \
+                 zka keyboard finger ARCHIVO TECLA DEDO",
+                "nothing can be typed: keys have no fingers; assign them with \
+                 zka keyboard finger FILE KEY FINGER",
+            ),
+        ),
+        AnalysisError::UnknownKey(id) => {
+            let what = lang.pick("no hay ninguna tecla", "there is no key");
+            Failure::new(MISSING, format!("{what}: {}", table::cited(&id)))
+        }
+        other => Failure::new(INVALID, other.to_string()),
+    })
+}
+
+fn shift_name(writer: Writer, shift: ShiftHand) -> &'static str {
+    match shift {
+        ShiftHand::Opposite => writer.pick("la mano contraria", "the opposite hand"),
+        ShiftHand::Left => writer.pick("la izquierda", "the left hand"),
+        ShiftHand::Right => writer.pick("la derecha", "the right hand"),
+    }
 }
 
 /// De qué es el análisis.
@@ -228,6 +302,32 @@ fn subject(
     section.row([writer.pick("Teclado", "Keyboard"), &format!("{name} ({file})")]);
     section.row([writer.pick("Texto", "Text"), &source.label]);
     section.row([writer.pick("Ámbito", "Scope"), scope]);
+    let thumbs = match options.thumbs {
+        Thumbs::Include => writer.pick("incluidos", "included"),
+        Thumbs::Exclude => writer.pick("excluidos del ritmo", "left out of hand rhythm"),
+    };
+    section.row([writer.pick("Pulgares", "Thumbs"), thumbs]);
+    section.row([
+        writer.pick("Shift preferido", "Preferred Shift"),
+        shift_name(writer, options.shift),
+    ]);
+    let caps = if options.caps_lock {
+        writer.pick(
+            "se usa en las rachas de mayúsculas",
+            "used for runs of capitals",
+        )
+    } else {
+        writer.pick("no se usa", "not used")
+    };
+    section.row([writer.pick("Bloq Mayús", "Caps Lock"), caps]);
+    if !options.chosen.is_empty() {
+        let chosen = options
+            .chosen
+            .iter()
+            .map(|(character, key)| format!("{}={key}", table::visible(character)));
+        let chosen = chosen.collect::<Vec<_>>().join(" ");
+        section.row([writer.pick("Teclas elegidas", "Chosen keys"), &chosen]);
+    }
     section.row(["Unicode", &format!("{major}.{minor}.{patch}")]);
     section
 }

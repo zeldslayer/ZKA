@@ -57,3 +57,52 @@ fn what_is_missing_is_listed_most_frequent_first() {
     assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|2 de 2|100,00 %");
     assert_eq!(row(&output, "Del texto entero"), "Del texto entero|2 de 8|25,00 %");
 }
+
+#[test]
+fn what_cannot_be_analysed_is_said_with_its_code() {
+    let dir = ready("errores", "ab AB");
+    let code = |code: i32, options: &[&str]| {
+        let arguments = ["keyboard", "analyze", "k.json", "c"];
+        dir.fails(code, &[&arguments[..], options].concat())
+    };
+    // Estadística externa, exista o no.
+    let message = dir.fails(4, &["keyboard", "analyze", "k.json", "external:x"]);
+    assert!(message.contains("otra unidad"), "{message}");
+    dir.fails(3, &["keyboard", "analyze", "k.json", "nada"]);
+    code(2, &["--scope", "todo"]);
+    code(2, &["--thumbs", "no"]);
+    code(2, &["--shift", "ambos"]);
+    code(2, &["--decimals", "9"]);
+    code(2, &["--overwrite"]);
+    code(2, &["--key", "a"]);
+    code(2, &["--key", "ab=C01"]);
+    code(2, &["--key", "a=C01", "--key", "a=C02"]);
+    let message = code(3, &["--key", "a=Z99"]);
+    assert!(message.contains("Z99"), "{message}");
+    // Bloq Mayús sin su tecla.
+    dir.ok(&["keyboard", "set", "k.json", "C00", "--clear"]);
+    let message = code(2, &["--caps-lock"]);
+    assert!(message.contains("Caps"), "{message}");
+    // Sin dedos no hay ninguna ruta, y se dice qué hacer.
+    let source = r#"[["a","b"]]"#;
+    dir.write("kle.json", source);
+    dir.ok(&["keyboard", "import", "kle.json", "n.json"]);
+    let message = dir.fails(4, &["keyboard", "analyze", "n.json", "c"]);
+    assert!(message.contains("zka keyboard finger"), "{message}");
+}
+
+#[test]
+fn the_options_choose_scope_thumbs_shift_caps_and_keys() {
+    let dir = ready("opciones", "AB a1");
+    let output = analyze(&dir, &["--caps-lock", "--thumbs", "exclude"]);
+    for said in ["excluidos", "Bloq Mayús", "se usa"] {
+        assert!(output.contains(said), "{said}: {output}");
+    }
+    assert_eq!(row(&output, "Total"), "Total|7|100,00 %");
+    // Con rachas, lo de tres pulsaciones no está disponible.
+    assert!(row(&output, "Tres con una mano").contains("no disponible"));
+    let output = analyze(&dir, &["--shift", "right", "--key", "a=c01"]);
+    assert!(output.contains("la derecha") && output.contains("a=C01"), "{output}");
+    let output = analyze(&dir, &["--decimals", "0"]);
+    assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|5 de 5|100 %");
+}

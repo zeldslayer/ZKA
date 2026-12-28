@@ -9,14 +9,15 @@ use crate::text::{self, Lang};
 const GLOBAL: [&str; 4] = ["--help", "--lang", "--project", "--version"];
 
 /// Las que se pueden repetir.
-const REPEATABLE: [&str; 3] = ["--boundary", "--help", "--remove"];
+const REPEATABLE: [&str; 4] = ["--boundary", "--help", "--key", "--remove"];
 
 /// Opciones conocidas y si llevan valor.
-const OPTIONS: [(&str, bool); 55] = [
+const OPTIONS: [(&str, bool); 59] = [
     ("--add", false),
     ("--allow-different-rules", false),
     ("--ascending", false),
     ("--boundary", true),
+    ("--caps-lock", false),
     ("--clear", false),
     ("--complete", false),
     ("--contains", true),
@@ -34,6 +35,7 @@ const OPTIONS: [(&str, bool); 55] = [
     ("--help", false),
     ("--hold-layer", true),
     ("--invisible", false),
+    ("--key", true),
     ("--label", true),
     ("--lang", true),
     ("--layer", true),
@@ -58,9 +60,11 @@ const OPTIONS: [(&str, bool); 55] = [
     ("--replace-invalid", false),
     ("--rest", false),
     ("--scope", true),
+    ("--shift", true),
     ("--shared-thumb", false),
     ("--sort", true),
     ("--source", true),
+    ("--thumbs", true),
     ("--total", true),
     ("--value-column", true),
     ("--values", true),

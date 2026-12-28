@@ -457,7 +457,7 @@ fn rewrite(keyboard: &Keyboard, file: &Path, keep: &Path, lang: Lang) -> Result<
 }
 
 /// Lo que se escribe como `TEXTO`: tal cual, o un punto de código `U+00F1`.
-fn typed(written: &str, lang: Lang) -> Result<String, Failure> {
+pub(super) fn typed(written: &str, lang: Lang) -> Result<String, Failure> {
     let Some(digits) = written.strip_prefix("U+").filter(|rest| !rest.is_empty()) else {
         return Ok(written.nfc().collect());
     };
