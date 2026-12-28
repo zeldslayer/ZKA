@@ -309,7 +309,7 @@ cambiado: D01 (flechas) ←
 - `zka keyboard set mio.json C10 U+00F1` pone una letra; con `--label Fn`, un rótulo; con `--dead`, una tecla muerta; con `--function shift|altgr|caps|enter`, una función; con `--hold-layer NOMBRE`, la tecla que se mantiene para una capa, y con `--clear` deja el sitio vacío.
 - `--level plain|shift|altgr|shift-altgr` dice el nivel y `--layer NOMBRE`, la capa (hasta 8; el nombre, con `a-z`, `0-9`, `_` y `-`).
 - `Shift`, `AltGr`, `Caps` y las capas ocupan la tecla entera: vacía antes lo que tenga en otros niveles y capas. `Enter` va en cualquier sitio.
-- `swap` intercambia los cuatro niveles de la base; con `--layer`, los de una capa, y con `--level`, uno solo.
+- `swap` intercambia los cuatro niveles de la base; con `--layer`, los de una capa que exista, y con `--level`, uno solo: en `shift` y `shift-altgr`, lo que cada tecla hace ahí, también si es su mayúscula.
 - En PowerShell, los signos van entre comillas (`"<"`) o como código (`U+003C`). La barra espaciadora es `A03` o `" "`. En la tabla, `RT+LT` indica que los dos pulgares comparten la tecla. Los dedos son `LP LR LM LI LT RT RI RM RR RP` (izquierda `L`, derecha `R`; del meñique `P` al pulgar `T`).
 
 Los teclados pequeños llevan cifras y signos en una capa `signos`, que `show` muestra aparte:
@@ -355,13 +355,15 @@ exportado: signos.svg
 exportado: kle.json
 aviso: KLE no guarda los dedos, los reposos ni el pulgar compartido
 aviso: las capas no caben en KLE; --layer exporta una: flechas
+aviso: KLE no conserva las teclas muertas, que vuelven como letras: E04 E05 D11 C11
+aviso: KLE no conserva qué tecla activa cada capa; vuelve como rótulo en: A01
 importado: vuelta.json (teclas: 62, letras: 49, rótulos: 8, funciones: 5, adornos: 0, fantasmas: 0, leyendas no conservadas: 0)
 aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger
 ```
 
 El `.svg` se abre con el navegador: en el centro, lo que la tecla escribe sola; en las esquinas, Shift (arriba a la izquierda), Shift+AltGr (arriba a la derecha) y AltGr (abajo a la derecha). El `.json` exportado se sube como archivo en keyboard-layout-editor.com (no se pega). De ahí se importa el archivo descargado o los datos de «Raw data».
 
-Al volver de KLE se pierde algo: una tecla muerta vuelve como letra, y la tecla de una capa, como rótulo; una mayúscula sola pasa a minúscula. Además, los niveles solo se reconocen si la tecla lleva algo en su sitio normal y en Shift. Un rótulo `Shift`, `Enter`, `Intro`, `Return`, `AltGr`, `Caps`, `Caps Lock` o `Bloq Mayús` pasa a función.
+Al volver de KLE se pierde algo, y `export` avisa de lo que haya: una tecla muerta vuelve como letra, y la tecla de una capa, como rótulo; una mayúscula sola pasa a minúscula. Además, los niveles solo se reconocen si la tecla lleva algo en su sitio normal y en Shift. Un rótulo `Shift`, `Enter`, `Intro`, `Return`, `AltGr`, `Caps`, `Caps Lock` o `Bloq Mayús` pasa a función.
 
 Un teclado guardado con la versión anterior se sigue abriendo; al cambiarlo se guarda con el formato nuevo, y se avisa de que un `zka` anterior ya no lo abrirá. Un rótulo `Shift`, `Enter`, `AltGr` o `Caps` no hace nada: si ninguna tecla tiene esa función, `show` y `analyze` lo avisan, y se pone con `set --function`.
 
@@ -379,8 +381,10 @@ Primero dice qué se ha analizado, cuánto del texto se puede escribir y cómo s
 
 ```text
 Análisis de teclado
+Supuestos: Shift en cada carácter que lo necesita, un dedo fijo por tecla y un orden de los modificadores convenido.
 Teclado          iso (analisis.json)
 Texto                        frase@1
+Reglas                       ninguna
 Ámbito               todo lo escrito
 Pulgares                   incluidos
 Shift preferido    la mano contraria
@@ -391,31 +395,44 @@ Cobertura
 Medida               Cuántos         %
 Grafemas escritos   36 de 36  100,00 %
 Grafemas distintos  22 de 22  100,00 %
-Del texto entero    36 de 36  100,00 %
+De todo lo contado  36 de 36  100,00 %
 
 Lo que no se puede escribir (los diez más frecuentes)
 nada
 
 Carga por dedo y mano
-Dedo o mano                   Pulsaciones         %
-Meñique izquierdo (LP)                 14   28,00 %
-Anular izquierdo (LR)                   1    2,00 %
-Corazón izquierdo (LM)                  2    4,00 %
-Índice izquierdo (LI)                   4    8,00 %
-Pulgar izquierdo (LT)                   0       0 %
-Pulgar derecho (RT)                     7   14,00 %
-Índice derecho (RI)                     7   14,00 %
-Corazón derecho (RM)                    1    2,00 %
-Anular derecho (RR)                     6   12,00 %
-Meñique derecho (RP)                    8   16,00 %
-Mano izquierda, con pulgar             21   42,00 %
-Mano derecha, con pulgar               29   58,00 %
-Mano izquierda, sin pulgares           21   48,84 %
-Mano derecha, sin pulgares             22   51,16 %
-Los dos pulgares                        7   14,00 %
-Total                                  50  100,00 %
-Pulsaciones por carácter             1,39
+Dedo o mano                              Pulsaciones         %
+Meñique izquierdo (LP)                            14   28,00 %
+Anular izquierdo (LR)                              1    2,00 %
+Corazón izquierdo (LM)                             2    4,00 %
+Índice izquierdo (LI)                              4    8,00 %
+Pulgar izquierdo (LT)                              0       0 %
+Pulgar derecho (RT)                                7   14,00 %
+Índice derecho (RI)                                7   14,00 %
+Corazón derecho (RM)                               1    2,00 %
+Anular derecho (RR)                                6   12,00 %
+Meñique derecho (RP)                               8   16,00 %
+Mano izquierda, con pulgar (equilibrio)           21   42,00 %
+Mano derecha, con pulgar (equilibrio)             29   58,00 %
+Mano izquierda, sin pulgares                      21   48,84 %
+Mano derecha, sin pulgares                        22   51,16 %
+Los dos pulgares                                   7   14,00 %
+Total                                             50  100,00 %
+Pulsaciones por carácter                        1,39
 ```
+
+«Reglas» son las del corpus: lo que quiten del texto no está en ninguna cifra. «Equilibrio» marca el reparto entre manos que corresponde a la política de pulgares: con ellos, o sin ellos con `--thumbs exclude`.
+
+Si algo no se puede escribir, se dice cuánto pesa y por qué. Con un texto que lleve `¤` y `∑`:
+
+```text
+Lo que no se puede escribir (los diez más frecuentes)
+Grafema  Veces  % de lo contado                Por qué
+¤            2          13,33 %  no está en el teclado
+∑            1           6,67 %  no está en el teclado
+```
+
+Las otras causas son: en una tecla sin dedo, en una capa que nada activa, falta Shift o AltGr, los dedos chocan, o por `--key`.
 
 Después vienen las métricas, cada sigla con su nombre (aquí, las primeras):
 
@@ -464,7 +481,7 @@ Se pulsan teclas que comparten los pulgares (A03): el ritmo de las manos depende
 Inicios de línea: no aplicable, no hay saltos de línea en el texto.
 ```
 
-El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas externas todavía no. En un compuesto no hay recuentos, solo proporciones: donde iría la cantidad se ve `—`.
+El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas externas todavía no. En un compuesto no hay recuentos, solo proporciones: donde iría la cantidad se ve `—`, y en lo que falta queda el porcentaje.
 
 ### Opciones
 
@@ -474,7 +491,7 @@ El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas exter
 | `--thumbs include` / `exclude` | Si los pulgares cuentan en el ritmo de las manos |
 | `--shift opposite` / `left` / `right` | El Shift preferido: el de la mano contraria (por defecto), el izquierdo o el derecho |
 | `--caps-lock` | Escribe las rachas de mayúsculas con Bloq Mayús. El teclado necesita una tecla `Caps` con dedo |
-| `--key CARÁCTER=TECLA` | Si un carácter está en varias teclas, usa esa. Se puede repetir; el espacio es `U+0020` |
+| `--key CARÁCTER=TECLA` | Si un carácter está en varias teclas, usa esa. La tecla se nombra por su id o por lo que escribe, y debe escribir el carácter. Se puede repetir; el espacio es `U+0020` |
 | `--decimals 0..8` | Decimales (2 por defecto) |
 | `--report ARCHIVO.html` | Además, guarda un informe. `--overwrite` reemplaza el que haya |
 
@@ -483,6 +500,7 @@ Con la misma frase y `--caps-lock`, las pulsaciones pasan de 50 a 43, las de cad
 ### Leer las cifras
 
 - `0` es cero observado. `no disponible` es que falta algo para calcularlo (se dice qué), e `indefinido`, que no hay sobre qué calcularlo. Ninguno de los dos es cero.
+- Un porcentaje menor que 100 nunca se escribe como 100: sale `>99,99 %`. Lo mayor que cero que no llega al último decimal sale `<0,01 %`.
 - El orden en que se pulsan los modificadores, el dedo de cada tecla (el que diga el teclado, siempre el mismo) y el Shift elegido letra a letra son supuestos: al teclear de verdad cambian. Los dedos se cambian con `zka keyboard finger`.
 - La comodidad y la velocidad no se miden.
 
@@ -496,7 +514,7 @@ zka keyboard analyze analisis.json frase --report analisis.html
 escrito analisis.html: análisis con las frecuencias de frase@1. Los grafemas y sus frecuencias pueden revelar partes de los textos.
 ```
 
-Se abre con el navegador y no necesita internet: lleva lo mismo que la consola, una frase por cada métrica, los límites y un dibujo del teclado con la parte de las pulsaciones escrita en cada tecla. No lleva los textos, pero léelo antes de compartirlo.
+Se abre con el navegador y no necesita internet: da primero de qué es y los avisos, después la cobertura con un dibujo del teclado y las cargas, y después lo demás. Lleva lo mismo que la consola, una frase por cada métrica, y los límites; en el dibujo, cada tecla lleva escrita su parte de las pulsaciones. No lleva los textos, pero léelo antes de compartirlo.
 
 ## Ayuda
 
