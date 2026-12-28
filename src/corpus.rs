@@ -96,7 +96,7 @@ impl Profile {
     }
 
     /// Las reglas, con sus claves ya normalizadas, en orden de bytes.
-    pub(crate) fn rules(&self) -> impl ExactSizeIterator<Item = (&str, Action)> {
+    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&str, Action)> {
         self.rules
             .iter()
             .map(|(key, action)| (key.as_str(), *action))
