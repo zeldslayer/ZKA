@@ -10,6 +10,15 @@ pub enum Value {
     Float(f64),
 }
 
+impl Value {
+    pub fn approximate(self) -> f64 {
+        match self {
+            Self::Exact(numerator, denominator) => numerator as f64 / denominator as f64,
+            Self::Float(value) => value,
+        }
+    }
+}
+
 /// Cómo se escriben los porcentajes.
 #[derive(Debug, Clone, Copy)]
 pub struct Format {

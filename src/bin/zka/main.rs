@@ -10,6 +10,8 @@ mod fail;
 mod help;
 mod number;
 mod project;
+mod query;
+mod source;
 mod table;
 mod target;
 mod text;

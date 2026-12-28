@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use zka_core::composite::Reference;
 use zka_core::import::ImportError;
 use zka_core::representativeness::Warning;
+use zka_core::statistics::Family;
 use zka_core::store::StoreError;
 
 use crate::fail::Failure;
@@ -171,5 +172,17 @@ pub fn warning(warning: &Warning, lang: Lang) -> String {
             format!("documentos repetidos: {documents}, distintos {unique}"),
             format!("repeated documents: {documents}, distinct {unique}"),
         ),
+    }
+}
+
+pub fn invalid(option: &str, lang: Lang) -> Failure {
+    let what = lang.pick("valor no válido de", "invalid value of");
+    Failure::usage(format!("{what} {option}"))
+}
+
+pub fn family(family: Family) -> String {
+    match family {
+        Family::Skipgrams(between) => format!("s{between}"),
+        _ => format!("n{}", family.pattern_length()),
     }
 }

@@ -6,12 +6,11 @@ use crate::args::Args;
 use crate::fail::Failure;
 use crate::help;
 use crate::project::Project;
+use crate::query;
 use crate::text::Lang;
 
 mod corpus;
 mod stats;
-
-const STATS: &[&str] = &["--decimal-separator", "--decimals", "--family", "--plain"];
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
     if args.wants_help() {
@@ -44,7 +43,7 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             corpus::text(&project, name, text, &args, lang)
         }
         ["stats", "show", target] => {
-            args.allow(STATS, lang)?;
+            args.allow(query::OPTIONS, lang)?;
             stats::show(&project, target, &args, lang)
         }
         _ => Err(Failure::usage(lang.pick(

@@ -3,21 +3,27 @@
 use std::ffi::OsString;
 
 use crate::fail::Failure;
-use crate::text::Lang;
+use crate::text::{self, Lang};
 
 /// Las que valen para cualquier orden.
 const GLOBAL: [&str; 4] = ["--help", "--lang", "--project", "--version"];
 
 /// Opciones conocidas y si llevan valor.
-const OPTIONS: [(&str, bool); 9] = [
-    ("--new-version", false),
-    ("--project", true),
+const OPTIONS: [(&str, bool); 15] = [
+    ("--ascending", false),
+    ("--contains", true),
     ("--decimal-separator", true),
     ("--decimals", true),
     ("--family", true),
     ("--help", false),
     ("--lang", true),
+    ("--limit", true),
+    ("--new-version", false),
+    ("--offset", true),
+    ("--pattern", true),
     ("--plain", false),
+    ("--project", true),
+    ("--sort", true),
     ("--version", false),
 ];
 
@@ -107,5 +113,13 @@ impl Args {
     pub fn value(&self, name: &str) -> Option<&OsString> {
         let found = self.options.iter().find(|option| option.0 == name);
         found.map(|option| &option.1)
+    }
+
+    /// El valor de una opción que no es una ruta.
+    pub fn text(&self, name: &str, lang: Lang) -> Result<Option<&str>, Failure> {
+        let value = self.value(name);
+        value
+            .map(|value| value.to_str().ok_or_else(|| text::invalid(name, lang)))
+            .transpose()
     }
 }
