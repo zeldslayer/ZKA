@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104), en decisiones; Q105 a Q110 respondidas; Q111 preguntada, sin bloquear.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104), con Q105 a Q111 respondidas y los prototipos en marcha en la rama `prototipo/u12`.** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -8,7 +8,7 @@ Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
 2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 561 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Cambia a la rama `u12` y escribe el encargo de los prototipos (U12 en `PLAN-V2.md`). Q111, sobre la licencia, no lo bloquea.
+4. Lee `ENCARGO-U12.md` y sigue los prototipos en la rama `prototipo/u12`, que no se fusiona. Los documentos de U12 van en la rama `u12`.
 
 La siguiente pregunta libre es la **Q112**.
 
