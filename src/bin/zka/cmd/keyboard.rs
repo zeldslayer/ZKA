@@ -84,7 +84,10 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             import(Path::new(source), Path::new(file), &keep, args, lang)
         }
         ("export", [file, destination]) => {
-            args.allow(&["--format", "--overwrite", "--with-fingers"], lang)?;
+            args.allow(
+                &["--format", "--layer", "--overwrite", "--with-fingers"],
+                lang,
+            )?;
             export(Path::new(file), Path::new(destination), &keep, args, lang)
         }
         _ => Err(unknown(lang)),
@@ -117,15 +120,20 @@ fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> R
         let legends = keyboard.keys().iter().map(|key| keyboard.legend(&key.id));
         legends
             .flatten()
-            .filter(|legend| matches!(legend, Legend::Text(_)) == text)
+            .filter(|legend| match legend {
+                Legend::Text(_) => text,
+                Legend::Label(_) => !text,
+                _ => false,
+            })
             .count()
     };
-    let [what, keys, letters, labels, decals, ghosts, lost] = lang.pick(
+    let [what, keys, letters, labels, functions, decals, ghosts, lost] = lang.pick(
         [
             "importado",
             "teclas",
             "letras",
             "rótulos",
+            "funciones",
             "adornos",
             "fantasmas",
             "leyendas no conservadas",
@@ -135,6 +143,7 @@ fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> R
             "keys",
             "letters",
             "labels",
+            "functions",
             "decals",
             "ghost keys",
             "legends not kept",
@@ -142,12 +151,13 @@ fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> R
     );
     confirm(
         &format!(
-            "{what}: {} ({keys}: {}, {letters}: {}, {labels}: {}, {decals}: {}, {ghosts}: {}, \
-             {lost}: {})",
+            "{what}: {} ({keys}: {}, {letters}: {}, {labels}: {}, {functions}: {}, {decals}: {}, \
+             {ghosts}: {}, {lost}: {})",
             file.display(),
             keyboard.keys().len(),
             worn(true),
             worn(false),
+            read.functions,
             read.decals,
             read.ghosts,
             read.lost
@@ -217,7 +227,13 @@ fn export(
             "--with-fingers is only for SVG",
         )));
     }
+    let layer = layer_of(args, lang)?;
     let keyboard = load(file)?;
+    if let Some(name) = layer.filter(|name| !keyboard.layers().contains(name)) {
+        let what = lang.pick("no hay ninguna capa", "there is no layer");
+        let message = format!("{what}: {}", table::cited(name));
+        return Err(Failure::new(MISSING, message));
+    }
     // El teclado propio no se pierde, ni pidiendo reemplazar.
     output::not_the_project(destination, file, lang).map_err(|_| {
         let what = lang.pick(
@@ -228,8 +244,8 @@ fn export(
     })?;
     protect(destination, keep, lang)?;
     let written = match kind {
-        Kind::Kle => kle::export(&keyboard),
-        Kind::Svg => svg::draw(&keyboard, with_fingers),
+        Kind::Kle => kle::export_layer(&keyboard, layer),
+        Kind::Svg => svg::draw_layer(&keyboard, with_fingers, layer),
     };
     let target = Destination {
         path: destination,
@@ -244,6 +260,13 @@ fn export(
             "aviso: KLE no guarda los dedos, los reposos ni el pulgar compartido",
             "warning: KLE does not keep fingers, rests or the shared thumb",
         ));
+        if layer.is_none() && !keyboard.layers().is_empty() {
+            let what = lang.pick(
+                "aviso: las capas no caben en KLE; --layer exporta una",
+                "warning: layers do not fit in KLE; --layer exports one",
+            );
+            note(&format!("{what}: {}", keyboard.layers().join(" ")));
+        }
     }
     Ok(())
 }
@@ -612,7 +635,12 @@ fn bytes(path: &Path) -> Result<Vec<u8>, Failure> {
 
 /// El teclado de un archivo propio.
 fn load(path: &Path) -> Result<Keyboard, Failure> {
-    Keyboard::from_json(&bytes(path)?).map_err(|error| Failure::Keyboard {
+    load_versioned(path).map(|read| read.0)
+}
+
+/// Y la versión del formato en que está escrito.
+fn load_versioned(path: &Path) -> Result<(Keyboard, u32), Failure> {
+    Keyboard::read_json(&bytes(path)?).map_err(|error| Failure::Keyboard {
         path: path.to_owned(),
         error,
     })
@@ -789,27 +817,47 @@ fn row(id: &str) -> Option<usize> {
 
 /// El teclado por filas, de izquierda a derecha; `None` si algún id no es de
 /// fila.
-fn diagram(keyboard: &Keyboard, lang: Lang) -> Option<Vec<String>> {
+fn diagram(keyboard: &Keyboard, layer: Option<&str>, lang: Lang) -> Option<Vec<String>> {
     let mut rows: BTreeMap<usize, Vec<&Key>> = BTreeMap::new();
     for key in keyboard.keys() {
+        // De una capa, solo las teclas que llevan algo en ella.
+        if layer.is_some() && !on_layer(keyboard, &key.id, layer) {
+            continue;
+        }
         rows.entry(row(&key.id)?).or_default().push(key);
     }
+    let slot = Slot {
+        layer,
+        level: Level::Plain,
+    };
     let line = |mut keys: Vec<&Key>| {
         keys.sort_by(|one, other| one.x.total_cmp(&other.x));
-        let cells = keys.iter().map(|key| worn(keyboard, &key.id, lang));
+        let cells = keys.iter().map(|key| held(keyboard, &key.id, slot, lang));
         cells.collect::<Vec<_>>().join(" ")
     };
     Some(rows.into_values().map(line).collect())
 }
 
-/// Lo que lleva una tecla, o `·` si nada.
-fn worn(keyboard: &Keyboard, id: &str, lang: Lang) -> String {
-    let legend = keyboard.legend(id);
-    legend.map_or_else(|| "·".to_owned(), |legend| shown(legend, lang))
+/// Lo que hace una tecla en un sitio, o `·` si nada.
+fn held(keyboard: &Keyboard, id: &str, slot: Slot, lang: Lang) -> String {
+    let now = keyboard.effective(id, slot);
+    now.map_or_else(|| "·".to_owned(), |legend| shown(&legend, lang))
+}
+
+/// La tecla lleva algo en esa capa.
+fn on_layer(keyboard: &Keyboard, id: &str, layer: Option<&str>) -> bool {
+    let mut slots = keyboard.slots(id).into_iter();
+    slots.any(|(slot, _)| slot.layer == layer)
+}
+
+/// La tecla y sus cuatro niveles en una capa.
+fn levels(keyboard: &Keyboard, id: &str, layer: Option<&str>, lang: Lang) -> Vec<String> {
+    let cells = Level::ALL.map(|level| held(keyboard, id, Slot { layer, level }, lang));
+    std::iter::once(id.to_owned()).chain(cells).collect()
 }
 
 fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
-    let keyboard = load(file)?;
+    let (keyboard, version) = load_versioned(file)?;
     let geometry = keyboard.geometry();
     let unknown = lang.pick("desconocido", "unknown");
     let [name, keys, staggered, split, angles] = lang.pick(
@@ -837,17 +885,20 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
         writeln!(out, "{angles}: {left} {right}")?;
     }
     writeln!(out)?;
-    if let Some(lines) = diagram(&keyboard, lang) {
+    if let Some(lines) = diagram(&keyboard, None, lang) {
         for line in lines {
             writeln!(out, "{line}")?;
         }
         writeln!(out)?;
     }
     let header = lang.pick(
-        ["tecla", "letra", "dedo", "reposo", "x", "y"],
-        ["key", "legend", "finger", "rest", "x", "y"],
+        ["tecla", "letra", "Shift", "AltGr", "Shift+AltGr"],
+        ["key", "legend", "Shift", "AltGr", "Shift+AltGr"],
     );
-    let mut rows = vec![header.map(str::to_owned).to_vec()];
+    let header = header.map(str::to_owned);
+    let more = lang.pick(["dedo", "reposo", "x", "y"], ["finger", "rest", "x", "y"]);
+    let mut rows = vec![header.to_vec()];
+    rows[0].extend(more.map(str::to_owned));
     for key in keyboard.keys() {
         let finger = match keyboard.finger(&key.id) {
             // Una compartida: su pulgar y después el otro.
@@ -864,18 +915,63 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
             none if none.is_empty() => "·".to_owned(),
             some => some,
         };
-        rows.push(vec![
-            key.id.clone(),
-            worn(&keyboard, &key.id, lang),
+        let mut row = levels(&keyboard, &key.id, None, lang);
+        row.extend([
             finger.to_owned(),
             resting,
             text::weight(key.x, lang),
             text::weight(key.y, lang),
         ]);
+        rows.push(row);
     }
     table::aligned(out, rows.into_iter())?;
+    for layer in keyboard.layers() {
+        writeln!(out)?;
+        writeln!(out, "{} {layer}", lang.pick("capa", "layer"))?;
+        writeln!(out)?;
+        let layer = Some(layer);
+        let keys = keyboard.keys().iter().map(|key| &key.id);
+        let keys: Vec<&String> = keys.filter(|id| on_layer(&keyboard, id, layer)).collect();
+        if keys.is_empty() {
+            continue;
+        }
+        if let Some(lines) = diagram(&keyboard, layer, lang) {
+            for line in lines {
+                writeln!(out, "{line}")?;
+            }
+            writeln!(out)?;
+        }
+        let mut rows = vec![header.to_vec()];
+        rows.extend(keys.iter().map(|id| levels(&keyboard, id, layer, lang)));
+        table::aligned(out, rows.into_iter())?;
+    }
     warnings(&keyboard, lang);
+    if version == 1 {
+        old_labels(&keyboard, lang);
+    }
     Ok(())
+}
+
+/// En un archivo de la versión 1 las funciones eran rótulos, que no hacen nada.
+fn old_labels(keyboard: &Keyboard, lang: Lang) {
+    let function = |label: &str| {
+        let names = ["Shift", "Enter", "AltGr", "Caps"];
+        names.iter().any(|name| name.eq_ignore_ascii_case(label))
+    };
+    let keys = keyboard.keys().iter().map(|key| key.id.as_str());
+    let found: Vec<&str> = keys
+        .filter(|id| matches!(keyboard.legend(id), Some(Legend::Label(l)) if function(l)))
+        .collect();
+    if found.is_empty() {
+        return;
+    }
+    let what = lang.pick(
+        "aviso: archivo de la versión 1: para analizarlo hay que poner como función (set \
+         --function) los rótulos Shift, Enter, AltGr y Caps de",
+        "warning: version 1 file: to analyse it, make functions (set --function) of the \
+         Shift, Enter, AltGr and Caps labels on",
+    );
+    note(&format!("{what}: {}", found.join(" ")));
 }
 
 /// Lo que le falta al teclado, un aviso por asunto.
@@ -922,5 +1018,21 @@ fn warnings(keyboard: &Keyboard, lang: Lang) {
     if !repeated.is_empty() {
         let what = lang.pick("letras repetidas", "repeated letters");
         note(&format!("{warning}: {what}: {}", repeated.join(", ")));
+    }
+    let activates = |name: &str| {
+        let mut keys = keyboard.keys().iter();
+        keys.any(|key| {
+            matches!(keyboard.legend(&key.id),
+                Some(Legend::Function(Function::Layer(layer))) if layer == name)
+        })
+    };
+    let layers = keyboard.layers().into_iter();
+    let idle: Vec<&str> = layers.filter(|name| !activates(name)).collect();
+    if !idle.is_empty() {
+        let what = lang.pick(
+            "capas sin ninguna tecla que las active (set --hold-layer)",
+            "layers no key activates (set --hold-layer)",
+        );
+        note(&format!("{warning}: {what}: {}", idle.join(" ")));
     }
 }

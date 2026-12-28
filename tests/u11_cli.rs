@@ -150,3 +150,160 @@ fn swap_moves_a_layer_or_one_level() {
     }
     assert_eq!(std::fs::read(dir.path("k.json")).unwrap(), before);
 }
+
+#[test]
+fn export_takes_a_layer_and_kle_warns_of_the_others() {
+    let dir = with("corne", "exportar");
+    let read = |name: &str| std::fs::read_to_string(dir.path(name)).unwrap();
+    let output = dir.run(&["keyboard", "export", "k.json", "base.json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let warned = stderr(&output);
+    assert!(
+        warned.contains("capas") && warned.contains("--layer"),
+        "{warned}"
+    );
+    let output = dir.run(&["--lang", "en", "keyboard", "export", "k.json", "en.json"]);
+    assert_english(&stderr(&output));
+    let output = dir.run(&[
+        "keyboard",
+        "export",
+        "k.json",
+        "capa.json",
+        "--layer",
+        "signos",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!stderr(&output).contains("--layer"), "{}", stderr(&output));
+    assert!(
+        read("capa.json").contains("\">\\n<\""),
+        "{}",
+        read("capa.json")
+    );
+    dir.ok(&[
+        "keyboard", "export", "k.json", "capa.svg", "--layer", "signos",
+    ]);
+    assert!(read("capa.svg").contains(">7</text>"));
+    dir.ok(&[
+        "keyboard", "export", "k.json", "base.svg", "--layer", "base",
+    ]);
+    assert!(!read("base.svg").contains(">7</text>"));
+    let arguments = ["keyboard", "export", "k.json", "no.svg", "--layer", "otra"];
+    let message = dir.fails(3, &arguments);
+    assert!(message.contains("otra"), "{message}");
+    assert_english(
+        &dir.fails(3, &[&["--lang", "en"][..], &arguments].concat())
+            .replace("otra", ""),
+    );
+    assert!(!dir.path("no.svg").exists());
+}
+
+#[test]
+fn an_import_says_how_many_labels_became_functions() {
+    let dir = Dir::new("funciones de KLE");
+    dir.write("k.kle", r#"[["Shift","Enter","a"]]"#);
+    let done = dir.ok(&["keyboard", "import", "k.kle", "k.json"]);
+    assert!(
+        done.contains("letras: 1, rótulos: 0, funciones: 2"),
+        "{done}"
+    );
+    let done = dir.ok(&[
+        "--lang",
+        "en",
+        "keyboard",
+        "import",
+        "k.kle",
+        "k.json",
+        "--overwrite",
+    ]);
+    assert!(done.contains("functions: 2"), "{done}");
+}
+
+/// Las filas de una tabla alineada, con las columnas unidas por `|`.
+fn cells(table: &str) -> Vec<String> {
+    table
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join("|"))
+        .collect()
+}
+
+fn has(lines: &[String], row: &str) {
+    assert!(lines.iter().any(|line| line == row), "{row}: {lines:#?}");
+}
+
+#[test]
+fn show_has_a_column_per_level_and_a_table_per_layer() {
+    let dir = with("corne", "ver");
+    let output = dir.run(&["keyboard", "show", "k.json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let lines = cells(&String::from_utf8(output.stdout).unwrap());
+    has(
+        &lines,
+        "tecla|letra|Shift|AltGr|Shift+AltGr|dedo|reposo|x|y",
+    );
+    // La mayúscula implícita se ve.
+    assert!(
+        lines.iter().any(|line| line.starts_with("C01|a|A|·|·|LP|")),
+        "{lines:#?}"
+    );
+    assert!(
+        lines.iter().any(|line| line.starts_with("LT3|‹signos›|")),
+        "{lines:#?}"
+    );
+    has(&lines, "capa|signos");
+    // El esquema y la tabla de la capa, solo con las teclas que llevan algo.
+    has(&lines, "1|2|3|4|5|6|7|8|9|0");
+    has(&lines, "<|[|]|*|\"|'|¿|?|¡|!");
+    has(&lines, "tecla|letra|Shift|AltGr|Shift+AltGr");
+    has(&lines, "D05|5|·|·|·");
+    has(&lines, "C02|#|ç|·|·");
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.starts_with("RT3|") && line.len() < 12),
+        "{lines:#?}"
+    );
+    let english = dir.ok(&["--lang", "en", "keyboard", "show", "k.json"]);
+    assert!(english.contains("layer signos"), "{english}");
+    assert!(english.contains("‹´ dead›"), "{english}");
+}
+
+#[test]
+fn show_warns_of_a_layer_nothing_activates_and_of_old_function_labels() {
+    let dir = with("iso", "avisos");
+    dir.ok(&["keyboard", "set", "k.json", "C01", "1", "--layer", "sola"]);
+    let warned = stderr(&dir.run(&["keyboard", "show", "k.json"]));
+    assert_eq!(warned.lines().count(), 1, "{warned}");
+    assert!(
+        warned.contains("sola") && warned.contains("--hold-layer"),
+        "{warned}"
+    );
+    let english = stderr(&dir.run(&["--lang", "en", "keyboard", "show", "k.json"]));
+    assert_english(&english.replace("sola", ""));
+
+    let old = r#"{"format":"ZKA-KEYBOARD","version":1,"name":"viejo",
+ "geometry":{"stagger":null,"split":null,"hands":{"left":0,"right":0},
+  "keys":[
+   {"id":"K001","x":0.5,"y":0.5,"w":1,"h":1,"angle":0},
+   {"id":"K002","x":1.5,"y":0.5,"w":1,"h":1,"angle":0},
+   {"id":"K003","x":2.5,"y":0.5,"w":1,"h":1,"angle":0}]},
+ "fingering":{"fingers":{},"rest":{}},
+ "letters":{"K001":{"label":"Shift"},"K002":{"label":"Caps"},"K003":{"label":"Tab"}}}
+"#;
+    dir.write("v.json", old);
+    let warned = stderr(&dir.run(&["keyboard", "show", "v.json"]));
+    assert!(
+        warned.contains("versión 1") && warned.contains("--function"),
+        "{warned}"
+    );
+    assert!(
+        warned.contains("K001 K002") && !warned.contains("K003"),
+        "{warned}"
+    );
+    let english = stderr(&dir.run(&["--lang", "en", "keyboard", "show", "v.json"]));
+    assert_english(&english);
+    // En la 2, esos rótulos son solo rótulos.
+    dir.ok(&["keyboard", "set", "v.json", "K003", "--label", "Tab"]);
+    let warned = stderr(&dir.run(&["keyboard", "show", "v.json"]));
+    assert!(!warned.contains("--function"), "{warned}");
+}
