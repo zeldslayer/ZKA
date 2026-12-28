@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104), con Q105 a Q111 respondidas y los dos prototipos hechos en la rama `prototipo/u12`; elegido Tauri (Q113); falta aprobar el ADR 0025 (Q115).** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104), con Q105 a Q114 respondidas y los dos prototipos hechos en la rama `prototipo/u12`; elegido Tauri (Q113); falta aprobar el ADR 0025 (Q115).** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
