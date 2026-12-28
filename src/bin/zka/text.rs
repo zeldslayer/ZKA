@@ -4,6 +4,7 @@ use std::ffi::OsString;
 
 use zka_core::composite::Reference;
 use zka_core::import::ImportError;
+use zka_core::profile::Observations;
 use zka_core::representativeness::Warning;
 use zka_core::statistics::Family;
 use zka_core::store::StoreError;
@@ -201,4 +202,29 @@ pub fn unconfirmed(reference: &str, content: &str, lang: Lang) -> Failure {
         format!("se borraría {reference} ({content}); para borrarlo, añade --yes"),
         format!("this would delete {reference} ({content}); to delete it, add --yes"),
     ))
+}
+
+/// Lo que se cambió o conviene saber de lo leído.
+pub fn observations(observed: &Observations, lang: Lang) -> Vec<String> {
+    let mut found = Vec::new();
+    if observed.replacements > 0 {
+        let (count, documents) = (observed.replacements, observed.repaired_documents);
+        found.push(lang.pick(
+            format!("fragmentos no válidos sustituidos: {count}; documentos: {documents}"),
+            format!("invalid fragments replaced: {count}; documents: {documents}"),
+        ));
+    }
+    if !observed.invisible.is_empty() {
+        let characters: Vec<String> = observed
+            .invisible
+            .iter()
+            .map(|(c, count)| format!("U+{:04X} ×{count}", u32::from(*c)))
+            .collect();
+        let what = lang.pick(
+            "caracteres invisibles, que se conservan",
+            "invisible characters, which are kept",
+        );
+        found.push(format!("{what}: {}", characters.join(", ")));
+    }
+    found
 }

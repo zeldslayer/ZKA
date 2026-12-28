@@ -1,5 +1,7 @@
 //! Por qué no se hizo una orden: su código de salida y su texto en cada idioma.
 
+use std::path::{Path, PathBuf};
+
 use zka_core::import::{AnalysisError, ImportError};
 use zka_core::statistics::CountOverflow;
 use zka_core::store::StoreError;
@@ -19,6 +21,12 @@ pub enum Failure {
     Message(u8, String),
     Store(StoreError),
     Import(AnalysisError),
+    /// Un fallo al leer una ruta y, si se sabe, en qué línea.
+    Reading {
+        path: PathBuf,
+        line: Option<u64>,
+        cause: ImportError,
+    },
     Io(std::io::Error),
 }
 
@@ -31,11 +39,21 @@ impl Failure {
         Self::new(USAGE, message)
     }
 
+    pub fn reading(path: PathBuf, line: Option<u64>, cause: ImportError) -> Self {
+        Self::Reading { path, line, cause }
+    }
+
+    /// No se pudo abrir o recorrer una ruta.
+    pub fn read(path: &Path, error: std::io::Error) -> Self {
+        Self::reading(path.to_owned(), None, ImportError::Read(error))
+    }
+
     pub fn code(&self) -> u8 {
         match self {
             Self::Message(code, _) => *code,
             Self::Store(error) => store_code(error),
             Self::Import(error) => import_code(&error.cause),
+            Self::Reading { cause, .. } => import_code(cause),
             Self::Io(_) => SYSTEM,
         }
     }
@@ -45,6 +63,13 @@ impl Failure {
             Self::Message(_, message) => message.clone(),
             Self::Store(error) => text::store_error(error, lang),
             Self::Import(error) => text::import_error(&error.cause, lang),
+            Self::Reading { path, line, cause } => {
+                let word = lang.pick("línea", "line");
+                let line = line.map(|line| format!(", {word} {line}"));
+                let cause = text::import_error(cause, lang);
+                let line = line.unwrap_or_default();
+                format!("{}{line}: {cause}", path.display())
+            }
             Self::Io(error) => {
                 let what = lang.pick("no se pudo leer o escribir", "could not read or write");
                 format!("{what}: {error}")

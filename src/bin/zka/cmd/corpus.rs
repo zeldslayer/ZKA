@@ -1,5 +1,6 @@
 //! `corpus`: crear y gestionar corpus.
 
+use std::ffi::OsString;
 use std::io::Write;
 use std::num::NonZeroUsize;
 
@@ -11,6 +12,7 @@ use zka_core::statistics::Family;
 use zka_core::store::StoreError;
 
 use crate::args::Args;
+use crate::cmd::import;
 use crate::fail::{Failure, CONFLICT};
 use crate::note;
 use crate::project::Project;
@@ -50,6 +52,27 @@ fn check_name(project: &Project, name: &str, args: &Args, lang: Lang) -> Result<
     name_is_free(used, name, args, lang)
 }
 
+pub fn import(
+    project: &Project,
+    name: &str,
+    paths: &[OsString],
+    args: &Args,
+    lang: Lang,
+) -> Result<(), Failure> {
+    check_name(project, name, args, lang)?;
+    let profile = import::add(builder(), paths, args, lang)?;
+    publish(project, name, &profile, lang)
+}
+
+/// Un corpus nuevo, vacío.
+fn builder() -> ProfileBuilder {
+    let configuration = Configuration {
+        processing: Default::default(),
+        families: families(),
+    };
+    ProfileBuilder::new(configuration, PartitionCount::default(), LIMITS)
+}
+
 pub fn text(
     project: &Project,
     name: &str,
@@ -58,13 +81,7 @@ pub fn text(
     lang: Lang,
 ) -> Result<(), Failure> {
     check_name(project, name, args, lang)?;
-    let configuration = Configuration {
-        processing: Default::default(),
-        families: families(),
-    };
-    let profile = ProfileBuilder::new(configuration, PartitionCount::default(), LIMITS)
-        .add_text(&[text])?
-        .finish();
+    let profile = builder().add_text(&[text])?.finish();
     publish(project, name, &profile, lang)
 }
 
@@ -81,8 +98,10 @@ fn publish(
     let graphemes = profile.counts().graphemes();
     summary(&name, version, Some(documents), Some(graphemes), lang)?;
     let warning = lang.pick("aviso", "warning");
-    for found in profile.warnings(&Thresholds::default()) {
-        note(&format!("{warning}: {}", text::warning(&found, lang)));
+    let found = profile.warnings(&Thresholds::default());
+    let found = found.iter().map(|found| text::warning(found, lang));
+    for found in found.chain(text::observations(profile.observations(), lang)) {
+        note(&format!("{warning}: {found}"));
     }
     Ok(())
 }

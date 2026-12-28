@@ -12,6 +12,7 @@ use crate::query;
 use crate::text::Lang;
 
 mod corpus;
+mod import;
 mod project;
 mod stats;
 
@@ -51,6 +52,10 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             let (name, text) = (unicode(name, lang)?, unicode(text, lang)?);
             args.allow(&["--new-version"], lang)?;
             corpus::text(&project, name, text, &args, lang)
+        }
+        ("corpus", "import", [name, paths @ ..]) if !paths.is_empty() => {
+            args.allow(&[import::FILE_OPTIONS, &["--new-version"]].concat(), lang)?;
+            corpus::import(&project, unicode(name, lang)?, paths, &args, lang)
         }
         ("corpus", "list", []) => {
             args.allow(&[], lang)?;
