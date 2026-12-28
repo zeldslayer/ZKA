@@ -237,8 +237,13 @@ impl Preset {
         }
         let mut unplaced = Vec::new();
         for (ids, legend) in wanted {
+            // `¥` y `\` son teclas que solo tiene JIS: en otro, E13 y B11 son
+            // Retroceso y Shift.
+            let only_jis = letters == Letters::Japanese && ["E13", "B11"].contains(&&*ids);
+            let exists =
+                |id: &&str| !(only_jis && self != Self::Jis) && keyboard.position(id).is_some();
             // La primera de las alternativas que exista.
-            match ids.split('/').find(|id| keyboard.position(id).is_some()) {
+            match ids.split('/').find(exists) {
                 Some(id) => keyboard.set_legend(id, Some(legend))?,
                 None => unplaced.push(legend),
             }

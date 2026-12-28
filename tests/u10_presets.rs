@@ -242,3 +242,32 @@ fn the_space_goes_under_the_right_thumb() {
         assert_eq!(out, []);
     }
 }
+
+#[test]
+fn only_jis_takes_the_yen_and_the_extra_backslash() {
+    for preset in Preset::ALL {
+        let (found, out) = built(preset, Letters::Japanese);
+        let jis = preset == Preset::Jis;
+        let text = |value: &str| Legend::Text(value.to_owned());
+        for value in ["¥", "\\"] {
+            let placed = found
+                .keys()
+                .iter()
+                .any(|k| found.legend(&k.id) == Some(&text(value)));
+            assert_eq!(placed, jis, "{} {value}", preset.name());
+            assert_eq!(
+                out.contains(&text(value)),
+                !jis,
+                "{} {value}",
+                preset.name()
+            );
+        }
+    }
+    for (preset, shift) in [(Preset::Ansi, "B11"), (Preset::Iso, "B11")] {
+        let (found, _) = built(preset, Letters::Japanese);
+        assert_eq!(
+            worn(&found, &format!("E13 {shift}")),
+            ["[Backspace]", "[Shift]"]
+        );
+    }
+}
