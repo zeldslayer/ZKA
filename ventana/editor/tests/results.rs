@@ -485,3 +485,32 @@ fn the_figures_explain_themselves_as_the_full_view_does() {
         assert!(explained.contains(&load.figure.sentence.as_str()));
     }
 }
+
+#[test]
+fn a_project_that_opening_would_change_is_refused_and_left_alone() {
+    let (mut session, home) = session("a-medias");
+    let path = project(&home);
+    let journal = home.join("p.zka-journal");
+    fs::write(&journal, "a medias").unwrap();
+    let before = stamp(&path);
+    assert!(session.open_project(path.clone()).is_err());
+    assert_eq!(fs::read_to_string(&journal).unwrap(), "a medias");
+    assert_eq!(stamp(&path), before);
+    fs::remove_file(journal).unwrap();
+    // Los bytes 18 y 19 de la cabecera a 2: modo WAL.
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[18..20].copy_from_slice(&[2, 2]);
+    fs::write(&path, &bytes).unwrap();
+    assert!(session.open_project(path.clone()).is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn nothing_is_saved_over_the_open_project_or_its_journals() {
+    let (mut session, home) = ready("sobre-proyecto");
+    for name in ["p.zka", "p.zka-journal", "p.zka-wal", "p.zka-shm"] {
+        let problem = session.save_as(home.join(name), true).unwrap_err();
+        assert_eq!(problem.kind, zka_editor::ProblemKind::Refused, "{name}");
+    }
+    assert!(!home.join("p.zka-journal").exists());
+}
