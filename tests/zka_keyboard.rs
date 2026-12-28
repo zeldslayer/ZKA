@@ -768,3 +768,20 @@ fn a_kle_file_and_a_keyboard_are_told_apart() {
     assert_english(&english);
     assert!(!dir.path("x.json").exists() && !dir.path("x.svg").exists());
 }
+
+#[test]
+fn an_import_never_replaces_its_own_source() {
+    let dir = Dir::new("sobre su fuente");
+    dir.write("k.json", r#"[["a"]]"#);
+    std::fs::hard_link(dir.path("k.json"), dir.path("otro.json")).unwrap();
+    for destination in ["k.json", "./k.json", "otro.json"] {
+        for more in [&[][..], &["--overwrite"]] {
+            let arguments = [&["keyboard", "import", "k.json", destination][..], more].concat();
+            contains(&dir.fails(6, &arguments), &[destination, "KLE"]);
+            let english = dir.fails(6, &[&["--lang", "en"][..], &arguments].concat());
+            assert_english(&english);
+        }
+    }
+    let kept = std::fs::read_to_string(dir.path("k.json")).unwrap();
+    assert_eq!(kept, r#"[["a"]]"#);
+}

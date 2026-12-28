@@ -85,6 +85,14 @@ fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> R
         path: source.to_owned(),
         error,
     })?;
+    // El archivo de KLE no se pierde, ni pidiendo reemplazar.
+    output::not_the_project(file, source, lang).map_err(|_| {
+        let what = lang.pick(
+            "el destino es el archivo de KLE que se importa",
+            "the destination is the KLE file being imported",
+        );
+        Failure::new(CONFLICT, format!("{what}: {}", file.display()))
+    })?;
     let mut keyboard = read.keyboard;
     let renamed = read.renamed && name.is_none();
     if let Some(name) = name {
