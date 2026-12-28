@@ -55,11 +55,11 @@ fn a_report_has_the_figures_of_stats_show_and_no_code() {
     }
     let rows = rows(&html);
     for row in [
-        "a|3|50,00000000|50,00000000",
-        "n|2|33,33333333|33,33333333",
-        "b|1|16,66666667|16,66666667",
-        "an|2|40,00000000|33,33333333",
-        "a … a|2|50,00000000|33,33333333",
+        "a|3|50,00|50,00",
+        "n|2|33,33|33,33",
+        "b|1|16,67|16,67",
+        "an|2|40,00|33,33",
+        "a … a|2|50,00|33,33",
     ] {
         assert!(rows.iter().any(|found| found == row), "{row}: {rows:?}");
     }
@@ -148,17 +148,15 @@ fn a_mix_report_lists_components_and_has_no_counts() {
     dir.ok(&["compose", "mix", "iguales", "banana=1", "abc=1"]);
     let html = report(&dir, "compose:iguales", &["--family", "n1"]);
     assert!(
-        rows(&html)
-            .iter()
-            .any(|row| row == "a|—|41,66666667|41,66666667"),
+        rows(&html).iter().any(|row| row == "a|—|41,67|41,67"),
         "{html}"
     );
     let html = report(&dir, "compose:m", &[]);
     let found = rows(&html);
     for row in [
         "Corpus|Peso dado|Peso normalizado",
-        "abc@1|1|0,25000000",
-        "banana@1|3|0,75000000",
+        "abc@1|1|25,00 %",
+        "banana@1|3|75,00 %",
     ] {
         assert!(found.iter().any(|found| found == row), "{row}: {found:?}");
     }
@@ -182,7 +180,7 @@ fn a_mix_report_lists_components_and_has_no_counts() {
     for text in ["<dt>Tipo</dt><dd>suma</dd>", "<dt>Grafemas</dt><dd>9</dd>"] {
         assert!(html.contains(text), "{text}: {html}");
     }
-    assert!(rows(&html).iter().any(|row| row == "banana@1|—|0,66666667"));
+    assert!(rows(&html).iter().any(|row| row == "banana@1|—|66,67 %"));
 
     // Con reglas distintas, se dicen las de cada uno.
     dir.ok(&["corpus", "text", "sin", "a b", "--remove", " "]);
@@ -248,7 +246,12 @@ fn a_report_follows_the_language_and_the_number_options() {
         assert!(html.contains("Single graphemes (n1)"), "{html}");
     }
     let html = report(&dir, "c", &["--lang", "en"]);
-    assert!(html.contains("<td>50.00000000<span"), "{html}");
+    assert!(html.contains("<td>50.00<span"), "{html}");
+    let html = report(&dir, "compose:m", &["--lang", "en", "--decimals", "1"]);
+    assert!(
+        rows(&html).iter().any(|row| row == "c@1|1|100.0%"),
+        "{html}"
+    );
     let options = ["--decimals", "1", "--decimal-separator", "point"];
     assert!(report(&dir, "c", &options).contains("<td>33.3<span"));
 }

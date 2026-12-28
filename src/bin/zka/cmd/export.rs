@@ -41,6 +41,9 @@ pub fn export(
     // La tabla es entera salvo que se pida menos; el informe, para leer, no.
     let limit = if kind == Kind::Html { 100 } else { 0 };
     let mut query = Query::read_for_export(args, limit, lang)?;
+    if kind == Kind::Html && args.value("--decimals").is_none() {
+        query.format.decimals = 2;
+    }
     // En CSV y TSV las cifras van con punto, y con coma solo lo decide
     // `--delimiter`; el informe las escribe como `stats show`.
     if kind != Kind::Html {

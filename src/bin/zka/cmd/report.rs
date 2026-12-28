@@ -11,6 +11,7 @@ use zka_core::statistics::Family;
 use crate::cmd::profile;
 use crate::cmd::stats::{figures, matching};
 use crate::fail::Failure;
+use crate::number::{Format, Value};
 use crate::query::Query;
 use crate::rules;
 use crate::source::{Data, Source};
@@ -93,7 +94,7 @@ pub fn write(
          (n-grams) can reveal parts of the texts. Think before sharing it.",
     );
     writeln!(out, "<p class=\"note\">{privacy}</p>")?;
-    measured(out, source, lang)?;
+    measured(out, source, query.format, lang)?;
     reliability(out, source, lang)?;
     let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
     legend(out, mixed, lang)?;
@@ -122,7 +123,12 @@ fn term(out: &mut impl Write, es: &str, en: &str, value: &str, lang: Lang) -> st
 }
 
 /// Con qué se hizo: documentos, grafemas, reglas y familias.
-fn measured(out: &mut impl Write, source: &Source, lang: Lang) -> Result<(), Failure> {
+fn measured(
+    out: &mut impl Write,
+    source: &Source,
+    format: Format,
+    lang: Lang,
+) -> Result<(), Failure> {
     heading(out, "Qué se ha medido", "What was measured", lang)?;
     writeln!(out, "<dl>")?;
     let distinct = lang.pick("distintos", "distinct");
@@ -181,7 +187,7 @@ fn measured(out: &mut impl Write, source: &Source, lang: Lang) -> Result<(), Fai
     term(out, "Familias", "Families", &counted.join(", "), lang)?;
     writeln!(out, "</dl>")?;
     if let Data::Composite(composite) = &source.data {
-        components(out, composite, lang)?;
+        components(out, composite, format, lang)?;
     }
     Ok(())
 }
@@ -216,7 +222,12 @@ fn component_rules(composite: &Composite, lang: Lang) -> String {
 }
 
 /// Los corpus que forman el compuesto y cuánto pesa cada uno.
-fn components(out: &mut impl Write, composite: &Composite, lang: Lang) -> std::io::Result<()> {
+fn components(
+    out: &mut impl Write,
+    composite: &Composite,
+    format: Format,
+    lang: Lang,
+) -> std::io::Result<()> {
     heading(out, "Componentes y pesos", "Components and weights", lang)?;
     let columns = lang.pick(
         ["Corpus", "Peso dado", "Peso normalizado"],
@@ -226,12 +237,12 @@ fn components(out: &mut impl Write, composite: &Composite, lang: Lang) -> std::i
         [
             "Cada colección de textos que forma el conjunto, con su versión.",
             "El número que se escribió al crear la mezcla; una suma no lleva.",
-            "Cuánto cuenta ese corpus en el resultado, como parte de 1.",
+            "Cuánto cuenta ese corpus en el resultado, en porcentaje del total.",
         ],
         [
             "Each collection of texts in the composite, with its version.",
             "The number typed when the mix was created; a sum has none.",
-            "How much that corpus counts in the result, as a part of 1.",
+            "How much that corpus counts in the result, as a percentage of the total.",
         ],
     );
     writeln!(out, "<dl>")?;
@@ -246,8 +257,12 @@ fn components(out: &mut impl Write, composite: &Composite, lang: Lang) -> std::i
     writeln!(out, "</tr></thead>\n<tbody>")?;
     for member in composite.members() {
         let reference = escape(&text::reference(&member.component().reference));
-        let (given, normalized) = profile::weights(member, lang);
-        let normalized = escape(&normalized);
+        let (given, _) = profile::weights(member, lang);
+        let percent = lang.pick(" %", "%");
+        let normalized = member.weight().map_or_else(
+            || "—".to_owned(),
+            |weight| escape(&format.percent(Value::Float(weight))) + percent,
+        );
         writeln!(
             out,
             "<tr><th scope=\"row\">{reference}</th><td>{given}</td><td>{normalized}</td></tr>"
