@@ -199,3 +199,56 @@ fn a_mix_report_lists_components_and_has_no_counts() {
     let rules = "distintas: banana@1: ninguna; sin@1: eliminar U+0020";
     assert!(html.contains(rules), "{html}");
 }
+
+#[test]
+fn a_report_says_the_order_and_what_was_left_out() {
+    let dir = Dir::new("selección");
+    dir.ok(&["corpus", "text", "c", "banana"]);
+    let html = report(&dir, "c", &[]);
+    assert!(
+        html.contains("Orden: de mayor a menor porcentaje."),
+        "{html}"
+    );
+    assert!(!html.contains("Selección:"));
+    let options = [
+        "--family",
+        "n2",
+        "--contains",
+        "n",
+        "--offset",
+        "1",
+        "--ascending",
+    ];
+    let html = report(&dir, "c", &options);
+    assert!(
+        html.contains("Orden: de menor a mayor porcentaje."),
+        "{html}"
+    );
+    assert!(
+        html.contains("Selección: solo patrones que contienen n; se omiten las primeras 1 filas."),
+        "{html}"
+    );
+    let html = report(&dir, "c", &["--pattern", "an", "--sort", "pattern"]);
+    assert!(html.contains("Orden: por patrón."), "{html}");
+    assert!(html.contains("Selección: solo el patrón an."), "{html}");
+    let html = report(&dir, "c", &["--invisible"]);
+    let text = "Selección: solo patrones con algún carácter invisible.";
+    assert!(html.contains(text), "{html}");
+}
+
+#[test]
+fn a_report_follows_the_language_and_the_number_options() {
+    let dir = Dir::new("inglés");
+    dir.ok(&["corpus", "text", "c", "banana", "--remove", "z"]);
+    dir.ok(&["compose", "mix", "m", "c=1"]);
+    for target in ["c", "compose:m"] {
+        let html = report(&dir, target, &["--lang", "en", "--contains", "a"]);
+        assert!(html.contains("<html lang=\"en\">"), "{html}");
+        zka_common::assert_english(&html);
+        assert!(html.contains("Single graphemes (n1)"), "{html}");
+    }
+    let html = report(&dir, "c", &["--lang", "en"]);
+    assert!(html.contains("<td>50.00000000<span"), "{html}");
+    let options = ["--decimals", "1", "--decimal-separator", "point"];
+    assert!(report(&dir, "c", &options).contains("<td>33.3<span"));
+}

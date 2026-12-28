@@ -10,6 +10,7 @@ use zka_core::statistics::{Family, Pattern};
 use crate::args::Args;
 use crate::fail::Failure;
 use crate::number::Format;
+use crate::table;
 use crate::text::{self, Lang};
 
 pub struct Query {
@@ -115,6 +116,53 @@ impl Query {
             plain,
             format,
         })
+    }
+
+    /// Cómo quedan ordenadas las filas, para decirlo.
+    pub fn order_sentence(&self, lang: Lang) -> &'static str {
+        match (self.by_pattern, self.ascending) {
+            (true, _) => lang.pick("Orden: por patrón.", "Order: by pattern."),
+            (false, false) => lang.pick(
+                "Orden: de mayor a menor porcentaje.",
+                "Order: from the highest share to the lowest.",
+            ),
+            (false, true) => lang.pick(
+                "Orden: de menor a mayor porcentaje.",
+                "Order: from the lowest share to the highest.",
+            ),
+        }
+    }
+
+    /// Qué dejan fuera los filtros y `--offset`; `None` si nada.
+    pub fn selection_sentence(&self, lang: Lang) -> Option<String> {
+        let show = |pattern: &Pattern| table::readable(pattern, Family::Unigrams);
+        let mut left = Vec::new();
+        if let Some(pattern) = &self.pattern {
+            let what = lang.pick("solo el patrón", "only the pattern");
+            left.push(format!("{what} {}", show(pattern)));
+        }
+        if let Some(grapheme) = &self.contains {
+            let what = lang.pick("solo patrones que contienen", "only patterns containing");
+            left.push(format!("{what} {}", show(&vec![grapheme.clone()])));
+        }
+        if self.invisible {
+            left.push(
+                lang.pick(
+                    "solo patrones con algún carácter invisible",
+                    "only patterns with an invisible character",
+                )
+                .to_owned(),
+            );
+        }
+        if self.offset > 0 {
+            let offset = self.offset;
+            left.push(lang.pick(
+                format!("se omiten las primeras {offset} filas"),
+                format!("the first {offset} rows are skipped"),
+            ));
+        }
+        let what = lang.pick("Selección", "Selection");
+        (!left.is_empty()).then(|| format!("{what}: {}.", left.join("; ")))
     }
 
     /// El patrón pasa los filtros de contenido.

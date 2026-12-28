@@ -96,6 +96,10 @@ pub fn write(
     reliability(out, source, lang)?;
     let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
     legend(out, mixed, lang)?;
+    writeln!(out, "<p class=\"note\">{}</p>", query.order_sentence(lang))?;
+    if let Some(selection) = query.selection_sentence(lang) {
+        writeln!(out, "<p class=\"note\">{}</p>", escape(&selection))?;
+    }
     for family in families {
         table_of(out, source, *family, query, lang)?;
     }
