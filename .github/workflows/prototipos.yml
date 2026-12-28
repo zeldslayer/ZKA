@@ -80,7 +80,9 @@ jobs:
           '@
           Set-Content C:\estandar\g.ps1 $guion -Encoding utf8BOM
           $credencial = [pscredential]::new("$env:COMPUTERNAME\zkaprueba", $clave)
-          Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory C:\estandar -Wait -UseNewEnvironment -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File C:\estandar\g.ps1"
+          Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory C:\estandar -Wait -UseNewEnvironment -RedirectStandardOutput C:\salida.txt -RedirectStandardError C:\errores.txt -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File C:\estandar\g.ps1"
+          Get-Content C:\salida.txt, C:\errores.txt
+          Get-ChildItem C:\estandar
           Get-Content C:\estandar\notas.txt
           Get-Content C:\estandar\r.json
           $r = Get-Content C:\estandar\r.json -Raw | ConvertFrom-Json
