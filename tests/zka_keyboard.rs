@@ -530,7 +530,10 @@ fn a_keyboard_is_exported_to_kle_or_drawn() {
     let warned = stderr(&output);
     // Y las teclas muertas, que el ISO español tiene.
     assert_eq!(warned.lines().count(), 2, "{warned}");
-    contains(&warned, &["dedos", "reposos", "pulgar compartido", "muertas"]);
+    contains(
+        &warned,
+        &["dedos", "reposos", "pulgar compartido", "muertas"],
+    );
     assert!(read("kle.json").starts_with("[{\"name\":\"iso\"},"));
     dir.ok(&["keyboard", "import", "kle.json", "vuelta.json"]);
     assert_eq!(board(&dir, "vuelta.json").keys().len(), 62);

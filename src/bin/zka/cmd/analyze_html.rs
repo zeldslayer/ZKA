@@ -4,9 +4,8 @@
 
 use std::io::Write;
 
-use unicode_segmentation::UnicodeSegmentation;
 use zka_core::evaluation::{Analysis, Fraction};
-use zka_core::keyboard::{Key, Keyboard, Legend};
+use zka_core::keyboard::{svg, Key, Keyboard, Legend};
 
 use super::{Section, Writer};
 use crate::cmd::report::{escape, HEAD, STYLE};
@@ -73,13 +72,19 @@ pub(super) fn write(
          frequencies can reveal parts of them. Think before sharing it.",
     );
     writeln!(out, "<p class=\"note\">{privacy}</p>")?;
-    for (at, section) in sections.iter().enumerate() {
+    // Primero de qué es y los avisos, que van los últimos en la consola; luego
+    // la cobertura con el mapa y las cargas, y después lo demás.
+    let [subject, coverage, missing, loads, rest @ .., warnings] = sections else {
+        unreachable!("el análisis tiene siempre esas partes")
+    };
+    let ordered = [subject, warnings, coverage, loads, missing];
+    for (at, section) in ordered.into_iter().chain(rest).enumerate() {
         // El título de la primera ya es el del informe.
         if at > 0 {
             writeln!(out, "<h2>{}</h2>", escape(&section.title))?;
         }
         table(out, section)?;
-        // Tras las cargas, el mapa.
+        // Tras la cobertura, el mapa.
         if section.map {
             map(out, writer, board, found)?;
         }
@@ -181,20 +186,22 @@ fn rectangles(key: &Key) -> Vec<[f64; 4]> {
     all.map(|r| r.map(|side| side * UNIT)).collect()
 }
 
-/// Lo que se rotula en la tecla: lo de `base`/`plain`, recortado a su ancho.
-fn face(writer: Writer, board: &Keyboard, key: &Key) -> String {
+/// Las letras anchas, como la `W`, ocupan más de los 0,7 em que se cuentan.
+const WIDE_LETTERS: f64 = 0.74;
+
+/// Lo que se rotula en la tecla, lo de `base`/`plain`, y su tamaño: el que cabe
+/// sin tocar el borde, recortado si hace falta.
+fn face(writer: Writer, board: &Keyboard, key: &Key) -> (f64, String) {
     let face = match board.legend(&key.id) {
-        None => return String::new(),
+        None => String::new(),
         Some(Legend::Text(text)) if text == " " => writer.pick("espacio", "space").to_owned(),
         Some(Legend::Text(text) | Legend::Label(text)) => table::visible(text),
         Some(Legend::Dead(mark)) => mark.to_string(),
         Some(Legend::Function(function)) => table::visible(function.name()),
     };
-    let room = (key.w * UNIT / 8.0).max(1.0) as usize;
-    match face.grapheme_indices(true).nth(room) {
-        None => face,
-        Some((end, _)) => format!("{}…", &face[..end]),
-    }
+    let [width, height] = [key.w, key.h].map(|side| side * UNIT - 4.0 * GAP);
+    let found = svg::fitted_in(&face, width * WIDE_LETTERS, height, 14.0);
+    found.unwrap_or((14.0, String::new()))
 }
 
 /// El teclado con cada tecla coloreada por su parte de las pulsaciones.
@@ -272,12 +279,13 @@ fn map(
         let part = found
             .key(&key.id)
             .map(|part| Fraction { part, whole: total });
+        let (size, label) = face(writer, board, key);
         writeln!(
             out,
-            "<text x=\"{cx:.2}\" y=\"{:.2}\" font-size=\"14\">{}</text>\n\
+            "<text x=\"{cx:.2}\" y=\"{:.2}\" font-size=\"{size:.1}\">{}</text>\n\
              <text x=\"{cx:.2}\" y=\"{:.2}\" font-size=\"10\">{}</text>\n</g>",
             cy - 2.0,
-            escape(&face(writer, board, key)),
+            escape(&label),
             cy + 15.0,
             escape(&writer.percent(part))
         )?;

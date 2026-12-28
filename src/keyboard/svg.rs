@@ -110,8 +110,10 @@ fn fitted(content: &str, key: &Key, largest: f64) -> Option<(f64, String)> {
     fitted_in(content, width, height, largest)
 }
 
-/// Como [`fitted`], en un hueco de ese ancho y ese alto.
-fn fitted_in(content: &str, width: f64, height: f64, largest: f64) -> Option<(f64, String)> {
+/// El tamaño y lo que se escribe de un texto en un hueco de ese ancho y ese
+/// alto, contando cada letra por 0,7 em: se reduce desde `largest` y, si aún no
+/// cabe, se recorta con `…`. `None` si no cabe nada.
+pub fn fitted_in(content: &str, width: f64, height: f64, largest: f64) -> Option<(f64, String)> {
     if height < SMALLEST {
         return None;
     }

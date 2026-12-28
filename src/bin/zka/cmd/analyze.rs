@@ -503,6 +503,7 @@ fn coverage(writer: Writer, source: &Source, found: &Analysis) -> Section {
     let [counted, percent] = writer.covered(found.graphemes(), all);
     let what = writer.pick("De todo lo contado", "Of everything counted");
     section.row([what, &counted, &percent]);
+    section.map = true;
     section.explain(
         writer.pick("Grafemas escritos", "Graphemes typed"),
         writer.pick(
@@ -679,7 +680,6 @@ fn loads(writer: Writer, found: &Analysis, thumbs: Thumbs) -> Section {
              they count, without them if they are left out.",
         ),
     );
-    section.map = true;
     section
 }
 

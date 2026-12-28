@@ -426,3 +426,47 @@ fn a_kle_export_says_only_what_it_will_lose() {
     // Un SVG no avisa de nada de esto.
     assert_eq!(warned(&["k.json", "o.svg"]), "");
 }
+
+#[test]
+fn the_report_says_what_and_the_warnings_before_the_figures() {
+    let dir = with("iso", "informe");
+    let long = "W".repeat(40);
+    dir.ok(&["keyboard", "set", "k.json", "D01", "--label", &long]);
+    dir.ok(&["corpus", "text", "c", "Hola mundo"]);
+    dir.ok(&["keyboard", "analyze", "k.json", "c", "--report", "r.html"]);
+    let report = std::fs::read_to_string(dir.path("r.html")).unwrap();
+    let headings: Vec<&str> = report
+        .split("<h2>")
+        .skip(1)
+        .map(|part| part.split("</h2>").next().unwrap())
+        .collect();
+    assert_eq!(
+        headings[..5],
+        [
+            "Avisos",
+            "Cobertura",
+            "Mapa de pulsaciones",
+            "Carga por dedo y mano",
+            "Lo que no se puede escribir (los diez más frecuentes)",
+        ]
+    );
+    assert_eq!(headings.iter().filter(|h| **h == "Avisos").count(), 1);
+    assert_eq!(report.matches("comparten los pulgares (").count(), 1);
+    // El rótulo se recorta: ni el texto entero ni más ancho que su tecla,
+    // contando 0,7 em por letra, como el SVG.
+    let key = report.split("<g id=\"k-D01\"").nth(1).unwrap();
+    let text = key.split("<text ").nth(1).unwrap();
+    let size: f64 = text
+        .split("font-size=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let shown = text.split('>').nth(1).unwrap().split('<').next().unwrap();
+    assert!(shown.ends_with('…') && shown.starts_with('W'), "{shown}");
+    let width = shown.chars().count() as f64 * 0.7 * size;
+    assert!(width <= 54.0 - 2.0 * 2.0 - 4.0, "{shown} {size}");
+}
