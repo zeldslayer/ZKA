@@ -1,5 +1,7 @@
 //! El dibujo del teclado: un SVG autónomo, sin guiones ni recursos externos.
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use super::{Key, Keyboard, Legend};
 
 /// Unidades del dibujo por `u`, y el margen de un cuarto de `u`.
@@ -7,6 +9,8 @@ const UNIT: f64 = 54.0;
 const MARGIN: f64 = UNIT / 4.0;
 /// Lo que se encoge cada lado, para que las teclas no se toquen.
 const GAP: f64 = 2.0;
+/// La letra más pequeña que se dibuja.
+const SMALLEST: f64 = 7.0;
 
 /// Un color claro por dedo, en el orden de `Finger::ALL`.
 const COLOURS: [&str; 10] = [
@@ -81,6 +85,47 @@ fn text(x: f64, y: f64, size: f64, more: &str, content: &str) -> String {
     )
 }
 
+/// Ocupa un em entero: CJK, kana, formas de ancho completo y emoji.
+fn wide(c: char) -> bool {
+    matches!(c, '\u{1100}'..='\u{115f}' | '\u{2600}'..='\u{27bf}' | '\u{2b00}'..='\u{2bff}'
+        | '\u{2e80}'..='\u{a4cf}' | '\u{ac00}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}'
+        | '\u{fe30}'..='\u{fe4f}' | '\u{ff00}'..='\u{ff60}' | '\u{ffe0}'..='\u{ffe6}'
+        | '\u{1f000}'..='\u{1faff}' | '\u{20000}'..='\u{3fffd}')
+}
+
+/// Lo que ocupa un grafema, en em, contado por lo alto.
+fn ems(grapheme: &str) -> f64 {
+    if grapheme.chars().any(wide) {
+        1.0
+    } else {
+        0.7
+    }
+}
+
+/// El tamaño y lo que se escribe de un texto para que no se salga de su tecla:
+/// se reduce hasta `SMALLEST` y, si aún no cabe, se recorta con `…`. `None` si
+/// no cabe nada.
+fn fitted(content: &str, key: &Key, largest: f64) -> Option<(f64, String)> {
+    let [width, height] = [key.w, key.h].map(|side| side * UNIT - 4.0 * GAP);
+    if height < SMALLEST {
+        return None;
+    }
+    let total: f64 = content.graphemes(true).map(ems).sum();
+    let size = (width / total).min(largest).min(height);
+    if size >= SMALLEST {
+        return Some((size, content.to_owned()));
+    }
+    let mut room = width / SMALLEST - ems("…");
+    if room < 0.0 {
+        return None;
+    }
+    let kept = content.graphemes(true).take_while(|grapheme| {
+        room -= ems(grapheme);
+        room >= 0.0
+    });
+    Some((SMALLEST, kept.chain(["…"]).collect()))
+}
+
 fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
     let (cx, cy) = (key.x * UNIT, key.y * UNIT);
     let turn = if key.angle == 0.0 {
@@ -108,12 +153,22 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
             );
         }
     }
+    // Lo que no se ve entero en la tecla.
+    let mut cut: Vec<String> = Vec::new();
+    let mut labels = String::new();
     if let Some(Legend::Text(legend) | Legend::Label(legend)) = keyboard.legend(&key.id) {
-        let length = legend.chars().count().max(1) as f64;
-        let largest = if length == 1.0 { 22.0 } else { 14.0 };
-        let fits = (key.w * UNIT - 4.0 * GAP) / (0.6 * length);
-        let size = fits.min(largest).max(5.0);
-        drawn += &text(cx, cy, size, " dominant-baseline=\"central\"", legend);
+        let largest = if legend.graphemes(true).count() == 1 {
+            22.0
+        } else {
+            14.0
+        };
+        let found = fitted(legend, key, largest);
+        if found.as_ref().is_none_or(|(_, shown)| shown != legend) {
+            cut.push(legend.clone());
+        }
+        if let Some((size, shown)) = found {
+            labels += &text(cx, cy, size, " dy=\"0.35em\"", &shown);
+        }
     }
     if let Some(own) = finger {
         let resting = keyboard.resting(&key.id);
@@ -122,8 +177,15 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
         for other in resting.iter().filter(|other| **other != own) {
             codes += &format!("+{}", other.code());
         }
+        // La línea de los códigos va a 12 unidades del borde de arriba.
         let top = cy - key.h * UNIT / 2.0;
-        drawn += &text(cx, top + 12.0, 9.0, "", &codes);
+        let found = fitted(&codes, key, 9.0).filter(|_| key.h * UNIT >= 14.0);
+        if found.as_ref().is_none_or(|(_, shown)| *shown != codes) {
+            cut.push(codes.clone());
+        }
+        if let Some((size, shown)) = found {
+            labels += &text(cx, top + 12.0, size, "", &shown);
+        }
         if !resting.is_empty() {
             let bottom = cy + key.h * UNIT / 2.0;
             drawn += &format!(
@@ -133,7 +195,10 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool) -> String {
             );
         }
     }
-    drawn + "</g>\n"
+    if !cut.is_empty() {
+        drawn += &format!("<title>{}</title>\n", escaped(&cut.join(" ")));
+    }
+    drawn + &labels + "</g>\n"
 }
 
 /// El teclado dibujado; del mismo teclado salen los mismos bytes. Con

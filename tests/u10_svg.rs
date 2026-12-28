@@ -42,7 +42,7 @@ fn it_stands_alone_and_escapes_what_is_foreign() {
     let keys = vec![key("C01", 0.5, 0.5), key("C02", 1.5, 0.5)];
     let mut found = Keyboard::new("a<b>&\"'\u{ffff}", geometry(keys)).unwrap();
     let text = Legend::Text("<".to_owned());
-    let label = Legend::Label("</text><script>".to_owned());
+    let label = Legend::Label("</g><b>".to_owned());
     found.set_legend("C01", Some(text)).unwrap();
     found.set_legend("C02", Some(label)).unwrap();
     let drawing = svg::draw(&found, false);
@@ -50,7 +50,7 @@ fn it_stands_alone_and_escapes_what_is_foreign() {
     assert!(drawing.ends_with("</svg>\n"));
     assert!(drawing.contains("<title>a&lt;b&gt;&amp;&quot;&apos;\u{fffd}</title>"));
     assert!(group(&drawing, "C01").contains(">&lt;</text>"), "{drawing}");
-    assert!(group(&drawing, "C02").contains("&lt;/text&gt;&lt;script&gt;</text>"));
+    assert!(group(&drawing, "C02").contains("&lt;/g&gt;&lt;b&gt;</text>"));
     for foreign in ["<script", "href", "url(", "@import", "<image"] {
         assert!(!drawing.contains(foreign), "{foreign}");
     }
@@ -88,4 +88,49 @@ fn fingers_are_told_by_colour_code_and_rest_mark() {
     };
     assert_eq!(fill("C01"), fill("D01"));
     assert_ne!(fill("C01"), fill("C02"));
+}
+
+#[test]
+fn no_text_leaves_its_key() {
+    let keys = ["C01", "C02", "C03", "C04"];
+    let mut found = board((0..4).map(|at| key(keys[at], at as f64, 0.0)).collect());
+    let long = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLM";
+    assert_eq!(long.len(), 39);
+    for (id, label) in [("C01", "半角/全角"), ("C02", "WWWWWWWW"), ("C03", long)] {
+        let label = Legend::Label(label.to_owned());
+        found.set_legend(id, Some(label)).unwrap();
+    }
+    let drawing = svg::draw(&found, false);
+    assert!(!drawing.contains("dominant-baseline"), "{drawing}");
+    // 46 unidades libres: 1 em por carácter ancho y 0,7 por los demás.
+    for (id, size, content) in [
+        ("C01", "9.787", "半角/全角"),
+        ("C02", "8.214", "WWWWWWWW"),
+        // A tamaño 7 caben 8 letras y los puntos.
+        ("C03", "7", "abcdefgh…"),
+    ] {
+        let expected = format!("font-size=\"{size}\" dy=\"0.35em\">{content}</text>");
+        assert!(
+            group(&drawing, id).contains(&expected),
+            "{}",
+            group(&drawing, id)
+        );
+    }
+    assert!(group(&drawing, "C03").contains(&format!("<title>{long}</title>")));
+    assert!(!group(&drawing, "C02").contains("<title>"));
+
+    // Lo que no cabe ni así no se escribe, pero queda en el título.
+    let mut tiny = key("C01", 0.0, 0.0);
+    (tiny.w, tiny.h) = (0.1, 0.1);
+    let mut small = board(vec![tiny]);
+    small
+        .set_legend("C01", Some(Legend::Text("W".into())))
+        .unwrap();
+    small.assign("C01", Some(Finger::Lp)).unwrap();
+    let drawing = svg::draw(&small, true);
+    assert!(!drawing.contains("<text"), "{drawing}");
+    assert!(
+        group(&drawing, "C01").contains("<title>W LP</title>"),
+        "{drawing}"
+    );
 }
