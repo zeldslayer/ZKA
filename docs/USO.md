@@ -2,21 +2,22 @@
 
 Guía para importar textos, ver su estadística, compararlos y mezclarlos.
 
-**Antes de empezar.** No hay ningún ejecutable para descargar: hay que construirlo en tu equipo a partir del código. Necesitas [Rust](https://rustup.rs) y, en Windows, también las **Build Tools de C++** de Visual Studio (la carga «Desarrollo para el escritorio con C++»). Esta guía se ha ejecutado entera en Windows, con PowerShell 5.1 y 7, y las salidas son las que muestra.
-
 Cuatro palabras: un **grafema** es lo que ves como un carácter (`á` es uno, el espacio es otro); un **patrón** es el grafema o la combinación que se cuenta; una **ventana** es cada posición del texto donde cabe un patrón; y **«por 100 grafemas»** es cuántas veces aparece por cada cien grafemas de texto.
 
-## Preparar (Windows, PowerShell)
+## Preparar (Windows)
 
-En la carpeta del código:
+1. En GitHub, con tu sesión iniciada: repositorio ZKA → **Actions** → **Ejecutable** → la ejecución más reciente en verde → **Artifacts** → `zka-windows`. GitHub lo borra a los 90 días; se puede volver a generar.
+2. Haz clic derecho en el `.zip` → **Extraer todo**, en una carpeta tuya, por ejemplo `Documentos\ZKA`. No hay que instalar nada.
+3. Abre esa carpeta, haz clic derecho en un hueco vacío → **Abrir en Terminal** (o escribe `powershell` en la barra de la ruta) y ejecuta:
 
 ```powershell
-cargo build --release --bin zka
-Set-Alias zka "$PWD\target\release\zka.exe"
-$env:ZKA_PROJECT = "$([Environment]::GetFolderPath('MyDocuments'))\teclado.zka"
+Unblock-File .\zka.exe
+Set-Alias zka "$PWD\zka.exe"
 ```
 
-La última línea dice dónde se guarda tu trabajo (el «proyecto»): en tu carpeta de Documentos, que quizá esté dentro de OneDrive; si no quieres que se sincronice, escribe otra ruta. Las dos últimas líneas valen solo para esa ventana: repítelas al abrir otra. Sin la última, el proyecto se guarda junto a `zka.exe`, dentro de `target`, y se perdería al limpiar la construcción.
+La primera línea evita el aviso de Windows por no estar firmado; hace falta una sola vez. La segunda permite escribir `zka` desde cualquier carpeta, y vale solo para esa ventana: repítela al abrir otra.
+
+Tu trabajo (el «proyecto») se guarda junto a `zka.exe`, en `zka-project.zka`. Para usar una versión nueva, sustituye solo `zka.exe`. Si la carpeta está dentro de OneDrive, el proyecto también se sincroniza.
 
 ## Textos de ejemplo
 
@@ -159,3 +160,7 @@ Se borra añadiendo `--yes`. Una versión que use una mezcla no se puede borrar 
 ## Ayuda
 
 `zka --help` lista todas las órdenes y opciones, y `zka stats` (o `corpus`, `compose`…) las de un grupo. Con `--lang en`, en inglés.
+
+## Construirlo tú mismo (opcional)
+
+Con [Rust](https://rustup.rs) y las Build Tools de C++ de Visual Studio (la carga «Desarrollo para el escritorio con C++»), en la carpeta del código: `cargo build --release --bin zka`. Queda en `target\release\zka.exe`; cópialo a otra carpeta, porque `target` se borra al limpiar.

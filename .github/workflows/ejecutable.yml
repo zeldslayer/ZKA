@@ -1,0 +1,44 @@
+# Ejecutable de zka para Windows (Q70). Solo a petición o con una etiqueta de cierre de unidad.
+# Queda como artefacto de este repositorio privado; no se publica en ningún otro sitio.
+name: Ejecutable
+on:
+  workflow_dispatch:
+  push:
+    tags: ["u*"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      # Incluye el runtime de C: el .exe no exige instalar nada.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo build --release --locked --bin zka
+      - name: Prueba fuera del repositorio
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory paquete, "$env:RUNNER_TEMP\prueba ñ" | Out-Null
+          Copy-Item target\release\zka.exe, docs\USO.md paquete
+          (Get-FileHash paquete\zka.exe -Algorithm SHA256).Hash.ToLower() + "  zka.exe" | Set-Content paquete\SHA256.txt
+          Get-Content paquete\SHA256.txt
+          Copy-Item paquete\zka.exe "$env:RUNNER_TEMP\prueba ñ"
+          Set-Location "$env:RUNNER_TEMP\prueba ñ"
+          .\zka.exe --version
+          .\zka.exe corpus text prueba banana
+          $fila = (.\zka.exe stats show prueba --plain)[1]
+          if ($fila -ne "n1`ta`t3`t6`t50.00000000`t50.00000000") { throw "resultado inesperado: $fila" }
+          if (-not (Test-Path zka-project.zka)) { throw "el proyecto no quedó junto al ejecutable" }
+          $dll = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD\zka.exe")) | Select-String -AllMatches -Pattern "(?i)(vcruntime|msvcp|api-ms-win-crt)[\w-]*\.dll"
+          if ($dll) { throw "depende de $($dll.Matches.Value)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zka-windows
+          path: paquete
+          if-no-files-found: error
+          retention-days: 90
