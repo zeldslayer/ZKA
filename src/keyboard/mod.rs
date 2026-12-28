@@ -14,10 +14,12 @@ mod file;
 mod json;
 pub mod kle;
 mod preset;
+mod slot;
 pub mod svg;
 
 pub use json::{ReadError, ReadProblem, MAX_BYTES};
 pub use preset::{Fingering, Letters, Preset};
+pub use slot::{Level, Slot};
 
 /// Los límites del modelo.
 const MOST_KEYS: usize = 1000;
@@ -150,6 +152,9 @@ pub enum Legend {
     Label(String),
 }
 
+/// Lo de cada nivel, en el orden de [`Level::ALL`].
+type Levels = [Option<Legend>; 4];
+
 /// Qué invariante no se cumple.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyboardError {
@@ -196,7 +201,8 @@ pub struct Keyboard {
     places: HashMap<String, usize>,
     /// Por tecla.
     fingers: Vec<Option<Finger>>,
-    legends: Vec<Option<Legend>>,
+    /// Por tecla, lo de cada nivel.
+    legends: Vec<Levels>,
     /// Por dedo, en el orden de [`Finger::ALL`].
     rest: [Option<usize>; 10],
 }
@@ -227,7 +233,7 @@ impl Keyboard {
             geometry,
             places,
             fingers: vec![None; count],
-            legends: vec![None; count],
+            legends: vec![Levels::default(); count],
             rest: [None; 10],
         })
     }
@@ -271,7 +277,12 @@ impl Keyboard {
 
     /// Lo que lleva una tecla.
     pub fn legend(&self, id: &str) -> Option<&Legend> {
-        self.legends[self.position(id)?].as_ref()
+        self.explicit(id, Slot::PLAIN)
+    }
+
+    /// Lo que se puso en ese sitio.
+    pub fn explicit(&self, id: &str, slot: Slot) -> Option<&Legend> {
+        self.legends[self.position(id)?][slot.level as usize].as_ref()
     }
 
     /// La tecla de reposo de un dedo.
@@ -321,8 +332,18 @@ impl Keyboard {
         Ok(())
     }
 
-    /// Pone o quita lo que lleva una tecla.
+    /// Pone o quita lo que lleva una tecla en `base`/`plain`.
     pub fn set_legend(&mut self, id: &str, legend: Option<Legend>) -> Result<(), KeyboardError> {
+        self.set_slot(id, Slot::PLAIN, legend)
+    }
+
+    /// Pone o quita lo de un sitio.
+    pub fn set_slot(
+        &mut self,
+        id: &str,
+        slot: Slot,
+        legend: Option<Legend>,
+    ) -> Result<(), KeyboardError> {
         let at = self.place(id)?;
         match &legend {
             Some(Legend::Text(text)) if !is_text(text) => {
@@ -333,7 +354,7 @@ impl Keyboard {
             }
             _ => {}
         }
-        self.legends[at] = legend;
+        self.legends[at][slot.level as usize] = legend;
         Ok(())
     }
 
