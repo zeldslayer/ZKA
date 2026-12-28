@@ -560,13 +560,7 @@ fn set(
     .map_err(|error| refused(error, lang))?;
     rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("cambiado", "changed");
-    let mut place = id.clone();
-    if slot != Slot::PLAIN {
-        let layer = slot
-            .layer
-            .map_or(String::new(), |layer| format!("{layer} "));
-        place = format!("{id} ({layer}{})", slot.level.name());
-    }
+    let place = placed(&id, slot);
     let now = keyboard.effective(&id, slot);
     let now = now.map_or_else(|| "·".to_owned(), |legend| shown(&legend, lang));
     confirm(&format!("{what}: {place} {now}"), lang);

@@ -76,6 +76,7 @@ fn set_takes_a_level_a_layer_a_dead_key_or_a_function() {
     let done = set(&["A01", "--hold-layer", "signos"]);
     assert!(done.contains("capa creada: signos"), "{done}");
     let done = set(&["C01", "1", "--layer", "signos"]);
+    assert!(done.contains("C01 (signos) 1"), "{done}");
     assert!(!done.contains("capa creada"), "{done}");
     let done = set(&["C01", "2", "--layer", "otra", "--level", "shift-altgr"]);
     assert!(done.contains("capa creada: otra"), "{done}");
