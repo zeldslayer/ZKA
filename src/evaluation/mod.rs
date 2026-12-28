@@ -2,17 +2,20 @@
 //! METRICS §3. No conoce archivos ni consola. Su contrato está en
 //! `docs/ENCARGO-U11.md`, partes B y C.
 
-use std::collections::{BTreeMap, HashMap};
-use std::num::NonZeroUsize;
+use std::collections::BTreeMap;
 
 use crate::keyboard::{Finger, Hand, Keyboard};
-use crate::statistics::{Counts, Family};
+use crate::statistics::Family;
 
 mod amount;
+mod frequencies;
+mod measure;
 mod routes;
 mod windows;
 
 pub use amount::{Amount, Fraction};
+pub use frequencies::Frequencies;
+use measure::{measure, Tables};
 use routes::{hand_of, Route, Router};
 pub use windows::Metric;
 use windows::Windows;
@@ -57,9 +60,6 @@ pub enum Thumbs {
     Exclude,
 }
 
-/// La mayor separación de skipgrams que se busca: `Counts` no dice cuáles trae.
-const FARTHEST_SKIP: usize = 1000;
-
 /// Cómo se analiza.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Options {
@@ -72,19 +72,6 @@ pub struct Options {
     pub shift: ShiftHand,
     /// Por grafema, la tecla en que deben acabar sus rutas.
     pub chosen: BTreeMap<String, String>,
-}
-
-/// Las frecuencias de un texto. No las copia.
-#[derive(Debug, Clone, Copy)]
-pub struct Frequencies<'a> {
-    counts: &'a Counts,
-}
-
-impl<'a> Frequencies<'a> {
-    /// Las de unos conteos enteros exactos.
-    pub fn from_counts(counts: &'a Counts) -> Self {
-        Self { counts }
-    }
 }
 
 /// Por qué no se puede analizar.
@@ -243,124 +230,13 @@ pub fn analyze(
     frequencies: &Frequencies,
     options: &Options,
 ) -> Result<Analysis, AnalysisError> {
+    let tables = Tables {
+        one: frequencies.table(Family::Unigrams),
+        two: frequencies.table(Family::Bigrams),
+        three: frequencies.table(Family::Trigrams),
+        far: frequencies.far_skips().collect(),
+        zero: frequencies.zero(),
+    };
     let router = Router::new(keyboard, options);
-    let counts = frequencies.counts;
-    let zero = Amount::Count(0);
-    let (mut graphemes, mut activations) = (zero, zero);
-    let mut fallbacks = zero;
-    let mut windows = Windows::new(zero, options.thumbs == Thumbs::Exclude);
-    let fingers: Vec<Option<Finger>> = router.fingers();
-
-    let mut routes = BTreeMap::new();
-    let (mut required, mut distinct) = (zero, 0);
-    let mut missing = BTreeMap::new();
-    let mut presses = vec![zero; keyboard.keys().len()];
-    let unigrams = counts.family(Family::Unigrams);
-    for (pattern, count) in unigrams.into_iter().flat_map(|family| family.patterns()) {
-        if !options.scope.takes(&pattern[0]) {
-            continue;
-        }
-        let count = Amount::Count((*count).into());
-        required.add(count);
-        distinct += 1;
-        let Some(route) = router.route(&pattern[0]) else {
-            missing.insert(pattern[0].clone(), count);
-            continue;
-        };
-        for key in &route.keys {
-            presses[*key].add(count);
-        }
-        graphemes.add(count);
-        activations.add(count.times(route.keys.len()));
-        fallbacks.add(count.times(route.fallbacks));
-        routes.insert(pattern[0].clone(), route);
-    }
-    let counted = unigrams.is_some();
-    let two = counted && counts.family(Family::Bigrams).is_some();
-    let three = two && counts.family(Family::Trigrams).is_some();
-    let found: HashMap<&str, &Route> = routes.iter().map(|(g, r)| (g.as_str(), r)).collect();
-    for (grapheme, route) in &found {
-        let count = counts.pattern(Family::Unigrams, &[grapheme]);
-        let count = count.ok().and_then(|found| found.count.ok()).unwrap_or(0);
-        for pair in route.keys.windows(2) {
-            windows.two(&fingers, [pair[0], pair[1]], Amount::Count(count.into()));
-        }
-        for three in route.keys.windows(3) {
-            windows.three(&fingers, [three[0], three[1], three[2]], Amount::Count(count.into()));
-        }
-    }
-    let last = |route: &Route| *route.keys.last().expect("una ruta no está vacía");
-    let bigrams = counts.family(Family::Bigrams);
-    for (pattern, count) in bigrams.into_iter().flat_map(|family| family.patterns()) {
-        let both = (found.get(pattern[0].as_str()), found.get(pattern[1].as_str()));
-        let (Some(one), Some(other)) = both else {
-            continue;
-        };
-        let count = Amount::Count((*count).into());
-        windows.two(&fingers, [last(one), other.keys[0]], count);
-        if let [.., before, end] = one.keys[..] {
-            windows.three(&fingers, [before, end, other.keys[0]], count);
-        }
-        if let [first, second, ..] = other.keys[..] {
-            windows.three(&fingers, [last(one), first, second], count);
-        }
-    }
-    let trigrams = counts.family(Family::Trigrams);
-    for (pattern, count) in trigrams.into_iter().flat_map(|family| family.patterns()) {
-        let three: Vec<_> = pattern.iter().filter_map(|g| found.get(g.as_str())).collect();
-        let [one, middle, other] = three[..] else {
-            continue;
-        };
-        if let [key] = middle.keys[..] {
-            let count = Amount::Count((*count).into());
-            windows.three(&fingers, [last(one), key, other.keys[0]], count);
-        }
-    }
-    // A más distancia solo se sabe si cada grafema es una pulsación y nada
-    // interrumpe: entonces los skipgrams de pulsaciones son los del texto.
-    let plain = counted
-        && unigrams.is_some_and(|family| {
-            let single = |route: &Route| route.keys.len() == 1;
-            family
-                .patterns()
-                .keys()
-                .all(|pattern| found.get(pattern[0].as_str()).is_some_and(|r| single(r)))
-        });
-    let far = (2..=FARTHEST_SKIP).filter_map(|distance| {
-        let family = counts.family(Family::Skipgrams(NonZeroUsize::new(distance)?))?;
-        let found = plain.then(|| {
-            let windows = Amount::Count(family.windows().into());
-            let mut events = [zero, zero, windows];
-            for (pattern, count) in family.patterns() {
-                let keys = [0, 1].map(|at| Some(found.get(pattern[at].as_str())?.keys[0]));
-                let [Some(one), Some(other)] = keys else {
-                    continue;
-                };
-                if fingers[one] == fingers[other] {
-                    let which = usize::from(one != other);
-                    events[which].add(Amount::Count((*count).into()));
-                }
-            }
-            events
-        });
-        Some((distance, found))
-    });
-    let far = far.collect();
-    Ok(Analysis {
-        counted,
-        two,
-        three,
-        far,
-        ids: keyboard.keys().iter().map(|key| key.id.clone()).collect(),
-        fingers,
-        routes,
-        required,
-        distinct,
-        missing,
-        presses,
-        graphemes,
-        activations,
-        fallbacks,
-        windows,
-    })
+    Ok(measure(keyboard, &router, &tables, options))
 }
