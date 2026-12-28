@@ -141,6 +141,22 @@ fn a_capital_whose_lowercase_is_not_one_character_stays() {
 }
 
 #[test]
+fn a_legend_of_only_controls_is_not_kept() {
+    for (written, expected, lost) in [
+        ("\\t", "-", 1),
+        ("\\r", "-", 1),
+        ("\\t \\t", "-", 1),
+        ("1\\n\\t", "1", 1),
+        // Un espacio de verdad sigue siendo una letra.
+        (" ", " ", 0),
+    ] {
+        let found = import(&format!("[[\"{written}\"]]"));
+        assert_eq!(worn(&found.keyboard), [expected], "{written}");
+        assert_eq!(found.lost, lost, "{written}");
+    }
+}
+
+#[test]
 fn decals_and_ghosts_are_counted_and_are_not_keys() {
     let found = import(r#"[[{"d":true},"nota","a",{"g":true},"b"],["c",{"g":false},"d"]]"#);
     assert_eq!(worn(&found.keyboard), ["a", "d"]);

@@ -201,6 +201,11 @@ fn legend(written: &str, alignment: usize) -> (Option<Legend>, usize) {
             continue;
         }
         all += 1;
+        // Solo controles, o con espacios: no es una leyenda.
+        let empty = |c: char| c.is_control() || c == ' ';
+        if part.chars().all(empty) && part.chars().any(char::is_control) {
+            continue;
+        }
         let place = ALIGNMENTS[alignment].get(at).copied().unwrap_or(-1);
         if let Some(slot) = usize::try_from(place).ok().and_then(|p| face.get_mut(p)) {
             *slot = Some(part);
