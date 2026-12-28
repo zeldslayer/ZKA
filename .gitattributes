@@ -1,1 +1,4 @@
 * text=auto eol=lf
+tests/data/concordancia/* -text
+paquete/* -text
+scripts/excel.txt -text

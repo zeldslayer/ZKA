@@ -1,4 +1,4 @@
-# Ejecutable de zka para Windows (Q70). Solo a petición o con una etiqueta de cierre de unidad.
+# Paquete de zka para Windows (Q70, Q75). Solo a petición o con una etiqueta de cierre de unidad.
 # Queda como artefacto de este repositorio privado; no se publica en ningún otro sitio.
 name: Ejecutable
 on:
@@ -10,7 +10,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       # Incluye el runtime de C: el .exe no exige instalar nada.
       RUSTFLAGS: -C target-feature=+crt-static
@@ -18,27 +18,70 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
       - run: cargo build --release --locked --bin zka
-      - name: Prueba fuera del repositorio
+      - name: Reunir el paquete
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          New-Item -ItemType Directory paquete, "$env:RUNNER_TEMP\prueba ñ" | Out-Null
           Copy-Item target\release\zka.exe, docs\USO.md paquete
+          python scripts\licencias.py paquete\LICENCIAS.txt
           (Get-FileHash paquete\zka.exe -Algorithm SHA256).Hash.ToLower() + "  zka.exe" | Set-Content paquete\SHA256.txt
           Get-Content paquete\SHA256.txt
-          Copy-Item paquete\zka.exe "$env:RUNNER_TEMP\prueba ñ"
-          Set-Location "$env:RUNNER_TEMP\prueba ñ"
-          .\zka.exe --version
-          .\zka.exe corpus text prueba banana
-          $fila = (.\zka.exe stats show prueba --plain)[1]
-          if ($fila -ne "n1`ta`t3`t6`t50.00000000`t50.00000000") { throw "resultado inesperado: $fila" }
-          if (-not (Test-Path zka-project.zka)) { throw "el proyecto no quedó junto al ejecutable" }
-          $dll = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD\zka.exe")) | Select-String -AllMatches -Pattern "(?i)(vcruntime|msvcp|api-ms-win-crt)[\w-]*\.dll"
-          if ($dll) { throw "depende de $($dll.Matches.Value)" }
+          New-Item -ItemType Directory paquete\excel | Out-Null
+          $proyecto = "$env:RUNNER_TEMP\excel.zka"
+          paquete\zka.exe --project $proyecto corpus import prueba scripts\excel.txt
+          paquete\zka.exe --project $proyecto stats export prueba paquete\excel\coma-decimal.csv --delimiter semicolon
+          paquete\zka.exe --project $proyecto stats export prueba paquete\excel\punto-decimal.csv
       - uses: actions/upload-artifact@v4
         with:
           name: zka-windows
           path: paquete
           if-no-files-found: error
           retention-days: 90
+      - name: No depende del runtime de C ni usa la red
+        shell: pwsh
+        run: |
+          $texto = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD\paquete\zka.exe"))
+          $dll = [regex]::Matches($texto, "(?i)[\w-]+\.dll") | ForEach-Object { $_.Value.ToLower() } | Sort-Object -Unique
+          "DLL nombradas: $($dll -join ', ')"
+          $malas = $dll | Where-Object { $_ -match "vcruntime|msvcp|api-ms-win-crt|ws2_32|wininet|winhttp" }
+          if ($malas) { throw "depende de $malas" }
+      - name: Comprobar el paquete como lo hará el usuario
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $destino = "C:\prueba ñ (1)"
+          Copy-Item -Recurse paquete $destino
+          # Con un archivo de 170 000 líneas y nombre incómodo, soltado sobre comprobar.cmd.
+          $texto = [IO.File]::ReadAllText("$PWD\tests\data\concordancia\orgullo.txt")
+          $lineas = 1..12 | ForEach-Object { $vuelta = $_; $texto -split "`n" | ForEach-Object { "$_ $vuelta" } }
+          [IO.File]::WriteAllLines("$destino\mi corpus é.txt", [string[]]$lineas)
+          "@call `"%~dp0comprobar.cmd`" `"%~dp0mi corpus é.txt`" < nul" | Set-Content "$destino\con.cmd" -Encoding oem
+          "@call `"%~dp0comprobar.cmd`" < nul" | Set-Content "$destino\sin.cmd" -Encoding oem
+          foreach ($caso in "sin", "con") {
+            Remove-Item "$destino\resultado.txt" -ErrorAction SilentlyContinue
+            & "$destino\$caso.cmd" | Out-Null
+            $salida = Get-Content "$destino\resultado.txt" -Raw -Encoding utf8
+            $salida
+            if ($salida -notmatch "RESULTADO: todo bien") { throw "falló la comprobación" }
+            if ($salida -match "mi corpus|prueba ñ|C:\\|$env:USERNAME") { throw "el resultado revela rutas o nombres" }
+            if ($caso -eq "con" -and $salida -notmatch "verificar; ") { throw "no midió el archivo" }
+          }
+          if (Get-ChildItem $env:TEMP -Filter "ZKA prueba*") { throw "dejó archivos temporales" }
+      - name: Usuario estándar, sin red
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $clave = ConvertTo-SecureString ("Aa1!" + [guid]::NewGuid()) -AsPlainText -Force
+          $usuario = New-LocalUser zkaprueba -Password $clave
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member zkaprueba -ErrorAction SilentlyContinue
+          New-NetFirewallRule -DisplayName zkaprueba -Direction Outbound -Action Block -LocalUser "D:(A;;CC;;;$($usuario.SID))" | Out-Null
+          $destino = "C:\estandar"
+          Copy-Item -Recurse paquete $destino
+          icacls $destino /grant "zkaprueba:(OI)(CI)M" | Out-Null
+          $credencial = [pscredential]::new("$env:COMPUTERNAME\zkaprueba", $clave)
+          Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory $destino -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $destino\comprobar.ps1"
+          $salida = Get-Content "$destino\resultado.txt" -Raw -Encoding utf8
+          $salida
+          if ($salida -notmatch "RESULTADO: todo bien") { throw "falló la comprobación" }
+          if ($salida -notmatch "administrador: no") { throw "no era un usuario estándar" }

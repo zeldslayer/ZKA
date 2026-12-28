@@ -1,0 +1,13 @@
+/// Arnés: suma los mapas enteros de cada segmento (una línea) y los escribe.
+#[allow(missing_docs)]
+pub fn arnes(texto: &str) {
+    let d = texto.lines().map(|l| l.chars().collect::<IntermediateData>()).fold(IntermediateData::default(), |a, b| a + b);
+    let mut s = Vec::new();
+    s.extend(d.chars.iter().map(|(c, f)| format!("n1\t{c}\t{f}")));
+    for (n, m) in [("n2", &d.bigrams), ("s1", &d.skipgrams), ("s2", &d.skipgrams2), ("s3", &d.skipgrams3)] {
+        s.extend(m.iter().map(|(b, f)| format!("{n}\t{}{}\t{f}", b[0], b[1])));
+    }
+    s.extend(d.trigrams.iter().map(|(b, f)| format!("n3\t{}{}{}\t{f}", b[0], b[1], b[2])));
+    s.sort();
+    println!("{}", s.join("\n"));
+}

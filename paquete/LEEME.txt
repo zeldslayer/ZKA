@@ -1,0 +1,32 @@
+﻿ZKA - Zeldslayer Keyboard Analyzer
+
+  zka.exe         El programa. No hay que instalar nada.
+  USO.md          La guía. Ábrela con el Bloc de notas.
+  LICENCIAS.txt   Licencias del software de terceros que lleva dentro.
+  SHA256.txt      Huella de zka.exe, para saber que no ha cambiado.
+  comprobar.cmd   Comprueba que todo funciona en este equipo (ver abajo).
+  excel           Dos tablas para probar en Excel (ver abajo).
+
+COMPROBAR (unos 15 minutos; casi todo es esperar)
+
+1. Extrae todo el ZIP en una carpeta. No lo ejecutes desde dentro del ZIP.
+
+2. Arrastra tu archivo de texto grande (una línea por texto, en UTF-8) y
+   suéltalo encima de comprobar.cmd. Sin archivo, haz doble clic: se comprueba
+   todo menos la velocidad.
+   Windows puede avisar de que no conoce el programa, porque no está firmado:
+   «Más información» y «Ejecutar de todas formas».
+
+3. Al terminar aparece resultado.txt en esta carpeta. Lleva cifras y datos del
+   equipo (procesador, memoria, versión de Windows). No lleva tus textos,
+   combinaciones de letras, nombres de archivo ni rutas. Ábrelo si quieres
+   verlo antes de enviarlo.
+   Nada sale de tu equipo: el programa no usa la red y los archivos temporales
+   se borran al final.
+
+4. Abre con Excel, con doble clic, excel\coma-decimal.csv. Si todo sale junto
+   en la columna A, abre excel\punto-decimal.csv. Mira:
+   a) ¿Cada dato está en su columna, de la A a la F?
+   b) ¿La columna B empieza siempre por « y no hay ningún #¿NOMBRE? ni fechas?
+   c) ¿Se leen bien ñ, é y 😀?
+   d) Selecciona de C2 a C29. ¿La suma, abajo a la derecha, es 42?
