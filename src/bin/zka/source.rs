@@ -5,16 +5,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use zka_core::composite::{Composite, FamilyRates, PatternRates};
 use zka_core::corpus::Profile;
+use zka_core::external::{ExternalProfile, Table, Values};
 use zka_core::profile::CorpusProfile;
 use zka_core::statistics::{Family, FamilyCounts, Pattern};
 
 use crate::fail::{Failure, MISSING};
-use crate::number::{self, Value};
+use crate::number::{self, Format, Value};
 use crate::project::Project;
 use crate::table;
 use crate::text::{self, Lang};
 
-/// Un corpus o un compuesto cargado.
+/// Un corpus, un compuesto o una estadística externa cargados.
 pub struct Source {
     /// Como se escribe en las órdenes, con su versión.
     pub label: String,
@@ -24,15 +25,17 @@ pub struct Source {
 pub enum Data {
     Corpus(Box<CorpusProfile>),
     Composite(Composite),
+    External(ExternalProfile),
 }
 
 /// Un patrón en una familia.
 #[derive(Debug, Clone, Copy)]
 pub struct Stat {
-    /// Sin conteo en las mezclas.
+    /// Sin conteo en las mezclas ni en los porcentajes externos.
     pub count: Option<u64>,
-    pub share: Value,
-    pub per_grapheme: Value,
+    /// `None` si no está disponible, como lo ausente de una tabla externa.
+    pub share: Option<Value>,
+    pub per_grapheme: Option<Value>,
 }
 
 /// Lo que se guarda de cada fila mientras se ordena, que es poco: puede haber
@@ -40,6 +43,10 @@ pub struct Stat {
 #[derive(Debug, Clone, Copy)]
 pub enum Raw {
     Count(u64),
+    /// El valor de una tabla externa: su conteo o su porcentaje.
+    Listed(u128),
+    /// Lo que no trae una tabla externa que no es completa.
+    Unknown,
     Rates {
         share: f64,
         per_grapheme: f64,
@@ -62,6 +69,7 @@ impl Raw {
     pub fn order(&self, other: &Self) -> Ordering {
         match (self, other) {
             (Self::Count(one), Self::Count(other)) => one.cmp(other),
+            (Self::Listed(one), Self::Listed(other)) => one.cmp(other),
             (Self::Rates { order: one, .. }, Self::Rates { order: other, .. }) => {
                 one.total_cmp(other)
             }
@@ -76,33 +84,40 @@ pub struct Distribution<'a> {
     pub windows: Option<u64>,
     graphemes: u64,
     counted: Option<&'a BTreeMap<Pattern, u64>>,
+    listed: Option<&'a Table>,
     mixed: BTreeMap<Pattern, PatternRates>,
-    /// Lo que vale un patrón no observado; `None` sin ventanas.
+    /// Lo que vale un patrón no listado; `None` sin ventanas.
     pub zero: Option<Raw>,
 }
 
 impl Distribution<'_> {
     /// Cuántos patrones distintos se observaron.
     pub fn len(&self) -> usize {
-        self.counted.map_or(self.mixed.len(), BTreeMap::len)
+        let listed = self.listed.map(Table::len);
+        let counted = self.counted.map(BTreeMap::len);
+        listed.or(counted).unwrap_or(self.mixed.len())
     }
 
     /// Los observados; sin ventanas no hay ninguno.
     pub fn iter(&self) -> impl Iterator<Item = (&Pattern, Raw)> {
         let counted = self.counted.into_iter().flatten();
+        let listed = self.listed.into_iter().flat_map(Table::rows);
         let mixed = self.mixed.iter();
         let mixed = mixed.map(|(p, r)| (p, Raw::rates(r.share, r.per_grapheme)));
         counted
             .map(|(p, &count)| (p, Raw::Count(count)))
+            .chain(listed.map(|(p, &value)| (p, Raw::Listed(value))))
             .chain(mixed)
     }
 
     pub fn get(&self, pattern: &Pattern) -> Option<Raw> {
         let counted = || Some(Raw::Count(*self.counted?.get(pattern)?));
+        let listed = || Some(Raw::Listed(*self.listed?.rows().get(pattern)?));
         let mixed = self.mixed.get(pattern);
         mixed
             .map(|r| Raw::rates(r.share, r.per_grapheme))
             .or_else(counted)
+            .or_else(listed)
     }
 
     pub fn stat(&self, raw: Raw) -> Stat {
@@ -112,21 +127,58 @@ impl Distribution<'_> {
                 let windows = self.windows.unwrap_or_default();
                 Stat {
                     count: Some(count),
-                    share: Value::Exact(count.into(), windows.into()),
-                    per_grapheme: Value::Exact(count.into(), self.graphemes.into()),
+                    share: Some(Value::Exact(count.into(), windows.into())),
+                    per_grapheme: Some(Value::Exact(count.into(), self.graphemes.into())),
                 }
             }
+            Raw::Listed(value) => {
+                let counts = |table: &&Table| matches!(table.values(), Values::Counts { .. });
+                let denominator = self.listed.and_then(Table::denominator);
+                let share = denominator.map(|whole| Value::Exact(value, whole));
+                // Sin grafemas, «por 100» solo se sabe en los sueltos.
+                let single = |table: &Table| table.family() == Family::Unigrams;
+                Stat {
+                    count: self.listed.filter(counts).map(|_| value as u64),
+                    share,
+                    per_grapheme: share.filter(|_| self.listed.is_some_and(single)),
+                }
+            }
+            Raw::Unknown => Stat {
+                count: None,
+                share: None,
+                per_grapheme: None,
+            },
             Raw::Rates {
                 share,
                 per_grapheme,
                 ..
             } => Stat {
                 count: None,
-                share: Value::Float(share),
-                per_grapheme: Value::Float(per_grapheme),
+                share: Some(Value::Float(share)),
+                per_grapheme: Some(Value::Float(per_grapheme)),
             },
         }
     }
+}
+
+/// Qué parte del total lista una tabla externa; se dice siempre que se muestran
+/// sus porcentajes.
+pub fn coverage(table: &Table, format: Format, lang: Lang) -> String {
+    let what = lang.pick("cobertura", "coverage");
+    let found = match table.coverage() {
+        Some((listed, whole)) => {
+            let percent = format.percent(Value::Exact(listed, whole));
+            lang.pick(format!("{percent} %"), format!("{percent}%"))
+        }
+        None if table.of_listed() => lang
+            .pick(
+                "desconocida (los porcentajes son de lo listado)",
+                "unknown (percentages are of what is listed)",
+            )
+            .to_owned(),
+        None => lang.pick("no disponible", "not available").to_owned(),
+    };
+    format!("{what}: {found}")
 }
 
 impl Source {
@@ -144,10 +196,30 @@ impl Source {
                     .filter(|family| composite.lacking(*family).is_empty())
                     .collect()
             }
+            Data::External(profile) => profile.tables().iter().map(Table::family).collect(),
         }
     }
 
+    /// Lo que hay que decir junto a las cifras de esa familia de una tabla
+    /// externa; nada de un corpus o un compuesto.
+    pub fn external_note(&self, family: Family, format: Format, lang: Lang) -> Option<String> {
+        let Data::External(profile) = &self.data else {
+            return None;
+        };
+        let what = lang.pick("estadística externa", "external statistics");
+        let coverage = coverage(profile.table(family)?, format, lang);
+        Some(format!("{what} · {coverage}"))
+    }
+
     pub fn load(project: &Project, written: &str) -> Result<Self, Failure> {
+        if written.starts_with("external:") {
+            let (store, entry) = project.external(written)?;
+            let label = format!("external:{}@{}", entry.name, entry.version);
+            return Ok(Self {
+                label: table::visible(&label),
+                data: Data::External(store.load_external(&entry.name, entry.version)?),
+            });
+        }
         if written.starts_with("compose:") {
             let (store, entry) = project.composite(written)?;
             return Ok(Self {
@@ -176,6 +248,8 @@ impl Source {
                 })
                 .map(|member| &member.component().profile.configuration().processing)
                 .collect(),
+            // Una tabla ajena no dice con qué reglas se hizo.
+            Data::External(_) => Vec::new(),
         }
     }
 
@@ -187,6 +261,12 @@ impl Source {
         };
         let counts = match &self.data {
             Data::Corpus(profile) => profile.counts(),
+            Data::External(profile) => {
+                let found = profile.table(family);
+                return found
+                    .map(listed)
+                    .ok_or_else(|| missing(vec![self.label.clone()]));
+            }
             Data::Composite(composite) => {
                 let lacking = composite.lacking(family);
                 if !lacking.is_empty() {
@@ -216,6 +296,7 @@ fn exact(counted: &FamilyCounts, graphemes: u64) -> Distribution<'_> {
         windows: Some(windows),
         graphemes,
         counted: Some(counted.patterns()),
+        listed: None,
         mixed: BTreeMap::new(),
         zero: (windows > 0).then_some(Raw::Count(0)),
     }
@@ -227,7 +308,33 @@ fn mixed(family: FamilyRates) -> Distribution<'static> {
         windows: None,
         graphemes: 0,
         counted: None,
+        listed: None,
         zero: (family.windows_per_grapheme > 0.0).then(|| Raw::rates(0.0, 0.0)),
         mixed: family.patterns,
+    }
+}
+
+/// La distribución de una tabla externa.
+fn listed(table: &Table) -> Distribution<'_> {
+    // Las ventanas solo se conocen con conteos: el total dicho, o la suma de
+    // una tabla completa.
+    let windows = match table.values() {
+        Values::Counts { total } => total.or_else(|| {
+            let sum = table.complete().then(|| table.denominator().unwrap_or(0));
+            sum.and_then(|sum| u64::try_from(sum).ok())
+        }),
+        Values::Percentages => None,
+    };
+    Distribution {
+        windows,
+        graphemes: 0,
+        counted: None,
+        listed: Some(table),
+        mixed: BTreeMap::new(),
+        zero: Some(if table.complete() {
+            Raw::Listed(0)
+        } else {
+            Raw::Unknown
+        }),
     }
 }

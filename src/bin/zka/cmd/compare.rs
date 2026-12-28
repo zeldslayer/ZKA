@@ -49,7 +49,15 @@ pub fn compare(
     let family = text::family(query.family);
     let mut out = BufWriter::new(std::io::stdout().lock());
     let cells = |row: &Row, unknown| cells_of(shares(&first, &second, row), query.format, unknown);
+    let external = |source: &Source| {
+        let found = source.external_note(query.family, query.format, lang)?;
+        Some(format!("{}: {found}", source.label))
+    };
+    let external: Vec<String> = [&a, &b].into_iter().filter_map(external).collect();
     if query.plain {
+        for found in &external {
+            note(found);
+        }
         let header = [
             "family",
             "pattern",
@@ -75,6 +83,9 @@ pub fn compare(
         format!("A: {a} · B: {b} · {family} · shown {shown_rows} of {matched}"),
     );
     writeln!(out, "{title}")?;
+    for found in &external {
+        writeln!(out, "{found}")?;
+    }
     let header = lang.pick(
         ["patrón", "% en A", "% en B", "diferencia B−A (puntos)"],
         ["pattern", "% in A", "% in B", "difference B−A (points)"],
@@ -99,9 +110,9 @@ fn shares(
 ) -> (Option<Value>, Option<Value>, Option<Difference>) {
     let [first, second] = *row;
     let (first, second) = (first.map(|r| a.stat(r)), second.map(|r| b.stat(r)));
-    let exact = first.and_then(|s| s.count).is_some() && second.and_then(|s| s.count).is_some();
-    let (first, second) = (first.map(|s| s.share), second.map(|s| s.share));
-    let difference = first.zip(second).map(|(a, b)| difference(a, b, exact));
+    let counted = first.and_then(|s| s.count).is_some() && second.and_then(|s| s.count).is_some();
+    let (first, second) = (first.and_then(|s| s.share), second.and_then(|s| s.share));
+    let difference = first.zip(second).map(|(a, b)| difference(a, b, counted));
     (first, second, difference)
 }
 
@@ -132,9 +143,13 @@ fn matching<'a>(
     query.sort(&mut rows, |one, other| {
         match (shares(a, b, one).2, shares(a, b, other).2) {
             (Some(one), Some(other)) => by_size(&one.size, &other.size),
-            _ => Ordering::Equal,
+            (one, other) => one.is_some().cmp(&other.is_some()),
         }
     });
+    // Sin diferencia van al final en los dos sentidos; el resto no se mueve.
+    if !query.by_pattern {
+        rows.sort_by_key(|(_, row)| shares(a, b, row).2.is_none());
+    }
     rows
 }
 
@@ -152,9 +167,14 @@ fn by_size(one: &Value, other: &Value) -> Ordering {
 
 /// Con conteos en los dos lados, B−A = (C_B·T_A − C_A·T_B) / (T_A·T_B), en
 /// enteros: los productos de dos conteos de 64 bits caben en 128.
-fn difference(a: Value, b: Value, exact: bool) -> Difference {
+fn difference(a: Value, b: Value, counted: bool) -> Difference {
     match (a, b) {
-        (Value::Exact(a, windows_a), Value::Exact(b, windows_b)) if exact => {
+        // Sobre el mismo total, como dos tablas de porcentajes, se restan.
+        (Value::Exact(a, whole), Value::Exact(b, other)) if whole == other => Difference {
+            size: Value::Exact(a.abs_diff(b), whole),
+            negative: b < a,
+        },
+        (Value::Exact(a, windows_a), Value::Exact(b, windows_b)) if counted => {
             let (a, b) = (a * windows_b, b * windows_a);
             Difference {
                 size: Value::Exact(a.abs_diff(b), windows_a * windows_b),

@@ -354,7 +354,7 @@ impl Columns {
             return Err(at(first.line, Problem::ValuesContradict));
         }
         let kind = options.values.or(said);
-        let kind = kind.ok_or_else(|| whole(Problem::ValuesUnknown))?;
+        let kind = kind.ok_or_else(|| at(first.line, Problem::ValuesUnknown))?;
         if kind == Kind::Percentages && options.total.is_some() {
             return Err(whole(Problem::TotalWithPercentages));
         }

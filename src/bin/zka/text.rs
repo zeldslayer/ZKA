@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use zka_core::composite::{CompositeError, Reference};
 use zka_core::corpus::ProfileError;
 use zka_core::exchange::{ExchangeError, Reason};
+use zka_core::external::{Problem, TableError};
 use zka_core::import::ImportError;
 use zka_core::profile::Observations;
 use zka_core::representativeness::{CompositeWarning, Warning};
@@ -198,6 +199,113 @@ pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {
             format!("{what}: {error}")
         }
         _ => invalid.to_owned(),
+    }
+}
+
+/// Por qué no se importó una tabla externa; la línea la pone quien llama.
+pub fn table_problem(problem: &Problem, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match problem {
+        Problem::Table(error) => table_error(error, lang),
+        Problem::TooLarge { max_bytes } => lang.pick(
+            format!("la tabla ocupa más de {max_bytes} bytes"),
+            format!("the table exceeds {max_bytes} bytes"),
+        ),
+        Problem::TooManyRows => fixed("demasiadas filas", "too many rows"),
+        // El detalle de la codificación lo da la importación de textos.
+        Problem::Decode(_) => fixed(
+            "secuencia no válida en la codificación (--encoding)",
+            "invalid sequence for the encoding (--encoding)",
+        ),
+        Problem::Quotes => fixed(
+            "comillas sin cerrar o con texto detrás",
+            "quotes left open or followed by text",
+        ),
+        Problem::MissingColumn => fixed(
+            "faltan columnas: hacen falta la del patrón y la del valor",
+            "columns are missing: a pattern and a value are needed",
+        ),
+        Problem::NoColumn(name) => {
+            let what = lang.pick(
+                "el encabezado no tiene la columna",
+                "the header lacks column",
+            );
+            format!("{what} {}", table::visible(name))
+        }
+        Problem::ValuesUnknown => fixed(
+            "hay que indicar --values counts|percent: el encabezado no lo dice",
+            "give --values counts|percent: the header does not say it",
+        ),
+        Problem::ValuesContradict => fixed(
+            "--values no es lo que dice el encabezado de la columna",
+            "--values is not what the column header says",
+        ),
+        Problem::EmptyPattern => fixed("patrón vacío", "empty pattern"),
+        Problem::BadPattern => fixed(
+            "patrón «…» o U+… que no se entiende",
+            "a «…» or U+… pattern that cannot be read",
+        )
+        .replace('«', lang.pick("«", "\""))
+        .replace('»', lang.pick("»", "\"")),
+        Problem::NotANumber(text) => {
+            let what = lang.pick("valor que no es un número", "value that is not a number");
+            format!("{what}: \"{}\"", table::visible(text))
+        }
+        Problem::PercentRange => fixed("porcentaje mayor que 100", "percentage above 100"),
+        Problem::TooManyDecimals => fixed(
+            "porcentaje con más de 18 decimales",
+            "percentage with more than 18 decimals",
+        ),
+        Problem::FamilyNeeded => fixed(
+            "hay que indicar --family: la longitud de los patrones no la dice",
+            "give --family: the length of the patterns does not tell it",
+        ),
+        Problem::UnknownFamily(name) => {
+            let what = lang.pick("familia desconocida", "unknown family");
+            format!("{what}: {}", table::visible(name))
+        }
+        Problem::TotalWithPercentages => fixed(
+            "--total solo vale para conteos",
+            "--total is only for counts",
+        ),
+        Problem::TotalDiffers => fixed(
+            "el total no es el de la columna windows",
+            "the total is not that of the windows column",
+        ),
+        _ => fixed("la tabla no vale", "the table is not valid"),
+    }
+}
+
+fn table_error(error: &TableError, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match error {
+        TableError::WrongLength { expected, found } => lang.pick(
+            format!("el patrón tiene {found} grafemas y su familia, {expected}"),
+            format!("the pattern has {found} graphemes and its family, {expected}"),
+        ),
+        TableError::NotAGrapheme => fixed(
+            "un elemento del patrón no es un grafema",
+            "a part of the pattern is not one grapheme",
+        ),
+        TableError::Repeated => fixed("patrón repetido", "repeated pattern"),
+        TableError::TotalBelowSum { total } => lang.pick(
+            format!("el total {total} es menor que la suma de los conteos"),
+            format!("the total {total} is below the sum of the counts"),
+        ),
+        TableError::TotalNotSum { total, sum } => lang.pick(
+            format!("con --complete el total tiene que ser la suma, {sum}, y no {total}"),
+            format!("with --complete the total has to be the sum, {sum}, not {total}"),
+        ),
+        TableError::Overflow => fixed(
+            "la suma de los conteos no cabe en 64 bits",
+            "the sum of the counts does not fit in 64 bits",
+        ),
+        TableError::SumOver100 => fixed(
+            "los porcentajes suman más de 100",
+            "the percentages add up to more than 100",
+        ),
+        TableError::NoRows => fixed("no hay ninguna fila", "there are no rows"),
+        _ => fixed("la tabla no vale", "the table is not valid"),
     }
 }
 

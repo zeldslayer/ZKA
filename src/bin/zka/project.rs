@@ -3,10 +3,10 @@
 use std::path::PathBuf;
 
 use unicode_normalization::UnicodeNormalization;
-use zka_core::store::{CompositeEntry, Entry, Store, StoreError};
+use zka_core::store::{CompositeEntry, Entry, ExternalEntry, Store, StoreError};
 
 use crate::args::Args;
-use crate::fail::Failure;
+use crate::fail::{Failure, Owner};
 use crate::note;
 use crate::target::Target;
 use crate::text::Lang;
@@ -30,6 +30,11 @@ impl Project {
             None => std::env::current_exe()?.with_file_name(DEFAULT_NAME),
         };
         Ok(Self { path, lang })
+    }
+
+    /// El idioma de lo que se dice.
+    pub fn lang(&self) -> Lang {
+        self.lang
     }
 
     /// Un fallo del almacén al crear o abrir este proyecto.
@@ -69,6 +74,15 @@ impl Project {
     pub fn corpora(&self) -> Result<Vec<Entry>, Failure> {
         match self.store() {
             Ok(store) => Ok(store.list()?),
+            Err(StoreError::NotFound) => Ok(Vec::new()),
+            Err(error) => Err(self.failed(error)),
+        }
+    }
+
+    /// Las versiones de estadística externa; ninguna si el proyecto aún no existe.
+    pub fn externals(&self) -> Result<Vec<ExternalEntry>, Failure> {
+        match self.store() {
+            Ok(store) => Ok(store.list_external()?),
             Err(StoreError::NotFound) => Ok(Vec::new()),
             Err(error) => Err(self.failed(error)),
         }
@@ -115,7 +129,7 @@ impl Project {
         let mut entries = store.list()?;
         match wanted.position(&entries, |e| (&e.corpus, e.version)) {
             Some(found) => Ok((store, entries.swap_remove(found))),
-            None => Err(missing(&store, false, written, &wanted.name)?),
+            None => Err(missing(&store, Owner::Corpus, written, &wanted.name)?),
         }
     }
 
@@ -127,7 +141,20 @@ impl Project {
         let mut entries = store.list_composites()?;
         match wanted.position(&entries, |e| (&e.name, e.version)) {
             Some(found) => Ok((store, entries.swap_remove(found))),
-            None => Err(missing(&store, true, written, &wanted.name)?),
+            None => Err(missing(&store, Owner::Composite, written, &wanted.name)?),
+        }
+    }
+
+    /// El proyecto abierto y la versión de estadística externa que pide el
+    /// objetivo.
+    pub fn external(&self, written: &str) -> Result<(Store, ExternalEntry), Failure> {
+        let store = self.open()?;
+        let written = written.strip_prefix("external:").unwrap_or(written);
+        let wanted = Target::parse(written);
+        let mut entries = store.list_external()?;
+        match wanted.position(&entries, |e| (&e.name, e.version)) {
+            Some(found) => Ok((store, entries.swap_remove(found))),
+            None => Err(missing(&store, Owner::External, written, &wanted.name)?),
         }
     }
 }
@@ -135,23 +162,30 @@ impl Project {
 /// Qué decir de algo que no está: `name` en NFC, sin versión.
 pub fn missing(
     store: &Store,
-    composite: bool,
+    wanted: Owner,
     written: &str,
     name: &str,
 ) -> Result<Failure, StoreError> {
     let name: String = name.nfc().collect();
-    let corpus = store.list()?.iter().any(|e| e.corpus == name);
-    let composed = store.list_composites()?.iter().any(|c| c.name == name);
-    let (name_exists, other_exists) = if composite {
-        (composed, corpus)
-    } else {
-        (corpus, composed)
+    let has = |owner| -> Result<bool, StoreError> {
+        Ok(match owner {
+            Owner::Corpus => store.list()?.iter().any(|e| e.corpus == name),
+            Owner::Composite => store.list_composites()?.iter().any(|c| c.name == name),
+            Owner::External => store.list_external()?.iter().any(|e| e.name == name),
+        })
     };
+    let mut other = None;
+    for owner in [Owner::Corpus, Owner::Composite, Owner::External] {
+        if owner != wanted && other.is_none() && has(owner)? {
+            other = Some(owner);
+        }
+    }
+    let name_exists = has(wanted)?;
     Ok(Failure::Missing {
-        composite,
+        wanted,
         written: written.to_owned(),
         name,
         name_exists,
-        other_exists,
+        other,
     })
 }

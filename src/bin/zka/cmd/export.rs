@@ -100,6 +100,17 @@ pub fn export(
         Ok(())
     })?;
     notice(&source, &families, file, lang);
+    if kind != Kind::Html {
+        for family in &families {
+            if let Some(found) = source.external_note(*family, query.format, lang) {
+                note(&format!(
+                    "{} {}: {found}",
+                    source.label,
+                    text::family(*family)
+                ));
+            }
+        }
+    }
     if query.unlimited() && reported > LARGEST_FOR_A_PHONE {
         note(&lang.pick(
             format!("aviso: el informe tiene {reported} filas y quizá no se abra en un móvil"),

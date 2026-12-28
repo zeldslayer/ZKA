@@ -281,7 +281,7 @@ mod reading {
         // Sin nombre que lo diga, no se adivina.
         for text in ["pattern,n\nth,3\n", "th,3\n"] {
             let found = refused(text, ReadOptions::default());
-            assert_eq!(found, (None, Problem::ValuesUnknown), "{text:?}");
+            assert_eq!(found, (Some(1), Problem::ValuesUnknown), "{text:?}");
         }
         assert_eq!(
             refused("pattern,count\nth,3\n", percent()),

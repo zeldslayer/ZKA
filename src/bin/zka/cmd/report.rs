@@ -111,8 +111,7 @@ pub fn write(
     writeln!(out, "<p class=\"note\">{privacy}</p>")?;
     measured(out, source, query.format, lang)?;
     reliability(out, source, lang)?;
-    let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
-    legend(out, mixed, lang)?;
+    legend(out, source, lang)?;
     writeln!(out, "<p class=\"note\">{}</p>", query.order_sentence(lang))?;
     if let Some(selection) = query.selection_sentence(lang) {
         writeln!(
@@ -153,6 +152,16 @@ fn measured(
     writeln!(out, "<dl>")?;
     let distinct = lang.pick("distintos", "distinct");
     let (documents, graphemes, rules) = match &source.data {
+        Data::External(external) => {
+            let kind = lang.pick("estadística externa", "external statistics");
+            term(out, "Tipo", "Kind", kind, lang)?;
+            let unknown = || lang.pick("no disponible", "not available").to_owned();
+            let given = external
+                .source()
+                .map_or_else(unknown, |source| escape(&table::visible(source)));
+            term(out, "Procedencia", "Source", &given, lang)?;
+            (unknown(), unknown(), unknown())
+        }
         Data::Corpus(profile) => (
             format!(
                 "{} ({distinct}: {})",
@@ -304,6 +313,18 @@ fn reliability(out: &mut impl Write, source: &Source, lang: Lang) -> std::io::Re
     );
     writeln!(out, "<p>{what}</p>")?;
     let (uncertainty, warnings) = match &source.data {
+        Data::External(external) => {
+            let uncertainty = lang.pick(
+                "no disponible: una tabla externa no tiene documentos",
+                "unavailable: an external table has no documents",
+            );
+            let missing = lang.pick(
+                "sin procedencia (autor, dirección, licencia)",
+                "no source given (author, address, licence)",
+            );
+            let warnings = external.source().is_none().then(|| missing.to_owned());
+            (uncertainty.to_owned(), warnings.into_iter().collect())
+        }
         Data::Corpus(found) => {
             let thresholds = Thresholds::default();
             let warnings = found.warnings(&thresholds);
@@ -356,7 +377,9 @@ fn composite_uncertainty(found: Uncertainty, lang: Lang) -> &'static str {
 }
 
 /// Una frase por columna.
-fn legend(out: &mut impl Write, mixed: bool, lang: Lang) -> std::io::Result<()> {
+fn legend(out: &mut impl Write, source: &Source, lang: Lang) -> std::io::Result<()> {
+    let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
+    let external = matches!(&source.data, Data::External(_));
     let title = lang.pick("Cómo leer las tablas", "How to read the tables");
     writeln!(out, "<details>\n<summary>{title}</summary>\n<dl>")?;
     let [pattern, count, share, per] = columns(lang);
@@ -389,6 +412,13 @@ fn legend(out: &mut impl Write, mixed: bool, lang: Lang) -> std::io::Result<()> 
             lang.pick(
                 " Aquí una mezcla no tiene conteos (promedia proporciones): se muestra —.",
                 " Here a mix has no counts (it averages proportions): — is shown.",
+            )
+        } else if external && *name != pattern {
+            lang.pick(
+                " En una tabla externa, — es que no está disponible; el % es parte del \
+                 total de la tabla.",
+                " In an external table, — means not available; % is a part of the total of \
+                 the table.",
             )
         } else {
             ""
@@ -439,6 +469,9 @@ fn table_of(
         format!("Distinct patterns: {distinct}; shown {shown_rows} of {matched}."),
     );
     writeln!(out, "<p class=\"note\">{line}</p>")?;
+    if let Some(found) = source.external_note(family, query.format, lang) {
+        writeln!(out, "<p class=\"note\">{}</p>", escape(&found))?;
+    }
     write!(out, "<div class=\"scroll\"><table>\n<thead><tr>")?;
     for column in columns(lang) {
         write!(out, "<th scope=\"col\">{column}</th>")?;
@@ -451,13 +484,22 @@ fn table_of(
         };
         let [count, _, share, per] = figures(&distribution, raw, query.format).map(unknown);
         let pattern = with_spaces(&table::readable(pattern, family), lang);
-        // La barra repite el número de al lado: no se lee en voz alta.
-        let width = distribution.stat(raw).share.approximate() * 100.0;
+        // La barra repite el número de al lado: no se lee en voz alta. Lo que no
+        // está disponible no tiene barra.
+        let bar = distribution
+            .stat(raw)
+            .share
+            .map_or_else(String::new, |share| {
+                let width = share.approximate() * 100.0;
+                format!(
+                    "<span class=\"bar\" aria-hidden=\"true\">\
+                 <span style=\"width:{width:.4}%\"></span></span>"
+                )
+            });
         writeln!(
             out,
             "<tr><th scope=\"row\"><bdi>{pattern}</bdi></th><td>{count}</td>\
-             <td>{share}<span class=\"bar\" aria-hidden=\"true\">\
-             <span style=\"width:{width:.4}%\"></span></span></td><td>{per}</td></tr>"
+             <td>{share}{bar}</td><td>{per}</td></tr>"
         )?;
     }
     writeln!(out, "</tbody>\n</table></div>\n</section>")?;

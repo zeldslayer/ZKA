@@ -25,14 +25,7 @@ struct Reading {
 
 impl Reading {
     fn from(args: &Args, lang: Lang) -> Result<Self, Failure> {
-        let encoding = match args.text("--encoding", lang)? {
-            None | Some("auto") => EncodingChoice::Automatic,
-            Some("utf-8") => EncodingChoice::Explicit(Encoding::Utf8),
-            Some("utf-16le") => EncodingChoice::Explicit(Encoding::Utf16Le),
-            Some("utf-16be") => EncodingChoice::Explicit(Encoding::Utf16Be),
-            Some("windows-1252") => EncodingChoice::Explicit(Encoding::Windows1252),
-            Some(_) => return Err(text::invalid("--encoding", lang)),
-        };
+        let encoding = encoding(args, lang)?;
         let lines = args.flag("--lines");
         Ok(Self {
             lines,
@@ -48,6 +41,18 @@ impl Reading {
             },
         })
     }
+}
+
+/// El valor de `--encoding`.
+pub fn encoding(args: &Args, lang: Lang) -> Result<EncodingChoice, Failure> {
+    Ok(match args.text("--encoding", lang)? {
+        None | Some("auto") => EncodingChoice::Automatic,
+        Some("utf-8") => EncodingChoice::Explicit(Encoding::Utf8),
+        Some("utf-16le") => EncodingChoice::Explicit(Encoding::Utf16Le),
+        Some("utf-16be") => EncodingChoice::Explicit(Encoding::Utf16Be),
+        Some("windows-1252") => EncodingChoice::Explicit(Encoding::Windows1252),
+        Some(_) => return Err(text::invalid("--encoding", lang)),
+    })
 }
 
 /// Añade las rutas al perfil en construcción. El fallo dice qué ruta y, por

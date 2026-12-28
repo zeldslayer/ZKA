@@ -18,6 +18,7 @@ mod compose;
 mod corpus;
 mod exchange;
 mod export;
+mod external;
 mod import;
 mod profile;
 mod project;
@@ -148,6 +149,25 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             args.allow(&[], lang)?;
             let names = (unicode(a, lang)?, unicode(b, lang)?);
             profile::compare(&project, names, lang)
+        }
+        ("stats", "import", [name, file]) => {
+            let name = unicode(name, lang)?;
+            args.allow(external::OPTIONS, lang)?;
+            external::import(&project, name, Path::new(file), &args, lang)
+        }
+        ("stats", "list", []) => {
+            args.allow(&[], lang)?;
+            external::list(&project, lang)
+        }
+        ("stats", "rename", [name, new]) => {
+            let (name, new) = (unicode(name, lang)?, unicode(new, lang)?);
+            args.allow(&[], lang)?;
+            external::rename(&project, name, new, lang)
+        }
+        ("stats", "delete", [target]) => {
+            let target = unicode(target, lang)?;
+            args.allow(&["--yes"], lang)?;
+            external::delete(&project, target, &args, lang)
         }
         ("stats", "compare", [a, b]) => {
             args.allow(query::OPTIONS, lang)?;

@@ -7,15 +7,16 @@ use crate::text::Lang;
 
 /// Rechaza un nombre nuevo que al escribirlo se leería como otra cosa.
 pub fn check_new_name(name: &str, lang: Lang) -> Result<(), Failure> {
-    let prefixed = name.starts_with("compose:") || name.starts_with("corpus:");
+    let prefixes = ["compose:", "corpus:", "external:"];
+    let prefixed = prefixes.iter().any(|prefix| name.starts_with(prefix));
     if !prefixed && Target::parse(name).version.is_none() {
         return Ok(());
     }
     let what = lang.pick(
         "nombre que se confundiría con un objetivo (no puede acabar en @ y cifras \
-         ni empezar por compose: o corpus:)",
+         ni empezar por compose:, corpus: o external:)",
         "name that would read as a target (it cannot end in @ and digits, \
-         or start with compose: or corpus:)",
+         or start with compose:, corpus: or external:)",
     );
     Err(Failure::usage(format!("{what}: {name}")))
 }
