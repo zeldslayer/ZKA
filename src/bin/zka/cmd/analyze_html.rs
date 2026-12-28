@@ -20,10 +20,11 @@ const GAP: f64 = 2.0;
 /// color va por parte de las pulsaciones; el número siempre está escrito.
 const MAP_STYLE: &str = "<style>
 tbody th { font-family: inherit; }
-td { white-space: normal; }
+.text td { white-space: normal; }
 .map svg { width: 100%; min-width: 36rem; height: auto; }
 .map text { fill: var(--fg); text-anchor: middle; }
 .map rect { stroke: var(--muted); stroke-width: 1; }
+.map rect.in { stroke: none; }
 .h0 rect { fill: var(--bg); }
 .h1 rect { fill: #fff0c2; }
 .h2 rect { fill: #ffdc8c; }
@@ -120,7 +121,8 @@ fn table(out: &mut impl Write, section: &Section) -> std::io::Result<()> {
         writeln!(out, "<p>{}</p>", escape(note))?;
     }
     if let Some((header, rows)) = section.rows.split_first() {
-        write!(out, "<div class=\"scroll\"><table>\n<thead><tr>")?;
+        let class = if section.headed { "" } else { " text" };
+        write!(out, "<div class=\"scroll{class}\"><table>\n<thead><tr>")?;
         // La tabla de lo analizado no tiene cabecera.
         let body = if section.headed {
             for cell in header {
@@ -250,10 +252,17 @@ fn map(
             )?;
         }
         writeln!(out, ">")?;
-        for [x, y, w, h] in rectangles(key) {
+        // En una tecla de dos rectángulos, los rellenos se repiten sin borde
+        // para que parezcan uno.
+        let shapes = rectangles(key);
+        let joined = if shapes.len() > 1 { &shapes[..] } else { &[] };
+        let outlined = shapes.iter().map(|shape| (shape, ""));
+        let filled = joined.iter().map(|shape| (shape, " class=\"in\""));
+        for (&[x, y, w, h], class) in outlined.chain(filled) {
             writeln!(
                 out,
-                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"5\"/>",
+                "<rect{class} x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" \
+                 rx=\"5\"/>",
                 x + GAP,
                 y + GAP,
                 (w - 2.0 * GAP).max(0.0),
