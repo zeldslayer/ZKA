@@ -19,6 +19,7 @@ mod export;
 mod import;
 mod profile;
 mod project;
+mod report;
 mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {

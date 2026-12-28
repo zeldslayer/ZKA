@@ -131,7 +131,7 @@ fn corpus(
 }
 
 /// Qué se puede decir de la variación entre documentos.
-fn uncertainty(found: Uncertainty, occupied: u32, lang: Lang) -> String {
+pub fn uncertainty(found: Uncertainty, occupied: u32, lang: Lang) -> String {
     match found {
         Uncertainty::Unavailable => lang.pick(
             "no disponible: hacen falta dos particiones con texto, y un solo documento ocupa una",

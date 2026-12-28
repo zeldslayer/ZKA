@@ -6,6 +6,7 @@ use std::path::Path;
 use zka_core::statistics::{Family, Pattern};
 
 use crate::args::Args;
+use crate::cmd::report;
 use crate::cmd::stats::{figures, matching};
 use crate::fail::{Failure, CONFLICT, MISSING};
 use crate::note;
@@ -32,15 +33,17 @@ pub fn export(
 ) -> Result<(), Failure> {
     let kind = Kind::read(file, args, lang)?;
     let mut query = Query::read_for_export(args, 0, lang)?;
-    // Las cifras van con punto, y con coma solo lo decide `--delimiter`.
-    if args.flag("--decimal-separator") {
-        return Err(Failure::usage(lang.pick(
-            "--decimal-separator no vale para CSV ni TSV (--delimiter semicolon usa coma)",
-            "--decimal-separator is not for CSV or TSV (--delimiter semicolon uses a comma)",
-        )));
+    // En CSV y TSV las cifras van con punto, y con coma solo lo decide
+    // `--delimiter`; el informe las escribe como `stats show`.
+    if kind != Kind::Html {
+        if args.flag("--decimal-separator") {
+            return Err(Failure::usage(lang.pick(
+                "--decimal-separator no vale para CSV ni TSV (--delimiter semicolon usa coma)",
+                "--decimal-separator is not for CSV or TSV (--delimiter semicolon uses a comma)",
+            )));
+        }
+        query.format.separator = if kind == Kind::Csv(';') { ',' } else { '.' };
     }
-    // Con `;`, para un Excel de coma decimal.
-    query.format.separator = if kind == Kind::Csv(';') { ',' } else { '.' };
     // El proyecto no se sustituye por una tabla de sí mismo, ni con --overwrite.
     let same = |one: &Path, other: &Path| matches!((one.canonicalize(), other.canonicalize()), (Ok(a), Ok(b)) if a == b);
     if same(file, &project.path) {
@@ -55,6 +58,9 @@ pub fn export(
     let families = families(&source, &query, args, lang)?;
     let literal = args.flag("--literal");
     safe_write::write(file, args.flag("--overwrite"), lang, |out| {
+        if kind == Kind::Html {
+            return report::write(out, &source, &families, &mut query, lang);
+        }
         write!(out, "\u{feff}")?;
         let written: &[&str] = if literal {
             &["grapheme_1", "grapheme_2", "grapheme_3"]
@@ -97,6 +103,7 @@ enum Kind {
     /// Separado por ese carácter, `,` o `;`.
     Csv(char),
     Tsv,
+    Html,
 }
 
 impl Kind {
@@ -117,11 +124,12 @@ impl Kind {
         let kind = match name.as_str() {
             "csv" => Self::Csv(delimiter.unwrap_or(',')),
             "tsv" => Self::Tsv,
+            "html" => Self::Html,
             _ if args.flag("--format") => return Err(text::invalid("--format", lang)),
             _ => {
                 return Err(Failure::usage(lang.pick(
-                    "no se sabe qué formato es por la extensión; indica --format csv|tsv",
-                    "the extension does not tell the format; use --format csv|tsv",
+                    "no se sabe qué formato es por la extensión; indica --format csv|tsv|html",
+                    "the extension does not tell the format; use --format csv|tsv|html",
                 )))
             }
         };
@@ -177,7 +185,7 @@ fn columns(pattern: &Pattern, kind: Kind, literal: bool) -> Vec<String> {
                     .replace('\t', "\\t")
                     .replace('\n', "\\n")
                     .replace('\r', "\\r"),
-                Kind::Csv(_) => grapheme.to_owned(),
+                Kind::Csv(_) | Kind::Html => grapheme.to_owned(),
             }
         })
         .collect()
@@ -187,7 +195,7 @@ fn columns(pattern: &Pattern, kind: Kind, literal: bool) -> Vec<String> {
 fn record(out: &mut impl Write, kind: Kind, fields: &[&str]) -> io::Result<()> {
     let delimiter = match kind {
         Kind::Csv(delimiter) => delimiter,
-        Kind::Tsv => '\t',
+        Kind::Tsv | Kind::Html => '\t',
     };
     for (at, field) in fields.iter().enumerate() {
         if at > 0 {
