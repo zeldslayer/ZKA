@@ -168,7 +168,14 @@ fn composed(
         let reference = text::reference(&member.component().reference);
         let given = member.given().map(|w| text::weight(w, lang));
         let given = given.unwrap_or_else(|| "—".to_owned());
-        let normalized = member.weight().map(|w| format!("{w:.8}"));
+        let normalized = member.weight().map(|w| {
+            let rounded = format!("{w:.8}");
+            if w > 0.0 && rounded.bytes().all(|b| matches!(b, b'0' | b'.')) {
+                "<0.00000001".to_owned()
+            } else {
+                rounded
+            }
+        });
         let normalized = normalized.map(|w| w.replace('.', lang.pick(",", ".")));
         let normalized = normalized.unwrap_or_else(|| "—".to_owned());
         let [weight, scaled] = lang.pick(["peso", "normalizado"], ["weight", "normalized"]);

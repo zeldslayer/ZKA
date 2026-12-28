@@ -153,3 +153,19 @@ fn a_rule_that_cannot_be_listed_is_declared() {
         "eliminar U+0061, y otras sobre grafemas de varios puntos de código"
     );
 }
+
+#[test]
+fn a_positive_normalized_weight_never_shows_as_zero() {
+    let dir = Dir::new("peso minúsculo");
+    dir.ok(&["corpus", "text", "a", "banana"]);
+    dir.ok(&["corpus", "text", "b", "abc"]);
+    dir.ok(&["compose", "mix", "m", "a=1", "b=0.000000000001"]);
+    dir.ok(&["compose", "mix", "cero", "a=1", "b=0"]);
+    let report = dir.ok(&["profile", "show", "compose:m"]);
+    assert!(report.contains("normalizado <0,00000001\n"), "{report}");
+    let report = dir.ok(&["--lang", "en", "profile", "show", "compose:m"]);
+    assert!(report.contains("normalized <0.00000001\n"), "{report}");
+    // Un cero es un cero.
+    let report = dir.ok(&["profile", "show", "compose:cero"]);
+    assert!(report.contains("normalizado 0,00000000\n"), "{report}");
+}
