@@ -1,9 +1,13 @@
 //! `keyboard`: teclados en sus propios archivos (`zka_core::keyboard`).
 
-use std::io::Write;
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{self, Read, Write};
 use std::path::Path;
 
-use zka_core::keyboard::{Fingering, Keyboard, KeyboardError, Legend, Letters, Preset, Stagger};
+use zka_core::keyboard::{
+    Finger, Fingering, Key, Keyboard, KeyboardError, Legend, Letters, Preset, Stagger, MAX_BYTES,
+};
 
 use crate::args::Args;
 use crate::cmd::unknown;
@@ -34,8 +38,29 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             )?;
             new(Path::new(file), args, lang)
         }
+        ("show", [file]) => {
+            args.allow(&[], lang)?;
+            show(Path::new(file), lang)
+        }
         _ => Err(unknown(lang)),
     }
+}
+
+/// Los bytes de un archivo, y uno de más si pasa de lo admitido.
+fn bytes(path: &Path) -> Result<Vec<u8>, Failure> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|error| Failure::read(path, error))?;
+    Ok(bytes)
+}
+
+/// El teclado de un archivo propio.
+fn load(path: &Path) -> Result<Keyboard, Failure> {
+    Keyboard::from_json(&bytes(path)?).map_err(|error| Failure::Keyboard {
+        path: path.to_owned(),
+        error,
+    })
 }
 
 /// Un error del modelo ante lo que pide el usuario.
@@ -177,4 +202,153 @@ fn new(file: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
         note(&format!("{what}: {}", listed.join(" ")));
     }
     Ok(())
+}
+
+/// Un id de fila: `A`–`E` con dos cifras o mano, o un pulgar `LT1`. Devuelve la
+/// línea del esquema que le toca.
+fn row(id: &str) -> Option<usize> {
+    let bytes = id.as_bytes();
+    let digits = |from: &[u8]| from.iter().all(u8::is_ascii_digit);
+    match bytes {
+        [b'L' | b'R', b'T', rest @ ..] if digits(rest) && !rest.is_empty() => Some(5),
+        [row @ b'A'..=b'E', rest @ ..]
+            if matches!(rest, [b'L' | b'R']) || (rest.len() == 2 && digits(rest)) =>
+        {
+            // De arriba abajo: E, D, C, B y A.
+            Some(usize::from(b'E' - row))
+        }
+        _ => None,
+    }
+}
+
+/// El teclado por filas, de izquierda a derecha; `None` si algún id no es de
+/// fila.
+fn diagram(keyboard: &Keyboard) -> Option<Vec<String>> {
+    let mut rows: BTreeMap<usize, Vec<&Key>> = BTreeMap::new();
+    for key in keyboard.keys() {
+        rows.entry(row(&key.id)?).or_default().push(key);
+    }
+    let line = |mut keys: Vec<&Key>| {
+        keys.sort_by(|one, other| one.x.total_cmp(&other.x));
+        let cells = keys.iter().map(|key| worn(keyboard, &key.id));
+        cells.collect::<Vec<_>>().join(" ")
+    };
+    Some(rows.into_values().map(line).collect())
+}
+
+/// Lo que lleva una tecla, o `·` si nada.
+fn worn(keyboard: &Keyboard, id: &str) -> String {
+    keyboard.legend(id).map_or_else(|| "·".to_owned(), shown)
+}
+
+fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
+    let keyboard = load(file)?;
+    let geometry = keyboard.geometry();
+    let unknown = lang.pick("desconocido", "unknown");
+    let [name, keys, staggered, split, angles] = lang.pick(
+        [
+            "nombre",
+            "teclas",
+            "desplazamiento",
+            "partido",
+            "ángulo de las manos",
+        ],
+        ["name", "keys", "stagger", "split", "hand angles"],
+    );
+    let out = &mut io::stdout().lock();
+    writeln!(out, "{name}: {}", table::visible(keyboard.name()))?;
+    writeln!(out, "{keys}: {}", keyboard.keys().len())?;
+    let found = geometry.stagger.map_or(unknown, |s| stagger(s, lang));
+    writeln!(out, "{staggered}: {found}")?;
+    let found = geometry
+        .split
+        .map_or(unknown, |split| yes_or_no(split, lang));
+    writeln!(out, "{split}: {found}")?;
+    let [left, right] = [geometry.left_angle, geometry.right_angle];
+    if left != 0.0 || right != 0.0 {
+        let [left, right] = [left, right].map(|angle| text::weight(angle, lang));
+        writeln!(out, "{angles}: {left} {right}")?;
+    }
+    writeln!(out)?;
+    if let Some(lines) = diagram(&keyboard) {
+        for line in lines {
+            writeln!(out, "{line}")?;
+        }
+        writeln!(out)?;
+    }
+    let header = lang.pick(
+        ["tecla", "letra", "dedo", "reposo", "x", "y"],
+        ["key", "legend", "finger", "rest", "x", "y"],
+    );
+    let mut rows = vec![header.map(str::to_owned).to_vec()];
+    for key in keyboard.keys() {
+        let finger = keyboard.finger(&key.id).map_or("·", Finger::code);
+        let resting: Vec<&str> = keyboard
+            .resting(&key.id)
+            .into_iter()
+            .map(Finger::code)
+            .collect();
+        let resting = match resting.join("+") {
+            none if none.is_empty() => "·".to_owned(),
+            some => some,
+        };
+        rows.push(vec![
+            key.id.clone(),
+            worn(&keyboard, &key.id),
+            finger.to_owned(),
+            resting,
+            text::weight(key.x, lang),
+            text::weight(key.y, lang),
+        ]);
+    }
+    table::aligned(out, rows.into_iter())?;
+    warnings(&keyboard, lang);
+    Ok(())
+}
+
+/// Lo que le falta al teclado, un aviso por asunto.
+fn warnings(keyboard: &Keyboard, lang: Lang) {
+    let warning = lang.pick("aviso", "warning");
+    let mut orphans = Vec::new();
+    let mut letters: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for key in keyboard.keys() {
+        if let Some(Legend::Text(text)) = keyboard.legend(&key.id) {
+            letters.entry(text).or_default().push(&key.id);
+            if keyboard.finger(&key.id).is_none() {
+                orphans.push(key.id.as_str());
+            }
+        }
+    }
+    if !orphans.is_empty() {
+        let what = lang.pick(
+            "teclas con letra y sin dedo",
+            "keys that write with no finger",
+        );
+        note(&format!("{warning}: {what}: {}", orphans.join(" ")));
+    }
+    let used = |finger| {
+        let mut keys = keyboard.keys().iter();
+        keys.any(|key| keyboard.finger(&key.id) == Some(finger))
+    };
+    let restless: Vec<&str> = Finger::ALL
+        .into_iter()
+        .filter(|finger| used(*finger) && keyboard.rest(*finger).is_none())
+        .map(Finger::code)
+        .collect();
+    if !restless.is_empty() {
+        let what = lang.pick("dedos sin reposo", "fingers with no rest");
+        note(&format!("{warning}: {what}: {}", restless.join(" ")));
+    }
+    let repeated: Vec<String> = letters
+        .into_iter()
+        .filter(|(_, keys)| keys.len() > 1)
+        .map(|(text, keys)| {
+            let text = shown(&Legend::Text(text.to_owned()));
+            format!("{text} ({})", keys.join(" "))
+        })
+        .collect();
+    if !repeated.is_empty() {
+        let what = lang.pick("letras repetidas", "repeated letters");
+        note(&format!("{warning}: {what}: {}", repeated.join(", ")));
+    }
 }

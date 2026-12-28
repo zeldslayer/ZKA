@@ -158,3 +158,110 @@ fn a_wrong_way_of_asking_for_a_new_keyboard_is_a_usage_error() {
         &["keyboard", "new", "no existe/x.json", "--preset", "iso"],
     );
 }
+
+#[test]
+fn a_keyboard_is_shown_as_a_diagram_and_a_table() {
+    let dir = Dir::new("ver");
+    dir.ok(&["keyboard", "new", "k.json", "--preset", "iso"]);
+    let output = dir.run(&["keyboard", "show", "k.json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let shown = String::from_utf8(output.stdout).unwrap();
+    contains(
+        &shown,
+        &[
+            "nombre: iso",
+            "teclas: 62",
+            "desplazamiento: filas",
+            "partido: no",
+        ],
+    );
+    // El esquema, por filas y de izquierda a derecha.
+    contains(&shown, &["‹Caps› a s d f g h j k l ñ ‹´› ç ‹Enter›"]);
+    let lines = cells(&shown);
+    for row in [
+        "tecla|letra|dedo|reposo|x|y",
+        "C01|a|LP|LP|2,25|2,5",
+        "A03|␠|RT|LT+RT|6,875|4,5",
+        "C13|‹Enter›|RP|·|14,375|2",
+    ] {
+        assert!(lines.iter().any(|line| line == row), "{row}: {shown}");
+    }
+    let english = dir.ok(&["--lang", "en", "keyboard", "show", "k.json"]);
+    contains(
+        &english,
+        &["name: iso", "keys: 62", "stagger: row", "split: no", "key"],
+    );
+    contains(&cells(&english).join("\n"), &["C01|a|LP|LP|2.25|2.5"]);
+    assert_english(&english.replace(['ñ', 'ç', '´', 'º', '¡'], ""));
+}
+
+/// Un teclado sin ids de fila, escrito a mano.
+const LOOSE: &str = r#"{"format":"ZKA-KEYBOARD","version":1,"name":"suelto",
+ "geometry":{"stagger":null,"split":null,"hands":{"left":10,"right":-10},
+  "keys":[
+   {"id":"K001","x":0.5,"y":0.5,"w":1,"h":1,"angle":0},
+   {"id":"K002","x":1.5,"y":0.5,"w":1,"h":1,"angle":0},
+   {"id":"K003","x":2.5,"y":0.5,"w":1,"h":1,"angle":0}]},
+ "fingering":{"fingers":{"K001":"LP","K003":"LP"},"rest":{}},
+ "letters":{"K001":{"text":"a"},"K002":{"text":"a"}}}
+"#;
+
+#[test]
+fn what_is_missing_in_a_keyboard_is_warned_once_per_matter() {
+    let dir = Dir::new("avisos");
+    dir.write("k.json", LOOSE);
+    let output = dir.run(&["keyboard", "show", "k.json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let shown = String::from_utf8_lossy(&output.stdout).into_owned();
+    contains(&shown, &["desconocido", "10 -10"]);
+    // Sin ids de fila no hay esquema.
+    assert!(!shown.contains("a a ·"), "{shown}");
+    let warned = stderr(&output);
+    let lines: Vec<&str> = warned.lines().collect();
+    assert_eq!(lines.len(), 3, "{warned}");
+    contains(lines[0], &["sin dedo", "K002"]);
+    contains(lines[1], &["sin reposo", "LP"]);
+    contains(lines[2], &["repetidas", "a (K001 K002)"]);
+    let output = dir.run(&["--lang", "en", "keyboard", "show", "k.json"]);
+    assert_english(&stderr(&output).replace("(K001", ""));
+    contains(&String::from_utf8_lossy(&output.stdout), &["unknown"]);
+}
+
+#[test]
+fn a_keyboard_file_that_cannot_be_read_or_understood_is_told_apart() {
+    let dir = Dir::new("ilegible");
+    let message = dir.fails(1, &["keyboard", "show", "no está.json"]);
+    contains(&message, &["no está.json"]);
+    std::fs::create_dir(dir.path("carpeta")).unwrap();
+    dir.fails(1, &["keyboard", "show", "carpeta"]);
+    for (content, expected) in [
+        ("no es JSON".to_owned(), &["línea 1", "JSON"][..]),
+        (
+            LOOSE.replace("\"version\":1", "\"version\":3"),
+            &["versión", "3"],
+        ),
+        (LOOSE.replace("ZKA-KEYBOARD", "OTRO"), &["OTRO"]),
+        (
+            LOOSE.replace("\"x\":1.5", "\"x\":\"1.5\""),
+            &["geometry.keys[1].x", "tipo"],
+        ),
+        (
+            LOOSE.replace("\"K001\":\"LP\"", "\"K009\":\"LP\""),
+            &["K009"],
+        ),
+        (
+            LOOSE.replace("\"rest\":{}", "\"rest\":{\"LR\":\"K001\"}"),
+            &["LR", "K001"],
+        ),
+        ("[".repeat(100_000), &["anidado"]),
+        (" ".repeat((4 << 20) + 1), &["4194304"]),
+    ] {
+        dir.write("k.json", &content);
+        let message = dir.fails(4, &["keyboard", "show", "k.json"]);
+        contains(&message, expected);
+        contains(&message, &["k.json"]);
+        let english = dir.fails(4, &["--lang", "en", "keyboard", "show", "k.json"]);
+        assert_english(&english);
+    }
+}
