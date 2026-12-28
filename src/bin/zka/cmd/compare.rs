@@ -20,6 +20,8 @@ use crate::text::{self, Lang};
 struct Difference {
     size: Value,
     negative: bool,
+    /// Los dos lados eran exactos y la resta no: no cabe en 128 bits.
+    approximate: bool,
 }
 
 /// Un patrón en A y en B; `None` donde no hay ventanas.
@@ -46,6 +48,17 @@ pub fn compare(
         note(warning);
     }
     let shown = query.page(&rows);
+    let approximate = |(_, row): &(&Pattern, Row)| {
+        let difference = shares(&first, &second, row).2;
+        difference.is_some_and(|difference| difference.approximate)
+    };
+    if shown.iter().any(approximate) {
+        note(lang.pick(
+            "aviso: la diferencia es aproximada (coma flotante): la exacta no cabe en 128 bits",
+            "warning: the difference is approximate (floating point): the exact one does not \
+             fit in 128 bits",
+        ));
+    }
     let family = text::family(query.family);
     let mut out = BufWriter::new(std::io::stdout().lock());
     let cells = |row: &Row, unknown| cells_of(shares(&first, &second, row), query.format, unknown);
@@ -110,9 +123,10 @@ fn shares(
 ) -> (Option<Value>, Option<Value>, Option<Difference>) {
     let [first, second] = *row;
     let (first, second) = (first.map(|r| a.stat(r)), second.map(|r| b.stat(r)));
-    let counted = first.and_then(|s| s.count).is_some() && second.and_then(|s| s.count).is_some();
+    let fractions = first.and_then(|s| a.fraction(s));
+    let fractions = fractions.zip(second.and_then(|s| b.fraction(s)));
     let (first, second) = (first.and_then(|s| s.share), second.and_then(|s| s.share));
-    let difference = first.zip(second).map(|(a, b)| difference(a, b, counted));
+    let difference = first.zip(second).map(|(a, b)| difference(a, b, fractions));
     (first, second, difference)
 }
 
@@ -165,34 +179,36 @@ fn by_size(one: &Value, other: &Value) -> Ordering {
     }
 }
 
-/// Con conteos en los dos lados, B−A = (C_B·T_A − C_A·T_B) / (T_A·T_B), en
-/// enteros: los productos de dos conteos de 64 bits caben en 128.
-fn difference(a: Value, b: Value, counted: bool) -> Difference {
-    match (a, b) {
-        // Sobre el mismo total, como dos tablas de porcentajes, se restan.
-        (Value::Exact(a, whole), Value::Exact(b, other)) if whole == other => Difference {
-            size: Value::Exact(a.abs_diff(b), whole),
-            negative: b < a,
-        },
-        (Value::Exact(a, windows_a), Value::Exact(b, windows_b)) if counted => {
-            let (a, b) = (a * windows_b, b * windows_a);
-            Difference {
-                size: Value::Exact(a.abs_diff(b), windows_a * windows_b),
-                negative: b < a,
-            }
+/// Con dos cocientes de enteros, B−A = (C_B·T_A − C_A·T_B) / (T_A·T_B). Entre
+/// conteos cabe siempre en 128 bits; con los decimales de un porcentaje, puede
+/// que no. Ninguna cuota pasa de 1, así que si cabe T_A·T_B cabe todo.
+fn difference(a: Value, b: Value, fractions: Option<((u128, u128), (u128, u128))>) -> Difference {
+    let exact = |size, negative| Difference {
+        size,
+        negative,
+        approximate: false,
+    };
+    // Sobre el mismo total, como dos tablas de porcentajes, se restan.
+    if let (Value::Exact(a, whole), Value::Exact(b, other)) = (a, b) {
+        if whole == other {
+            return exact(Value::Exact(a.abs_diff(b), whole), b < a);
         }
-        _ => {
-            let (a, b) = (a.approximate(), b.approximate());
-            let mut difference = b - a;
-            // Lo que no se distingue del ruido de las tasas es cero.
-            if difference.abs() <= 1e-13 * a.max(b) {
-                difference = 0.0;
-            }
-            Difference {
-                size: Value::Float(difference.abs()),
-                negative: difference < 0.0,
-            }
-        }
+    }
+    let product = fractions.and_then(|((_, a), (_, b))| a.checked_mul(b));
+    if let Some((((a, of_a), (b, of_b)), whole)) = fractions.zip(product) {
+        let (a, b) = (a * of_b, b * of_a);
+        return exact(Value::Exact(a.abs_diff(b), whole), b < a);
+    }
+    let (a, b) = (a.approximate(), b.approximate());
+    let mut difference = b - a;
+    // Lo que no se distingue del ruido de las tasas es cero.
+    if difference.abs() <= 1e-13 * a.max(b) {
+        difference = 0.0;
+    }
+    Difference {
+        size: Value::Float(difference.abs()),
+        negative: difference < 0.0,
+        approximate: fractions.is_some(),
     }
 }
 

@@ -307,3 +307,47 @@ fn fingerprints_are_null_unless_asked_for_even_with_no_documents() {
         assert_eq!(String::from_utf8(again).unwrap(), written);
     }
 }
+
+#[test]
+fn counts_and_percentages_are_compared_exactly() {
+    let dir = Dir::new("diferencia exacta");
+    let counts = ["--values", "counts", "--complete"];
+    let percent = ["--values", "percent"];
+    imported(&dir, "a.csv", "a;1\nb;1\n", "a", &counts);
+    let content = "a;50,000000005\nb;49,999999985\n";
+    imported(&dir, "b.csv", content, "b", &percent);
+    let compare = |a: &str, b: &str| {
+        let table = dir.ok(&["stats", "compare", a, b]);
+        let line = |line: &str| line.split_whitespace().collect::<Vec<_>>().join("|");
+        let found = table.lines().map(line);
+        found
+            .filter(|line| line.starts_with("a|") || line.starts_with("b|"))
+            .map(|line| line.replace("|50,00000000|", "|"))
+            .collect::<Vec<_>>()
+    };
+    // −1,5·10⁻⁸ y +5·10⁻⁹: los dos, empates al par.
+    assert_eq!(
+        compare("external:a", "external:b"),
+        ["b|49,99999998|-0,00000002", "a|50,00000000|+<0,00000001"]
+    );
+    // Al revés cambian los signos.
+    let reversed = compare("external:b", "external:a");
+    assert!(reversed[0].ends_with("|+0,00000002"), "{reversed:?}");
+    assert!(reversed[1].ends_with("|-<0,00000001"), "{reversed:?}");
+
+    // Lo que no cabe en 128 bits se calcula en coma flotante y se dice.
+    let big = "a;2000000000000000000\nb;2000000000000000000\n";
+    imported(&dir, "c.csv", big, "grande", &counts);
+    let fine = "a;50,000000000000000001\nb;49\n";
+    imported(&dir, "d.csv", fine, "fino", &percent);
+    let arguments = ["stats", "compare", "external:grande", "external:fino"];
+    let output = dir.run(&arguments);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("aproximada"),
+        "{}",
+        stderr(&output)
+    );
+    let exact = dir.run(&["stats", "compare", "external:a", "external:fino"]);
+    assert!(!stderr(&exact).contains("aproximada"), "{}", stderr(&exact));
+}

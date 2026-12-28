@@ -38,6 +38,9 @@ pub struct Stat {
     pub per_grapheme: Option<Value>,
 }
 
+/// El 1 % de una tabla externa: sus porcentajes van en unidades de 10⁻¹⁸.
+const PERCENT_DECIMALS: u32 = 18;
+
 /// Lo que se guarda de cada fila mientras se ordena, que es poco: puede haber
 /// millones.
 #[derive(Debug, Clone, Copy)]
@@ -85,12 +88,30 @@ pub struct Distribution<'a> {
     graphemes: u64,
     counted: Option<&'a BTreeMap<Pattern, u64>>,
     listed: Option<&'a Table>,
+    /// Los decimales que usa una tabla de porcentajes.
+    decimals: Option<u32>,
     mixed: BTreeMap<Pattern, PatternRates>,
     /// Lo que vale un patrón no listado; `None` sin ventanas.
     pub zero: Option<Raw>,
 }
 
 impl Distribution<'_> {
+    /// La cuota como cociente de enteros tan pequeños como se pueda, si lo
+    /// tiene: la de un conteo tal cual, y la de un porcentaje con los decimales
+    /// que usa su tabla. Las de una mezcla no lo tienen.
+    pub fn fraction(&self, stat: Stat) -> Option<(u128, u128)> {
+        let Some(Value::Exact(value, whole)) = stat.share else {
+            return None;
+        };
+        match self.decimals {
+            Some(decimals) => {
+                let unit = 10u128.pow(PERCENT_DECIMALS - decimals);
+                Some((value / unit, 100 * 10u128.pow(decimals)))
+            }
+            None => stat.count.map(|_| (value, whole)),
+        }
+    }
+
     /// Cuántos patrones distintos se observaron.
     pub fn len(&self) -> usize {
         let listed = self.listed.map(Table::len);
@@ -297,6 +318,7 @@ fn exact(counted: &FamilyCounts, graphemes: u64) -> Distribution<'_> {
         graphemes,
         counted: Some(counted.patterns()),
         listed: None,
+        decimals: None,
         mixed: BTreeMap::new(),
         zero: (windows > 0).then_some(Raw::Count(0)),
     }
@@ -309,6 +331,7 @@ fn mixed(family: FamilyRates) -> Distribution<'static> {
         graphemes: 0,
         counted: None,
         listed: None,
+        decimals: None,
         zero: (family.windows_per_grapheme > 0.0).then(|| Raw::rates(0.0, 0.0)),
         mixed: family.patterns,
     }
@@ -325,11 +348,20 @@ fn listed(table: &Table) -> Distribution<'_> {
         }),
         Values::Percentages => None,
     };
+    let decimals = (table.values() == Values::Percentages).then(|| {
+        table.rows().values().fold(0, |mut decimals, units| {
+            while units % 10u128.pow(PERCENT_DECIMALS - decimals) != 0 {
+                decimals += 1;
+            }
+            decimals
+        })
+    });
     Distribution {
         windows,
         graphemes: 0,
         counted: None,
         listed: Some(table),
+        decimals,
         mixed: BTreeMap::new(),
         zero: Some(if table.complete() {
             Raw::Listed(0)
