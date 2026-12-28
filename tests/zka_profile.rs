@@ -179,3 +179,54 @@ fn an_accepted_invalid_encoding_is_recorded() {
     let report = dir.ok(&["profile", "show", "c"]);
     assert_eq!(field(&report, "fragmentos sustituidos"), "2");
 }
+
+/// T-104.4 y T-104.5. Particiones calculadas en Python: uno 234, dos 163, tres 227,
+/// cuatro 116, cinco 117.
+#[test]
+fn validation_folds_are_shown_with_their_real_sizes() {
+    let dir = Dir::new("pliegues");
+    dir.write("a.txt", "uno\ndos\ntres\ncuatro\ncinco\n");
+    dir.ok(&["corpus", "import", "c", "a.txt", "--lines"]);
+    let show = |options: &[&str]| {
+        let arguments = [&["profile", "show", "c"], options].concat();
+        dir.ok(&arguments)
+    };
+    let report = show(&[]);
+    for (label, value) in [
+        ("pliegues (con texto de F)", "4 de 10"),
+        ("grafemas por pliegue", "0, 0, 0, 3, 3, 0, 6, 9, 0, 0"),
+        ("documentos por pliegue", "0, 0, 0, 1, 1, 0, 1, 2, 0, 0"),
+        (
+            "particiones por pliegue",
+            "26 en los 6 primeros y 25 en los demás (10 no divide a 256)",
+        ),
+        ("validación cruzada", "posible"),
+    ] {
+        assert_eq!(field(&report, label), value, "{label}");
+    }
+    let report = show(&["--folds", "3"]);
+    assert_eq!(field(&report, "pliegues (con texto de F)"), "3 de 3");
+    assert_eq!(field(&report, "grafemas por pliegue"), "8, 3, 10");
+    let parts = field(&report, "particiones por pliegue");
+    assert_eq!(
+        parts,
+        "86 en el primero y 85 en los demás (3 no divide a 256)"
+    );
+    let report = show(&["--folds=1"]);
+    assert_eq!(field(&report, "grafemas por pliegue"), "21");
+    assert_eq!(field(&report, "particiones por pliegue"), "256");
+    let single = "no posible: hacen falta dos pliegues con texto";
+    assert_eq!(field(&report, "validación cruzada"), single);
+    assert_english(&dir.ok(&["--lang", "en", "profile", "show", "c"]));
+
+    // F no puede pasar de K; sin pedirlo, se ajusta.
+    dir.ok(&["corpus", "text", "k", "ab", "--partitions", "4"]);
+    let report = dir.ok(&["profile", "show", "k"]);
+    assert_eq!(field(&report, "pliegues (con texto de F)"), "1 de 4");
+    assert_eq!(field(&report, "particiones por pliegue"), "1");
+    for wrong in ["0", "5", "x"] {
+        dir.fails(2, &["profile", "show", "k", "--folds", wrong]);
+    }
+    dir.ok(&["compose", "mix", "m", "c=1", "k=1"]);
+    dir.fails(2, &["profile", "show", "compose:m", "--folds", "2"]);
+}

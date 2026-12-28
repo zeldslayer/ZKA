@@ -4,7 +4,9 @@ use std::io::{self, Write};
 
 use zka_core::composite::{Composite, Member};
 use zka_core::external::{ExternalProfile, Values};
-use zka_core::profile::{CorpusProfile, DocumentComparison, Uncertainty};
+use zka_core::profile::{
+    supports_cross_validation, CorpusProfile, DocumentComparison, Fold, Uncertainty,
+};
 use zka_core::representativeness::Thresholds;
 
 use crate::fail::Failure;
@@ -15,11 +17,39 @@ use crate::source::{self, Data, Source};
 use crate::table;
 use crate::text::{self, Lang};
 
-pub fn show(project: &Project, target: &str, lang: Lang) -> Result<(), Failure> {
+/// Pliegues que se muestran sin `--folds` (TP-012).
+const FOLDS: u32 = 10;
+
+pub fn show(
+    project: &Project,
+    target: &str,
+    written: Option<&str>,
+    lang: Lang,
+) -> Result<(), Failure> {
     let source = Source::load(project, target)?;
+    let folds = match (&source.data, written) {
+        (Data::Corpus(profile), None) => profile.folds(FOLDS.min(profile.partition_count().get())),
+        (Data::Corpus(profile), Some(number)) => {
+            let folds = number.parse().ok().and_then(|f| profile.folds(f));
+            Some(folds.ok_or_else(|| {
+                Failure::usage(lang.pick(
+                    "--folds va de 1 al número de particiones del corpus",
+                    "--folds goes from 1 to the number of partitions of the corpus",
+                ))
+            })?)
+        }
+        (_, None) => None,
+        (_, Some(_)) => {
+            return Err(Failure::usage(lang.pick(
+                "--folds solo vale para un corpus",
+                "--folds is only for a corpus",
+            )))
+        }
+    };
+    let folds = folds.unwrap_or_default();
     let mut out = io::stdout().lock();
     match &source.data {
-        Data::Corpus(profile) => corpus(&mut out, &source.label, profile, lang)?,
+        Data::Corpus(profile) => corpus(&mut out, &source.label, profile, &folds, lang)?,
         Data::Composite(composite) => composed(&mut out, &source.label, composite, lang)?,
         Data::External(profile) => external(&mut out, &source.label, profile, lang)?,
     }
@@ -30,6 +60,7 @@ fn corpus(
     out: &mut impl Write,
     label: &str,
     profile: &CorpusProfile,
+    folds: &[Fold],
     lang: Lang,
 ) -> io::Result<()> {
     let mut line =
@@ -127,11 +158,67 @@ fn corpus(
         "document fingerprints",
         kept.to_owned(),
     )?;
+    validation(out, folds, lang)?;
     let warning = lang.pick("aviso", "warning");
     for found in profile.warnings(&Thresholds::default()) {
         writeln!(out, "{warning}: {}", text::warning(&found, lang))?;
     }
     Ok(())
+}
+
+/// F y los tamaños reales de los pliegues, también los vacíos.
+fn validation(out: &mut impl Write, folds: &[Fold], lang: Lang) -> io::Result<()> {
+    let mut line =
+        |es: &str, en: &str, value: String| writeln!(out, "{}: {value}", lang.pick(es, en));
+    let list = |size: fn(&Fold) -> u64| {
+        let sizes: Vec<String> = folds.iter().map(|fold| size(fold).to_string()).collect();
+        sizes.join(", ")
+    };
+    let filled = folds.iter().filter(|fold| fold.summary.graphemes > 0);
+    let (filled, total) = (filled.count(), folds.len());
+    let of = lang.pick("de", "of");
+    line(
+        "pliegues (con texto de F)",
+        "folds (with text of F)",
+        format!("{filled} {of} {total}"),
+    )?;
+    line(
+        "grafemas por pliegue",
+        "graphemes per fold",
+        list(|fold| fold.summary.graphemes),
+    )?;
+    line(
+        "documentos por pliegue",
+        "documents per fold",
+        list(|fold| fold.summary.documents),
+    )?;
+    let partitions: u32 = folds.iter().map(|fold| fold.partitions).sum();
+    let smallest = folds.last().map_or(0, |fold| fold.partitions);
+    let larger = folds.iter().filter(|fold| fold.partitions > smallest);
+    let each = match (larger.count(), smallest + 1) {
+        (0, _) => smallest.to_string(),
+        (1, more) => lang.pick(
+            format!("{more} en el primero y {smallest} en los demás ({total} no divide a {partitions})"),
+            format!("{more} in the first and {smallest} in the rest ({total} does not divide {partitions})"),
+        ),
+        (count, more) => lang.pick(
+            format!("{more} en los {count} primeros y {smallest} en los demás ({total} no divide a {partitions})"),
+            format!("{more} in the first {count} and {smallest} in the rest ({total} does not divide {partitions})"),
+        ),
+    };
+    line("particiones por pliegue", "partitions per fold", each)?;
+    let possible = match supports_cross_validation(folds) {
+        true => lang.pick("posible", "possible"),
+        false => lang.pick(
+            "no posible: hacen falta dos pliegues con texto",
+            "not possible: it takes two folds with text",
+        ),
+    };
+    line(
+        "validación cruzada",
+        "cross-validation",
+        possible.to_owned(),
+    )
 }
 
 /// Lo que se sabe de una tabla ajena, y lo que no puede saberse.

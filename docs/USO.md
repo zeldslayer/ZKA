@@ -70,7 +70,7 @@ zka stats show diario --pattern "á"
 zka stats show diario --limit 5 --decimals 2
 ```
 
-`profile show` dice de qué está hecho el corpus. `stats show` da las frecuencias: `n1` letras sueltas (lo que sale si no dices nada), `n2` parejas, `n3` tríos, `s1` pares separados por un carácter. `␠` es el espacio. Sin `--limit` salen 20 filas; `--limit 0`, todas. Con `--plain` (columnas separadas por tabuladores, para otro programa) salen todas.
+`profile show` dice de qué está hecho el corpus y en qué grupos (pliegues) se repartiría para validar un teclado con textos que no se usaron para crearlo; `--folds N` cambia cuántos. `stats show` da las frecuencias: `n1` letras sueltas (lo que sale si no dices nada), `n2` parejas, `n3` tríos, `s1` pares separados por un carácter. `␠` es el espacio. Sin `--limit` salen 20 filas; `--limit 0`, todas. Con `--plain` (columnas separadas por tabuladores, para otro programa) salen todas.
 
 La última orden muestra:
 

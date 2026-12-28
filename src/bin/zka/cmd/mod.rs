@@ -133,8 +133,9 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             compose::delete(&project, unicode(target, lang)?, &args, lang)
         }
         ("profile", "show", [target]) => {
-            args.allow(&[], lang)?;
-            profile::show(&project, unicode(target, lang)?, lang)
+            args.allow(&["--folds"], lang)?;
+            let folds = args.text("--folds", lang)?;
+            profile::show(&project, unicode(target, lang)?, folds, lang)
         }
         ("profile", "export", [target, destination]) => {
             args.allow(&["--overwrite", "--with-fingerprints"], lang)?;

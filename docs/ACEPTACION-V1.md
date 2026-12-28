@@ -2,9 +2,9 @@
 
 Cada criterio de `norma/ACCEPTANCE.md` que toca a V1, con su prueba y su estado. Q38: una prueba obligatoria fallida, sin ejecutar o sin evidencia impide cerrar V1. La aceptación es del propietario (Q41).
 
-**Resultado: V1 no se puede cerrar todavía.** Quedan tres evidencias que solo salen de un equipo real (Excel, T-101.1 en un Windows 10 limpio y las mediciones en el equipo del propietario) y un requisito sin cumplir: el programa no muestra F ni los tamaños de los pliegues.
+**Resultado: V1 no se puede cerrar todavía.** Quedan dos cosas: Excel falla con la configuración regional del propietario y T-101.1 no se ha hecho en un Windows 10 limpio y sin red.
 
-Estados: **pasa** (prueba automática en Ubuntu y Windows, en cada subida), **comprobado** (hecho una vez, con la evidencia que se cita), **pendiente**, **no cumple**.
+Estados: **pasa** (prueba automática en Ubuntu y Windows, en cada subida), **comprobado** (hecho una vez, con la evidencia que se cita), **pendiente** y **no cumple**.
 
 T-103, T-106 y T-108 comprueban la especificación, no el programa, y no entran aquí.
 
@@ -41,8 +41,8 @@ T-103, T-106 y T-108 comprueban la especificación, no el programa, y no entran 
 | T-104.1 | `u4_partitions::partitions_and_folds_add_up_to_the_aggregate_in_every_family`, `folds_group_partitions_by_their_index_modulo_f` | pasa |
 | T-104.2 | Pliegues iguales tras exportar e importar: `u7_exchange::what_is_read_is_what_was_exported` | pasa |
 | T-104.3 | `u4_partitions::five_documents_report…` (M=5), `occupied_partitions_say_whether_uncertainty_can_be_estimated` (idénticos, M=1) | pasa |
-| T-104.4 | K, índices vacíos y parciales: `u7_exchange::what_is_read_is_what_was_exported`. F no se guarda ni se exporta: se elige al calcular los pliegues | **no cumple** en F |
-| T-104.5 | `u4_partitions::a_single_fold_is_the_aggregate_and_f_is_bounded_by_k`, `cross_validation_needs_two_folds_with_graphemes`. La biblioteca da los tamaños, pero ninguna orden de `zka` los muestra | **no cumple** en el registro |
+| T-104.4 | K, índices vacíos y parciales: `u7_exchange::what_is_read_is_what_was_exported`. F se muestra en `profile show` y no se guarda: se recalcula con cualquier valor (Q76). `zka_profile::validation_folds_are_shown_with_their_real_sizes` | pasa |
+| T-104.5 | `u4_partitions::a_single_fold_is_the_aggregate_and_f_is_bounded_by_k`, `cross_validation_needs_two_folds_with_graphemes`. `zka_profile::validation_folds_are_shown_with_their_real_sizes` | pasa |
 | T-105.1, 2 y 3 | `u4_partitions::the_partition_does_not_depend_on_processing_or_encoding_forms`, `identity::segments_are_normalized_before_hashing` | pasa |
 | T-105.4 | `identity::fingerprints_match_the_table`, `partitions_match_the_table` (`["ab","c"]`, `["a","bc"]`, `["abc"]`) | pasa |
 | T-105.5 | `zka_exchange::a_profile_is_exported_and_says_what_the_file_holds`, `u7_corrections::fingerprints_are_null_unless_asked_for_even_with_no_documents`, `zka_profile::an_accepted_invalid_encoding_is_recorded` | pasa |
@@ -59,8 +59,17 @@ T-103, T-106 y T-108 comprueban la especificación, no el programa, y no entran 
 | Sin telemetría ni cuentas | `zka.exe` no nombra ninguna biblioteca de red de Windows; lo exige `ejecutable.yml` | comprobado |
 | Python `csv` | 148 filas leídas; `U7.md` | comprobado |
 | LibreOffice Calc | Las dos tablas de `excel\`: 148 filas, 6 columnas, suma 42, ninguna fórmula | comprobado |
-| Excel | Propietario, `LEEME.txt` paso 4 | **pendiente** |
-| Mediciones en el equipo del propietario (Q39) | Propietario, `comprobar.cmd` | **pendiente** |
+| Excel | Prueba del propietario, 2026-12-28: columnas, patrones, acentos y emoji bien, sin fórmulas ni fechas; **porcentajes mal**. Ver «Excel» | **no cumple** |
+| Mediciones con hardware y corpus reales (Q39) | `U8-U9.md`, «Mediciones»: 100.000 líneas del propietario | comprobado |
+
+## Excel
+
+El Excel del propietario separa columnas con `;` y usa el punto como decimal y la coma para los miles, como es habitual en Perú.
+
+- `punto-decimal.csv` (`,` y punto): todo queda en la columna A.
+- `coma-decimal.csv` (`;` y coma): cada dato va a su columna, pero `19,04761905` se lee como 1.904.761.905. Excel no avisa.
+
+`zka` no ofrece la combinación que hace falta, `;` con punto. Cambiarlo toca U7, aceptada, y lo decide el propietario.
 
 ## Windows limpio (T-101.1)
 
@@ -68,4 +77,13 @@ Se pide Windows 10 x64 limpio, sin red, con usuario estándar y sin herramientas
 
 Hecho en el Windows Server 2025 de GitHub: el paquete pasa las diez comprobaciones como administrador y también con un usuario estándar nuevo al que se le pone una regla de cortafuegos que bloquea la salida (no se ha verificado que la regla actúe). El programa no nombra el runtime de Visual C++ ni ninguna DLL que Windows no traiga.
 
-No equivale a T-101.1: no es Windows 10, no está limpio y tiene Rust, Python y el runtime de C++. Hace falta ejecutar `comprobar.cmd` en un equipo o máquina virtual que cumpla las condiciones; `resultado.txt` las deja anotadas.
+Hecho por el propietario el 2026-12-28 en un Windows 10 Pro real (22H2, 64 bits), sin permisos elevados: las once comprobaciones, bien.
+
+| Condición | Equipo del propietario | GitHub |
+|---|---|---|
+| Windows 10 x64 | sí | no |
+| Usuario estándar | sin elevar; no consta si la cuenta es de administrador | sí |
+| Sin red | no | regla de bloqueo sin verificar |
+| Limpio, sin herramientas | no: Python y runtime de Visual C++ | no |
+
+Ninguna de las dos cumple T-101.1 entera. Lo que queda sin observar es que funcione sin el runtime de C++ y sin red en un Windows 10; `ejecutable.yml` comprueba en cada paquete que `zka.exe` no nombra ni ese runtime ni bibliotecas de red.

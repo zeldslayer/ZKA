@@ -32,3 +32,4 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q73 | 2026-12-28 | «Si» | Autoriza U7: intercambio (Q21, Q32, Q35) y estadística externa (Q52) |
 | Q74 | 2026-12-28 | «Si» | U7 aceptada en el commit 2fe5b89 con los límites de `U7.md` |
 | Q75 | 2026-12-28 | «Si» | Autoriza U8 y U9 como un solo bloque: calibración y rendimiento, paquete y preparación de la aceptación de V1. El propietario prueba en su equipo su corpus de 1M de líneas y un CSV en Excel |
+| Q76 | 2026-12-28 | «Si» | Autoriza en U6 que `profile show` muestre F (10 por defecto, con opción de cambiarlo) y el tamaño de cada pliegue, sin guardar F ni cambiar cálculos o formatos |

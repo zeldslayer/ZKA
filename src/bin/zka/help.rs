@@ -56,6 +56,7 @@ Archivos:    --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
 Conteo:      --remove G  --boundary G  --families n1+n2+n3+s1  --partitions K
              --no-fingerprints  (import, text)
              --max-patterns N  (import, text, add, profile import)
+Validación:  --folds F  (profile show; 10 pliegues si no)
 Mezcla:      --allow-different-rules
 Externas:    --values counts|percent  --total N  --complete  --source TEXTO  --add
              --pattern-column C  --value-column C  (stats import; también
@@ -97,6 +98,7 @@ Files:       --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
 Counting:    --remove G  --boundary G  --families n1+n2+n3+s1  --partitions K
              --no-fingerprints  (import, text)
              --max-patterns N  (import, text, add, profile import)
+Validation:  --folds F  (profile show; 10 folds otherwise)
 Mixing:      --allow-different-rules
 External:    --values counts|percent  --total N  --complete  --source TEXT  --add
              --pattern-column C  --value-column C  (stats import; also
