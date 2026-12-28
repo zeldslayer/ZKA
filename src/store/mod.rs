@@ -23,7 +23,7 @@ mod schema;
 pub use composite::CompositeEntry;
 pub use error::StoreError;
 use error::{corrupt, storage, Sql};
-pub use exchange::Selection;
+pub use exchange::{Arrival, Imported, Published, Selection};
 pub(crate) use record::unicode;
 use record::Record;
 

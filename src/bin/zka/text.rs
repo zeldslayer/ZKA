@@ -86,6 +86,17 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
             "a composite uses that version",
         ),
         StoreError::NameTaken => fixed("ese nombre ya está en uso", "that name is already in use"),
+        StoreError::ImportConflict { composite, name } => {
+            let what = match composite {
+                true => lang.pick("el compuesto", "the composite"),
+                false => lang.pick("el corpus", "the corpus"),
+            };
+            let taken = lang.pick(
+                "ya existe con otro contenido; para otra versión, --new-version",
+                "already exists with other content; for another version, --new-version",
+            );
+            format!("{what} {} {taken}", table::visible(name))
+        }
         StoreError::InvalidName => fixed(
             "nombre no válido: de 1 a 200 caracteres, sin controles ni espacios en los extremos",
             "invalid name: 1 to 200 characters, without controls or surrounding spaces",

@@ -8,7 +8,7 @@ use zka_core::exchange::{Document, ExchangeError, ReadLimits};
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
-use zka_core::store::{Selection, Store};
+use zka_core::store::{Arrival, Published, Selection, Store, StoreError};
 
 /// Un proyecto vacío y propio, que se borra al terminar.
 struct Project {
@@ -812,4 +812,165 @@ fn a_composite_that_does_not_hold_is_refused() {
         matches!(found, Err(ExchangeError::Syntax { .. })),
         "{found:?}"
     );
+}
+
+fn published(name: &str, version: u32, reused: bool) -> Published {
+    Published {
+        name: name.into(),
+        version,
+        reused,
+    }
+}
+
+fn exported(project: &mut Project, selection: Selection<'_>) -> Document {
+    project.store().export(selection, true).unwrap()
+}
+
+const PLAIN: Arrival<'static> = Arrival {
+    name: None,
+    new_version: false,
+};
+
+#[test]
+fn an_import_reproduces_the_composite_and_reuses_what_is_there() {
+    let mut from = Project::new("origen");
+    composites(&mut from);
+    let document = exported(&mut from, Selection::Composite("mezcla", 1));
+    let mut to = Project::new("destino");
+    let imported = to.store().import(&document, &PLAIN).unwrap();
+    assert_eq!(
+        imported.corpora,
+        [published("en", 1, false), published("es", 1, false)]
+    );
+    assert_eq!(imported.composite, Some(published("mezcla", 1, false)));
+    let selection = Selection::Composite("mezcla", 1);
+    assert_eq!(written(&exported(&mut to, selection)), written(&document));
+    to.store().verify().unwrap();
+
+    let again = to.store().import(&document, &PLAIN).unwrap();
+    assert_eq!(
+        again.corpora,
+        [published("en", 1, true), published("es", 1, true)]
+    );
+    assert_eq!(again.composite, Some(published("mezcla", 1, true)));
+    // Un corpus suelto también se reutiliza, sea cual sea su versión.
+    let alone = exported(&mut from, Selection::Corpus("es", 1));
+    to.store().publish("es", &varied()).unwrap();
+    let again = to.store().import(&alone, &PLAIN).unwrap();
+    assert_eq!(again.corpora, [published("es", 1, true)]);
+    assert_eq!(again.composite, None);
+    assert_eq!(to.store().list().unwrap().len(), 3);
+}
+
+#[test]
+fn a_taken_name_is_a_conflict_that_publishes_nothing() {
+    let mut from = Project::new("conflicto origen");
+    composites(&mut from);
+    let document = exported(&mut from, Selection::Composite("mezcla", 1));
+    let mut to = Project::new("conflicto destino");
+    // `es` es otra cosa; `en`, que va antes, no debe quedar publicado.
+    to.store().publish("es", &varied()).unwrap();
+    let before = (to.store().list().unwrap(), std::fs::read(&to.path).unwrap());
+    let found = to.store().import(&document, &PLAIN);
+    assert!(
+        matches!(&found, Err(StoreError::ImportConflict { composite: false, name }) if name == "es"),
+        "{found:?}"
+    );
+    assert_eq!(to.store().list().unwrap(), before.0);
+    assert_eq!(std::fs::read(&to.path).unwrap(), before.1);
+
+    let wanted = Arrival {
+        new_version: true,
+        ..PLAIN
+    };
+    let imported = to.store().import(&document, &wanted).unwrap();
+    assert_eq!(
+        imported.corpora,
+        [published("en", 1, false), published("es", 2, false)]
+    );
+    let composite = to.store().load_composite("mezcla", 1).unwrap();
+    let references: Vec<_> = composite
+        .members()
+        .iter()
+        .map(|member| member.component().reference.to_string())
+        .collect();
+    assert_eq!(references, ["«en» (versión 1)", "«es» (versión 2)"]);
+
+    // El compuesto también: el mismo nombre con otros pesos.
+    let weighted = vec![(component("es", &banana()), 1.0)];
+    let other = Composite::mix(weighted, Processing::MustMatch).unwrap();
+    from.store().publish_composite("mezcla", &other).unwrap();
+    let changed = exported(&mut from, Selection::Composite("mezcla", 2));
+    let found = to.store().import(&changed, &PLAIN);
+    assert!(
+        matches!(&found, Err(StoreError::ImportConflict { composite: true, name }) if name == "mezcla"),
+        "{found:?}"
+    );
+    let imported = to.store().import(&changed, &wanted).unwrap();
+    assert_eq!(imported.composite, Some(published("mezcla", 2, false)));
+    assert_eq!(imported.corpora, [published("es", 2, true)]);
+}
+
+#[test]
+fn a_given_name_is_for_the_composite_or_else_for_the_corpus() {
+    let mut from = Project::new("nombre origen");
+    composites(&mut from);
+    let mut to = Project::new("nombre destino");
+    let named = Arrival {
+        name: Some("otro"),
+        ..PLAIN
+    };
+    let document = exported(&mut from, Selection::Composite("suma", 1));
+    let imported = to.store().import(&document, &named).unwrap();
+    assert_eq!(
+        imported.corpora,
+        [published("abc", 1, false), published("es", 1, false)]
+    );
+    assert_eq!(imported.composite, Some(published("otro", 1, false)));
+    let document = exported(&mut from, Selection::Corpus("es", 1));
+    let imported = to.store().import(&document, &named).unwrap();
+    assert_eq!(imported.corpora, [published("otro", 1, false)]);
+    let wrong = Arrival {
+        name: Some(" otro"),
+        ..PLAIN
+    };
+    let found = to.store().import(&document, &wrong);
+    assert!(matches!(&found, Err(StoreError::InvalidName)), "{found:?}");
+}
+
+/// Dos versiones de un corpus en el mismo compuesto no chocan entre sí, y si
+/// son idénticas siguen siendo dos componentes.
+#[test]
+fn two_versions_of_a_corpus_arrive_as_two() {
+    let mut from = Project::new("dos versiones origen");
+    for profile in [banana(), varied(), banana()] {
+        from.store().publish("v", &profile).unwrap();
+    }
+    let version = |version, profile| Component {
+        reference: Reference {
+            corpus: "v".into(),
+            version,
+        },
+        profile,
+    };
+    for (name, other) in [("distintas", varied()), ("iguales", banana())] {
+        let second = if name == "iguales" { 3 } else { 2 };
+        let weighted = vec![(version(1, banana()), 1.0), (version(second, other), 2.0)];
+        let mix = Composite::mix(weighted, Processing::MayDiffer).unwrap();
+        from.store().publish_composite(name, &mix).unwrap();
+        let document = exported(&mut from, Selection::Composite(name, 1));
+        let mut to = Project::new(name);
+        let imported = to.store().import(&document, &PLAIN).unwrap();
+        assert_eq!(
+            imported.corpora,
+            [published("v", 1, false), published("v", 2, false)],
+            "{name}"
+        );
+        let again = to.store().import(&document, &PLAIN).unwrap();
+        assert_eq!(
+            again.corpora,
+            [published("v", 1, true), published("v", 2, true)]
+        );
+        assert_eq!(again.composite, Some(published(name, 1, true)));
+    }
 }

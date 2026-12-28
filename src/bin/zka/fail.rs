@@ -188,6 +188,7 @@ fn store_code(error: &StoreError) -> u8 {
         StoreError::AlreadyExists
         | StoreError::InUse
         | StoreError::NameTaken
+        | StoreError::ImportConflict { .. }
         | StoreError::ComponentMismatch(_)
         | StoreError::Busy => CONFLICT,
         StoreError::InvalidName => USAGE,

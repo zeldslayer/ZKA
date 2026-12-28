@@ -30,7 +30,7 @@ pub(super) struct Entry {
     /// Fila de la versión de corpus.
     pub(super) corpus: i64,
     /// Resumen guardado con esa versión.
-    digest: [u8; 32],
+    pub(super) digest: [u8; 32],
     /// Bits del peso dado; ninguno en la suma directa.
     pub(super) weight: Option<u64>,
 }
@@ -62,19 +62,7 @@ impl Store {
         }
         let mixed = composite.counts().is_none();
         let differs = composite.differs();
-        let digest = digest(mixed, differs, &entries);
-        let (id, version) = next_version(&transaction, "composite", "composite_version", &name)?;
-        let statement = "INSERT INTO composite_version(composite, version, mixed,
-                different_rules, digest) VALUES (?1, ?2, ?3, ?4, ?5)";
-        let values = params![id, version, mixed, differs, digest];
-        transaction.execute(statement, values).sql()?;
-        let id = transaction.last_insert_rowid();
-        let statement = "INSERT INTO component VALUES (?1, ?2, ?3)";
-        for entry in &entries {
-            let weight = entry.weight.map(u64::to_be_bytes);
-            let values = params![id, entry.corpus, weight];
-            transaction.execute(statement, values).sql()?;
-        }
+        let version = insert(&transaction, &name, mixed, differs, &entries)?;
         transaction.commit().sql()?;
         Ok(version)
     }
@@ -144,6 +132,30 @@ impl Store {
     }
 }
 
+/// Añade la siguiente versión del compuesto, sin confirmar la transacción.
+pub(super) fn insert(
+    connection: &Connection,
+    name: &str,
+    mixed: bool,
+    differs: bool,
+    entries: &[Entry],
+) -> Result<u32, StoreError> {
+    let digest = digest(mixed, differs, entries);
+    let (id, version) = next_version(connection, "composite", "composite_version", name)?;
+    let statement = "INSERT INTO composite_version(composite, version, mixed,
+            different_rules, digest) VALUES (?1, ?2, ?3, ?4, ?5)";
+    let values = params![id, version, mixed, differs, digest];
+    connection.execute(statement, values).sql()?;
+    let id = connection.last_insert_rowid();
+    let statement = "INSERT INTO component VALUES (?1, ?2, ?3)";
+    for entry in entries {
+        let weight = entry.weight.map(u64::to_be_bytes);
+        let values = params![id, entry.corpus, weight];
+        connection.execute(statement, values).sql()?;
+    }
+    Ok(version)
+}
+
 /// Nombres, numeración y contenido de todos los compuestos. Deja en
 /// `incompatible` lo que este programa no lee; lo dañado es un error.
 pub(super) fn verify(
@@ -191,7 +203,7 @@ fn check_weights(mixed: bool, entries: &[Entry]) -> Result<(), StoreError> {
 }
 
 /// Un 0 o un 1 guardado; SQLite daría por cierto cualquier otro número.
-fn flag(stored: i64) -> Result<bool, StoreError> {
+pub(super) fn flag(stored: i64) -> Result<bool, StoreError> {
     match stored {
         0 => Ok(false),
         1 => Ok(true),

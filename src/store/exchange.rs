@@ -1,9 +1,12 @@
 //! El almacén y el formato de intercambio.
 
+use std::collections::BTreeSet;
+
 use rusqlite::Connection;
 
 use super::error::{corrupt, Sql};
-use super::{composite, find, rows, Store, StoreError};
+use super::record::Record;
+use super::{add_version, composite, find, normalized, rows, valid_name, Store, StoreError};
 use crate::composite::{Component, Reference};
 use crate::exchange::{Composed, Document, Exchanged};
 
@@ -16,7 +19,116 @@ pub enum Selection<'a> {
     Composite(&'a str, u32),
 }
 
+/// Cómo se quiere importar.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Arrival<'a> {
+    /// Nombre del compuesto o, si no lo hay, del corpus; si falta, el del
+    /// documento.
+    pub name: Option<&'a str>,
+    /// Un nombre usado con otro contenido recibe una versión nueva.
+    pub new_version: bool,
+}
+
+/// La versión en que ha quedado algo importado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Published {
+    /// Nombre.
+    pub name: String,
+    /// Número de la versión en este proyecto.
+    pub version: u32,
+    /// Ya estaba, idéntico, y no se publicó nada.
+    pub reused: bool,
+}
+
+/// Lo que dejó una importación.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Imported {
+    /// Los corpus, en el orden del documento.
+    pub corpora: Vec<Published>,
+    /// El compuesto, si lo había.
+    pub composite: Option<Published>,
+}
+
 impl Store {
+    /// Guarda lo que trae el documento, todo en una transacción: un fallo no
+    /// publica nada. Un corpus idéntico (mismo resumen, sin contar la versión
+    /// del programa) o un compuesto igual que ya esté con ese nombre se
+    /// reutiliza. Los números de versión del documento no se conservan.
+    pub fn import(
+        &mut self,
+        document: &Document,
+        arrival: &Arrival<'_>,
+    ) -> Result<Imported, StoreError> {
+        let composed = document.composite.as_ref();
+        let composite_name = composed
+            .map(|composed| valid_name(arrival.name.unwrap_or(&composed.name)))
+            .transpose()?;
+        let mut names = Vec::new();
+        for corpus in &document.corpora {
+            let own = &corpus.component.reference.corpus;
+            let given = arrival.name.filter(|_| composed.is_none());
+            names.push(valid_name(given.unwrap_or(own))?);
+        }
+        let transaction = self.write()?;
+        // Antes de publicar nada: dos versiones de un mismo nombre que lleguen
+        // juntas no chocan entre sí.
+        let mut present = Vec::new();
+        for name in &names {
+            present.push(versions(&transaction, "corpus", "version", name)?);
+        }
+        let mut entries = Vec::new();
+        let mut corpora = Vec::new();
+        // Cada versión guardada sirve a un solo componente.
+        let mut used = BTreeSet::new();
+        for ((corpus, name), present) in document.corpora.iter().zip(names).zip(present) {
+            let mut record = Record::of(&corpus.component.profile);
+            record.program.clone_from(&corpus.program);
+            let mut identical = Vec::new();
+            for (id, version) in &present {
+                if same(&transaction, *id, &record)? {
+                    identical.push((*id, *version));
+                }
+            }
+            let reused = identical.iter().find(|(id, _)| !used.contains(id));
+            let (id, version) = match reused {
+                Some(found) => *found,
+                None if present.is_empty() || !identical.is_empty() || arrival.new_version => {
+                    let version = add_version(&transaction, &name, &record)?;
+                    let id = find(&transaction, "corpus", "version", &name, version)?;
+                    (id, version)
+                }
+                None => {
+                    let composite = false;
+                    return Err(StoreError::ImportConflict { composite, name });
+                }
+            };
+            used.insert(id);
+            corpora.push(Published {
+                name,
+                version,
+                reused: reused.is_some(),
+            });
+            entries.push(id);
+        }
+        let composite = match composed.zip(composite_name) {
+            None => None,
+            Some((composed, name)) => {
+                let mut wanted = Vec::new();
+                for (corpus, (_, weight)) in entries.iter().zip(&composed.components) {
+                    wanted.push(composite::Entry {
+                        corpus: *corpus,
+                        digest: rows::digest(&transaction, *corpus)?,
+                        weight: weight.map(f64::to_bits),
+                    });
+                }
+                let wanted = (composed.mixed, composed.differs, wanted);
+                Some(arrive(&transaction, name, wanted, arrival.new_version)?)
+            }
+        };
+        transaction.commit().sql()?;
+        Ok(Imported { corpora, composite })
+    }
+
     /// Un corpus, o un compuesto con sus componentes, listo para llevarlo a
     /// otro proyecto. Sin `fingerprints` no lleva las huellas de sus documentos.
     pub fn export(
@@ -29,7 +141,7 @@ impl Store {
             Selection::Corpus(name, version) => {
                 let id = find(&snapshot, "corpus", "version", name, version)?;
                 let reference = Reference {
-                    corpus: super::normalized(name),
+                    corpus: normalized(name),
                     version,
                 };
                 let corpora = vec![exchanged(&snapshot, id, reference, fingerprints)?];
@@ -41,6 +153,81 @@ impl Store {
             Selection::Composite(name, version) => composed(&snapshot, name, version, fingerprints),
         }
     }
+}
+
+/// Filas y números de las versiones que hay de ese nombre, en orden.
+fn versions(
+    connection: &Connection,
+    owners: &str,
+    versions: &str,
+    name: &str,
+) -> Result<Vec<(i64, u32)>, StoreError> {
+    let query = format!(
+        "SELECT {versions}.id, {versions}.version FROM {versions}
+         JOIN {owners} ON {owners}.id = {versions}.{owners}
+         WHERE {owners}.name = ?1 ORDER BY {versions}.version"
+    );
+    let mut statement = connection.prepare(&query).sql()?;
+    let rows = statement.query_map([name], |row| Ok((row.get(0)?, row.get(1)?)));
+    let found: rusqlite::Result<Vec<_>> = rows.sql()?.collect();
+    found.sql()
+}
+
+/// La versión de fila `id` tiene el contenido de `record`, publicada por el
+/// programa que sea. Con un formato que no se lee no puede saberse igual.
+fn same(connection: &Connection, id: i64, record: &Record) -> Result<bool, StoreError> {
+    let mut stored = match rows::select(connection, id) {
+        Err(StoreError::Incompatible { .. }) => return Ok(false),
+        found => found?,
+    };
+    if stored.digest() != rows::digest(connection, id)? {
+        return Err(corrupt("el contenido no coincide con su resumen"));
+    }
+    stored.program.clone_from(&record.program);
+    Ok(stored.digest() == record.digest())
+}
+
+/// Reutiliza el compuesto de ese nombre que use esas versiones con esos pesos,
+/// o publica otro.
+fn arrive(
+    connection: &Connection,
+    name: String,
+    (mixed, differs, wanted): (bool, bool, Vec<composite::Entry>),
+    new_version: bool,
+) -> Result<Published, StoreError> {
+    let shape = |entries: &[composite::Entry]| -> BTreeSet<(i64, Option<u64>)> {
+        let entries = entries.iter();
+        entries.map(|entry| (entry.corpus, entry.weight)).collect()
+    };
+    let present = versions(connection, "composite", "composite_version", &name)?;
+    for (id, version) in &present {
+        let query = "SELECT mixed, different_rules FROM composite_version WHERE id = ?1";
+        let found: (i64, i64) = connection
+            .query_row(query, [id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .sql()?;
+        if (composite::flag(found.0)?, composite::flag(found.1)?) != (mixed, differs) {
+            continue;
+        }
+        let found = composite::components(connection, *id)?;
+        let found: Vec<_> = found.into_iter().map(|(_, entry)| entry).collect();
+        if shape(&found) == shape(&wanted) {
+            let (version, reused) = (*version, true);
+            return Ok(Published {
+                name,
+                version,
+                reused,
+            });
+        }
+    }
+    if !present.is_empty() && !new_version {
+        let composite = true;
+        return Err(StoreError::ImportConflict { composite, name });
+    }
+    Ok(Published {
+        version: composite::insert(connection, &name, mixed, differs, &wanted)?,
+        name,
+        reused: false,
+    })
 }
 
 /// El compuesto de ese nombre y versión con todos sus corpus.
@@ -71,7 +258,7 @@ fn composed(
     Ok(Document {
         corpora,
         composite: Some(Composed {
-            name: super::normalized(name),
+            name: normalized(name),
             version,
             mixed,
             differs,

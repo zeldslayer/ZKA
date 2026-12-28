@@ -33,6 +33,14 @@ pub enum StoreError {
     InUse,
     /// Otro corpus, u otro compuesto, ya tiene ese nombre.
     NameTaken,
+    /// Al importar, el nombre ya se usa con otro contenido y no se pidió una
+    /// versión nueva.
+    ImportConflict {
+        /// Es un compuesto y no un corpus.
+        composite: bool,
+        /// El nombre.
+        name: String,
+    },
     /// El nombre no tiene de 1 a 200 caracteres, tiene controles o espacios en los extremos.
     InvalidName,
     /// El contenido está dañado o se ha manipulado.
@@ -64,6 +72,9 @@ impl fmt::Display for StoreError {
             }
             Self::InUse => f.write_str("algún compuesto usa esa versión"),
             Self::NameTaken => f.write_str("ese nombre ya está en uso"),
+            Self::ImportConflict { name, .. } => {
+                write!(f, "{name:?} ya está en uso con otro contenido")
+            }
             Self::InvalidName => f.write_str("el nombre no es válido"),
             Self::Corrupt { reason } => write!(f, "el almacén está dañado: {reason}"),
             Self::Busy => f.write_str("el almacén está ocupado"),
