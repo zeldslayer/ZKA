@@ -335,9 +335,15 @@ fn legends(written: &str, alignment: usize) -> (Vec<(Level, Legend)>, usize) {
             };
             let (legend, cut) = worded(chosen, true);
             kept += usize::from(!cut);
-            let implied = level == Level::Shift
-                && matches!((found.first(), &legend),
-                    (Some((_, Legend::Text(low))), Legend::Text(up)) if capital(low).as_ref() == Some(up));
+            // Una mayúscula sobre su minúscula queda implícita.
+            let below = match level {
+                Level::Shift => Some(Level::Plain),
+                Level::ShiftAltGr => Some(Level::AltGr),
+                _ => None,
+            };
+            let low = found.iter().find(|one| Some(one.0) == below);
+            let implied = matches!((low, &legend),
+                (Some((_, Legend::Text(low))), Legend::Text(up)) if capital(low).as_ref() == Some(up));
             if !implied {
                 found.push((level, legend));
             }
@@ -450,8 +456,36 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
     })
 }
 
+/// Lo que se rotula en una tecla: solo `plain` o, si hay algo más puesto, las
+/// cuatro posiciones: `shift`, `plain`, `shift-altgr` y `altgr`.
+fn legend(keyboard: &Keyboard, id: &str, layer: Option<&str>) -> String {
+    let slot = |level| Slot { layer, level };
+    let order = [Level::Shift, Level::Plain, Level::ShiftAltGr, Level::AltGr];
+    let explicit = |level| keyboard.explicit(id, slot(level));
+    let alone = [Level::Shift, Level::AltGr, Level::ShiftAltGr]
+        .into_iter()
+        .all(|level| explicit(level).is_none());
+    let face = |legend: Option<Legend>| escaped(&legend.map(|l| l.face()).unwrap_or_default());
+    if alone {
+        return face(explicit(Level::Plain).cloned());
+    }
+    // La mayúscula implícita de `shift` hace falta para formar la pareja.
+    let mut parts = order.map(|level| match level {
+        Level::Shift => face(keyboard.effective(id, slot(level))),
+        level => face(explicit(level).cloned()),
+    });
+    let used = parts.iter().rposition(|part| !part.is_empty());
+    let used = used.map_or(0, |last| last + 1);
+    parts[..used].join("\n")
+}
+
 /// El texto de una tecla y lo que le precede.
-fn item(keyboard: &Keyboard, key: &Key, mut properties: Vec<(&str, f64)>) -> Vec<String> {
+fn item(
+    keyboard: &Keyboard,
+    key: &Key,
+    layer: Option<&str>,
+    mut properties: Vec<(&str, f64)>,
+) -> Vec<String> {
     for (name, size) in [("w", key.w), ("h", key.h)] {
         if size != 1.0 {
             properties.push((name, size));
@@ -464,23 +498,24 @@ fn item(keyboard: &Keyboard, key: &Key, mut properties: Vec<(&str, f64)>) -> Vec
         .into_iter()
         .map(|(name, value)| format!("\"{name}\":{}", number(value)))
         .collect();
-    let legend = keyboard
-        .legend(&key.id)
-        .map(Legend::face)
-        .unwrap_or_default();
     let mut items = Vec::new();
     if !properties.is_empty() {
         items.push(format!("{{{}}}", properties.join(",")));
     }
     // Sin alineación, el primer trozo va arriba a la izquierda.
-    items.push(quoted(&escaped(&legend)));
+    items.push(quoted(&legend(keyboard, &key.id, layer)));
     items
 }
 
 /// El teclado como lo abre KLE, con su nombre en los metadatos. Primero las
 /// teclas sin girar, por filas; cada tecla girada va en su fila, con el origen
-/// del giro en su centro. No lleva dedos, reposos ni pulgar compartido.
+/// del giro en su centro. No lleva dedos, reposos, pulgar compartido ni capas.
 pub fn export(keyboard: &Keyboard) -> String {
+    export_layer(keyboard, None)
+}
+
+/// Como [`export`], con lo de una capa en vez de la base (`None`).
+pub fn export_layer(keyboard: &Keyboard, layer: Option<&str>) -> String {
     let (mut straight, turned): (Vec<&Key>, Vec<&Key>) =
         keyboard.keys().iter().partition(|key| key.angle == 0.0);
     let top = |key: &Key| rounded(key.y - key.h / 2.0);
@@ -505,7 +540,7 @@ pub fn export(keyboard: &Keyboard) -> String {
             if right != 0.0 {
                 properties.push(("x", right));
             }
-            items.extend(item(keyboard, key, properties));
+            items.extend(item(keyboard, key, layer, properties));
         }
         lines.push(format!("[{}]", items.join(",")));
         y += 1.0;
@@ -518,7 +553,8 @@ pub fn export(keyboard: &Keyboard) -> String {
             ("y", -key.h / 2.0),
             ("x", -key.w / 2.0),
         ];
-        lines.push(format!("[{}]", item(keyboard, key, properties).join(",")));
+        let items = item(keyboard, key, layer, properties);
+        lines.push(format!("[{}]", items.join(",")));
     }
     format!("[{}]\n", lines.join(",\n"))
 }

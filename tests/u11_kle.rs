@@ -1,7 +1,9 @@
 //! U11-A: niveles y funciones en KLE.
 
+mod u10_common;
+use u10_common::{geometry, key};
 use zka_core::keyboard::kle::{self, Imported};
-use zka_core::keyboard::{Function, Legend, Level, Slot};
+use zka_core::keyboard::{Function, Keyboard, Legend, Level, Slot};
 
 fn import(text: &str) -> Imported {
     kle::import(text.as_bytes(), None).unwrap()
@@ -34,6 +36,7 @@ fn a_pair_of_legends_and_the_right_ones_are_the_four_levels() {
         ("Q\nq", 4, [t("q"), None, None, None], 0),
         ("Ñ\nÑ", 4, [t("ñ"), None, None, None], 0),
         ("E\ne\n\n€", 4, [t("e"), None, t("€"), None], 0),
+        ("E\ne\nÉ\né", 4, [t("e"), None, t("é"), None], 0),
         ("?\na", 4, [t("a"), t("?"), None, None], 0),
         // Lo que no es un carácter es un rótulo.
         (
@@ -91,4 +94,60 @@ fn a_label_that_names_a_function_becomes_it() {
     assert_eq!(found.keyboard.legend("K001"), Some(&shift));
     let enter = Legend::Function(Function::Enter);
     assert_eq!(found.keyboard.legend("K002"), Some(&enter));
+}
+
+fn board(count: usize) -> Keyboard {
+    let keys = (0..count).map(|at| key(&format!("K{:03}", at + 1), at as f64 + 0.5, 0.5));
+    Keyboard::new("n", geometry(keys.collect())).unwrap()
+}
+
+#[test]
+fn only_a_key_with_more_than_plain_is_written_with_the_four_top_positions() {
+    let mut found = board(5);
+    let shift = Slot::base(Level::Shift);
+    let altgr = Slot::base(Level::AltGr);
+    let both = Slot::base(Level::ShiftAltGr);
+    found.set_legend("K001", Some(text("a"))).unwrap();
+    found.set_legend("K002", Some(text("e"))).unwrap();
+    found.set_slot("K002", altgr, Some(text("€"))).unwrap();
+    found.set_legend("K003", Some(text("1"))).unwrap();
+    found.set_slot("K003", shift, Some(text("!"))).unwrap();
+    found.set_slot("K003", altgr, Some(text("|"))).unwrap();
+    found.set_slot("K003", both, Some(text("<"))).unwrap();
+    found
+        .set_legend("K004", Some(Legend::Function(Function::Shift)))
+        .unwrap();
+    found.set_legend("K005", Some(Legend::Dead('´'))).unwrap();
+    found
+        .set_slot("K005", shift, Some(Legend::Dead('¨')))
+        .unwrap();
+    let written = kle::export(&found);
+    let row = r#"["a","E\ne\n\n€","!\n1\n<\n|","Shift","¨\n´"]"#;
+    assert!(written.contains(row), "{written}");
+    let read = import(&written);
+    assert_eq!((read.lost, read.functions), (0, 1));
+    for id in ["K001", "K002", "K003", "K004"] {
+        assert_eq!(read.keyboard.slots(id), found.slots(id), "{id}");
+    }
+}
+
+#[test]
+fn a_layer_is_written_only_when_asked_and_a_layer_key_wears_its_name() {
+    let mut found = board(2);
+    let activates = Function::Layer("signos".to_owned());
+    found
+        .set_legend("K001", Some(Legend::Function(activates)))
+        .unwrap();
+    found.set_legend("K002", Some(text("q"))).unwrap();
+    let on = |level| Slot::on("signos", level);
+    found
+        .set_slot("K002", on(Level::Plain), Some(text("1")))
+        .unwrap();
+    found
+        .set_slot("K002", on(Level::Shift), Some(text("~")))
+        .unwrap();
+    assert!(kle::export(&found).contains(r#"["signos","q"]"#));
+    let layer = kle::export_layer(&found, Some("signos"));
+    assert!(layer.contains(r#"["","~\n1"]"#), "{layer}");
+    assert_eq!(kle::export_layer(&found, None), kle::export(&found));
 }
