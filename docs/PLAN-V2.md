@@ -29,7 +29,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 y U11 e
 
 ## U12
 
-**Autorizada (Q104). Decidido: Q106 a Q111** (`APROBACIONES.md`). El propietario prefiere Tauri (Q105), pero se hacen los dos prototipos, Tauri + React y egui; primero, Tauri en Windows 10. Encargo: `ENCARGO-U12.md`. Código en la rama `prototipo/u12`.
+**Autorizada (Q104). Decidido: Q106 a Q114** (`APROBACIONES.md`). El propietario prefiere Tauri (Q105), pero se hacen los dos prototipos, Tauri + React y egui; primero, Tauri en Windows 10. Encargo: `ENCARGO-U12.md`. Código en la rama `prototipo/u12`. Elegido Tauri + React (Q113): `U12.md` y `adr/0025-ventana-tauri-react.md`, pendiente de aprobar (Q115).
 
 **Licencia (Q111):** se decide antes de publicar, como pide TP-013. Mientras tanto, todos los derechos reservados y sin dependencias que obliguen a abrir ZKA (GPL y parecidas).
 
