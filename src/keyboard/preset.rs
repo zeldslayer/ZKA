@@ -342,12 +342,10 @@ impl Preset {
         }
         for (id, label) in labels {
             if keyboard.position(&id).is_some() && keyboard.legend(&id).is_none() {
-                let legend = match label {
-                    "Caps" => Legend::Function(Function::Caps),
-                    "Shift" => Legend::Function(Function::Shift),
-                    "Enter" => Legend::Function(Function::Enter),
-                    "AltGr" => Legend::Function(Function::AltGr),
-                    label => Legend::Label(label.to_owned()),
+                // El rótulo de una función pasa a hacerla.
+                let legend = match Function::from_name(&label.to_ascii_lowercase()) {
+                    Some(function) => Legend::Function(function),
+                    None => Legend::Label(label.to_owned()),
                 };
                 keyboard.set_legend(&id, Some(legend))?;
             }

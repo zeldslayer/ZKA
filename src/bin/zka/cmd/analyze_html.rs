@@ -166,26 +166,6 @@ fn table(out: &mut impl Write, section: &Section) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Las esquinas de los rectángulos de una tecla, ya giradas.
-fn corners(key: &Key) -> impl Iterator<Item = (f64, f64)> + '_ {
-    let (cx, cy) = (key.x * UNIT, key.y * UNIT);
-    let (sin, cos) = key.angle.to_radians().sin_cos();
-    rectangles(key).into_iter().flat_map(move |[x, y, w, h]| {
-        [(x, y), (x + w, y), (x, y + h), (x + w, y + h)].map(|(x, y)| {
-            let (dx, dy) = (x - cx, y - cy);
-            (cx + cos * dx - sin * dy, cy + sin * dx + cos * dy)
-        })
-    })
-}
-
-/// `[x, y, ancho, alto]` de cada rectángulo de una tecla, sin girar.
-fn rectangles(key: &Key) -> Vec<[f64; 4]> {
-    let (left, top) = (key.x - key.w / 2.0, key.y - key.h / 2.0);
-    let second = key.extra.map(|[x, y, w, h]| [left + x, top + y, w, h]);
-    let all = std::iter::once([left, top, key.w, key.h]).chain(second);
-    all.map(|r| r.map(|side| side * UNIT)).collect()
-}
-
 /// Las letras anchas, como la `W`, ocupan más de los 0,7 em que se cuentan.
 const WIDE_LETTERS: f64 = 0.74;
 
@@ -225,16 +205,7 @@ fn map(
     writeln!(out, "<p class=\"note\">{what}</p>")?;
     let presses = |key: &Key| found.key(&key.id).map_or(0.0, |p| p.value());
     let most = board.keys().iter().map(presses).fold(0.0, f64::max);
-    let mut bounds = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-    for (x, y) in board.keys().iter().flat_map(corners) {
-        bounds = [
-            bounds[0].min(x),
-            bounds[1].min(y),
-            bounds[2].max(x),
-            bounds[3].max(y),
-        ];
-    }
-    let [left, top, right, bottom] = bounds;
+    let [left, top, right, bottom] = board.bounds(UNIT);
     writeln!(
         out,
         "<div class=\"scroll map\"><svg viewBox=\"{left:.2} {top:.2} {:.2} {:.2}\" \
@@ -261,7 +232,7 @@ fn map(
         writeln!(out, ">")?;
         // En una tecla de dos rectángulos, los rellenos se repiten sin borde
         // para que parezcan uno.
-        let shapes = rectangles(key);
+        let shapes = key.rectangles(UNIT);
         let joined = if shapes.len() > 1 { &shapes[..] } else { &[] };
         let outlined = shapes.iter().map(|shape| (shape, ""));
         let filled = joined.iter().map(|shape| (shape, " class=\"in\""));

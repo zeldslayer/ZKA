@@ -253,7 +253,7 @@ impl Router {
         for route in sites.filter_map(|site| self.through(site)) {
             let class = (route.keys.len(), route.other);
             match found.get(&class) {
-                Some(kept) if kept.rank() <= route.rank() => {}
+                Some(kept) if kept.preference() <= route.preference() => {}
                 _ => {
                     found.insert(class, route);
                 }
@@ -266,7 +266,7 @@ impl Router {
     /// tecla que se mantiene y la que se pulsa, con dedos distintos.
     fn through(&self, site: &Site) -> Option<Route> {
         let finger = self.fingers[site.key]?;
-        let opposite = !left(finger);
+        let opposite = finger.hand() != Hand::Left;
         let shift = site.shifted().then(|| {
             let wanted = match self.preferred {
                 ShiftHand::Opposite => opposite,
@@ -336,7 +336,7 @@ impl Router {
                 continue;
             };
             if !busy.contains(&finger) && found.iter().all(|(_, _, taken)| *taken != finger) {
-                found.push((left(finger) != wanted, key, finger));
+                found.push(((finger.hand() == Hand::Left) != wanted, key, finger));
             }
         }
         found
@@ -344,7 +344,7 @@ impl Router {
 }
 
 /// Lo que decide entre dos rutas: cuanto menor, mejor.
-type Rank<'a> = (
+type Preference<'a> = (
     usize,
     bool,
     bool,
@@ -357,7 +357,7 @@ impl Route {
     /// Menos pulsaciones; sin tecla muerta; con todas las manos preferidas; el
     /// orden de las teclas que escriben y el de sus sitios; y, por último, el de
     /// las teclas que se mantienen.
-    fn rank(&self) -> Rank<'_> {
+    fn preference(&self) -> Preference<'_> {
         (
             self.keys.len(),
             self.dead,
@@ -381,7 +381,7 @@ impl Route {
     }
 
     fn compare(&self, other: &Self) -> Ordering {
-        self.rank().cmp(&other.rank())
+        self.preference().cmp(&other.preference())
     }
 
     /// La ruta de una tecla muerta seguida de la de su base.
@@ -422,17 +422,4 @@ fn composition(grapheme: &str) -> Option<(char, char)> {
     };
     let mark = DEAD_KEYS.iter().find(|(_, added)| *added == combining)?;
     Some((mark.0, base))
-}
-
-/// La mano izquierda.
-pub(super) fn left(finger: Finger) -> bool {
-    (finger as usize) < 5
-}
-
-pub(super) fn hand_of(finger: Finger) -> Hand {
-    if left(finger) {
-        Hand::Left
-    } else {
-        Hand::Right
-    }
 }

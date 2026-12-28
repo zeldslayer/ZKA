@@ -10,14 +10,6 @@ pub(super) const FORMAT: &str = "ZKA-KEYBOARD";
 /// La que se escribe. La 1 se sigue leyendo.
 pub(super) const VERSION: u32 = 2;
 
-/// Las funciones que no llevan más datos.
-const FUNCTIONS: [(&str, Function); 4] = [
-    ("enter", Function::Enter),
-    ("shift", Function::Shift),
-    ("altgr", Function::AltGr),
-    ("caps", Function::Caps),
-];
-
 /// El nombre de cada escalonado.
 const STAGGERS: [(Stagger, &str); 3] = [
     (Stagger::Row, "row"),
@@ -262,8 +254,8 @@ fn read_item(value: Value, place: &str) -> Result<Legend, ReadError> {
                 let (at, layer) = fields.take("layer")?;
                 Legend::Function(Function::Layer(layer.text(&at)?))
             } else {
-                let found = FUNCTIONS.into_iter().find(|function| function.0 == name);
-                Legend::Function(found.ok_or_else(|| invalid(&at, ReadProblem::Value))?.1)
+                let found = Function::from_name(&name);
+                Legend::Function(found.ok_or_else(|| invalid(&at, ReadProblem::Value))?)
             }
         }
         _ => {

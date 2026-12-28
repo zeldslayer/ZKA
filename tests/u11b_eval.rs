@@ -4,6 +4,7 @@ mod u11_eval_common;
 use u11_eval_common::{board, evaluate, exact, shift, text};
 use zka_core::evaluation::{Metric, Options, Scope, Unreachable};
 use zka_core::keyboard::Finger::{Li, Lp};
+use zka_core::keyboard::{Finger, Hand};
 use zka_core::keyboard::{Function, Legend, Level, Slot};
 
 #[test]
@@ -94,4 +95,25 @@ fn the_analysis_lists_the_metrics_that_are_shown() {
     assert_eq!(listed[2..8], skips[..]);
     assert_eq!(listed.len(), 8 + 24);
     assert_eq!(listed.last(), Some(&CommunityBadRedirect));
+}
+
+#[test]
+fn a_finger_knows_its_hand_and_its_rank() {
+    let hands = Finger::ALL.map(Finger::hand);
+    assert_eq!(hands[..5], [Hand::Left; 5]);
+    assert_eq!(hands[5..], [Hand::Right; 5]);
+    assert_eq!(
+        Finger::ALL.map(Finger::rank),
+        [0, 1, 2, 3, 4, 4, 3, 2, 1, 0]
+    );
+}
+
+#[test]
+fn a_key_gives_its_outline_and_a_keyboard_its_bounds() {
+    let mut built = board(&[("C01", Lp, text("a")), ("C02", Li, text("b"))]);
+    let [first, second] = [0, 1].map(|at| built.keys()[at].clone());
+    assert_eq!(first.rectangles(10.0), [[-5.0, -5.0, 10.0, 10.0]]);
+    assert_eq!(second.rectangles(1.0), [[0.5, -0.5, 1.0, 1.0]]);
+    assert_eq!(built.bounds(10.0), [-5.0, -5.0, 15.0, 5.0]);
+    built.assign("C01", None).unwrap();
 }

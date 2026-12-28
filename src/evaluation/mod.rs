@@ -19,7 +19,7 @@ mod windows;
 pub use amount::{Amount, Fraction};
 pub use frequencies::Frequencies;
 use measure::{measure, Tables};
-use routes::{hand_of, Route, Router};
+use routes::{Route, Router};
 pub use text::{Capitals, Starts};
 pub use windows::Metric;
 use windows::Windows;
@@ -266,7 +266,7 @@ impl Analysis {
 
     /// La parte de las pulsaciones que hace una mano, con su pulgar.
     pub fn hand(&self, hand: Hand) -> Option<Fraction> {
-        self.load(|own| hand_of(own) == hand)
+        self.load(|own| own.hand() == hand)
     }
 
     fn load(&self, wanted: impl Fn(Finger) -> bool) -> Option<Fraction> {
@@ -283,7 +283,7 @@ impl Analysis {
     /// La parte de las pulsaciones sin pulgares que hace una mano.
     pub fn non_thumb_hand(&self, hand: Hand) -> Option<Fraction> {
         let whole = self.load(|own| !own.is_thumb())?.part;
-        let part = self.load(|own| !own.is_thumb() && hand_of(own) == hand)?;
+        let part = self.load(|own| !own.is_thumb() && own.hand() == hand)?;
         Some(Fraction::new(part.part, whole))
     }
 

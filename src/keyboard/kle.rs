@@ -245,17 +245,13 @@ fn written_by_a_key(text: &str) -> bool {
     is_text(text) && !text.chars().any(symbol)
 }
 
-/// Los rótulos que son una función, en minúsculas.
-const FUNCTIONS: [(&str, Function); 9] = [
-    ("shift", Function::Shift),
-    ("enter", Function::Enter),
-    ("return", Function::Enter),
-    ("intro", Function::Enter),
-    ("altgr", Function::AltGr),
-    ("alt gr", Function::AltGr),
-    ("caps", Function::Caps),
-    ("caps lock", Function::Caps),
-    ("bloq mayús", Function::Caps),
+/// Otros rótulos con que KLE nombra una función.
+const ALIASES: [(&str, &str); 5] = [
+    ("return", "enter"),
+    ("intro", "enter"),
+    ("alt gr", "altgr"),
+    ("caps lock", "caps"),
+    ("bloq mayús", "caps"),
 ];
 
 /// Lo decodificado, sin controles, que no caben en una leyenda, y en NFC.
@@ -363,9 +359,9 @@ fn functions(levels: &mut [(Level, Legend)]) -> usize {
         return 0;
     };
     let label = label.to_lowercase();
-    let found = FUNCTIONS.into_iter().find(|function| function.0 == label);
-    match found {
-        Some((_, function)) if alone || !function.holds() => {
+    let alias = ALIASES.into_iter().find(|alias| alias.0 == label);
+    match Function::from_name(alias.map_or(&*label, |alias| alias.1)) {
+        Some(function) if alone || !function.holds() => {
             *legend = Legend::Function(function);
             1
         }

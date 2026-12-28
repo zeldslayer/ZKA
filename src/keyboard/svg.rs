@@ -38,43 +38,6 @@ fn escaped(text: &str) -> String {
     text.chars().map(one).collect()
 }
 
-/// Los rectángulos de una tecla, `[x, y, ancho, alto]`, sin girar.
-fn rectangles(key: &Key) -> Vec<[f64; 4]> {
-    let (left, top) = (key.x - key.w / 2.0, key.y - key.h / 2.0);
-    let first = [left, top, key.w, key.h];
-    let second = key.extra.map(|[x, y, w, h]| [left + x, top + y, w, h]);
-    let all = std::iter::once(first).chain(second);
-    all.map(|rectangle| rectangle.map(|side| side * UNIT))
-        .collect()
-}
-
-/// `[x mínima, y mínima, x máxima, y máxima]` de todas las teclas giradas.
-fn bounds(keys: &[Key]) -> [f64; 4] {
-    let mut found = [
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    ];
-    for key in keys {
-        let (cx, cy) = (key.x * UNIT, key.y * UNIT);
-        let (sin, cos) = key.angle.to_radians().sin_cos();
-        for [x, y, w, h] in rectangles(key) {
-            for (x, y) in [(x, y), (x + w, y), (x, y + h), (x + w, y + h)] {
-                let (dx, dy) = (x - cx, y - cy);
-                let (x, y) = (cx + cos * dx - sin * dy, cy + sin * dx + cos * dy);
-                found = [
-                    found[0].min(x),
-                    found[1].min(y),
-                    found[2].max(x),
-                    found[3].max(y),
-                ];
-            }
-        }
-    }
-    found
-}
-
 fn text(x: f64, y: f64, size: f64, more: &str, content: &str) -> String {
     format!(
         "<text x=\"{}\" y=\"{}\" font-size=\"{}\"{more}>{}</text>\n",
@@ -182,7 +145,7 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool, layer: Option<&str>
     let colour = finger.map_or("#ffffff", |finger| COLOURS[finger as usize]);
     let mut drawn = format!("<g id=\"{}\"{turn}>\n", key.id);
     // Primero los bordes y encima los rellenos: el segundo rectángulo se une.
-    let shapes = rectangles(key);
+    let shapes = key.rectangles(UNIT);
     for paint in [
         format!("fill=\"{colour}\" stroke=\"#555555\" stroke-width=\"2\""),
         format!("fill=\"{colour}\""),
@@ -259,7 +222,7 @@ pub fn draw(keyboard: &Keyboard, with_fingers: bool) -> String {
 
 /// Como [`draw`], con lo de una capa en vez de la base (`None`).
 pub fn draw_layer(keyboard: &Keyboard, with_fingers: bool, layer: Option<&str>) -> String {
-    let [left, top, right, bottom] = bounds(keyboard.keys());
+    let [left, top, right, bottom] = keyboard.bounds(UNIT);
     let (width, height) = (right - left + 2.0 * MARGIN, bottom - top + 2.0 * MARGIN);
     let view = [left - MARGIN, top - MARGIN, width, height]
         .map(n)

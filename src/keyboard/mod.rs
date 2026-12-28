@@ -61,6 +61,31 @@ pub struct Key {
     pub shared_thumb: bool,
 }
 
+impl Key {
+    /// Su contorno: `[x, y, ancho, alto]` de cada uno de sus rectángulos, sin
+    /// girar, en unidades de `unit` por `u`.
+    pub fn rectangles(&self, unit: f64) -> Vec<[f64; 4]> {
+        let (left, top) = (self.x - self.w / 2.0, self.y - self.h / 2.0);
+        let second = self.extra.map(|[x, y, w, h]| [left + x, top + y, w, h]);
+        let all = std::iter::once([left, top, self.w, self.h]).chain(second);
+        all.map(|rectangle| rectangle.map(|side| side * unit))
+            .collect()
+    }
+
+    /// Las esquinas de sus rectángulos, ya giradas sobre su centro.
+    fn corners(&self, unit: f64) -> impl Iterator<Item = (f64, f64)> {
+        let (cx, cy) = (self.x * unit, self.y * unit);
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        let rectangles = self.rectangles(unit).into_iter();
+        rectangles.flat_map(move |[x, y, w, h]| {
+            [(x, y), (x + w, y), (x, y + h), (x + w, y + h)].map(|(x, y)| {
+                let (dx, dy) = (x - cx, y - cy);
+                (cx + cos * dx - sin * dy, cy + sin * dx + cos * dy)
+            })
+        })
+    }
+}
+
 /// Hacia dónde se escalonan las teclas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stagger {
@@ -136,6 +161,21 @@ impl Finger {
     /// El de ese código, en mayúsculas.
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|finger| finger.code() == code)
+    }
+
+    /// Su mano.
+    pub fn hand(self) -> Hand {
+        match self {
+            Self::Lp | Self::Lr | Self::Lm | Self::Li | Self::Lt => Hand::Left,
+            Self::Rt | Self::Ri | Self::Rm | Self::Rr | Self::Rp => Hand::Right,
+        }
+    }
+
+    /// Su rango anatómico en la mano: meñique 0, anular 1, corazón 2, índice 3
+    /// y pulgar 4.
+    pub fn rank(self) -> usize {
+        let at = self as usize;
+        at.min(9 - at)
     }
 
     /// Es un pulgar.
@@ -398,6 +438,26 @@ impl Keyboard {
     /// Las teclas, en su orden.
     pub fn keys(&self) -> &[Key] {
         &self.geometry.keys
+    }
+
+    /// `[x mínima, y mínima, x máxima, y máxima]` de todas las teclas giradas,
+    /// en unidades de `unit` por `u`.
+    pub fn bounds(&self, unit: f64) -> [f64; 4] {
+        let corners = self.keys().iter().flat_map(|key| key.corners(unit));
+        let none = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        corners.fold(none, |found, (x, y)| {
+            [
+                found[0].min(x),
+                found[1].min(y),
+                found[2].max(x),
+                found[3].max(y),
+            ]
+        })
     }
 
     /// El lugar de una tecla en [`Keyboard::keys`].
