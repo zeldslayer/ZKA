@@ -676,11 +676,11 @@ fn a_composite_travels_with_its_components() {
     for (name, expected) in [
         (
             "mezcla",
-            r#"],"composite":{"name":"mezcla","version":1,"mode":"mix","rules_may_differ":true,"components":[{"corpus":"en","version":1,"weight":"30"},{"corpus":"es","version":1,"weight":"70"}]},"external":null}"#,
+            r#"],"composite":{"name":"mezcla","version":1,"mode":"mix","rules_may_differ":true,"components":[{"corpus":"en","version":1,"weight":"30"},{"corpus":"es","version":1,"weight":"70"}],"sha256":"5fdc13722b0b8579043ea21fbf146e8525147c6a7da2824a835d912a1062304c"},"external":null}"#,
         ),
         (
             "suma",
-            r#"],"composite":{"name":"suma","version":1,"mode":"sum","rules_may_differ":false,"components":[{"corpus":"abc","version":1,"weight":null},{"corpus":"es","version":1,"weight":null}]},"external":null}"#,
+            r#"],"composite":{"name":"suma","version":1,"mode":"sum","rules_may_differ":false,"components":[{"corpus":"abc","version":1,"weight":null},{"corpus":"es","version":1,"weight":null}],"sha256":"8a37fa08913afbecc754270649d1917c3f40711268dab931f05e3b3b153cdd1a"},"external":null}"#,
         ),
     ] {
         let selection = Selection::Composite(name, 1);

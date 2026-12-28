@@ -21,6 +21,7 @@ mod record;
 mod rows;
 mod schema;
 
+pub(crate) use composite::canonical_digest as composite_digest;
 pub use composite::CompositeEntry;
 pub use error::StoreError;
 use error::{corrupt, storage, Sql};

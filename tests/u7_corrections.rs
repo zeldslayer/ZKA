@@ -504,3 +504,67 @@ fn external_statistics_have_no_fingerprints_to_ask_for() {
     assert!(!dir.path("t.json").exists());
     dir.ok(&arguments);
 }
+
+#[test]
+fn a_composite_travels_with_its_own_digest() {
+    let dir = Dir::new("resumen del compuesto");
+    dir.ok(&["corpus", "text", "es", "banana"]);
+    dir.ok(&["corpus", "text", "en", "bandana"]);
+    dir.ok(&["compose", "mix", "m", "es=70", "en=30"]);
+    dir.ok(&["profile", "export", "compose:m", "m.json"]);
+    let text = std::fs::read_to_string(dir.path("m.json")).unwrap();
+    let end = text.split_once(r#""components":["#).unwrap().1;
+    let written = end
+        .split_once(r#"],"sha256":""#)
+        .map(|found| &found.1[..64]);
+    let written = written.unwrap_or_else(|| panic!("{text}"));
+    // La forma canónica de `U5.md`, calculada aparte.
+    let digest = |mixed: u64, components: &[(&str, Option<f64>)]| {
+        let mut all = b"ZKA-COMPOSITE/1".to_vec();
+        all.splice(0..0, 15_u64.to_be_bytes());
+        for number in [mixed, 0, components.len() as u64] {
+            all.extend(number.to_be_bytes());
+        }
+        let mut sorted: Vec<_> = components
+            .iter()
+            .map(|(name, weight)| {
+                let at = text.find(&format!(r#"{{"name":"{name}""#)).unwrap();
+                let found = text[at..].split_once(r#""sha256":""#).unwrap().1;
+                let bytes: Vec<u8> = (0..32)
+                    .map(|at| u8::from_str_radix(&found[2 * at..2 * at + 2], 16).unwrap())
+                    .collect();
+                (bytes, weight.map(f64::to_bits))
+            })
+            .collect();
+        sorted.sort();
+        for (bytes, weight) in sorted {
+            all.extend(bytes);
+            all.extend(weight.into_iter().flat_map(u64::to_be_bytes));
+        }
+        let hashed = <sha2::Sha256 as sha2::Digest>::digest(&all);
+        hashed
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    assert_eq!(
+        written,
+        digest(1, &[("es", Some(70.0)), ("en", Some(30.0))])
+    );
+
+    // Un peso cambiado ya no cuadra, y no se publica nada.
+    let other = ["--project", "o.zka", "profile", "import", "mal.json"];
+    let changed = text.replace(r#""weight":"70""#, r#""weight":"71""#);
+    assert_ne!(changed, text);
+    dir.write("mal.json", changed);
+    let message = dir.fails(4, &other);
+    assert!(
+        message.contains("composite") && message.contains("resumen"),
+        "{message}"
+    );
+    let without = text.replacen(&format!(r#"],"sha256":"{written}""#), "]", 1);
+    dir.write("mal.json", without);
+    dir.fails(4, &other);
+    assert!(!dir.path("o.zka").exists());
+    dir.ok(&["--project", "o.zka", "profile", "import", "m.json"]);
+}

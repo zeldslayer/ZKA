@@ -19,7 +19,7 @@ use crate::profile::{
     Configuration, CorpusProfile, Observations as Observed, Origins, Part, PartitionCount, Stored,
 };
 use crate::statistics::{Dictionary, Family, Key, Pattern, Tally};
-use crate::store::{content_digest, external_digest, unicode, valid_name};
+use crate::store::{composite_digest, content_digest, external_digest, unicode, valid_name};
 
 const FORMAT: &str = "ZKA-EXCHANGE";
 const VERSION: u32 = 1;
@@ -56,6 +56,7 @@ struct Composition {
     rules_may_differ: bool,
     #[serde(deserialize_with = "objects")]
     components: Vec<Weighted>,
+    sha256: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -613,7 +614,10 @@ pub(super) fn write(document: &Document, out: impl Write) -> io::Result<()> {
         unicode: unicode(),
         fingerprint_scheme: SCHEME.into(),
         corpora: document.corpora.iter().map(corpus).collect::<Vec<_>>(),
-        composite: document.composite.as_ref().map(composition),
+        composite: document
+            .composite
+            .as_ref()
+            .map(|composed| composition(composed, &document.corpora)),
         external: document.external.as_ref().map(external),
     };
     let mut out = io::BufWriter::new(out);
@@ -663,7 +667,23 @@ fn external(outside: &Outside) -> External<WrittenTables<'_>> {
     }
 }
 
-fn composition(composed: &Composed) -> Composition {
+/// El resumen de un compuesto sobre los de los corpus que lleva el archivo,
+/// que van en el orden de sus componentes.
+fn composite_sha256(
+    mixed: bool,
+    differs: bool,
+    components: &[(Reference, Option<f64>)],
+    corpora: &[Exchanged],
+) -> String {
+    let weighted = components.iter().zip(corpora);
+    let weighted = weighted.map(|((_, weight), corpus)| {
+        let digest = content_digest(&corpus.component.profile, &corpus.program);
+        (digest, weight.map(f64::to_bits))
+    });
+    hex(&composite_digest(mixed, differs, weighted.collect()))
+}
+
+fn composition(composed: &Composed, corpora: &[Exchanged]) -> Composition {
     let component = |(reference, weight): &(Reference, Option<f64>)| Weighted {
         corpus: reference.corpus.clone(),
         version: reference.version,
@@ -676,6 +696,12 @@ fn composition(composed: &Composed) -> Composition {
         mode: if composed.mixed { MIX } else { SUM }.into(),
         rules_may_differ: composed.differs,
         components: composed.components.iter().map(component).collect(),
+        sha256: composite_sha256(
+            composed.mixed,
+            composed.differs,
+            &composed.components,
+            corpora,
+        ),
     }
 }
 
@@ -1054,6 +1080,12 @@ fn restore_composite(found: Composition, corpora: &[Exchanged]) -> Result<Compos
         return Err(wrong(why(
             "las reglas de los corpus no son las declaradas",
             "the rules of the corpora are not the declared ones",
+        )));
+    }
+    if composite_sha256(mixed, found.rules_may_differ, &components, corpora) != found.sha256 {
+        return Err(wrong(why(
+            "el contenido no coincide con su resumen",
+            "the content does not match its digest",
         )));
     }
     Ok(Composed {

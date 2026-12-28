@@ -316,7 +316,17 @@ pub(super) fn load(connection: &Connection, id: i64) -> Result<Composite, StoreE
 /// SHA-256 de la forma canónica descrita en `docs/U5.md`. No entran nombres ni
 /// números de versión: los componentes van por el resumen de su contenido.
 fn digest(mixed: bool, differs: bool, entries: &[Entry]) -> [u8; 32] {
-    let mut sorted: Vec<_> = entries.iter().map(|e| (e.digest, e.weight)).collect();
+    let components = entries.iter().map(|e| (e.digest, e.weight));
+    canonical_digest(mixed, differs, components.collect())
+}
+
+/// La forma canónica de `U5.md`: de cada componente, el resumen de su versión
+/// de corpus y los bits de su peso.
+pub(crate) fn canonical_digest(
+    mixed: bool,
+    differs: bool,
+    mut sorted: Vec<([u8; 32], Option<u64>)>,
+) -> [u8; 32] {
     sorted.sort_unstable();
     let mut out = Canonical(Sha256::new());
     out.text(CANONICAL_FORM);

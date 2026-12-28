@@ -165,7 +165,7 @@ fn an_external_part_that_does_not_hold_is_refused() {
         (
             "con corpus",
             r#""composite":null"#,
-            r#""composite":{"name":"a","version":1,"mode":"sum","rules_may_differ":false,"components":[]}"#,
+            r#""composite":{"name":"a","version":1,"mode":"sum","rules_may_differ":false,"components":[],"sha256":""}"#,
             "external",
         ),
     ] {
