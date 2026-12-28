@@ -1,23 +1,28 @@
 //! La forma del JSON: sus campos, en el orden en que se escriben.
 
-use std::io::{self, Write};
+use std::collections::BTreeMap;
+use std::io::{self, BufReader, Read, Write};
 
+use serde::de::{self, Deserializer};
 use serde::ser::{SerializeSeq, Serializer};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use super::{Document, Exchanged};
-use crate::corpus::Action;
-use crate::identity::SCHEME;
+use super::{Document, ExchangeError, Exchanged, ReadLimits};
+use crate::composite::{Component, Reference};
+use crate::corpus::{Action, Profile};
+use crate::identity::{Fingerprint, SCHEME};
 use crate::import::Encoding;
-use crate::profile::CorpusProfile;
-use crate::statistics::{Family, Key};
+use crate::profile::{
+    Configuration, CorpusProfile, Observations as Observed, Origins, Part, PartitionCount, Stored,
+};
+use crate::statistics::{Dictionary, Family, Key, Tally};
 use crate::store::{content_digest, unicode};
 
 const FORMAT: &str = "ZKA-EXCHANGE";
 const VERSION: u32 = 1;
 
 /// `C` son los corpus.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct File<C> {
     format: String,
     version: u32,
@@ -30,7 +35,7 @@ struct File<C> {
 
 /// `F` son las huellas y `P` las particiones, que al escribir se producen según
 /// se escriben.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Corpus<F, P> {
     name: String,
     version: u32,
@@ -48,13 +53,13 @@ struct Corpus<F, P> {
     sha256: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Rule {
     grapheme: String,
     action: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Documents {
     total: Count,
     unique: Count,
@@ -64,7 +69,7 @@ struct Documents {
     empty_lines: Count,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Observations {
     encodings: Vec<Encoded>,
     byte_order_marks: Count,
@@ -75,31 +80,31 @@ struct Observations {
     invisible: Vec<Invisible>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Encoded {
     encoding: String,
     documents: Count,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Invisible {
     character: String,
     occurrences: Count,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Print {
     sha256: String,
     copies: Count,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Totals {
     graphemes: Count,
     windows: Vec<Count>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Partition {
     index: u32,
     documents: Count,
@@ -108,7 +113,7 @@ struct Partition {
     families: Vec<Block>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Block {
     windows: Count,
     patterns: Patterns,
@@ -121,6 +126,13 @@ struct Count(u64);
 impl Serialize for Count {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Count {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.parse().map(Self).map_err(de::Error::custom)
     }
 }
 
@@ -137,6 +149,84 @@ impl Serialize for Patterns {
             ids: &key[..length],
             count: Count(*count),
         }))
+    }
+}
+
+impl<'de> Deserialize<'de> for Patterns {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_seq(ReadPatterns)
+    }
+}
+
+struct ReadPatterns;
+
+impl<'de> de::Visitor<'de> for ReadPatterns {
+    type Value = Patterns;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("una lista de patrones")
+    }
+
+    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Patterns, A::Error> {
+        let mut patterns = Patterns {
+            length: 0,
+            entries: Vec::new(),
+        };
+        while let Some(ReadEntry { key, length, count }) = seq.next_element()? {
+            patterns.length = length;
+            patterns.entries.push((key, count));
+        }
+        Ok(patterns)
+    }
+}
+
+/// Un patrón leído: de uno a tres identificadores y, al final, el conteo.
+struct ReadEntry {
+    key: Key,
+    length: usize,
+    count: u64,
+}
+
+impl<'de> Deserialize<'de> for ReadEntry {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_seq(ReadOneEntry)
+    }
+}
+
+/// Un elemento de un patrón: un identificador o el conteo.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Item {
+    Id(u32),
+    Count(Count),
+}
+
+struct ReadOneEntry;
+
+impl<'de> de::Visitor<'de> for ReadOneEntry {
+    type Value = ReadEntry;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("identificadores y un conteo")
+    }
+
+    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<ReadEntry, A::Error> {
+        let wrong = || de::Error::custom("un patrón son de 1 a 3 identificadores y un conteo");
+        let (mut key, mut length) = ([0; 3], 0);
+        loop {
+            match seq.next_element::<Item>()?.ok_or_else(wrong)? {
+                Item::Id(id) => {
+                    *key.get_mut(length).ok_or_else(wrong)? = id;
+                    length += 1;
+                }
+                Item::Count(Count(count)) => {
+                    if length == 0 || seq.next_element::<de::IgnoredAny>()?.is_some() {
+                        return Err(wrong());
+                    }
+                    return Ok(ReadEntry { key, length, count });
+                }
+            }
+        }
     }
 }
 
@@ -323,4 +413,165 @@ fn encoding_name(encoding: Encoding) -> &'static str {
         Encoding::Utf16Be => "utf-16be",
         Encoding::Windows1252 => "windows-1252",
     }
+}
+
+type ReadFile = File<Vec<Corpus<Vec<Print>, Vec<Partition>>>>;
+
+pub(super) fn read(source: impl Read, _limits: &ReadLimits) -> Result<Document, ExchangeError> {
+    let file: ReadFile = serde_json::from_reader(BufReader::new(source)).map_err(syntax)?;
+    let corpora = file.corpora.into_iter().enumerate();
+    let corpora = corpora.map(|(at, corpus)| restore(corpus, &format!("corpora[{at}]")));
+    Ok(Document {
+        corpora: corpora.collect::<Result<_, _>>()?,
+    })
+}
+
+fn syntax(error: serde_json::Error) -> ExchangeError {
+    if error.is_io() {
+        return ExchangeError::Io(error.into());
+    }
+    ExchangeError::Syntax {
+        line: error.line(),
+        column: error.column(),
+        reason: error.to_string(),
+    }
+}
+
+fn invalid(place: &str, reason: impl Into<String>) -> ExchangeError {
+    ExchangeError::Invalid {
+        place: place.into(),
+        reason: reason.into(),
+    }
+}
+
+/// El corpus que describe el JSON.
+fn restore(
+    corpus: Corpus<Vec<Print>, Vec<Partition>>,
+    place: &str,
+) -> Result<Exchanged, ExchangeError> {
+    let mut rules = Vec::new();
+    for rule in &corpus.rules {
+        let action = [Action::Preserve, Action::Remove, Action::Boundary]
+            .into_iter()
+            .find(|action| action_name(*action) == rule.action)
+            .ok_or_else(|| invalid(place, "acción desconocida"))?;
+        rules.push((rule.grapheme.as_str(), action));
+    }
+    let processing = Profile::new(rules).map_err(|error| invalid(place, error.to_string()))?;
+    let families = corpus.families.iter();
+    let families: Vec<Family> = families
+        .map(|name| parse_family(name).ok_or_else(|| invalid(place, "familia no válida")))
+        .collect::<Result<_, _>>()?;
+    let mut parts = BTreeMap::new();
+    for partition in corpus.partitions {
+        let tables = partition.families.into_iter();
+        let tables = tables.map(|block| (block.windows.0, block.patterns.entries));
+        let tally = Tally::restore(partition.graphemes.0, tables.collect())
+            .ok_or_else(|| invalid(place, "un total no es la suma de sus conteos"))?;
+        let part = Part {
+            documents: partition.documents.0,
+            unique_documents: partition.unique.0,
+            tally,
+        };
+        parts.insert(partition.index, part);
+    }
+    let mut manifest = BTreeMap::new();
+    for print in corpus.fingerprints.into_iter().flatten() {
+        let fingerprint =
+            parse_fingerprint(&print.sha256).ok_or_else(|| invalid(place, "huella no válida"))?;
+        manifest.insert(fingerprint, print.copies.0);
+    }
+    let seen = corpus.observations;
+    let mut encodings = BTreeMap::new();
+    for encoded in seen.encodings {
+        let encoding = parse_encoding(&encoded.encoding)
+            .ok_or_else(|| invalid(place, "codificación desconocida"))?;
+        encodings.insert(encoding, encoded.documents.0);
+    }
+    let mut invisible = BTreeMap::new();
+    for found in seen.invisible {
+        let character = parse_character(&found.character)
+            .ok_or_else(|| invalid(place, "carácter no válido"))?;
+        invisible.insert(character, found.occurrences.0);
+    }
+    let documents = corpus.documents;
+    let stored = Stored {
+        configuration: Configuration {
+            processing,
+            families,
+        },
+        partition_count: PartitionCount::new(corpus.partition_count)
+            .ok_or_else(|| invalid(place, "número de particiones fuera de rango"))?,
+        dictionary: Dictionary::restore(corpus.graphemes)
+            .ok_or_else(|| invalid(place, "el diccionario no está en orden"))?,
+        parts,
+        documents: documents.total.0,
+        manifest,
+        observations: Observed {
+            encodings,
+            byte_order_marks: seen.byte_order_marks.0,
+            line_endings_changed: seen.line_endings_changed.0,
+            composition_changed: seen.composition_changed.0,
+            repaired_documents: seen.repaired_documents.0,
+            replacements: seen.replacements.0,
+            invisible,
+        },
+        origins: Origins {
+            files: documents.files.0,
+            lines: documents.lines.0,
+            texts: documents.texts.0,
+            empty_lines: documents.empty_lines.0,
+        },
+    };
+    let profile = CorpusProfile::restore(stored).map_err(|reason| invalid(place, reason))?;
+    Ok(Exchanged {
+        component: Component {
+            reference: Reference {
+                corpus: corpus.name,
+                version: corpus.version,
+            },
+            profile,
+        },
+        program: corpus.program,
+    })
+}
+
+fn parse_family(name: &str) -> Option<Family> {
+    match name {
+        "n1" => Some(Family::Unigrams),
+        "n2" => Some(Family::Bigrams),
+        "n3" => Some(Family::Trigrams),
+        _ => {
+            let between = name.strip_prefix('s')?.parse().ok()?;
+            Some(Family::Skipgrams(between))
+        }
+    }
+}
+
+fn parse_encoding(name: &str) -> Option<Encoding> {
+    let all = [
+        Encoding::Utf8,
+        Encoding::Utf16Le,
+        Encoding::Utf16Be,
+        Encoding::Windows1252,
+    ];
+    all.into_iter().find(|found| encoding_name(*found) == name)
+}
+
+/// `U+` y el punto de código.
+fn parse_character(text: &str) -> Option<char> {
+    let code = u32::from_str_radix(text.strip_prefix("U+")?, 16).ok()?;
+    char::from_u32(code)
+}
+
+/// 64 cifras hexadecimales.
+fn parse_fingerprint(text: &str) -> Option<Fingerprint> {
+    let mut bytes = [0; 32];
+    if text.len() != 2 * bytes.len() {
+        return None;
+    }
+    for (at, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(text.get(2 * at..2 * at + 2)?, 16).ok()?;
+    }
+    Some(Fingerprint::from_bytes(bytes))
 }

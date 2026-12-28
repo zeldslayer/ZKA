@@ -2,8 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use zka_core::exchange::Document;
-use zka_core::import::Limits;
+use zka_core::corpus::{Action, Profile};
+use zka_core::exchange::{Document, ReadLimits};
+use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
 use zka_core::store::{Selection, Store};
@@ -93,4 +94,73 @@ fn a_corpus_is_written_as_in_the_contract() {
         .export(Selection::Corpus("es", 1), false)
         .unwrap();
     assert_eq!(written(&document), BANANA);
+}
+
+fn options() -> Options {
+    Options {
+        encoding: EncodingChoice::Automatic,
+        invalid: InvalidPolicy::Replace,
+        max_text_bytes: 1000,
+    }
+}
+
+/// Con de todo: reglas de las tres clases y una de grafema largo, líneas
+/// repetidas y vacías, invisibles, sustituciones, skipgrams de dos tamaños, K
+/// propio y particiones vacías.
+fn varied() -> CorpusProfile {
+    let rules = [
+        ("q\u{303}", Action::Remove),
+        (" ", Action::Boundary),
+        ("z", Action::Preserve),
+    ];
+    let configuration = Configuration {
+        processing: Profile::new(rules).unwrap(),
+        families: [1, 3]
+            .map(|between| Family::Skipgrams(between.try_into().unwrap()))
+            .into_iter()
+            .chain([Family::Unigrams, Family::Bigrams])
+            .collect(),
+    };
+    let limits = Limits {
+        max_grapheme_bytes: 64,
+        max_entries: 1000,
+    };
+    let partitions = PartitionCount::new(7).unwrap();
+    let source = b"\xef\xbb\xbfe\xcc\x81 za\r\n\n\"\\\t q\xcc\x83a\n\xff\xc2\xa0b\ne\xcc\x81 za\n";
+    ProfileBuilder::new(configuration, partitions, limits)
+        .add_lines(&source[..], options())
+        .unwrap()
+        .add_text(&["ab", "ab\u{200b}"])
+        .unwrap()
+        .finish()
+}
+
+fn read(text: &str) -> Document {
+    Document::read(text.as_bytes(), &ReadLimits::default()).unwrap()
+}
+
+#[test]
+fn what_is_read_is_what_was_exported() {
+    let mut project = Project::new("vuelta");
+    let empty = builder().finish();
+    for (name, profile) in [("v", varied()), ("vacío", empty)] {
+        project.store().publish(name, &profile).unwrap();
+        for fingerprints in [false, true] {
+            let selection = Selection::Corpus(name, 1);
+            let document = project.store().export(selection, fingerprints).unwrap();
+            let text = written(&document);
+            assert_eq!(read(&text), document, "{text}");
+            assert_eq!(written(&read(&text)), text);
+            let again = project.store().export(selection, fingerprints).unwrap();
+            assert_eq!(written(&again), text);
+            let found = document.corpora().next().unwrap();
+            let expected = if fingerprints {
+                profile.clone()
+            } else {
+                profile.without_fingerprints()
+            };
+            assert_eq!(found.profile, expected);
+            assert_eq!(found.profile.folds(3), expected.folds(3));
+        }
+    }
 }

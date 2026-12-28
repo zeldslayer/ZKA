@@ -2,7 +2,8 @@
 //! `ZKA-EXCHANGE`, un JSON que no lleva textos, rutas ni fechas. Su contrato
 //! está en `docs/U7.md`.
 
-use std::io::{self, Write};
+use std::fmt;
+use std::io::{self, Read, Write};
 
 use crate::composite::Component;
 
@@ -17,6 +18,65 @@ pub struct Document {
     pub(crate) corpora: Vec<Exchanged>,
 }
 
+/// Lo que se admite al leer: un archivo ajeno no decide cuánta memoria se usa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadLimits {
+    /// Bytes del JSON.
+    pub max_bytes: u64,
+    /// Patrones guardados, sumando particiones, familias y corpus, y grafemas
+    /// de los diccionarios.
+    pub max_patterns: usize,
+}
+
+impl Default for ReadLimits {
+    fn default() -> Self {
+        Self {
+            max_bytes: 2 << 30,
+            max_patterns: 20_000_000,
+        }
+    }
+}
+
+/// Por qué no se leyó un intercambio. No hay resultado parcial.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ExchangeError {
+    /// No es el JSON del contrato: sintaxis, campos o tipos.
+    Syntax {
+        /// Línea, desde 1.
+        line: usize,
+        /// Columna en bytes, desde 1.
+        column: usize,
+        /// Qué no cuadra.
+        reason: String,
+    },
+    /// El JSON tiene su forma, pero lo que dice no se sostiene.
+    Invalid {
+        /// Dónde, como `corpora[0].partitions[22]`.
+        place: String,
+        /// Qué no cuadra.
+        reason: String,
+    },
+    /// Falló la lectura.
+    Io(io::Error),
+}
+
+impl fmt::Display for ExchangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Syntax {
+                line,
+                column,
+                reason,
+            } => write!(f, "línea {line}, columna {column}: {reason}"),
+            Self::Invalid { place, reason } => write!(f, "{place}: {reason}"),
+            Self::Io(error) => write!(f, "no se pudo leer: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for ExchangeError {}
+
 /// Un corpus y la versión del programa que lo publicó.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Exchanged {
@@ -28,5 +88,16 @@ impl Document {
     /// Escribe el intercambio por partes, sin formar antes el texto entero.
     pub fn write(&self, out: impl Write) -> io::Result<()> {
         wire::write(self, out)
+    }
+
+    /// Lee un intercambio y comprueba todo lo que dice.
+    pub fn read(source: impl Read, limits: &ReadLimits) -> Result<Self, ExchangeError> {
+        wire::read(source, limits)
+    }
+
+    /// Los corpus, por nombre y versión, con las referencias del proyecto de
+    /// origen.
+    pub fn corpora(&self) -> impl ExactSizeIterator<Item = &Component> {
+        self.corpora.iter().map(|exchanged| &exchanged.component)
     }
 }
