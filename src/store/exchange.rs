@@ -288,3 +288,49 @@ fn exchanged(
         program,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    //! Lo que no se puede provocar desde fuera: otra versión del programa.
+    use super::*;
+    use crate::import::Limits;
+    use crate::profile::{Configuration, PartitionCount, ProfileBuilder};
+
+    #[test]
+    fn content_published_by_another_program_version_is_reused_and_keeps_it() {
+        let limits = Limits {
+            max_grapheme_bytes: 64,
+            max_entries: 100,
+        };
+        let builder =
+            ProfileBuilder::new(Configuration::default(), PartitionCount::default(), limits);
+        let profile = builder.add_text(&["banana"]).unwrap().finish();
+        let document = |program: &str| Document {
+            corpora: vec![Exchanged {
+                component: Component {
+                    reference: Reference {
+                        corpus: "a".into(),
+                        version: 1,
+                    },
+                    profile: profile.clone(),
+                },
+                program: program.into(),
+            }],
+            composite: None,
+        };
+        let file = format!("zka-intercambio-{}.zka", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let _ = std::fs::remove_file(&path);
+        let mut store = Store::create(&path).unwrap();
+        let arrival = Arrival::default();
+        store.import(&document("0.0.0-otra"), &arrival).unwrap();
+        let again = store.import(&document("9.9.9"), &arrival).unwrap();
+        assert!(again.corpora[0].reused);
+        // La procedencia es la de quien lo publicó primero.
+        let kept = store.export(Selection::Corpus("a", 1), true).unwrap();
+        assert_eq!(kept, document("0.0.0-otra"));
+        // Windows no borra un archivo abierto.
+        drop(store);
+        std::fs::remove_file(path).unwrap();
+    }
+}
