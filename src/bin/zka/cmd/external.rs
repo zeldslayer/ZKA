@@ -142,7 +142,7 @@ pub fn import(
     confirm(&shown, lang);
     if let Some(header) = header {
         let what = lang.pick("encabezado", "header");
-        let fields: Vec<String> = header.iter().map(|field| table::visible(field)).collect();
+        let fields: Vec<String> = header.iter().map(|field| table::cited(field)).collect();
         note(&format!("{what}: {}", fields.join(" | ")));
     }
     let warning = lang.pick("aviso", "warning");

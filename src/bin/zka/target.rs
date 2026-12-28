@@ -18,6 +18,7 @@ pub fn check_new_name(name: &str, lang: Lang) -> Result<(), Failure> {
         "name that would read as a target (it cannot end in @ and digits, \
          or start with compose:, corpus: or external:)",
     );
+    let name = crate::table::cited(name);
     Err(Failure::usage(format!("{what}: {name}")))
 }
 

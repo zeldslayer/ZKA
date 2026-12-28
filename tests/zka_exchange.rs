@@ -207,17 +207,17 @@ fn the_limit_of_patterns_of_an_import_can_be_changed() {
     dir.ok(&["profile", "export", "es", "es.json"]);
     let import =
         |limit: &'static str| other(&["profile", "import", "es.json", "--max-patterns", limit]);
-    // Tres patrones por familia, cuatro familias, y tres grafemas: 15.
-    let message = dir.fails(4, &import("14"));
+    // Los 12 patrones, los 3 grafemas y los demás elementos de lista: 32.
+    let message = dir.fails(4, &import("31"));
     assert!(
-        message.contains("14") && message.contains("--max-patterns"),
+        message.contains("31") && message.contains("--max-patterns"),
         "{message}"
     );
     assert!(!dir.path("otro.zka").exists());
-    let english = dir.fails(4, &[&["--lang", "en"][..], &import("14")].concat());
+    let english = dir.fails(4, &[&["--lang", "en"][..], &import("31")].concat());
     assert!(english.contains("--max-patterns"), "{english}");
     dir.fails(2, &import("muchos"));
-    dir.ok(&import("15"));
+    dir.ok(&import("32"));
     for lang in ["es", "en"] {
         let help = dir.ok(&["--lang", lang, "--help"]);
         assert!(

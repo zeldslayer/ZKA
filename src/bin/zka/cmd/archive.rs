@@ -2,7 +2,7 @@
 //! ZIP (Q21).
 
 use std::fs::File;
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use zip::result::ZipError;
@@ -19,6 +19,9 @@ use crate::{confirm, note};
 
 /// La única entrada que se restaura.
 const PROJECT: &str = "project.zka";
+
+/// Los primeros bytes de toda base de SQLite.
+const SQLITE_HEADER: &[u8] = b"SQLite format 3\0";
 
 /// Bytes descomprimidos que se admiten: el ZIP puede declarar otra cosa.
 const LARGEST_PROJECT: u64 = 16 << 30;
@@ -147,7 +150,19 @@ fn unpack(source: &Path, destination: &Path, lang: Lang) -> Result<(), Failure> 
     };
     let file = File::open(source).map_err(|error| Failure::read(source, error))?;
     let mut archive = ZipArchive::new(file).map_err(broken)?;
-    let entry = archive.by_name(PROJECT).map_err(|error| match error {
+    // La biblioteca se queda con una sola de las entradas de cada nombre.
+    if archive.has_duplicate_names() {
+        let start = archive.central_directory_start();
+        let found = entries_named(source, start, PROJECT.as_bytes())
+            .map_err(|error| Failure::read(source, error))?;
+        if found > 1 {
+            return Err(wrong(
+                "tiene más de un project.zka",
+                "it has more than one project.zka",
+            ));
+        }
+    }
+    let mut entry = archive.by_name(PROJECT).map_err(|error| match error {
         ZipError::FileNotFound => absent(),
         other => broken(other),
     })?;
@@ -159,16 +174,46 @@ fn unpack(source: &Path, destination: &Path, lang: Lang) -> Result<(), Failure> 
         let path = destination.display();
         Failure::new(SYSTEM, format!("{what} {path}: {error}"))
     };
+    let unreadable = || wrong("no es un ZIP que se pueda leer", "it is not a readable ZIP");
+    // Lo que no empieza como una base de SQLite no se descomprime.
+    let mut head = Vec::new();
+    let header = SQLITE_HEADER.len() as u64;
+    let found = (&mut entry).take(header).read_to_end(&mut head);
+    found.map_err(|_| unreadable())?;
+    if head != SQLITE_HEADER {
+        return Err(Failure::Project {
+            path: source.to_owned(),
+            error: StoreError::NotAStore,
+        });
+    }
     let mut out = File::create(destination).map_err(system)?;
-    copy_at_most(entry, &mut out, LARGEST_PROJECT).map_err(|error| match error {
-        Extraction::Read => wrong("no es un ZIP que se pueda leer", "it is not a readable ZIP"),
-        Extraction::TooLarge => wrong(
-            "project.zka es demasiado grande",
-            "project.zka is too large",
-        ),
-        Extraction::Write(error) => system(error),
+    copy_at_most(head.as_slice().chain(entry), &mut out, LARGEST_PROJECT).map_err(|error| {
+        match error {
+            Extraction::Read => unreadable(),
+            Extraction::TooLarge => wrong(
+                "project.zka es demasiado grande",
+                "project.zka is too large",
+            ),
+            Extraction::Write(error) => system(error),
+        }
     })?;
     out.sync_all().map_err(system)
+}
+
+/// Cuántas entradas del directorio central, que empieza en `start`, tienen ese
+/// nombre.
+fn entries_named(source: &Path, start: u64, wanted: &[u8]) -> io::Result<usize> {
+    let mut file = BufReader::new(File::open(source)?);
+    file.seek(SeekFrom::Start(start))?;
+    let (mut found, mut header) = (0, [0; 46]);
+    while file.read_exact(&mut header).is_ok() && header.starts_with(b"PK\x01\x02") {
+        let length = |at: usize| u16::from_le_bytes([header[at], header[at + 1]]);
+        let mut name = vec![0; length(28).into()];
+        file.read_exact(&mut name)?;
+        found += usize::from(name == wanted);
+        file.seek_relative(i64::from(length(30)) + i64::from(length(32)))?;
+    }
+    Ok(found)
 }
 
 enum Extraction {

@@ -351,3 +351,145 @@ fn counts_and_percentages_are_compared_exactly() {
     let exact = dir.run(&["stats", "compare", "external:a", "external:fino"]);
     assert!(!stderr(&exact).contains("aproximada"), "{}", stderr(&exact));
 }
+
+#[test]
+fn a_value_cited_in_an_error_is_cut_to_80_characters() {
+    let dir = Dir::new("valores largos");
+    let long = "z".repeat(5000);
+    let brief = |message: String| {
+        assert!(message.contains(&"z".repeat(20)), "{message}");
+        assert!(!message.contains(&"z".repeat(81)), "{message}");
+        assert!(message.contains('…'), "{message}");
+    };
+    for content in [
+        format!("a,1\nb,{long}\n"),
+        format!("family,pattern,count\n{long},a,1\n"),
+    ] {
+        brief(refused(&dir, 4, &content, &["--values", "counts"]));
+    }
+    dir.ok(&["corpus", "text", "es", "banana"]);
+    dir.ok(&["profile", "export", "es", "es.json"]);
+    let exported = std::fs::read_to_string(dir.path("es.json")).unwrap();
+    for (from, to) in [
+        (
+            r#""format":"ZKA-EXCHANGE""#,
+            format!(r#""format":"{long}""#),
+        ),
+        (r#""unicode":"#, format!(r#""{long}":"#)),
+        (
+            r#""partition_count":256"#,
+            format!(r#""partition_count":"{long}""#),
+        ),
+        (
+            r#""rules":[]"#,
+            format!(r#""rules":[{{"grapheme":"{long}","action":"remove"}}]"#),
+        ),
+    ] {
+        assert!(exported.contains(from), "{from}");
+        dir.write("mal.json", exported.replacen(from, &to, 1));
+        brief(dir.fails(4, &["profile", "import", "mal.json"]));
+    }
+    // Lo que se dice por encabezado también se recorta.
+    dir.write("h.csv", format!("{long},veces\na,1\n"));
+    let output = dir.run(&["stats", "import", "h", "h.csv", "--values", "counts"]);
+    brief(stderr(&output));
+}
+
+#[test]
+fn every_list_of_an_exchange_file_counts_for_the_limit() {
+    let dir = Dir::new("listas");
+    dir.ok(&["corpus", "text", "es", "banana"]);
+    dir.ok(&["profile", "export", "es", "es.json"]);
+    // 1 corpus, 4 familias, 1 codificación, 4 totales de ventanas, 3 grafemas,
+    // 1 partición con 4 bloques, 12 patrones y 2 tramos vacíos.
+    let import = |limit: &'static str| {
+        let arguments = ["--project", "otro.zka", "profile", "import", "es.json"];
+        [&arguments[..], &["--max-patterns", limit]].concat()
+    };
+    let message = dir.fails(4, &import("31"));
+    assert!(message.contains("31"), "{message}");
+    dir.ok(&import("32"));
+    // Una lista larga de familias se corta antes de guardarla.
+    let exported = std::fs::read_to_string(dir.path("es.json")).unwrap();
+    let many = format!(r#""families":[{}"n1","#, r#""s1","#.repeat(1000));
+    dir.write("mal.json", exported.replace(r#""families":["n1","#, &many));
+    let message = dir.fails(
+        4,
+        &["profile", "import", "mal.json", "--max-patterns", "100"],
+    );
+    assert!(message.contains("--max-patterns"), "{message}");
+}
+
+/// Un ZIP sin comprimir con esas entradas.
+fn archive(dir: &Dir, name: &str, entries: &[(&str, &[u8])]) {
+    let file = std::fs::File::create(dir.path(name)).unwrap();
+    let mut zip = zip::ZipWriter::new(file);
+    let stored = zip::CompressionMethod::Stored;
+    let options = zip::write::SimpleFileOptions::default().compression_method(stored);
+    for (entry, content) in entries {
+        zip.start_file(*entry, options).unwrap();
+        std::io::Write::write_all(&mut zip, content).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+/// Cambia cada aparición de `from` por `to`, del mismo tamaño.
+fn patch(dir: &Dir, name: &str, from: &[u8], to: &[u8]) {
+    let mut bytes = std::fs::read(dir.path(name)).unwrap();
+    let mut changed = 0;
+    for at in 0..bytes.len() - from.len() {
+        if &bytes[at..at + from.len()] == from {
+            bytes[at..at + from.len()].copy_from_slice(to);
+            changed += 1;
+        }
+    }
+    assert!(changed > 0);
+    dir.write(name, bytes);
+}
+
+#[test]
+fn a_zip_with_two_projects_or_something_else_is_refused_early() {
+    let dir = Dir::new("zip hostil");
+    dir.ok(&["corpus", "text", "es", "banana"]);
+    dir.ok(&["project", "backup", "copia.zka"]);
+    let project = std::fs::read(dir.path("copia.zka")).unwrap();
+    let import = |file: &'static str, code| {
+        let arguments = ["--project", "n.zka", "project", "import", file];
+        let message = dir.fails(code, &arguments);
+        assert!(!dir.path("n.zka").exists());
+        message
+    };
+    let two = [("project.zka", &project[..]), ("project.zkb", &project)];
+    archive(&dir, "dos.zip", &two);
+    patch(&dir, "dos.zip", b"project.zkb", b"project.zka");
+    let message = import("dos.zip", 4);
+    assert!(message.contains("más de un project.zka"), "{message}");
+    // Otras entradas repetidas se ignoran, como las demás.
+    let others = [("x", &b"1"[..]), ("y", b"2"), ("project.zka", &project)];
+    archive(&dir, "otras.zip", &others);
+    patch(&dir, "otras.zip", b"PK\x03\x04", b"PK\x03\x04");
+    let mut bytes = std::fs::read(dir.path("otras.zip")).unwrap();
+    for at in 0..bytes.len() - 46 {
+        let name = if bytes[at..].starts_with(b"PK\x01\x02") {
+            at + 46
+        } else if bytes[at..].starts_with(b"PK\x03\x04") {
+            at + 30
+        } else {
+            continue;
+        };
+        if bytes[name] == b'y' {
+            bytes[name] = b'x';
+        }
+    }
+    dir.write("otras.zip", bytes);
+    dir.ok(&["--project", "o.zka", "project", "import", "otras.zip"]);
+
+    // Lo que no empieza como SQLite no se llega a descomprimir: la suma de la
+    // entrada, mala al final, no se alcanza.
+    let mut other = vec![b'a'; 100_000];
+    other.extend_from_slice(b"FIN");
+    archive(&dir, "ajeno.zip", &[("project.zka", &other)]);
+    patch(&dir, "ajeno.zip", b"FIN", b"fin");
+    let message = import("ajeno.zip", 5);
+    assert!(message.contains("no es un proyecto"), "{message}");
+}

@@ -602,14 +602,16 @@ fn reading_stops_at_its_limits() {
         Document::read(BANANA.as_bytes(), &limits)
     };
     let size = BANANA.len() as u64;
-    // Tres grafemas y tres patrones en cada una de las cuatro familias.
-    assert!(within(size, 15).is_ok());
-    let found = within(size - 1, 15);
+    // Todas las listas cuentan: 1 corpus, 4 familias, 1 codificación, 4 totales
+    // de ventanas, 3 grafemas, 1 partición con 4 bloques, 12 patrones y 2
+    // tramos vacíos.
+    assert!(within(size, 32).is_ok());
+    let found = within(size - 1, 32);
     assert!(
         matches!(found, Err(ExchangeError::TooLarge { max_bytes }) if max_bytes == size - 1),
         "{found:?}"
     );
-    for max_patterns in [14, 2, 0] {
+    for max_patterns in [31, 2, 0] {
         let found = within(size, max_patterns);
         assert!(
             matches!(found, Err(ExchangeError::TooManyPatterns { .. })),

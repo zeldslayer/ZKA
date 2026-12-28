@@ -49,8 +49,9 @@ pub(crate) struct Composed {
 pub struct ReadLimits {
     /// Bytes del JSON.
     pub max_bytes: u64,
-    /// Patrones guardados, sumando particiones, familias y corpus, y grafemas
-    /// de los diccionarios.
+    /// Patrones guardados, sumando particiones, familias y corpus, y elementos
+    /// de todas las demás listas: corpus, familias, reglas, grafemas, huellas,
+    /// particiones, componentes, tablas externas y sus filas…
     pub max_patterns: usize,
 }
 

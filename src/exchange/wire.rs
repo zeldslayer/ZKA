@@ -106,6 +106,7 @@ struct Corpus<F, P> {
     version: u32,
     program: String,
     partition_count: u32,
+    #[serde(deserialize_with = "counted")]
     families: Vec<String>,
     #[serde(deserialize_with = "objects")]
     rules: Vec<Rule>,
@@ -120,9 +121,10 @@ struct Corpus<F, P> {
     fingerprints: Option<F>,
     #[serde(deserialize_with = "object")]
     totals: Totals,
-    #[serde(deserialize_with = "counted_graphemes")]
+    #[serde(deserialize_with = "counted")]
     graphemes: Vec<String>,
     partitions: P,
+    #[serde(deserialize_with = "counted")]
     empty_partitions: Vec<(u32, u32)>,
     sha256: String,
 }
@@ -184,6 +186,7 @@ struct Print {
 #[serde(deny_unknown_fields)]
 struct Totals {
     graphemes: Count,
+    #[serde(deserialize_with = "counted")]
     windows: Vec<Count>,
 }
 
@@ -256,28 +259,40 @@ impl<R: Read> Read for Bounded<R> {
     }
 }
 
-/// Los grafemas de un diccionario, contados según se leen.
-fn counted_graphemes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
-    deserializer.deserialize_seq(ReadGraphemes)
+/// Una lista cuyos elementos se cuentan según se leen.
+struct Counted<T>(Vec<T>);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Counted<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_seq(ReadCounted(PhantomData))
+    }
 }
 
-struct ReadGraphemes;
+struct ReadCounted<T>(PhantomData<T>);
 
-impl<'de> de::Visitor<'de> for ReadGraphemes {
-    type Value = Vec<String>;
+impl<'de, T: Deserialize<'de>> de::Visitor<'de> for ReadCounted<T> {
+    type Value = Counted<T>;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("a list of graphemes")
+        f.write_str("a list")
     }
 
-    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<String>, A::Error> {
-        let mut graphemes = Vec::new();
-        while let Some(grapheme) = seq.next_element()? {
+    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Counted<T>, A::Error> {
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element()? {
             take_room()?;
-            graphemes.push(grapheme);
+            items.push(item);
         }
-        Ok(graphemes)
+        Ok(Counted(items))
     }
+}
+
+fn counted<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Counted::deserialize(deserializer).map(|found| found.0)
 }
 
 /// Detiene la lectura con ese motivo.
@@ -354,7 +369,7 @@ where
     D: Deserializer<'de>,
     T: Deserialize<'de>,
 {
-    let found = Vec::<Object<T>>::deserialize(deserializer)?;
+    let found: Vec<Object<T>> = counted(deserializer)?;
     Ok(found.into_iter().map(|found| found.0).collect())
 }
 
@@ -783,9 +798,9 @@ fn encoding_name(encoding: Encoding) -> &'static str {
     }
 }
 
-type ReadCorpus = Corpus<Vec<Object<Print>>, Vec<Object<Partition>>>;
-type ReadExternal = External<Vec<Object<Frequencies<ReadRows>>>>;
-type ReadFile = Object<File<Vec<Object<ReadCorpus>>, ReadExternal>>;
+type ReadCorpus = Corpus<Counted<Object<Print>>, Counted<Object<Partition>>>;
+type ReadExternal = External<Counted<Object<Frequencies<ReadRows>>>>;
+type ReadFile = Object<File<Counted<Object<ReadCorpus>>, ReadExternal>>;
 
 /// Las filas leídas de una tabla: patrón y valor.
 struct ReadRows(Vec<(Pattern, String)>);
@@ -860,7 +875,7 @@ pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, E
     let file: ReadFile = serde_json::from_reader(BufReader::new(source))
         .map_err(|error| REFUSAL.take().unwrap_or_else(|| syntax(error)))?;
     let file = file.0;
-    if file.external.is_some() && (file.composite.is_some() || !file.corpora.is_empty()) {
+    if file.external.is_some() && (file.composite.is_some() || !file.corpora.0.is_empty()) {
         return Err(invalid(
             "external",
             why(
@@ -869,7 +884,7 @@ pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, E
             ),
         ));
     }
-    if file.external.is_none() && file.composite.is_none() && file.corpora.len() != 1 {
+    if file.external.is_none() && file.composite.is_none() && file.corpora.0.len() != 1 {
         return Err(invalid(
             "corpora",
             why(
@@ -878,7 +893,7 @@ pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, E
             ),
         ));
     }
-    let corpora = file.corpora.into_iter().enumerate();
+    let corpora = file.corpora.0.into_iter().enumerate();
     let corpora = corpora.map(|(at, corpus)| restore(corpus.0, &format!("corpora[{at}]")));
     let corpora: Vec<Exchanged> = corpora.collect::<Result<_, _>>()?;
     let references = corpora.iter().map(|corpus| &corpus.component.reference);
@@ -910,7 +925,7 @@ fn restore_external(found: ReadExternal) -> Result<Outside, ExchangeError> {
             "the source is empty",
         )));
     }
-    let tables = found.tables.into_iter().enumerate();
+    let tables = found.tables.0.into_iter().enumerate();
     let tables =
         tables.map(|(at, table)| restore_table(table.0, &format!("external.tables[{at}]")));
     let tables: Vec<Table> = tables.collect::<Result<_, _>>()?;
@@ -1091,17 +1106,22 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
         .collect::<Result<_, _>>()?;
     ordered(families.iter(), &format!("{place}.families"))?;
     let listed = corpus.fingerprints.is_some();
-    let parts = restore_parts(corpus.partitions, &families, corpus.graphemes.len(), place)?;
+    let parts = restore_parts(
+        corpus.partitions.0,
+        &families,
+        corpus.graphemes.len(),
+        place,
+    )?;
     let manifest = match corpus.fingerprints {
         None => BTreeMap::new(),
         Some(prints) => {
-            if prints.is_empty() && corpus.documents.total.0 > 0 {
+            if prints.0.is_empty() && corpus.documents.total.0 > 0 {
                 return Err(wrong(why(
                     "la lista de huellas está vacía y hay documentos",
                     "the fingerprint list is empty and there are documents",
                 )));
             }
-            restore_manifest(prints, place)?
+            restore_manifest(prints.0, place)?
         }
     };
     let observations = restore_observations(corpus.observations, place)?;

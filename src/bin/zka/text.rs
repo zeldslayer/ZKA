@@ -48,7 +48,7 @@ impl Lang {
 
 /// `nombre@versión`, como se escribe en las órdenes.
 pub fn reference(reference: &Reference) -> String {
-    table::visible(&format!("{}@{}", reference.corpus, reference.version))
+    format!("{}@{}", table::cited(&reference.corpus), reference.version)
 }
 
 pub fn store_error(error: &StoreError, lang: Lang) -> String {
@@ -71,7 +71,7 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
                 "este programa no admite esa versión de",
                 "this program does not support that version of",
             );
-            format!("{text} {what}: {found:?}")
+            format!("{text} {what}: \"{}\"", table::cited(found))
         }
         StoreError::Outdated => fixed(
             "el proyecto es de una versión anterior y hay que migrarlo",
@@ -140,10 +140,16 @@ fn exchange_reason(reason: &Reason, lang: Lang) -> String {
         Reason::Rules(error) => rules_error(error, lang),
         Reason::Composite(error) => composite_error(error, lang),
         Reason::Table(error) => table_error(error, lang),
-        Reason::Json(text) => lang.pick(
-            format!("el lector de JSON dice «{text}»"),
-            format!("the JSON reader says \"{text}\""),
-        ),
+        Reason::Json(text) => {
+            // Lo que cita va delante de lo que esperaba, que es del programa.
+            let end = text.rfind(", expected").unwrap_or(text.len());
+            let (found, expected) = text.split_at(end);
+            let text = format!("{}{expected}", table::cited(found));
+            lang.pick(
+                format!("el lector de JSON dice «{text}»"),
+                format!("the JSON reader says \"{text}\""),
+            )
+        }
         _ => lang.pick("no se sostiene", "it does not hold").to_owned(),
     }
 }
@@ -160,7 +166,7 @@ pub fn rules_error(error: &ProfileError, lang: Lang) -> String {
             key,
         ),
     };
-    format!("{what}: \"{key}\"")
+    format!("{what}: \"{}\"", table::cited(key))
 }
 
 pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {
@@ -186,15 +192,21 @@ pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {
                 "este programa no admite ese valor de",
                 "this program does not support that value of",
             );
-            format!("{what} {field}: {found:?}")
+            format!("{what} {field}: \"{}\"", table::cited(found))
         }
         ExchangeError::TooLarge { max_bytes } => lang.pick(
             format!("el intercambio ocupa más de {max_bytes} bytes"),
             format!("the exchange file exceeds {max_bytes} bytes"),
         ),
         ExchangeError::TooManyPatterns { max_patterns } => lang.pick(
-            format!("el intercambio tiene más de {max_patterns} patrones (--max-patterns)"),
-            format!("the exchange file has more than {max_patterns} patterns (--max-patterns)"),
+            format!(
+                "el intercambio tiene más de {max_patterns} patrones y elementos de lista \
+                 (--max-patterns)"
+            ),
+            format!(
+                "the exchange file has more than {max_patterns} patterns and list items \
+                 (--max-patterns)"
+            ),
         ),
         ExchangeError::Io(error) => {
             let what = lang.pick("no se pudo leer", "could not read");
@@ -242,7 +254,7 @@ pub fn table_problem(problem: &Problem, lang: Lang) -> String {
                 "el encabezado no tiene la columna",
                 "the header lacks column",
             );
-            format!("{what} {}", table::visible(name))
+            format!("{what} {}", table::cited(name))
         }
         Problem::ValuesUnknown => fixed(
             "hay que indicar --values counts|percent: el encabezado no lo dice",
@@ -261,7 +273,7 @@ pub fn table_problem(problem: &Problem, lang: Lang) -> String {
         .replace('»', lang.pick("»", "\"")),
         Problem::NotANumber(text) => {
             let what = lang.pick("valor que no es un número", "value that is not a number");
-            format!("{what}: \"{}\"", table::visible(text))
+            format!("{what}: \"{}\"", table::cited(text))
         }
         Problem::BelowPrecision => fixed(
             "un valor con < no dice cuánto es: exporte en JSON (profile export), que es exacto",
@@ -289,7 +301,7 @@ pub fn table_problem(problem: &Problem, lang: Lang) -> String {
         ),
         Problem::UnknownFamily(name) => {
             let what = lang.pick("familia desconocida", "unknown family");
-            format!("{what}: {}", table::visible(name))
+            format!("{what}: {}", table::cited(name))
         }
         Problem::TotalWithPercentages => fixed(
             "--total solo vale para conteos",
@@ -342,7 +354,7 @@ fn name_taken(what: &str, name: &str, lang: Lang) -> String {
         "ya existe con otro contenido; para otra versión, --new-version",
         "already exists with other content; for another version, --new-version",
     );
-    format!("{what} {} {taken}", table::visible(name))
+    format!("{what} {} {taken}", table::cited(name))
 }
 
 pub fn import_error(error: &ImportError, lang: Lang) -> String {
