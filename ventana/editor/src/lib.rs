@@ -8,6 +8,7 @@ use zka_core::keyboard::{Keyboard, Slot, MAX_BYTES};
 use open::Saved;
 
 mod edit;
+mod export;
 mod files;
 mod open;
 mod problem;
@@ -16,6 +17,7 @@ mod view;
 mod words;
 
 pub use edit::Edit;
+pub use export::Export;
 pub use open::Origin;
 pub use problem::{Problem, ProblemKind};
 pub use repeats::{KeyRepeat, Place, Repeat};
@@ -109,6 +111,36 @@ impl Session {
             )));
         }
         self.write(path.clone(), path, overwrite)
+    }
+
+    /// El dibujo de una capa, para verlo o hacer con él un PNG.
+    pub fn svg(&self, layer: Option<&str>, fingers: bool) -> Result<String, Problem> {
+        let document = self.document.as_ref().ok_or_else(nothing_open)?;
+        export::drawn(&document.keyboard, layer, fingers)
+    }
+
+    /// Escribe en `path` lo que se pide y dice lo que se pierde.
+    pub fn export(
+        &self,
+        path: PathBuf,
+        export: Export,
+        overwrite: bool,
+    ) -> Result<Vec<Notice>, Problem> {
+        let document = self.document.as_ref().ok_or_else(nothing_open)?;
+        let own = document.file.as_ref().map(|file| &file.path);
+        if own
+            .into_iter()
+            .chain(document.source.as_ref())
+            .any(|own| files::same_file(own, &path))
+        {
+            return Err(Problem::refused(format!(
+                "el destino es el propio teclado: {}",
+                files::shown(&path)
+            )));
+        }
+        let (bytes, notices) = export::exported(&document.keyboard, export)?;
+        files::publish_file(&path, &bytes, overwrite, None)?;
+        Ok(notices)
     }
 
     fn write(&mut self, to: PathBuf, name: PathBuf, overwrite: bool) -> Result<(), Problem> {
