@@ -1,7 +1,5 @@
 //! `compose`: mezclas y sumas de corpus.
 
-use std::io::Write;
-
 use unicode_normalization::UnicodeNormalization;
 use zka_core::composite::{Component, Composite, Processing, Reference};
 use zka_core::representativeness::Thresholds;
@@ -11,6 +9,7 @@ use crate::cmd::corpus::{name_is_free, summary};
 use crate::fail::Failure;
 use crate::note;
 use crate::project::Project;
+use crate::table;
 use crate::target::Target;
 use crate::text::{self, Lang};
 
@@ -113,8 +112,7 @@ pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
         ["nombre", "versión", "modo", "componentes"],
         ["name", "version", "mode", "components"],
     );
-    let mut out = std::io::stdout().lock();
-    writeln!(out, "{}", header.join("  "))?;
+    let mut rows = vec![header.map(str::to_owned).to_vec()];
     for entry in entries {
         let mode = if entry.mixed {
             lang.pick("mezcla", "mix")
@@ -130,13 +128,14 @@ pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
             })
             .collect();
         let components = components.join(", ");
-        writeln!(
-            out,
-            "{}  {}  {mode}  {components}",
-            entry.name, entry.version
-        )?;
+        rows.push(vec![
+            entry.name,
+            entry.version.to_string(),
+            mode.to_owned(),
+            components,
+        ]);
     }
-    Ok(())
+    Ok(table::aligned(&mut std::io::stdout().lock(), &rows)?)
 }
 
 pub fn rename(project: &Project, name: &str, new: &str) -> Result<(), Failure> {
