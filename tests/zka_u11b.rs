@@ -335,3 +335,34 @@ fn a_chosen_key_is_named_as_in_the_other_orders() {
     );
     assert_english(&english);
 }
+
+#[test]
+fn a_share_below_one_hundred_is_never_written_as_one_hundred() {
+    let dir = with("iso", "redondeo");
+    // 3000 de 3001 es el 99,967 %; `§` es 1 de 3001, el 0,033 %.
+    dir.ok(&["corpus", "text", "c", &format!("{}§", "a".repeat(3000))]);
+    let row = |target: &str, decimals: &str, name: &str| {
+        let arguments = [
+            "keyboard",
+            "analyze",
+            "k.json",
+            target,
+            "--decimals",
+            decimals,
+        ];
+        let rows = cells(&dir.ok(&arguments));
+        let found = rows.iter().find(|row| row.starts_with(name));
+        found.unwrap_or_else(|| panic!("{name}: {rows:#?}")).clone()
+    };
+    for (decimals, high, low) in [("0", ">99 %", "<1 %"), ("1", ">99,9 %", "<0,1 %")] {
+        let typed = row("c", decimals, "Grafemas escritos");
+        assert_eq!(typed, format!("Grafemas escritos|3000 de 3001|{high}"));
+        assert!(row("c", decimals, "§|").contains(&format!("|{low}|")));
+    }
+    assert!(row("c", "2", "Grafemas escritos").ends_with("|99,97 %"));
+    // En una mezcla, lo mismo; y lo que está entero sigue siendo 100.
+    dir.ok(&["corpus", "text", "d", "aa"]);
+    dir.ok(&["compose", "mix", "m", "c=1", "d=1"]);
+    assert!(row("compose:m", "0", "Grafemas escritos").ends_with("|>99 %"));
+    assert!(row("d", "0", "Grafemas escritos").ends_with("|100 %"));
+}

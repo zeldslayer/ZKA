@@ -17,7 +17,7 @@ use crate::cmd::unicode;
 use crate::cmd::{keyboard, report};
 use crate::fail::{Failure, CONFLICT, INVALID, MISSING};
 use crate::note;
-use crate::number::{Format, Value};
+use crate::number::{self, Format, Value};
 use crate::output::{self, Destination};
 use crate::project::Project;
 use crate::source::{Data, Source};
@@ -105,6 +105,19 @@ impl Writer {
     fn percent(self, found: Option<Fraction>) -> String {
         let defined = found.is_some_and(|found| !found.whole.is_zero());
         let mut text = self.quotient(found, 1, 1).unwrap_or_default();
+        // Lo que no llega al total no se escribe como el total.
+        let short = found.is_some_and(|found| match (found.part, found.whole) {
+            (Amount::Count(part), Amount::Count(whole)) => part < whole,
+            (part, whole) => number::significant(part.value() / whole.value()) < 1.0,
+        });
+        if defined && short && text == self.format.percent(Value::Exact(1, 1)) {
+            // La mayor cantidad por debajo de 100 que se puede escribir.
+            let nines = "9".repeat(self.format.decimals);
+            text = match self.format.decimals {
+                0 => ">99".to_owned(),
+                _ => format!(">99{}{nines}", self.format.separator),
+            };
+        }
         if defined {
             text.push_str(self.pick(" %", "%"));
         }
