@@ -9,6 +9,7 @@
 //!   [`representativeness`], advertencias descriptivas.
 //! - U7: [`exchange`], intercambio de corpus y compuestos, y [`external`],
 //!   tablas de frecuencias ajenas.
+//! - U10: [`keyboard`], teclados: forma, dedos, letras, KLE y SVG.
 //!
 //! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
@@ -18,6 +19,7 @@ pub mod exchange;
 pub mod external;
 pub mod identity;
 pub mod import;
+pub mod keyboard;
 pub mod profile;
 pub mod representativeness;
 pub mod statistics;
