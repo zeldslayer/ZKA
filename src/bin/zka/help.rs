@@ -36,6 +36,7 @@ Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
            rename NOMBRE NUEVO | delete NOMBRE@VERSIÓN --yes | strip-fingerprints NOMBRE
   profile  show OBJETIVO | compare CORPUS CORPUS
   stats    show OBJETIVO | compare OBJETIVO OBJETIVO
+           export OBJETIVO ARCHIVO
   compose  mix NOMBRE CORPUS=PESO... | sum NOMBRE CORPUS... | list
            rename NOMBRE NUEVO | delete NOMBRE@VERSIÓN --yes
 
@@ -53,6 +54,9 @@ Mezcla:      --allow-different-rules
 Estadística: --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
              --sort share|difference|pattern  --ascending  --limit N (0: todo; 20, o todo con --plain)
              --offset N  --decimals 0..8  --decimal-separator comma|point  --plain
+Exportar:    --format csv|tsv|html (si no, la extensión)  --overwrite
+             --literal  --delimiter comma|semicolon  (CSV y TSV)
+             Las de estadística salvo --plain; sin --family, todas; sin --limit, todo (html: 100).
 ";
 
 pub const EN: &str = "\
@@ -63,6 +67,7 @@ Usage: zka [--project FILE] [--lang es|en] GROUP COMMAND ...
            rename NAME NEW | delete NAME@VERSION --yes | strip-fingerprints NAME
   profile  show TARGET | compare CORPUS CORPUS
   stats    show TARGET | compare TARGET TARGET
+           export TARGET FILE
   compose  mix NAME CORPUS=WEIGHT... | sum NAME CORPUS... | list
            rename NAME NEW | delete NAME@VERSION --yes
 
@@ -80,4 +85,7 @@ Mixing:      --allow-different-rules
 Statistics:  --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
              --sort share|difference|pattern  --ascending  --limit N (0: all; 20, or all with --plain)
              --offset N  --decimals 0..8  --decimal-separator comma|point  --plain
+Exporting:   --format csv|tsv|html (else the extension)  --overwrite
+             --literal  --delimiter comma|semicolon  (CSV and TSV)
+             Statistics options except --plain; no --family: all; no --limit: all (html: 100).
 ";

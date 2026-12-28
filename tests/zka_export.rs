@@ -310,3 +310,28 @@ fn the_project_is_never_overwritten_by_a_table() {
         project
     );
 }
+
+#[test]
+fn the_help_describes_stats_export_in_both_languages() {
+    let dir = Dir::new("ayuda de export");
+    for (lang, command) in [
+        ("es", "export OBJETIVO ARCHIVO"),
+        ("en", "export TARGET FILE"),
+    ] {
+        for help in [
+            dir.ok(&["--lang", lang]),
+            dir.ok(&["--lang", lang, "stats"]),
+        ] {
+            assert!(help.contains(command), "{help}");
+        }
+        let help = dir.ok(&["--lang", lang]);
+        for option in [
+            "--format csv|tsv|html",
+            "--literal",
+            "--delimiter comma|semicolon",
+            "--overwrite",
+        ] {
+            assert!(help.contains(option), "{option}: {help}");
+        }
+    }
+}
