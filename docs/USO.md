@@ -24,10 +24,10 @@ Para obtener las mismas cifras que aquí, ve a una carpeta vacía (`cd "ruta"`) 
 
 ```powershell
 New-Item -ItemType Directory -Force "mis textos\diario"
-Set-Content -Encoding utf8 -NoNewline "mis textos\diario\lunes.txt" "Hoy he probado el teclado nuevo. La mesa está más ordenada."
-Set-Content -Encoding utf8 -NoNewline "mis textos\diario\martes.txt" "Mañana practicaré otra vez, sin mirar las teclas."
-Set-Content -Encoding utf8 "mis textos\notas.txt" "comprar café", "llamar a Ana", "revisar el informe", "pagar la luz"
-Set-Content -Encoding utf8 -NoNewline "mis textos\cartas.txt" "Querida Marta: gracias por tu carta."
+Set-Content -Path "mis textos\diario\lunes.txt" -Encoding utf8 -NoNewline -Value "Hoy he probado el teclado nuevo. La mesa está más ordenada."
+Set-Content -Path "mis textos\diario\martes.txt" -Encoding utf8 -NoNewline -Value "Mañana practicaré otra vez, sin mirar las teclas."
+Set-Content -Path "mis textos\notas.txt" -Encoding utf8 -Value "comprar café", "llamar a Ana", "revisar el informe", "pagar la luz"
+Set-Content -Path "mis textos\cartas.txt" -Encoding utf8 -NoNewline -Value "Querida Marta: gracias por tu carta."
 ```
 
 ## Importar
