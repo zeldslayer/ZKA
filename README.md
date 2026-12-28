@@ -2,7 +2,7 @@
 
 Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
 
-**Estado:** U1 (núcleo de referencia), U2 (lectura de archivos), U3 (identidad y perfil), U4 (particiones, líneas y almacén) y U5 (mezcla de corpus) aceptadas; U6 (programa de consola, `zka`) en curso. Ver `docs/U1.md` a `docs/U6.md`.
+**Estado:** U1 (núcleo de referencia), U2 (lectura de archivos), U3 (identidad y perfil), U4 (particiones, líneas y almacén) y U5 (mezcla de corpus) aceptadas; U6 (programa de consola, `zka`) terminada, pendiente de aceptación. Ver `docs/U1.md` a `docs/U6.md`.
 
 Para usar `zka`, la [guía de uso](docs/USO.md). Su contrato, evidencia y límites, en [U6](docs/U6.md).
 
