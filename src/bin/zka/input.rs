@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use zka_core::import::{Encoding, EncodingChoice};
 
-use crate::fail::{Failure, INVALID};
+use crate::fail::{Failure, INVALID, SYSTEM};
 use crate::text::Lang;
 
 /// Las rutas, con cada carpeta cambiada por sus `.txt`, ordenados por nombre y
@@ -19,7 +19,7 @@ pub fn expand(paths: &[OsString], lang: Lang) -> Result<Vec<PathBuf>, Failure> {
             files.push(path);
             continue;
         }
-        let found = text_files(&path).map_err(|error| Failure::read(&path, error))?;
+        let found = text_files(&path, lang)?;
         if found.is_empty() {
             let what = lang.pick("carpeta sin archivos .txt", "folder without .txt files");
             let message = format!("{what}: {}", path.display());
@@ -30,15 +30,27 @@ pub fn expand(paths: &[OsString], lang: Lang) -> Result<Vec<PathBuf>, Failure> {
     Ok(files)
 }
 
-fn text_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
+/// Las entradas `.txt` de una carpeta. Una subcarpeta no cuenta; cualquier otra
+/// que no se pueda leer como archivo es un error, no se salta.
+fn text_files(folder: &Path, lang: Lang) -> Result<Vec<PathBuf>, Failure> {
+    let failed = |error| Failure::read(folder, error);
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(folder)? {
-        let path = entry?.path();
+    for entry in std::fs::read_dir(folder).map_err(failed)? {
+        let path = entry.map_err(failed)?.path();
         let text = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("txt"));
-        if text && path.is_file() {
+        if !text {
+            continue;
+        }
+        // Sigue los enlaces: uno roto falla aquí.
+        let kind = std::fs::metadata(&path).map_err(|error| Failure::read(&path, error))?;
+        if kind.is_file() {
             found.push(path);
+        } else if !kind.is_dir() {
+            let what = lang.pick("no es un archivo", "not a file");
+            let message = format!("{what}: {}", path.display());
+            return Err(Failure::new(SYSTEM, message));
         }
     }
     found.sort_by(|one, other| one.file_name().cmp(&other.file_name()));

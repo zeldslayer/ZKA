@@ -205,3 +205,31 @@ fn families_can_be_joined_with_a_plus_sign() {
         assert!(help.contains("n1+n2+n3+s1"), "{help}");
     }
 }
+
+#[test]
+fn a_subfolder_named_like_a_text_file_is_ignored() {
+    let dir = Dir::new("subcarpeta txt");
+    std::fs::create_dir_all(dir.path("carpeta/x.txt")).unwrap();
+    dir.write("carpeta/a.txt", "a");
+    let summary = dir.ok(&["corpus", "import", "c", "carpeta"]);
+    assert_eq!(summary, "c@1 · documentos: 1 · grafemas: 1\n");
+}
+
+/// Un enlace roto no se salta en silencio. Crear enlaces en Windows pide
+/// permisos.
+#[cfg(unix)]
+#[test]
+fn a_text_entry_that_cannot_be_read_as_a_file_is_an_error() {
+    let dir = Dir::new("enlace roto");
+    std::fs::create_dir(dir.path("carpeta")).unwrap();
+    dir.write("carpeta/a.txt", "a");
+    std::os::unix::fs::symlink("no está", dir.path("carpeta/roto.txt")).unwrap();
+    let message = dir.fails(1, &["corpus", "import", "c", "carpeta"]);
+    assert!(message.contains("roto.txt"), "{message}");
+    assert!(!dir.path("proyecto de prueba.zka").exists());
+    // Un enlace bueno vale como el archivo al que lleva.
+    std::fs::remove_file(dir.path("carpeta/roto.txt")).unwrap();
+    std::os::unix::fs::symlink("a.txt", dir.path("carpeta/b.txt")).unwrap();
+    let summary = dir.ok(&["corpus", "import", "c", "carpeta"]);
+    assert!(summary.contains("documentos: 2"), "{summary}");
+}
