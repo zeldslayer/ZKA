@@ -5,7 +5,7 @@
 //! grados, son positivos en el sentido del reloj. Un [`Keyboard`] solo se
 //! obtiene comprobado, y sus cambios no rompen sus invariantes.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use unicode_normalization::is_nfc;
 use unicode_segmentation::UnicodeSegmentation;
@@ -167,16 +167,19 @@ pub enum Function {
     AltGr,
     /// Bloq Mayús.
     Caps,
+    /// Se mantiene para la capa de ese nombre.
+    Layer(String),
 }
 
 impl Function {
-    /// `Enter`, `Shift`, `AltGr` o `Caps`.
+    /// `Enter`, `Shift`, `AltGr`, `Caps` o el nombre de la capa.
     pub fn name(&self) -> &str {
         match self {
             Self::Enter => "Enter",
             Self::Shift => "Shift",
             Self::AltGr => "AltGr",
             Self::Caps => "Caps",
+            Self::Layer(name) => name,
         }
     }
 
@@ -214,11 +217,51 @@ impl Legend {
     }
 }
 
+/// Las capas que puede haber, además de la base.
+const MOST_LAYERS: usize = 8;
+
 /// Lo de cada nivel, en el orden de [`Level::ALL`].
 type Levels = [Cell; 4];
 
 /// Vacío (`None`), anulado (`Some(None)`) o con algo.
 type Cell = Option<Option<Legend>>;
+
+const EMPTY: Levels = [None, None, None, None];
+
+/// Todo lo que lleva una tecla.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Worn {
+    base: Levels,
+    /// Solo las que tienen algo, por nombre.
+    layers: BTreeMap<String, Levels>,
+}
+
+impl Worn {
+    fn levels(&self, layer: Option<&str>) -> &Levels {
+        match layer {
+            None => &self.base,
+            Some(name) => self.layers.get(name).unwrap_or(&EMPTY),
+        }
+    }
+
+    fn put(&mut self, slot: Slot, cell: Cell) {
+        let levels = match slot.layer {
+            None => &mut self.base,
+            Some(name) => self.layers.entry(name.to_owned()).or_default(),
+        };
+        levels[slot.level as usize] = cell;
+        self.layers.retain(|_, levels| *levels != EMPTY);
+    }
+
+    /// Las capas que nombra: las que usa y la que activa.
+    fn names(&self) -> impl Iterator<Item = &str> {
+        let activated = match &self.base[0] {
+            Some(Some(Legend::Function(Function::Layer(name)))) => Some(name.as_str()),
+            _ => None,
+        };
+        self.layers.keys().map(String::as_str).chain(activated)
+    }
+}
 
 /// Qué invariante no se cumple.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -263,6 +306,10 @@ pub enum KeyboardError {
     HoldSlot(String),
     /// La tecla de una función que se mantiene no lleva nada más.
     HoldKey(String),
+    /// Un nombre de capa que no es `[a-z0-9_-]{1,20}`, o `base`.
+    LayerName(String),
+    /// Más de ocho capas.
+    Layers,
 }
 
 /// Un teclado que cumple sus invariantes.
@@ -274,8 +321,10 @@ pub struct Keyboard {
     places: HashMap<String, usize>,
     /// Por tecla.
     fingers: Vec<Option<Finger>>,
-    /// Por tecla, lo de cada nivel.
-    legends: Vec<Levels>,
+    /// Por tecla.
+    worn: Vec<Worn>,
+    /// Cuántas veces se nombra cada capa.
+    layers: BTreeMap<String, usize>,
     /// Por dedo, en el orden de [`Finger::ALL`].
     rest: [Option<usize>; 10],
 }
@@ -306,7 +355,8 @@ impl Keyboard {
             geometry,
             places,
             fingers: vec![None; count],
-            legends: vec![Levels::default(); count],
+            worn: vec![Worn::default(); count],
+            layers: BTreeMap::new(),
             rest: [None; 10],
         })
     }
@@ -359,7 +409,13 @@ impl Keyboard {
     }
 
     fn cell(&self, id: &str, slot: Slot) -> Option<&Option<Legend>> {
-        self.legends[self.position(id)?][slot.level as usize].as_ref()
+        let worn = &self.worn[self.position(id)?];
+        worn.levels(slot.layer)[slot.level as usize].as_ref()
+    }
+
+    /// Las capas con nombre que existen: tienen algo o una tecla las activa.
+    pub fn layers(&self) -> Vec<&str> {
+        self.layers.keys().map(String::as_str).collect()
     }
 
     /// Ese nivel `shift` o `shift-altgr` está anulado: ni la mayúscula.
@@ -440,8 +496,10 @@ impl Keyboard {
     /// Todo lo que hace la tecla, contada la mayúscula implícita, en el orden
     /// de los sitios.
     pub fn slots(&self, id: &str) -> Vec<(Slot<'_>, Legend)> {
-        let slots = Level::ALL.into_iter().map(Slot::base);
-        slots
+        let base = Level::ALL.into_iter().map(Slot::base);
+        let layers = self.layers.keys();
+        let layers = layers.flat_map(|name| Level::ALL.map(|level| Slot::on(name, level)));
+        base.chain(layers)
             .filter_map(|slot| Some((slot, self.effective(id, slot)?)))
             .collect()
     }
@@ -459,6 +517,9 @@ impl Keyboard {
         legend: Option<Legend>,
     ) -> Result<(), KeyboardError> {
         let at = self.place(id)?;
+        if let Some(name) = slot.layer {
+            check_layer(name)?;
+        }
         match &legend {
             Some(Legend::Text(text)) if !is_text(text) => {
                 return Err(KeyboardError::Text(id.to_owned()))
@@ -469,6 +530,7 @@ impl Keyboard {
             Some(Legend::Dead(dead)) if !DEAD_KEYS.iter().any(|(mark, _)| mark == dead) => {
                 return Err(KeyboardError::Dead(id.to_owned()))
             }
+            Some(Legend::Function(Function::Layer(name))) => check_layer(name)?,
             _ => {}
         }
         self.put(at, slot, legend.map(Some))
@@ -476,10 +538,33 @@ impl Keyboard {
 
     /// Cambia un sitio si la tecla sigue cumpliendo sus reglas.
     fn put(&mut self, at: usize, slot: Slot, cell: Cell) -> Result<(), KeyboardError> {
-        let mut levels = self.legends[at].clone();
-        levels[slot.level as usize] = cell;
-        check_holds(&self.geometry.keys[at].id, &levels)?;
-        self.legends[at] = levels;
+        let mut worn = self.worn[at].clone();
+        worn.put(slot, cell);
+        self.commit(&[(at, worn)])
+    }
+
+    /// Cambia lo de unas teclas, todo o nada.
+    fn commit(&mut self, changes: &[(usize, Worn)]) -> Result<(), KeyboardError> {
+        let mut layers = self.layers.clone();
+        for (at, worn) in changes {
+            check_holds(&self.geometry.keys[*at].id, worn)?;
+            for name in self.worn[*at].names() {
+                if let Some(uses) = layers.get_mut(name) {
+                    *uses -= 1;
+                }
+            }
+            for name in worn.names() {
+                *layers.entry(name.to_owned()).or_default() += 1;
+            }
+        }
+        layers.retain(|_, uses| *uses > 0);
+        if layers.len() > MOST_LAYERS {
+            return Err(KeyboardError::Layers);
+        }
+        self.layers = layers;
+        for (at, worn) in changes {
+            self.worn[*at] = worn.clone();
+        }
         Ok(())
     }
 
@@ -505,7 +590,7 @@ impl Keyboard {
     /// Intercambia lo que llevan dos teclas.
     pub fn swap(&mut self, one: &str, other: &str) -> Result<(), KeyboardError> {
         let (one, other) = (self.place(one)?, self.place(other)?);
-        self.legends.swap(one, other);
+        self.worn.swap(one, other);
         Ok(())
     }
 
@@ -544,14 +629,26 @@ impl Keyboard {
     }
 }
 
-/// Una función que ocupa la tecla va en `plain` y sin nada más.
-fn check_holds(id: &str, levels: &Levels) -> Result<(), KeyboardError> {
+/// Una función que ocupa la tecla va en `base`/`plain` y sin nada más.
+fn check_holds(id: &str, worn: &Worn) -> Result<(), KeyboardError> {
     let held = |cell: &Cell| matches!(cell, Some(Some(Legend::Function(f))) if f.holds());
-    if levels[1..].iter().any(held) {
+    let mut layers = worn.layers.values().flatten();
+    if worn.base[1..].iter().any(held) || layers.clone().any(held) {
         return Err(KeyboardError::HoldSlot(id.to_owned()));
     }
-    if held(&levels[0]) && levels[1..].iter().any(Option::is_some) {
+    if held(&worn.base[0])
+        && (worn.base[1..].iter().any(Option::is_some) || layers.any(|c| c.is_some()))
+    {
         return Err(KeyboardError::HoldKey(id.to_owned()));
+    }
+    Ok(())
+}
+
+/// `[a-z0-9_-]{1,20}` y no `base`.
+fn check_layer(name: &str) -> Result<(), KeyboardError> {
+    let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b);
+    if name == "base" || !(1..=20).contains(&name.len()) || !name.bytes().all(allowed) {
+        return Err(KeyboardError::LayerName(name.to_owned()));
     }
     Ok(())
 }

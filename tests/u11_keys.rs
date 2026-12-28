@@ -195,3 +195,78 @@ fn enter_goes_on_any_level_and_the_held_functions_fill_their_key() {
         assert_eq!(found.legend("C02"), None);
     }
 }
+
+fn layer(name: &str) -> Option<Legend> {
+    function(Function::Layer(name.to_owned()))
+}
+
+#[test]
+fn layers_have_their_own_four_levels_and_exist_while_used() {
+    let mut found = two();
+    assert_eq!(found.layers(), [""; 0]);
+    let on = |level| Slot::on("signos", level);
+    found
+        .set_slot("C01", on(Level::Plain), Some(text("é")))
+        .unwrap();
+    found
+        .set_slot("C01", on(Level::AltGr), Some(text("1")))
+        .unwrap();
+    assert_eq!(found.effective("C01", on(Level::Shift)), Some(text("É")));
+    assert_eq!(found.effective("C01", Slot::PLAIN), None);
+    assert_eq!(found.layers(), ["signos"]);
+    let all: Vec<Slot> = found
+        .slots("C01")
+        .into_iter()
+        .map(|(slot, _)| slot)
+        .collect();
+    assert_eq!(all, [on(Level::Plain), on(Level::Shift), on(Level::AltGr)]);
+    // La tecla que la activa también la hace existir.
+    found.set_legend("C02", layer("a_1-z")).unwrap();
+    assert_eq!(found.layers(), ["a_1-z", "signos"]);
+    found.set_legend("C02", None).unwrap();
+    found.set_slot("C01", on(Level::Plain), None).unwrap();
+    found.set_slot("C01", on(Level::AltGr), None).unwrap();
+    assert_eq!(found.layers(), [""; 0]);
+}
+
+#[test]
+fn a_layer_is_named_well_and_there_are_eight_at_most() {
+    let mut found = two();
+    let longest = "a".repeat(20);
+    for name in ["", "base", "Signos", "a b", "ñ", &"a".repeat(21)] {
+        let expected = Err(KeyboardError::LayerName(name.to_owned()));
+        let slot = Slot::on(name, Level::Plain);
+        assert_eq!(found.set_slot("C01", slot, Some(text("x"))), expected);
+        assert_eq!(found.set_legend("C01", layer(name)), expected);
+    }
+    for name in ["1", "2", "3", "4", "5", "6", "7", &longest] {
+        let slot = Slot::on(name, Level::Plain);
+        found.set_slot("C01", slot, Some(text("x"))).unwrap();
+    }
+    found.set_legend("C02", layer("ocho")).unwrap_err();
+    found.set_legend("C02", layer("7")).unwrap();
+    assert_eq!(found.layers().len(), 8);
+    let ninth = Slot::on("9", Level::Plain);
+    assert_eq!(
+        found.set_slot("C01", ninth, Some(text("x"))),
+        Err(KeyboardError::Layers)
+    );
+    assert_eq!(found.layers().len(), 8);
+}
+
+#[test]
+fn a_layer_key_holds_nothing_in_any_layer() {
+    let mut found = two();
+    let on = Slot::on("signos", Level::Plain);
+    found.set_slot("C01", on, Some(text("x"))).unwrap();
+    let busy = |id: &str| Err(KeyboardError::HoldKey(id.to_owned()));
+    assert_eq!(found.set_legend("C01", layer("signos")), busy("C01"));
+    found.set_legend("C02", layer("signos")).unwrap();
+    assert_eq!(found.set_slot("C02", on, Some(text("x"))), busy("C02"));
+    // Las funciones que se mantienen no van en una capa; Enter, sí.
+    let error = found.set_slot("C01", on, function(Function::Shift));
+    assert_eq!(error, Err(KeyboardError::HoldSlot("C01".to_owned())));
+    found
+        .set_slot("C01", on, function(Function::Enter))
+        .unwrap();
+}

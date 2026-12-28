@@ -633,6 +633,12 @@ pub fn keyboard_error(error: &KeyboardError, lang: Lang) -> String {
             "the Shift, AltGr, Caps or layer key holds nothing else: clear it first",
             id,
         ),
+        KeyboardError::LayerName(name) => named(
+            "nombre de capa no válido (de 1 a 20 entre a-z, 0-9, _ y -; no base)",
+            "invalid layer name (1 to 20 of a-z, 0-9, _ and -; not base)",
+            name,
+        ),
+        KeyboardError::Layers => fixed("hay 8 capas como mucho", "there can be 8 layers at most"),
         KeyboardError::NoSymmetric => fixed(
             "la digitación symmetric es solo de ansi, iso y jis",
             "symmetric fingering is only for ansi, iso and jis",
