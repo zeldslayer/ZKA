@@ -76,7 +76,7 @@ Exportar:    --format csv|tsv|html (si no, la extensión)  --overwrite
 Teclados:    --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
              --letters spanish|us|japanese|none  --fingering traditional|symmetric
              --name NOMBRE  --overwrite  (new, import)
-             TECLA: su id (C01) o lo que escribe. TEXTO admite U+00F1.
+             TECLA: su id (C01) o lo que escribe. TECLA y TEXTO admiten U+00F1.
              DEDO: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
              --format kle|svg (si no, .json o .svg)  --with-fingers (SVG)  --overwrite  (export)
 ";
@@ -129,7 +129,7 @@ Exporting:   --format csv|tsv|html (else the extension)  --overwrite
 Keyboards:   --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
              --letters spanish|us|japanese|none  --fingering traditional|symmetric
              --name NAME  --overwrite  (new, import)
-             KEY: its id (C01) or what it writes. TEXT also takes U+00F1.
+             KEY: its id (C01) or what it writes. KEY and TEXT also take U+00F1.
              FINGER: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
              --format kle|svg (else .json or .svg)  --with-fingers (SVG)  --overwrite  (export)
 ";

@@ -182,7 +182,7 @@ fn a_keyboard_is_shown_as_a_diagram_and_a_table() {
     for row in [
         "tecla|letra|dedo|reposo|x|y",
         "C01|a|LP|LP|2,25|2,5",
-        "A03|␠|RT|LT+RT|6,875|4,5",
+        "A03|␠|RT+LT|LT+RT|6,875|4,5",
         "C13|‹Enter›|RP|·|14,375|2",
     ] {
         assert!(lines.iter().any(|line| line == row), "{row}: {shown}");
@@ -326,9 +326,9 @@ fn a_key_that_cannot_be_told_or_set_is_refused_and_the_file_stays() {
         (&["C10", "a", "--clear"], &["--clear"]),
         (&["C10", "a", "--label", "x"], &["--label"]),
         (&["C10", "--label", "x", "--clear"], &["--label"]),
-        (&["C10", "ab"], &["grafema"]),
-        (&["C10", ""], &["grafema"]),
-        (&["C10", "U+0009"], &["grafema"]),
+        (&["C10", "ab"], &["una tecla escribe un solo carácter"]),
+        (&["C10", ""], &["un solo carácter"]),
+        (&["C10", "U+0009"], &["un solo carácter"]),
         (&["C10", "U+D800"], &["U+D800"]),
         (&["C10", "U+110000"], &["U+110000"]),
         (&["C10", "--label", ""], &["40"]),
@@ -394,8 +394,11 @@ fn a_key_changes_finger_and_the_rest_it_was_is_withdrawn_with_a_warning() {
     let dir = iso("dedos");
     // C01 era el reposo de LP; pasa a serlo de LR.
     let warned = finger(&dir, &["a", "lr", "--rest"]);
-    assert_eq!(warned.lines().count(), 1, "{warned}");
-    contains(&warned, &["C01", "reposo", "LP"]);
+    let lines: Vec<&str> = warned.lines().collect();
+    assert_eq!(lines.len(), 2, "{warned}");
+    contains(lines[0], &["C01", "reposo", "LP"]);
+    // LR reposaba en C02.
+    contains(lines[1], &["C02", "reposo", "LR"]);
     let found = board(&dir, "k.json");
     assert_eq!(found.finger("C01"), Some(Finger::Lr));
     assert_eq!(found.rest(Finger::Lr), Some("C01"));
@@ -784,4 +787,38 @@ fn an_import_never_replaces_its_own_source() {
     }
     let kept = std::fs::read_to_string(dir.path("k.json")).unwrap();
     assert_eq!(kept, r#"[["a"]]"#);
+}
+
+#[test]
+fn a_key_is_also_named_by_the_code_point_it_writes() {
+    let dir = iso("por código");
+    dir.ok(&["keyboard", "set", "k.json", "U+00F1", "U+003C"]);
+    assert_eq!(board(&dir, "k.json").legend("C10"), Some(&text("<")));
+    dir.ok(&["keyboard", "swap", "k.json", "U+0071", "U+0077"]);
+    assert_eq!(board(&dir, "k.json").legend("D01"), Some(&text("w")));
+    contains(&finger(&dir, &["U+0020", "LT"]), &["A03"]);
+    contains(
+        &dir.fails(3, &["keyboard", "set", "k.json", "U+20AC", "a"]),
+        &["U+20AC"],
+    );
+    contains(
+        &dir.fails(2, &["keyboard", "set", "k.json", "U+D800", "a"]),
+        &["U+D800"],
+    );
+}
+
+#[test]
+fn moving_a_rest_says_which_key_loses_it() {
+    let dir = iso("mover reposo");
+    let warned = finger(&dir, &["C05", "LI", "--rest"]);
+    assert_eq!(warned.lines().count(), 1, "{warned}");
+    contains(&warned, &["C04", "reposo", "LI"]);
+    // El mismo reposo en el mismo sitio no cambia nada.
+    assert_eq!(finger(&dir, &["C05", "LI", "--rest"]), "");
+    let arguments = [
+        "--lang", "en", "keyboard", "finger", "k.json", "C04", "LI", "--rest",
+    ];
+    let message = stderr(&dir.run(&arguments));
+    contains(&message, &["C05", "LI"]);
+    assert_english(&message);
 }

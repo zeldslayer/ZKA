@@ -271,17 +271,28 @@ fn finger(
     }
     let mut keyboard = load(file)?;
     let id = key_of(&keyboard, key, lang)?;
+    // Dónde reposaba el dedo, si el reposo se va a otra tecla.
+    let left = chosen
+        .filter(|_| rest)
+        .and_then(|finger| Some((finger, keyboard.rest(finger)?.to_owned())))
+        .filter(|(_, from)| *from != id);
     let withdrawn =
         give(&mut keyboard, &id, chosen, rest, shared).map_err(|error| refused(error, lang))?;
     rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("cambiado", "changed");
     let now = chosen.map_or("·", Finger::code);
     confirm(&format!("{what}: {id} {now}"), lang);
-    if !withdrawn.is_empty() {
+    let warn = |key: &str, fingers: &[Finger]| {
         let what = lang.pick("deja de ser el reposo de", "is no longer the rest of");
         let warning = lang.pick("aviso", "warning");
-        let fingers: Vec<&str> = withdrawn.into_iter().map(Finger::code).collect();
-        note(&format!("{warning}: {id} {what}: {}", fingers.join(" ")));
+        let fingers: Vec<&str> = fingers.iter().map(|finger| finger.code()).collect();
+        note(&format!("{warning}: {key} {what}: {}", fingers.join(" ")));
+    };
+    if !withdrawn.is_empty() {
+        warn(&id, &withdrawn);
+    }
+    if let Some((finger, from)) = left {
+        warn(&from, &[finger]);
     }
     Ok(())
 }
@@ -339,7 +350,7 @@ fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<String, Fail
     if keyboard.position(&id).is_some() {
         return Ok(id);
     }
-    let text = Legend::Text(written.nfc().collect());
+    let text = Legend::Text(typed(written, lang)?);
     let ids = keyboard.keys().iter().map(|key| &key.id);
     let found: Vec<&String> = ids
         .filter(|id| keyboard.legend(id) == Some(&text))
@@ -710,7 +721,12 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
     );
     let mut rows = vec![header.map(str::to_owned).to_vec()];
     for key in keyboard.keys() {
-        let finger = keyboard.finger(&key.id).map_or("·", Finger::code);
+        let finger = match keyboard.finger(&key.id) {
+            // Una compartida: su pulgar y después el otro.
+            Some(Finger::Lt) if key.shared_thumb => "LT+RT",
+            Some(Finger::Rt) if key.shared_thumb => "RT+LT",
+            finger => finger.map_or("·", Finger::code),
+        };
         let resting: Vec<&str> = keyboard
             .resting(&key.id)
             .into_iter()

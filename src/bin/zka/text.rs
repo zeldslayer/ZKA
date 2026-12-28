@@ -599,8 +599,8 @@ pub fn keyboard_error(error: &KeyboardError, lang: Lang) -> String {
             "the angle of a hand is beyond 360 degrees",
         ),
         KeyboardError::Text(id) => named(
-            "una tecla escribe un solo grafema, en NFC y sin controles",
-            "a key writes a single grapheme, in NFC and without controls",
+            "una tecla escribe un solo carácter, sin controles",
+            "a key writes a single character, without controls",
             id,
         ),
         KeyboardError::Label(id) => named(
