@@ -1,23 +1,23 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 autorizada (Q91), en decisiones; Q92 a Q100 respondidas; Q101 y Q102 preguntadas.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 implementada y revisada, en la rama `u11`; falta que el propietario la pruebe y la acepte (Q103).** Evidencia y límites en `U11.md`. No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
 1. Conecta el repositorio privado `zeldslayer/ZKA` con acceso de escritura, clónalo en `/home/claude/zka` y lee `CLAUDE.md`, `docs/APROBACIONES.md`, `docs/PLAN-V2.md` y `docs/OBJETIVOS.md`.
-2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 448 pruebas.
+2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 561 pruebas en la rama `u11` (448 en `main`).
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Cambia a la rama `u11` y resuelve Q101 y Q102 (U11 en `PLAN-V2.md`). Después, el encargo.
+4. U11 se acepta cuando el propietario confirme que probó el `.exe`, generado desde la rama `u11` (Q103). Entonces: anotarlo, fusionar `u11` a `main` con su permiso y, si autoriza U12 (Q104), empezar por sus decisiones.
 
-La siguiente pregunta libre es la **Q103**.
+La siguiente pregunta libre es la **Q105**.
 
 ## Cómo se trabaja
 
 - Preguntas al propietario: `❓ **Qnn - Título:** … ➡️ recomendación`, separadas por `---`, redactadas para que «sí» acepte la recomendación. La respuesta se anota literal en `APROBACIONES.md`.
 - El propietario lee en el móvil: lo decisivo primero, corto, sin elogios, con [Seguro], [Probable], [Incierto] o [Suponiendo] en lo discutible.
 - Por unidad: decisiones → encargo en `docs/ENCARGO-Un.md` con valores esperados → rama y worktree propios → `implementador` → oráculo escrito aparte → `revisor` → correcciones → CI en Ubuntu y Windows → `docs/Un.md` con evidencia y límites → fusión a `main` → `.exe` (Q70) → documentos del proyecto → pedir aceptación.
-- Skills de mattpocock: `codebase-design` y `grilling` al diseñar, `tdd` al implementar, `code-review` al cerrar. Cargarlas con la herramienta de skills y anotarlo en `docs/Un.md`: en U10 se nombraron, pero la sesión principal no las cargó. `wayfinder` solo la lanza el propietario.
+- Skills de mattpocock: `codebase-design` y `grilling` al diseñar, `tdd` al implementar, `code-review` al cerrar. Cargarlas con la herramienta de skills y anotarlo en `docs/Un.md`: en U10 la sesión principal no las cargó; en U11, sí. `wayfinder` solo la lanza el propietario.
 - Comprobar siempre el resultado de un ayudante ejecutándolo en una copia limpia de la rama (`git archive`), no en su worktree.
 
 ## Límites que siguen vigentes
