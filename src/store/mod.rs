@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{
-    params, Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
+    params, Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
 };
 use unicode_normalization::UnicodeNormalization;
 
@@ -75,13 +75,7 @@ impl Store {
 
     /// Abre un almacén que ya existe. Nunca lo crea.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        let metadata = fs::metadata(path).map_err(|error| match error.kind() {
-            ErrorKind::NotFound => StoreError::NotFound,
-            _ => storage(error),
-        })?;
-        if !metadata.is_file() {
-            return Err(StoreError::NotAStore);
-        }
+        existing(path)?;
         let store = Self::connect(path)?;
         schema::check(&store.connection)?;
         // Un árbol mal enlazado puede no terminar nunca al recorrerlo.
@@ -89,6 +83,31 @@ impl Store {
         // Después de comprobar: cambiar el diario escribe en el archivo.
         store.journal()?;
         Ok(store)
+    }
+
+    /// Convierte un almacén de la versión anterior en uno de esta: en una
+    /// transacción que solo añade tablas y cambia la versión, después de
+    /// comprobarlo entero. Devuelve `false` si ya era de esta versión. Si falla
+    /// o se interrumpe, el archivo queda como estaba.
+    pub fn migrate(path: &Path) -> Result<bool, StoreError> {
+        existing(path)?;
+        let mut store = Self::connect(path)?;
+        if !schema::outdated(&store.connection)? {
+            return Ok(false);
+        }
+        let unwritable = |error: StoreError| match error {
+            StoreError::Storage(cause) if refuses_writing(cause.as_ref()) => StoreError::ReadOnly,
+            other => other,
+        };
+        let transaction = store.write().map_err(unwritable)?;
+        // Otra conexión puede haberlo migrado mientras se esperaba.
+        if !schema::outdated(&transaction)? {
+            return Ok(false);
+        }
+        upgrade(&transaction).map_err(unwritable)?;
+        let committed = transaction.commit().sql();
+        committed.map_err(unwritable)?;
+        Ok(true)
     }
 
     /// Guarda el perfil como una versión nueva del corpus y devuelve su número.
@@ -227,31 +246,8 @@ impl Store {
     pub fn verify(&self) -> Result<(), StoreError> {
         let snapshot = self.connection.unchecked_transaction().sql()?;
         schema::check(&snapshot)?;
-        schema::check_integrity(&snapshot)?;
-        let mut statement = snapshot
-            .prepare(
-                "SELECT corpus.name, corpus.last_version, version.id, version.version
-                 FROM corpus LEFT JOIN version ON version.corpus = corpus.id",
-            )
-            .sql()?;
-        let mut versions = statement.query([]).sql()?;
         let mut incompatible = Ok(());
-        while let Some(row) = versions.next().sql()? {
-            let name: String = row.get(0).sql()?;
-            if valid_name(&name).ok() != Some(name) {
-                return Err(corrupt("hay un nombre de corpus no válido"));
-            }
-            let id: Option<i64> = row.get(2).sql()?;
-            if let Some(id) = id {
-                check_number(row.get(3).sql()?, row.get(1).sql()?)?;
-                match profile(&snapshot, id) {
-                    Ok(_) => {}
-                    Err(error @ StoreError::Incompatible { .. }) => incompatible = Err(error),
-                    Err(error) => return Err(error),
-                }
-            }
-        }
-        composite::verify(&snapshot, &mut incompatible)?;
+        check_content(&snapshot, &mut incompatible)?;
         incompatible
     }
 
@@ -295,6 +291,69 @@ impl Store {
                 .pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()));
         update.sql()
     }
+}
+
+/// Hay un archivo en esa ruta que abrir.
+fn existing(path: &Path) -> Result<(), StoreError> {
+    let metadata = fs::metadata(path).map_err(|error| match error.kind() {
+        ErrorKind::NotFound => StoreError::NotFound,
+        _ => storage(error),
+    })?;
+    if !metadata.is_file() {
+        return Err(StoreError::NotAStore);
+    }
+    Ok(())
+}
+
+/// Lo que se hace dentro de la transacción de migrar.
+fn upgrade(connection: &Connection) -> Result<(), StoreError> {
+    schema::check_previous(connection)?;
+    let mut incompatible = Ok(());
+    check_content(connection, &mut incompatible)?;
+    // Lo que este programa no lee de un proyecto sano no impide migrarlo.
+    schema::upgrade(connection)
+}
+
+/// El fallo es de no poder escribir el archivo o crear su diario.
+fn refuses_writing(cause: &(dyn std::error::Error + 'static)) -> bool {
+    let code = cause.downcast_ref::<rusqlite::Error>();
+    matches!(
+        code.and_then(rusqlite::Error::sqlite_error_code),
+        Some(ErrorCode::ReadOnly | ErrorCode::CannotOpen)
+    )
+}
+
+/// La integridad de SQLite, los nombres y cada perfil y compuesto, de las
+/// tablas que tiene también la versión anterior. Lo dañado es un error; lo que
+/// este programa no lee queda en `incompatible`.
+fn check_content(
+    connection: &Connection,
+    incompatible: &mut Result<(), StoreError>,
+) -> Result<(), StoreError> {
+    schema::check_integrity(connection)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT corpus.name, corpus.last_version, version.id, version.version
+             FROM corpus LEFT JOIN version ON version.corpus = corpus.id",
+        )
+        .sql()?;
+    let mut versions = statement.query([]).sql()?;
+    while let Some(row) = versions.next().sql()? {
+        let name: String = row.get(0).sql()?;
+        if valid_name(&name).ok() != Some(name) {
+            return Err(corrupt("hay un nombre de corpus no válido"));
+        }
+        let id: Option<i64> = row.get(2).sql()?;
+        if let Some(id) = id {
+            check_number(row.get(3).sql()?, row.get(1).sql()?)?;
+            match profile(connection, id) {
+                Ok(_) => {}
+                Err(error @ StoreError::Incompatible { .. }) => *incompatible = Err(error),
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    composite::verify(connection, incompatible)
 }
 
 /// El resumen canónico de ese contenido, publicado por esa versión del programa.
@@ -595,6 +654,58 @@ mod tests {
         // Windows no borra un archivo abierto.
         drop(store);
         fs::remove_file(path).unwrap();
+    }
+
+    const SAMPLE: &[u8] = include_bytes!("../../tests/data/proyecto-v2.zka");
+
+    /// Una copia de la muestra de versión 2 en una carpeta propia.
+    fn sample(name: &str) -> PathBuf {
+        let folder = format!("zka-migrar-{name}-{}", std::process::id());
+        let folder = std::env::temp_dir().join(folder);
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir(&folder).unwrap();
+        let path = folder.join("v2.zka");
+        fs::write(&path, SAMPLE).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_migration_interrupted_before_committing_leaves_the_file_as_it_was() {
+        let path = sample("interrumpida");
+        let folder = path.parent().unwrap().to_owned();
+        let mut store = Store::connect(&path).unwrap();
+        let writing = store.write().unwrap();
+        upgrade(&writing).unwrap();
+        // Como si el proceso muriese aquí: lo que hay en disco, con su diario.
+        let crashed = folder.join("caida.zka");
+        fs::copy(&path, &crashed).unwrap();
+        let journal = folder.join("v2.zka-journal");
+        if journal.exists() {
+            fs::copy(journal, folder.join("caida.zka-journal")).unwrap();
+        }
+        drop(writing);
+        drop(store);
+        assert_eq!(fs::read(&path).unwrap(), SAMPLE);
+        assert!(matches!(Store::open(&crashed), Err(StoreError::Outdated)));
+        assert!(Store::migrate(&crashed).unwrap());
+        Store::open(&crashed).unwrap().verify().unwrap();
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_migration_that_fails_halfway_leaves_the_file_as_it_was() {
+        let path = sample("sin sitio");
+        let mut store = Store::connect(&path).unwrap();
+        // SQLite no baja el límite del tamaño actual: no caben las tablas nuevas.
+        let full = "PRAGMA max_page_count = 1;";
+        store.connection.execute_batch(full).unwrap();
+        let writing = store.write().unwrap();
+        let failed = upgrade(&writing);
+        assert!(matches!(failed, Err(StoreError::Storage(_))), "{failed:?}");
+        drop(writing);
+        drop(store);
+        assert_eq!(fs::read(&path).unwrap(), SAMPLE);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     #[test]

@@ -123,7 +123,7 @@ fn a_store_is_created_once_and_opened_only_if_it_exists() {
         header.pragma_query_value(None, name, read).unwrap()
     };
     assert_eq!(pragma("application_id"), 0x5A4B_4131);
-    assert_eq!(pragma("user_version"), 2);
+    assert_eq!(pragma("user_version"), 3);
 }
 
 #[test]
@@ -156,10 +156,10 @@ fn another_schema_version_is_incompatible() {
     let folder = Folder::new();
     let path = folder.file("a.zka");
     drop(Store::create(&path).unwrap());
-    sql(&path, "PRAGMA user_version = 3;");
+    sql(&path, "PRAGMA user_version = 4;");
     assert_eq!(
         failure(Store::open(&path)),
-        r#"Incompatible { what: "esquema", found: "3" }"#
+        r#"Incompatible { what: "esquema", found: "4" }"#
     );
 }
 

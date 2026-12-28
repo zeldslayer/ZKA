@@ -24,6 +24,11 @@ pub enum StoreError {
         /// Lo que dice el almacén.
         found: String,
     },
+    /// El almacén es de la versión anterior: hay que migrarlo con
+    /// [`super::Store::migrate`].
+    Outdated,
+    /// Hay que escribir en el almacén y es de solo lectura.
+    ReadOnly,
     /// No hay ningún corpus o compuesto con ese nombre, o no tiene esa versión.
     UnknownProfile,
     /// Un componente del compuesto no existe en el almacén, no tiene ese
@@ -66,6 +71,8 @@ impl fmt::Display for StoreError {
                     "versión de {what} que este programa no admite: {found:?}"
                 )
             }
+            Self::Outdated => f.write_str("el almacén es de la versión anterior"),
+            Self::ReadOnly => f.write_str("el almacén es de solo lectura"),
             Self::UnknownProfile => f.write_str("no existe ese perfil"),
             Self::ComponentMismatch(reference) => {
                 write!(f, "{reference} no es el corpus guardado en el almacén")

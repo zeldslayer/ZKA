@@ -7,7 +7,9 @@ use rusqlite::Connection;
 use super::error::{corrupt, Sql, StoreError};
 
 const APPLICATION_ID: i64 = 0x5A4B_4131;
-const USER_VERSION: i64 = 2;
+const USER_VERSION: i64 = 3;
+/// La anterior, sin las tablas externas, que se puede migrar.
+const PREVIOUS_VERSION: i64 = 2;
 
 // Las de compuestos van primero: SQLite reparte las páginas en este orden y,
 // vacías al final del archivo, un recorte no se notaría.
@@ -115,12 +117,51 @@ CREATE TABLE block(
 ) STRICT, WITHOUT ROWID;
 ";
 
+// Lo que añade la versión 3.
+const EXTERNAL_TABLES: &str = "
+CREATE TABLE external(
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    last_version INTEGER NOT NULL
+) STRICT;
+CREATE TABLE external_version(
+    id INTEGER PRIMARY KEY,
+    external INTEGER NOT NULL REFERENCES external,
+    version INTEGER NOT NULL,
+    unicode TEXT NOT NULL,
+    source TEXT,
+    digest BLOB NOT NULL,
+    UNIQUE(external, version)
+) STRICT;
+CREATE TABLE external_table(
+    external_version INTEGER NOT NULL REFERENCES external_version ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    kind INTEGER NOT NULL,
+    between_graphemes BLOB NOT NULL,
+    percentages INTEGER NOT NULL,
+    complete INTEGER NOT NULL,
+    total BLOB,
+    PRIMARY KEY(external_version, position)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE external_row(
+    external_version INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    first TEXT NOT NULL,
+    second TEXT NOT NULL,
+    third TEXT NOT NULL,
+    value BLOB NOT NULL,
+    PRIMARY KEY(external_version, position, first, second, third),
+    FOREIGN KEY(external_version, position) REFERENCES external_table ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
+";
+
 /// Escribe en un archivo vacío la cabecera y las tablas, en una transacción.
 pub(super) fn create(connection: &Connection) -> Result<(), StoreError> {
     let script = format!(
         "BEGIN;
          PRAGMA application_id = {APPLICATION_ID};
          PRAGMA user_version = {USER_VERSION};
+         {EXTERNAL_TABLES}
          {TABLES}
          COMMIT;"
     );
@@ -128,24 +169,51 @@ pub(super) fn create(connection: &Connection) -> Result<(), StoreError> {
 }
 
 /// El archivo es un almacén de esta versión y tiene exactamente sus tablas: una
-/// vista o un disparador ajenos podrían no terminar nunca.
+/// vista o un disparador ajenos podrían no terminar nunca. Uno de la versión
+/// anterior es `Outdated`, sin mirar más.
 pub(super) fn check(connection: &Connection) -> Result<(), StoreError> {
+    if outdated(connection)? {
+        return Err(StoreError::Outdated);
+    }
+    same_tables(connection, &[EXTERNAL_TABLES, TABLES])
+}
+
+/// Es un almacén de la versión anterior; `false` si es de esta. Cualquier otra
+/// cosa es un error.
+pub(super) fn outdated(connection: &Connection) -> Result<bool, StoreError> {
     if pragma(connection, "application_id")? != APPLICATION_ID {
         return Err(StoreError::NotAStore);
     }
-    let found = pragma(connection, "user_version")?;
-    if found != USER_VERSION {
-        return Err(StoreError::Incompatible {
+    match pragma(connection, "user_version")? {
+        USER_VERSION => Ok(false),
+        PREVIOUS_VERSION => Ok(true),
+        found => Err(StoreError::Incompatible {
             what: "esquema",
             found: found.to_string(),
-        });
+        }),
     }
+}
+
+/// Las tablas de un almacén de la versión anterior son las suyas.
+pub(super) fn check_previous(connection: &Connection) -> Result<(), StoreError> {
+    same_tables(connection, &[TABLES])
+}
+
+fn same_tables(connection: &Connection, scripts: &[&str]) -> Result<(), StoreError> {
     let own = Connection::open_in_memory().sql()?;
-    own.execute_batch(TABLES).sql()?;
+    for script in scripts {
+        own.execute_batch(script).sql()?;
+    }
     if definitions(connection)? != definitions(&own)? {
         return Err(corrupt("las tablas no son las del almacén"));
     }
     Ok(())
+}
+
+/// Añade las tablas y cambia la versión. La transacción es de quien llama.
+pub(super) fn upgrade(connection: &Connection) -> Result<(), StoreError> {
+    let script = format!("{EXTERNAL_TABLES} PRAGMA user_version = {USER_VERSION};");
+    connection.execute_batch(&script).sql()
 }
 
 /// Los árboles de páginas están bien formados. No compara índices con tablas.

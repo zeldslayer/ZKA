@@ -72,6 +72,14 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
             );
             format!("{text} {what}: {found:?}")
         }
+        StoreError::Outdated => fixed(
+            "el proyecto es de una versión anterior y hay que migrarlo",
+            "the project is from an earlier version and has to be migrated",
+        ),
+        StoreError::ReadOnly => fixed(
+            "el proyecto es de solo lectura y no se puede escribir en él (ni migrarlo)",
+            "the project is read-only and cannot be written to (or migrated)",
+        ),
         StoreError::UnknownProfile => fixed(
             "no existe ese nombre o esa versión",
             "no such name or version",
