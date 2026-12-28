@@ -14,12 +14,17 @@ use zka_core::statistics::Family;
 use crate::args::Args;
 use crate::cmd::keyboard;
 use crate::cmd::unicode;
-use crate::fail::{Failure, INVALID, MISSING};
+use crate::note;
+use crate::output::{self, Destination};
+use crate::fail::{Failure, CONFLICT, INVALID, MISSING};
 use crate::number::{Format, Value};
 use crate::project::Project;
 use crate::source::{Data, Source};
 use crate::table;
 use crate::text::Lang;
+
+#[path = "analyze_html.rs"]
+mod html;
 
 /// Los que se dan de lo que no se puede escribir.
 const MOST_MISSING: usize = 10;
@@ -28,8 +33,13 @@ const MOST_MISSING: usize = 10;
 struct Section {
     title: String,
     notes: Vec<String>,
-    /// La primera fila es la cabecera.
+    /// La primera fila es la cabecera, salvo que no tenga.
     rows: Vec<Vec<String>>,
+    headed: bool,
+    /// Qué significa cada medida; solo va en el informe.
+    explained: Vec<(String, String)>,
+    /// Detrás va el mapa del informe.
+    map: bool,
 }
 
 impl Section {
@@ -38,7 +48,14 @@ impl Section {
             title: title.to_owned(),
             notes: Vec::new(),
             rows: Vec::new(),
+            headed: true,
+            explained: Vec::new(),
+            map: false,
         }
+    }
+
+    fn explain(&mut self, name: &str, sentence: &str) {
+        self.explained.push((name.to_owned(), sentence.to_owned()));
     }
 
     fn row<const N: usize>(&mut self, cells: [&str; N]) {
@@ -139,6 +156,8 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             "--caps-lock",
             "--decimals",
             "--key",
+            "--overwrite",
+            "--report",
             "--scope",
             "--shift",
             "--thumbs",
@@ -159,6 +178,13 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     if target.starts_with("external:") {
         return Err(external(lang));
     }
+    let report = args.value("--report").map(Path::new);
+    if report.is_none() && args.flag("--overwrite") {
+        return Err(Failure::usage(lang.pick(
+            "--overwrite solo vale con --report",
+            "--overwrite is only for --report",
+        )));
+    }
     let file = Path::new(file);
     let board = keyboard::load(file)?;
     let source = Source::load(&project, target)?;
@@ -176,9 +202,51 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     let mut sections = sections;
     sections.extend(other_thumb(writer, &found));
     sections.push(warnings(writer, &board, &source, &found));
+    if let Some(report) = report {
+        let overwrite = args.flag("--overwrite");
+        let destination = destination(report, file, &project, overwrite, lang)?;
+        output::write(destination, lang, |out| {
+            Ok(html::write(out, writer, &board, &found, &sections)?)
+        })?;
+        let (written, label) = (report.display(), &source.label);
+        note(&lang.pick(
+            format!(
+                "escrito {written}: análisis con las frecuencias de {label}. Los grafemas y \
+                 sus frecuencias pueden revelar partes de los textos."
+            ),
+            format!(
+                "wrote {written}: analysis with the frequencies of {label}. Graphemes and \
+                 their frequencies can reveal parts of the texts."
+            ),
+        ));
+    }
     let mut out = io::BufWriter::new(io::stdout().lock());
     print(&mut out, &sections)?;
     Ok(())
+}
+
+/// Dónde escribir el informe: ni el teclado, ni el proyecto, ni una base de
+/// SQLite, aunque se pida reemplazar.
+fn destination<'a>(
+    report: &'a Path,
+    board: &Path,
+    project: &'a Project,
+    overwrite: bool,
+    lang: Lang,
+) -> Result<Destination<'a>, Failure> {
+    output::not_the_project(report, board, lang).map_err(|_| {
+        let what = lang.pick(
+            "el destino es el teclado que se analiza",
+            "the destination is the keyboard being analysed",
+        );
+        Failure::new(CONFLICT, format!("{what}: {}", report.display()))
+    })?;
+    keyboard::protect(report, &project.path, lang)?;
+    Ok(Destination {
+        path: report,
+        overwrite,
+        keep: Some(&project.path),
+    })
 }
 
 fn decimals(args: &Args, lang: Lang) -> Result<usize, Failure> {
@@ -303,6 +371,7 @@ fn subject(
         Scope::Text => writer.pick("todo lo escrito", "everything written"),
         Scope::Alphabetic => writer.pick("solo lo alfabético", "alphabetic only"),
     };
+    section.headed = false;
     let (major, minor, patch) = found.unicode_version();
     section.row([writer.pick("Teclado", "Keyboard"), &format!("{name} ({file})")]);
     section.row([writer.pick("Texto", "Text"), &source.label]);
@@ -372,6 +441,27 @@ fn coverage(writer: Writer, source: &Source, found: &Analysis) -> Section {
     let [counted, percent] = writer.covered(found.graphemes(), all);
     let what = writer.pick("Del texto entero", "Of the whole text");
     section.row([what, &counted, &percent]);
+    section.explain(
+        writer.pick("Grafemas escritos", "Graphemes typed"),
+        writer.pick(
+            "De las apariciones de grafemas del ámbito, las que el teclado puede escribir.",
+            "Of the grapheme occurrences in scope, those the keyboard can type.",
+        ),
+    );
+    section.explain(
+        writer.pick("Grafemas distintos", "Distinct graphemes"),
+        writer.pick(
+            "Lo mismo contando cada grafema una sola vez.",
+            "The same, counting each grapheme once.",
+        ),
+    );
+    section.explain(
+        writer.pick("Del texto entero", "Of the whole text"),
+        writer.pick(
+            "Lo escrito sobre todo el texto, también lo que queda fuera del ámbito.",
+            "What is typed over the whole text, including what is out of scope.",
+        ),
+    );
     section
 }
 
@@ -465,6 +555,21 @@ fn loads(writer: Writer, found: &Analysis) -> Section {
     let per = writer.pick("Pulsaciones por carácter", "Key presses per character");
     let found = writer.plain_quotient(found.keys_per_grapheme());
     section.row([per, &found]);
+    section.explain(
+        writer.pick("Carga de un dedo o una mano", "Load of a finger or a hand"),
+        writer.pick(
+            "Su parte de las pulsaciones; sin pulgares, de las que no son de un pulgar.",
+            "Its share of key presses; without thumbs, of those not made by a thumb.",
+        ),
+    );
+    section.explain(
+        per,
+        writer.pick(
+            "Cuántas teclas se pulsan de media por cada grafema escrito (KPG).",
+            "How many keys are pressed on average for each grapheme typed (KPG).",
+        ),
+    );
+    section.map = true;
     section
 }
 
@@ -539,6 +644,109 @@ fn metric_name(writer: Writer, metric: Metric) -> String {
     name.to_owned()
 }
 
+/// Qué cuenta cada métrica, en una frase.
+fn sentence(writer: Writer, metric: Metric) -> String {
+    use Metric::*;
+    let [es, en] = match metric {
+        Sfb => [
+            "Parejas de pulsaciones seguidas con un mismo dedo en dos teclas distintas.",
+            "Pairs of consecutive key presses by one finger on two different keys.",
+        ],
+        Skb => [
+            "Parejas de pulsaciones seguidas en la misma tecla.",
+            "Pairs of consecutive key presses on the same key.",
+        ],
+        SfsSame(_) => [
+            "Dos pulsaciones de una misma tecla separadas por otras.",
+            "Two presses of one key with others in between.",
+        ],
+        SfsOther(_) => [
+            "Dos teclas distintas de un mismo dedo, con otras pulsaciones en medio.",
+            "Two different keys of one finger with other presses in between.",
+        ],
+        Alternation => [
+            "Parejas seguidas en que la segunda pulsación es de la otra mano.",
+            "Consecutive pairs where the second press is by the other hand.",
+        ],
+        SameHand => [
+            "Parejas seguidas pulsadas con una misma mano.",
+            "Consecutive pairs pressed by one hand.",
+        ],
+        Inward2 | Inward3 => [
+            "Pulsaciones seguidas de una mano que van del meñique hacia el pulgar.",
+            "Consecutive presses of one hand moving from the pinky towards the thumb.",
+        ],
+        Outward2 | Outward3 => [
+            "Pulsaciones seguidas de una mano que van del pulgar hacia el meñique.",
+            "Consecutive presses of one hand moving from the thumb towards the pinky.",
+        ],
+        InwardThumb2 | OutwardThumb2 | InwardThumb3 | OutwardThumb3 => [
+            "Los rolls anteriores en que interviene un pulgar; ya están contados en ellos.",
+            "The rolls above that involve a thumb; they are already counted there.",
+        ],
+        Redirect => [
+            "Tres pulsaciones de una mano que van en un sentido y vuelven.",
+            "Three presses of one hand that go one way and come back.",
+        ],
+        RedirectThumb => [
+            "Los redirects en que interviene un pulgar; ya están contados en ellos.",
+            "The redirects that involve a thumb; they are already counted there.",
+        ],
+        WeakRedirect => [
+            "Los redirects sin índice ni pulgar.",
+            "The redirects without an index finger or a thumb.",
+        ],
+        FullAlternation => [
+            "Tres pulsaciones que cambian de mano cada vez.",
+            "Three presses that switch hands every time.",
+        ],
+        TwoThenSwitch => [
+            "Dos pulsaciones de una mano y la tercera de la otra.",
+            "Two presses of one hand and the third of the other.",
+        ],
+        SwitchThenTwo => [
+            "Una pulsación de una mano y dos de la otra.",
+            "One press of one hand and two of the other.",
+        ],
+        OneHand => [
+            "Tres pulsaciones de una misma mano.",
+            "Three presses of one hand.",
+        ],
+        CommunityRollIn => [
+            "Vista comunitaria: dos dedos seguidos de una mano hacia dentro y una pulsación \
+             de la otra, antes o después.",
+            "Community view: two fingers of one hand in a row moving inwards, and one press \
+             of the other hand before or after.",
+        ],
+        CommunityRollOut => [
+            "Como la anterior, hacia fuera.",
+            "Like the one above, moving outwards.",
+        ],
+        CommunityOnehandIn => [
+            "Nombre comunitario del roll de tres hacia dentro.",
+            "Community name of the three-key inward roll.",
+        ],
+        CommunityOnehandOut => [
+            "Nombre comunitario del roll de tres hacia fuera.",
+            "Community name of the three-key outward roll.",
+        ],
+        CommunityAlternate => [
+            "Nombre comunitario de la alternación completa.",
+            "Community name of full alternation.",
+        ],
+        CommunityRedirect => [
+            "Nombre comunitario del redirect.",
+            "Community name of the redirect.",
+        ],
+        CommunityBadRedirect => [
+            "Nombre comunitario del redirect débil.",
+            "Community name of the weak redirect.",
+        ],
+        _ => ["", ""],
+    };
+    writer.pick(es, en).to_owned()
+}
+
 /// Las métricas, en el orden en que se enseñan.
 fn listed(found: &Analysis) -> Vec<Metric> {
     use Metric::*;
@@ -592,12 +800,14 @@ fn metrics(writer: Writer, found: &Analysis) -> Section {
             part: fraction.part,
             whole: graphemes,
         });
+        let name = metric_name(writer, metric);
         section.row([
-            &metric_name(writer, metric),
+            &name,
             &writer.amount(fraction.map(|f| f.part)),
             &writer.percent(fraction),
             &writer.per_mille(per),
         ]);
+        section.explain(&name, &sentence(writer, metric));
     }
     section
 }
@@ -646,6 +856,17 @@ fn shifts(
     for (at, measure) in measures.into_iter().enumerate() {
         section.row([measure, &columns[0][at], &columns[1][at], &columns[2][at]]);
     }
+    section.explain(
+        title,
+        writer.pick(
+            "El mismo análisis prefiriendo cada vez un Shift: el de la mano contraria a la \
+             de la tecla, el izquierdo o el derecho. Si el preferido no puede ser, se usa \
+             el otro y se cuenta.",
+            "The same analysis preferring one Shift each time: that of the hand opposite \
+             the key, the left one or the right one. If the preferred one cannot be used, \
+             the other is, and it is counted.",
+        ),
+    );
     Ok(section)
 }
 
@@ -663,6 +884,13 @@ fn capitals(writer: Writer, found: &Analysis) -> Section {
     ] {
         section.row([name, &writer.amount(amount)]);
     }
+    section.explain(
+        writer.pick("Rachas", "Runs"),
+        writer.pick(
+            "Dos o más mayúsculas seguidas en el texto, con cualquier teclado.",
+            "Two or more capitals in a row in the text, whatever the keyboard.",
+        ),
+    );
     section
 }
 
@@ -715,6 +943,13 @@ fn other_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
     for ((name, one), other) in names.iter().zip(&both).zip(&contrary) {
         section.row([name, one, other]);
     }
+    section.explain(
+        writer.pick("Pulgar contrario", "Other thumb"),
+        writer.pick(
+            "El mismo análisis pulsando con el otro pulgar las teclas que comparten los dos.",
+            "The same analysis pressing the keys shared by both thumbs with the other one.",
+        ),
+    );
     Some(section)
 }
 

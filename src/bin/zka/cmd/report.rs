@@ -19,12 +19,12 @@ use crate::table;
 use crate::text::{self, Lang};
 
 /// Lo que no depende de los datos. La política impide cargar o ejecutar nada.
-const HEAD: &str = "<meta charset=\"utf-8\">
+pub(super) const HEAD: &str = "<meta charset=\"utf-8\">
 <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
 ";
 
-const STYLE: &str = "<style>
+pub(super) const STYLE: &str = "<style>
 :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --muted: #555;
   --line: #d9d9d9; --bar: #35669c; --track: #e6ebf1; }
 @media (prefers-color-scheme: dark) {
@@ -68,7 +68,7 @@ td { white-space: nowrap; }
 
 /// Un dato en HTML, sin nada que se lea como marcado. Lo oculto ya llega
 /// escrito a la vista: nombres y patrones pasan antes por [`table`].
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

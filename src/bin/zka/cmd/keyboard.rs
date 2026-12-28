@@ -591,7 +591,7 @@ fn whole(path: &Path) -> Option<PathBuf> {
 
 /// Devuelve la ruta si se puede escribir en ella: no es el proyecto elegido ni
 /// un diario suyo, ni una base de SQLite.
-fn protect<'a>(path: &'a Path, keep: &Path, lang: Lang) -> Result<&'a Path, Failure> {
+pub(super) fn protect<'a>(path: &'a Path, keep: &Path, lang: Lang) -> Result<&'a Path, Failure> {
     let refused = |es: &str, en: &str| {
         let what = lang.pick(es, en);
         Failure::new(CONFLICT, format!("{what}: {}", path.display()))

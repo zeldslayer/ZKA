@@ -194,3 +194,90 @@ fn everything_is_also_said_in_english() {
     let message = dir.fails(4, &["--lang", "en", "keyboard", "analyze", "k.json", "external:x"]);
     assert_english(&message);
 }
+
+fn html(dir: &Dir, options: &[&str]) -> String {
+    let arguments = ["--report", "r.html", "--overwrite"];
+    analyze(dir, &[&arguments[..], options].concat());
+    std::fs::read_to_string(dir.path("r.html")).unwrap()
+}
+
+#[test]
+fn a_report_has_the_figures_a_heat_map_and_nothing_that_runs() {
+    let dir = ready("informe de teclado", "Hola mundo");
+    let found = html(&dir, &[]);
+    assert!(found.starts_with("<!DOCTYPE html>\n<html lang=\"es\">"), "{found}");
+    for said in [
+        "content=\"default-src 'none'; style-src 'unsafe-inline'\"",
+        "<meta name=\"viewport\"",
+        "prefers-color-scheme: dark",
+        "@media print",
+        "<td>10 de 10</td>",
+        "<th scope=\"row\">SKB: la misma tecla dos veces seguidas</th>",
+        "Modos de Shift",
+        "Mayúsculas seguidas",
+        "Con el pulgar contrario",
+        "Avisos",
+        // Cada métrica, explicada; los límites y la privacidad.
+        "<dt>SKB: la misma tecla dos veces seguidas</dt><dd>",
+        "el orden de los modificadores",
+        "digitación fija",
+        "Shift en cada letra",
+        "no dice que un teclado sea mejor",
+        "Privacidad",
+    ] {
+        assert!(found.contains(said), "{said}: {found}");
+    }
+    for forbidden in [
+        "<script", "<link", "<img", "<a ", "http://", "https://", "url(", "@import", " onload",
+    ] {
+        assert!(!found.contains(forbidden), "{forbidden}");
+    }
+    // El mapa: todas las teclas, con su número escrito. La `o` de `Hola mundo`
+    // son dos de once pulsaciones.
+    let map = &found[found.find("<svg").expect("mapa")..];
+    assert_eq!(map.matches("<g ").count(), 62);
+    let key = &map[map.find("id=\"k-D09\"").expect("la tecla o")..];
+    let key = &key[..key.find("</g>").unwrap()];
+    assert!(key.contains("class=\"h5\""), "{key}");
+    assert!(key.contains(">o</text>") && key.contains(">18,18 %</text>"), "{key}");
+    let unused = &map[map.find("id=\"k-D10\"").unwrap()..];
+    let unused = &unused[..unused.find("</g>").unwrap()];
+    assert!(unused.contains("class=\"h0\"") && unused.contains(">0 %</text>"), "{unused}");
+    // Fuera del mapa, que rotula las letras del teclado, todo en inglés.
+    let english = html(&dir, &["--lang", "en"]);
+    let (before, rest) = english.split_once("<svg").unwrap();
+    assert_english(before);
+    assert_english(rest.split_once("</svg>").unwrap().1);
+}
+
+#[test]
+fn names_of_a_keyboard_are_never_markup() {
+    let dir = ready("marcado", "<a<");
+    dir.ok(&["keyboard", "new", "k.json", "--preset", "iso", "--name", "<script>x", "--overwrite"]);
+    dir.ok(&["keyboard", "set", "k.json", "D10", "--label", "</svg><b>"]);
+    let found = html(&dir, &[]);
+    assert!(!found.contains("<script") && !found.contains("<b>"), "{found}");
+    assert!(found.contains("&lt;script&gt;x"), "{found}");
+}
+
+#[test]
+fn a_report_never_replaces_the_keyboard_the_project_or_a_database() {
+    let dir = ready("destino", "ab");
+    let run = |code: i32, options: &[&str]| {
+        let arguments = ["keyboard", "analyze", "k.json", "c"];
+        dir.fails(code, &[&arguments[..], options].concat())
+    };
+    let output = dir.run(&["keyboard", "analyze", "k.json", "c", "--report", "r.html"]);
+    let notice = zka_common::stderr(&output);
+    assert!(notice.contains("r.html") && notice.contains("revelar partes"), "{notice}");
+    run(6, &["--report", "r.html"]);
+    let keyboard = std::fs::read(dir.path("k.json")).unwrap();
+    let project = std::fs::read(dir.path("proyecto de prueba.zka")).unwrap();
+    dir.write("otra.db", &project);
+    for destination in ["k.json", "./k.json", "proyecto de prueba.zka", "proyecto de prueba.zka-wal", "otra.db"] {
+        run(6, &["--report", destination, "--overwrite"]);
+    }
+    assert_eq!(std::fs::read(dir.path("k.json")).unwrap(), keyboard);
+    assert_eq!(std::fs::read(dir.path("proyecto de prueba.zka")).unwrap(), project);
+    run(2, &["--overwrite"]);
+}
