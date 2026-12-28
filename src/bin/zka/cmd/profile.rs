@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use zka_core::composite::Composite;
+use zka_core::composite::{Composite, Member};
 use zka_core::profile::{CorpusProfile, DocumentComparison, Uncertainty};
 use zka_core::representativeness::Thresholds;
 
@@ -166,18 +166,7 @@ fn composed(
     )?;
     for member in composite.members() {
         let reference = text::reference(&member.component().reference);
-        let given = member.given().map(|w| text::weight(w, lang));
-        let given = given.unwrap_or_else(|| "—".to_owned());
-        let normalized = member.weight().map(|w| {
-            let rounded = format!("{w:.8}");
-            if w > 0.0 && rounded.bytes().all(|b| matches!(b, b'0' | b'.')) {
-                "<0.00000001".to_owned()
-            } else {
-                rounded
-            }
-        });
-        let normalized = normalized.map(|w| w.replace('.', lang.pick(",", ".")));
-        let normalized = normalized.unwrap_or_else(|| "—".to_owned());
+        let (given, normalized) = weights(member, lang);
         let [weight, scaled] = lang.pick(["peso", "normalizado"], ["weight", "normalized"]);
         writeln!(out, "{reference}: {weight} {given}, {scaled} {normalized}")?;
     }
@@ -186,6 +175,25 @@ fn composed(
         writeln!(out, "{warning}: {}", text::composite_warning(&found, lang))?;
     }
     Ok(())
+}
+
+/// El peso dado y el normalizado de un componente; `—` si no los hay.
+pub fn weights(member: &Member, lang: Lang) -> (String, String) {
+    let given = member.given().map(|w| text::weight(w, lang));
+    let normalized = member.weight().map(|w| {
+        let rounded = format!("{w:.8}");
+        if w > 0.0 && rounded.bytes().all(|b| matches!(b, b'0' | b'.')) {
+            "<0.00000001".to_owned()
+        } else {
+            rounded
+        }
+    });
+    let normalized = normalized.map(|w| w.replace('.', lang.pick(",", ".")));
+    let unknown = || "—".to_owned();
+    (
+        given.unwrap_or_else(unknown),
+        normalized.unwrap_or_else(unknown),
+    )
 }
 
 pub fn compare(project: &Project, names: (&str, &str), lang: Lang) -> Result<(), Failure> {

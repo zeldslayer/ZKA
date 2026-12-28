@@ -138,3 +138,64 @@ fn a_report_shows_a_hundred_rows_per_family_and_says_how_many_there_are() {
     assert_eq!(shown(&["--family", "n1", "--limit", "0"]).0, 150);
     assert_eq!(shown(&["--family", "n1", "--offset", "140"]).0, 10);
 }
+
+#[test]
+fn a_mix_report_lists_components_and_has_no_counts() {
+    let dir = Dir::new("mezcla");
+    dir.ok(&["corpus", "text", "banana", "banana"]);
+    dir.ok(&["corpus", "text", "abc", "abc"]);
+    dir.ok(&["compose", "mix", "m", "banana=3", "abc=1"]);
+    dir.ok(&["compose", "mix", "iguales", "banana=1", "abc=1"]);
+    let html = report(&dir, "compose:iguales", &["--family", "n1"]);
+    assert!(
+        rows(&html)
+            .iter()
+            .any(|row| row == "a|—|41,66666667|41,66666667"),
+        "{html}"
+    );
+    let html = report(&dir, "compose:m", &[]);
+    let found = rows(&html);
+    for row in [
+        "Corpus|Peso dado|Peso normalizado",
+        "abc@1|1|0,25000000",
+        "banana@1|3|0,75000000",
+    ] {
+        assert!(found.iter().any(|found| found == row), "{row}: {found:?}");
+    }
+    for text in [
+        "compose:m@1",
+        "<dt>Tipo</dt><dd>mezcla</dd>",
+        "<dt>Documentos</dt><dd>2 (distintos: 2)</dd>",
+        "<dt>Grafemas</dt><dd>no aplica:",
+        "<dt>Reglas</dt><dd>ninguna</dd>",
+        "<dt>Familias</dt><dd>n1, n2, n3, s1</dd>",
+        "<strong>Incertidumbre:</strong> no disponible",
+        "muestra pequeña (6 grafemas) con mucho peso (75 %)",
+        "una mezcla no tiene conteos",
+        "Cuánto cuenta ese corpus",
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+
+    dir.ok(&["compose", "sum", "s", "banana", "abc"]);
+    let html = report(&dir, "compose:s", &["--family", "n1"]);
+    for text in ["<dt>Tipo</dt><dd>suma</dd>", "<dt>Grafemas</dt><dd>9</dd>"] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    assert!(rows(&html).iter().any(|row| row == "banana@1|—|0,66666667"));
+
+    // Con reglas distintas, se dicen las de cada uno.
+    dir.ok(&["corpus", "text", "sin", "a b", "--remove", " "]);
+    let mix = [
+        "compose",
+        "mix",
+        "d",
+        "banana=1",
+        "sin=1",
+        "--allow-different-rules",
+    ];
+    dir.ok(&mix);
+    let html = report(&dir, "compose:d", &["--family", "n1"]);
+    let rules = "distintas: banana@1: ninguna; sin@1: eliminar U+0020";
+    assert!(html.contains(rules), "{html}");
+}

@@ -3,6 +3,8 @@
 
 use std::io::Write;
 
+use zka_core::composite::{Composite, Member};
+use zka_core::profile::Uncertainty;
 use zka_core::representativeness::Thresholds;
 use zka_core::statistics::Family;
 
@@ -92,7 +94,8 @@ pub fn write(
     writeln!(out, "<p class=\"note\">{privacy}</p>")?;
     measured(out, source, families, lang)?;
     reliability(out, source, lang)?;
-    legend(out, lang)?;
+    let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
+    legend(out, mixed, lang)?;
     for family in families {
         table_of(out, source, *family, query, lang)?;
     }
@@ -133,7 +136,30 @@ fn measured(
             profile.counts().graphemes().to_string(),
             rules::describe(&profile.configuration().processing, lang),
         ),
-        Data::Composite(_) => ("—".to_owned(), "—".to_owned(), "—".to_owned()),
+        Data::Composite(composite) => {
+            let mode = match composite.counts() {
+                Some(_) => lang.pick("suma", "sum"),
+                None => lang.pick("mezcla", "mix"),
+            };
+            term(out, "Tipo", "Kind", mode, lang)?;
+            let unknown = || lang.pick("desconocido", "unknown").to_owned();
+            let number = |n: Option<u64>| n.map_or_else(unknown, |n| n.to_string());
+            let (all, unique) = (composite.documents(), composite.unique_documents());
+            let graphemes = match composite.counts() {
+                Some(counts) => counts.graphemes().to_string(),
+                None => lang
+                    .pick(
+                        "no aplica: una mezcla promedia proporciones, no junta textos",
+                        "not applicable: a mix averages proportions, it does not pool texts",
+                    )
+                    .to_owned(),
+            };
+            (
+                format!("{} ({distinct}: {})", number(all), number(unique)),
+                graphemes,
+                component_rules(composite, lang),
+            )
+        }
     };
     term(out, "Documentos", "Documents", &documents, lang)?;
     term(out, "Grafemas", "Graphemes", &graphemes, lang)?;
@@ -148,7 +174,80 @@ fn measured(
     }
     term(out, "Familias", "Families", &counted.join(", "), lang)?;
     writeln!(out, "</dl>")?;
+    if let Data::Composite(composite) = &source.data {
+        components(out, composite, lang)?;
+    }
     Ok(())
+}
+
+/// Las reglas de todos si son las mismas; si no, las de cada componente.
+fn component_rules(composite: &Composite, lang: Lang) -> String {
+    let members = composite.members();
+    let processing = |member: &Member| {
+        member
+            .component()
+            .profile
+            .configuration()
+            .processing
+            .clone()
+    };
+    let first = members.first().map(processing);
+    if members
+        .iter()
+        .all(|member| Some(processing(member)) == first)
+    {
+        return first.map_or_else(String::new, |rules| rules::describe(&rules, lang));
+    }
+    let each = members.iter().map(|member| {
+        let reference = text::reference(&member.component().reference);
+        format!(
+            "{reference}: {}",
+            rules::describe(&processing(member), lang)
+        )
+    });
+    let what = lang.pick("distintas", "different");
+    format!("{what}: {}", each.collect::<Vec<_>>().join("; "))
+}
+
+/// Los corpus que forman el compuesto y cuánto pesa cada uno.
+fn components(out: &mut impl Write, composite: &Composite, lang: Lang) -> std::io::Result<()> {
+    heading(out, "Componentes y pesos", "Components and weights", lang)?;
+    let columns = lang.pick(
+        ["Corpus", "Peso dado", "Peso normalizado"],
+        ["Corpus", "Given weight", "Normalised weight"],
+    );
+    let sentences = lang.pick(
+        [
+            "Cada colección de textos que forma el conjunto, con su versión.",
+            "El número que se escribió al crear la mezcla; una suma no lleva.",
+            "Cuánto cuenta ese corpus en el resultado, como parte de 1.",
+        ],
+        [
+            "Each collection of texts in the composite, with its version.",
+            "The number typed when the mix was created; a sum has none.",
+            "How much that corpus counts in the result, as a part of 1.",
+        ],
+    );
+    writeln!(out, "<dl>")?;
+    for (name, sentence) in columns.iter().zip(sentences) {
+        writeln!(out, "<dt>{name}</dt><dd>{sentence}</dd>")?;
+    }
+    writeln!(out, "</dl>")?;
+    write!(out, "<div class=\"scroll\"><table>\n<thead><tr>")?;
+    for column in columns {
+        write!(out, "<th scope=\"col\">{column}</th>")?;
+    }
+    writeln!(out, "</tr></thead>\n<tbody>")?;
+    for member in composite.members() {
+        let reference = escape(&text::reference(&member.component().reference));
+        let (given, normalized) = profile::weights(member, lang);
+        let normalized = escape(&normalized);
+        writeln!(
+            out,
+            "<tr><th scope=\"row\">{reference}</th><td>{given}</td><td>{normalized}</td></tr>"
+        )?;
+    }
+    writeln!(out, "</tbody>\n</table></div>")
 }
 
 /// Incertidumbre y advertencias.
@@ -172,7 +271,14 @@ fn reliability(out: &mut impl Write, source: &Source, lang: Lang) -> std::io::Re
                 warnings.chain(observed).collect::<Vec<_>>(),
             )
         }
-        Data::Composite(_) => ("—".to_owned(), Vec::new()),
+        Data::Composite(composite) => {
+            let warnings = composite.warnings(&Thresholds::default());
+            let warnings = warnings.iter();
+            (
+                composite_uncertainty(composite.uncertainty(), lang).to_owned(),
+                warnings.map(|w| text::composite_warning(w, lang)).collect(),
+            )
+        }
     };
     let title = lang.pick("Incertidumbre", "Uncertainty");
     writeln!(out, "<p><strong>{title}:</strong> {uncertainty}</p>")?;
@@ -188,8 +294,26 @@ fn reliability(out: &mut impl Write, source: &Source, lang: Lang) -> std::io::Re
     writeln!(out, "</ul>")
 }
 
+fn composite_uncertainty(found: Uncertainty, lang: Lang) -> &'static str {
+    match found {
+        Uncertainty::Unavailable => lang.pick(
+            "no disponible: a algún componente le faltan textos para estimarla, o varios \
+             comparten documentos",
+            "unavailable: some component has too few texts to estimate it, or several \
+             share documents",
+        ),
+        Uncertainty::Exploratory => lang.pick(
+            "exploratoria: algún componente tiene pocos textos, o no se sabe si comparten \
+             documentos",
+            "exploratory: some component has few texts, or it is unknown whether they \
+             share documents",
+        ),
+        Uncertainty::Available => lang.pick("disponible", "available"),
+    }
+}
+
 /// Una frase por columna.
-fn legend(out: &mut impl Write, lang: Lang) -> std::io::Result<()> {
+fn legend(out: &mut impl Write, mixed: bool, lang: Lang) -> std::io::Result<()> {
     heading(out, "Cómo leer las tablas", "How to read the tables", lang)?;
     writeln!(out, "<dl>")?;
     let [pattern, count, share, per] = columns(lang);
@@ -212,7 +336,15 @@ fn legend(out: &mut impl Write, lang: Lang) -> std::io::Result<()> {
         ],
     );
     for (name, sentence) in [pattern, count, share, per].iter().zip(sentences) {
-        writeln!(out, "<dt>{name}</dt><dd>{sentence}</dd>")?;
+        let note = if mixed && *name == count {
+            lang.pick(
+                " Aquí una mezcla no tiene conteos (promedia proporciones): se muestra —.",
+                " Here a mix has no counts (it averages proportions): — is shown.",
+            )
+        } else {
+            ""
+        };
+        writeln!(out, "<dt>{name}</dt><dd>{sentence}{note}</dd>")?;
     }
     writeln!(out, "</dl>")
 }
