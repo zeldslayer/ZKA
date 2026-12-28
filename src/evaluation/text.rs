@@ -1,6 +1,8 @@
 //! Lo que se dice del texto, con cualquier teclado: las mayúsculas seguidas y
 //! un grafema que empiece demasiadas líneas.
 
+use crate::statistics::Pattern;
+
 use super::amount::{Amount, Fraction};
 use super::measure::Tables;
 
@@ -22,7 +24,7 @@ pub enum Starts {
     Unavailable,
     /// El texto no tiene saltos de línea.
     NoLineBreaks,
-    /// Menos de cien líneas seguidas de algo: no se mira.
+    /// Menos de cien líneas, sin contar las vacías: no se mira.
     Few,
     /// Ningún grafema empieza el 40 % o más.
     Spread,
@@ -98,7 +100,9 @@ pub(super) fn starts(tables: &Tables) -> Starts {
     }
     let mut total = 0;
     let mut most: Option<(&String, u128)> = None;
-    for (pattern, count) in two.rows().filter(|(pattern, _)| pattern[0] == BREAK) {
+    // Una línea vacía no es un inicio: dos saltos seguidos no cuentan.
+    let line_start = |pattern: &Pattern| pattern[0] == BREAK && pattern[1] != BREAK;
+    for (pattern, count) in two.rows().filter(|(pattern, _)| line_start(pattern)) {
         let count = count.count().unwrap_or_default();
         total += count;
         if most.is_none_or(|(_, kept)| count > kept) {

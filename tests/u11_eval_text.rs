@@ -1,7 +1,7 @@
 //! U11-B: lo que se dice del texto: mayúsculas seguidas e inicios de línea.
 
 mod u11_eval_common;
-use u11_eval_common::{board, counts_of, evaluate, text};
+use u11_eval_common::{board, counts_of, evaluate, exact, text};
 use zka_core::composite::{Composite, Processing};
 use zka_core::evaluation::{analyze, Amount, Analysis, Frequencies, Options, Starts};
 use zka_core::keyboard::Finger::Lp;
@@ -123,4 +123,17 @@ fn a_mix_cannot_tell_how_many_lines_start() {
     .unwrap();
     assert_eq!(found.starts(), &Starts::Unavailable);
     assert_eq!(found.capitals().total, Some(Amount::Rate(1.0 / 3.0)));
+}
+
+/// Una línea en blanco no es un inicio: el par de dos saltos no cuenta.
+#[test]
+fn a_blank_line_is_not_a_line_start() {
+    let written: String = (0..300).map(|n| format!("- punto {n}\n\n")).collect();
+    let Starts::Dominant { grapheme, part } = starts(&format!("- punto\n{written}")) else {
+        panic!("un grafema empieza casi todas las líneas");
+    };
+    assert_eq!(grapheme, "-");
+    assert_eq!(exact(Some(part)), (300, 300));
+    // El umbral se mira sobre los inicios que cuentan: 99 y muchas en blanco.
+    assert_eq!(starts(&format!("a{}", "\n\nb".repeat(99))), Starts::Few);
 }
