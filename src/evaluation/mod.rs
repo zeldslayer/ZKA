@@ -104,9 +104,40 @@ pub struct Analysis {
     activations: Amount,
     fallbacks: Amount,
     windows: Windows,
+    comparable: bool,
+    other_thumb: Option<Box<Analysis>>,
 }
 
 impl Analysis {
+    /// Las teclas que comparten los pulgares y tienen pulsaciones de uno.
+    fn shared_pressed(&self, keyboard: &Keyboard) -> Vec<usize> {
+        let keys = keyboard.keys().iter().enumerate();
+        keys.filter(|(at, key)| {
+            key.shared_thumb
+                && self.fingers[*at].is_some_and(Finger::is_thumb)
+                && !self.presses[*at].is_zero()
+        })
+        .map(|(at, _)| at)
+        .collect()
+    }
+
+    /// Lo mismo con el pulgar contrario en las teclas compartidas que se
+    /// pulsan, con sus rutas rehechas (D-107). Solo al incluir los pulgares.
+    pub fn other_thumb(&self) -> Option<&Analysis> {
+        self.other_thumb.as_deref()
+    }
+
+    /// Falso en un escenario contrario que no cubre lo mismo: solo da su
+    /// cobertura.
+    pub fn is_comparable(&self) -> bool {
+        self.comparable
+    }
+
+    /// Hay grafemas sueltos y las pulsaciones se pueden mostrar.
+    fn pressed(&self) -> bool {
+        self.counted && self.comparable
+    }
+
     /// Las teclas que se pulsan para escribir un grafema del texto, en orden.
     pub fn route(&self, grapheme: &str) -> Option<Vec<&str>> {
         let route = self.routes.get(grapheme)?;
@@ -115,7 +146,7 @@ impl Analysis {
 
     /// A: las pulsaciones.
     pub fn activations(&self) -> Option<Amount> {
-        self.counted.then_some(self.activations)
+        self.pressed().then_some(self.activations)
     }
 
     /// G: los grafemas que se producen.
@@ -125,7 +156,7 @@ impl Analysis {
 
     /// Las pulsaciones de Shift en que no sirvió la mano preferida.
     pub fn fallbacks(&self) -> Option<Amount> {
-        self.counted.then_some(self.fallbacks)
+        self.pressed().then_some(self.fallbacks)
     }
 
     /// La versión de Unicode que decide qué es alfabético.
@@ -166,7 +197,7 @@ impl Analysis {
                 part.add(*presses);
             }
         }
-        self.counted
+        self.pressed()
             .then(|| Fraction::new(part, self.activations))
     }
 
@@ -185,18 +216,21 @@ impl Analysis {
     /// Las pulsaciones de una tecla.
     pub fn key(&self, id: &str) -> Option<Amount> {
         let at = self.ids.iter().position(|own| own == id)?;
-        self.counted.then_some(self.presses[at])
+        self.pressed().then_some(self.presses[at])
     }
 
     /// KPG: A/G.
     pub fn keys_per_grapheme(&self) -> Option<Fraction> {
         let found = Fraction::new(self.activations, self.graphemes);
-        self.counted.then_some(found)
+        self.pressed().then_some(found)
     }
 
     /// Los sucesos de una métrica y las ventanas en que se buscan; `None` si
     /// no está disponible.
     pub fn metric(&self, metric: Metric) -> Option<Fraction> {
+        if !self.comparable {
+            return None;
+        }
         match metric {
             Metric::SfsSame(d @ 2..) => self.farther(d, 0),
             Metric::SfsOther(d @ 2..) => self.farther(d, 1),
@@ -238,5 +272,14 @@ pub fn analyze(
         zero: frequencies.zero(),
     };
     let router = Router::new(keyboard, options);
-    Ok(measure(keyboard, &router, &tables, options))
+    let mut found = measure(keyboard, &router, &tables, options);
+    let shared = found.shared_pressed(keyboard);
+    if options.thumbs == Thumbs::Include && !shared.is_empty() {
+        let router = router.with_other_thumb(&shared);
+        let mut other = measure(keyboard, &router, &tables, options);
+        // Con otra cobertura no hay cifras que comparar.
+        other.comparable = other.missing == found.missing;
+        found.other_thumb = Some(Box::new(other));
+    }
+    Ok(found)
 }

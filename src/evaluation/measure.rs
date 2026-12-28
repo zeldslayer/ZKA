@@ -138,5 +138,7 @@ pub(super) fn measure(
         activations,
         fallbacks,
         windows,
+        comparable: true,
+        other_thumb: None,
     }
 }
