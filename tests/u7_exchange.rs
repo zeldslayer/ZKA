@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use zka_core::corpus::{Action, Profile};
-use zka_core::exchange::{Document, ReadLimits};
+use zka_core::exchange::{Document, ExchangeError, ReadLimits};
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
@@ -162,5 +162,73 @@ fn what_is_read_is_what_was_exported() {
             assert_eq!(found.profile, expected);
             assert_eq!(found.profile.folds(3), expected.folds(3));
         }
+    }
+}
+
+/// El error de leer `BANANA` con un cambio, que tiene que notarse.
+fn refused(change: &str, from: &str, to: &str) -> ExchangeError {
+    assert!(BANANA.contains(from), "{change}: {from}");
+    let text = BANANA.replacen(from, to, 1);
+    let found = Document::read(text.as_bytes(), &ReadLimits::default());
+    found.expect_err(change)
+}
+
+#[test]
+fn only_the_fields_of_the_contract_are_read() {
+    assert_eq!(written(&read(BANANA)), BANANA);
+    for (change, from, to) in [
+        (
+            "desconocido arriba",
+            r#""version":1,"#,
+            r#""version":1,"x":1,"#,
+        ),
+        (
+            "desconocido en corpus",
+            r#""rules":[],"#,
+            r#""rules":[],"path":"a","#,
+        ),
+        (
+            "desconocido en partición",
+            r#""index":22,"#,
+            r#""index":22,"x":"1","#,
+        ),
+        ("repetido", r#""version":1,"#, r#""version":1,"version":1,"#),
+        (
+            "repetido en partición",
+            r#""index":22,"#,
+            r#""index":22,"index":22,"#,
+        ),
+        ("falta", r#""unicode":"18.0.0","#, ""),
+        ("faltan las huellas", r#""fingerprints":null,"#, ""),
+        ("falta el compuesto", r#","composite":null"#, ""),
+        ("tipo", r#""total":"1""#, r#""total":1"#),
+        ("índice en texto", r#""index":22"#, r#""index":"22""#),
+        ("índice con decimales", r#""index":22"#, r#""index":22.0"#),
+        (
+            "lista por objeto",
+            r#"{"graphemes":"6","windows":["6","5","4","4"]}"#,
+            r#"["6",["6","5","4","4"]]"#,
+        ),
+        (
+            "lista por bloque",
+            r#"{"windows":"6","patterns":[[0,"3"],[1,"1"],[2,"2"]]}"#,
+            r#"["6",[[0,"3"],[1,"1"],[2,"2"]]]"#,
+        ),
+        ("tramo de tres", r#"[23,255]"#, r#"[23,255,1]"#),
+        ("patrón sin conteo", r#"[0,"3"]"#, "[0]"),
+        ("patrón sin identificadores", r#"[0,"3"]"#, r#"["3"]"#),
+        ("patrón con cola", r#"[0,"3"]"#, r#"[0,"3",1]"#),
+        (
+            "detrás sobra",
+            r#""composite":null}"#,
+            r#""composite":null}{}"#,
+        ),
+        ("con marca", r#"{"format""#, "\u{feff}{\"format\""),
+    ] {
+        let error = refused(change, from, to);
+        assert!(
+            matches!(error, ExchangeError::Syntax { line: 1, column, .. } if column > 0),
+            "{change}: {error:?}"
+        );
     }
 }

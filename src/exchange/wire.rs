@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, BufReader, Read, Write};
+use std::marker::PhantomData;
 
 use serde::de::{self, Deserializer};
 use serde::ser::{SerializeSeq, Serializer};
@@ -23,6 +24,7 @@ const VERSION: u32 = 1;
 
 /// `C` son los corpus.
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File<C> {
     format: String,
     version: u32,
@@ -30,22 +32,32 @@ struct File<C> {
     unicode: String,
     fingerprint_scheme: String,
     corpora: C,
+    #[serde(deserialize_with = "Option::deserialize")]
     composite: Option<()>,
 }
 
 /// `F` son las huellas y `P` las particiones, que al escribir se producen según
 /// se escriben.
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Corpus<F, P> {
     name: String,
     version: u32,
     program: String,
     partition_count: u32,
     families: Vec<String>,
+    #[serde(deserialize_with = "objects")]
     rules: Vec<Rule>,
+    #[serde(deserialize_with = "object")]
     documents: Documents,
+    #[serde(deserialize_with = "object")]
     observations: Observations,
+    #[serde(
+        deserialize_with = "Option::deserialize",
+        bound(deserialize = "F: Deserialize<'de>")
+    )]
     fingerprints: Option<F>,
+    #[serde(deserialize_with = "object")]
     totals: Totals,
     graphemes: Vec<String>,
     partitions: P,
@@ -54,12 +66,14 @@ struct Corpus<F, P> {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Rule {
     grapheme: String,
     action: String,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Documents {
     total: Count,
     unique: Count,
@@ -70,53 +84,104 @@ struct Documents {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Observations {
+    #[serde(deserialize_with = "objects")]
     encodings: Vec<Encoded>,
     byte_order_marks: Count,
     line_endings_changed: Count,
     composition_changed: Count,
     repaired_documents: Count,
     replacements: Count,
+    #[serde(deserialize_with = "objects")]
     invisible: Vec<Invisible>,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Encoded {
     encoding: String,
     documents: Count,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Invisible {
     character: String,
     occurrences: Count,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Print {
     sha256: String,
     copies: Count,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Totals {
     graphemes: Count,
     windows: Vec<Count>,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Partition {
     index: u32,
     documents: Count,
     unique: Count,
     graphemes: Count,
+    #[serde(deserialize_with = "objects")]
     families: Vec<Block>,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Block {
     windows: Count,
     patterns: Patterns,
+}
+
+/// Un objeto escrito como objeto: serde admitiría también una lista con sus
+/// valores en orden.
+struct Object<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(ReadObject(PhantomData))
+    }
+}
+
+struct ReadObject<T>(PhantomData<T>);
+
+impl<'de, T: Deserialize<'de>> de::Visitor<'de> for ReadObject<T> {
+    type Value = Object<T>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("un objeto")
+    }
+
+    fn visit_map<A: de::MapAccess<'de>>(self, map: A) -> Result<Object<T>, A::Error> {
+        T::deserialize(de::value::MapAccessDeserializer::new(map)).map(Object)
+    }
+}
+
+fn object<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Object::deserialize(deserializer).map(|found| found.0)
+}
+
+fn objects<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let found = Vec::<Object<T>>::deserialize(deserializer)?;
+    Ok(found.into_iter().map(|found| found.0).collect())
 }
 
 /// Un entero de 64 bits, que en el JSON es una cadena decimal.
@@ -415,12 +480,13 @@ fn encoding_name(encoding: Encoding) -> &'static str {
     }
 }
 
-type ReadFile = File<Vec<Corpus<Vec<Print>, Vec<Partition>>>>;
+type ReadCorpus = Corpus<Vec<Object<Print>>, Vec<Object<Partition>>>;
+type ReadFile = Object<File<Vec<Object<ReadCorpus>>>>;
 
 pub(super) fn read(source: impl Read, _limits: &ReadLimits) -> Result<Document, ExchangeError> {
     let file: ReadFile = serde_json::from_reader(BufReader::new(source)).map_err(syntax)?;
-    let corpora = file.corpora.into_iter().enumerate();
-    let corpora = corpora.map(|(at, corpus)| restore(corpus, &format!("corpora[{at}]")));
+    let corpora = file.0.corpora.into_iter().enumerate();
+    let corpora = corpora.map(|(at, corpus)| restore(corpus.0, &format!("corpora[{at}]")));
     Ok(Document {
         corpora: corpora.collect::<Result<_, _>>()?,
     })
@@ -445,10 +511,7 @@ fn invalid(place: &str, reason: impl Into<String>) -> ExchangeError {
 }
 
 /// El corpus que describe el JSON.
-fn restore(
-    corpus: Corpus<Vec<Print>, Vec<Partition>>,
-    place: &str,
-) -> Result<Exchanged, ExchangeError> {
+fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> {
     let mut rules = Vec::new();
     for rule in &corpus.rules {
         let action = [Action::Preserve, Action::Remove, Action::Boundary]
@@ -463,7 +526,7 @@ fn restore(
         .map(|name| parse_family(name).ok_or_else(|| invalid(place, "familia no válida")))
         .collect::<Result<_, _>>()?;
     let mut parts = BTreeMap::new();
-    for partition in corpus.partitions {
+    for Object(partition) in corpus.partitions {
         let tables = partition.families.into_iter();
         let tables = tables.map(|block| (block.windows.0, block.patterns.entries));
         let tally = Tally::restore(partition.graphemes.0, tables.collect())
@@ -476,7 +539,7 @@ fn restore(
         parts.insert(partition.index, part);
     }
     let mut manifest = BTreeMap::new();
-    for print in corpus.fingerprints.into_iter().flatten() {
+    for Object(print) in corpus.fingerprints.into_iter().flatten() {
         let fingerprint =
             parse_fingerprint(&print.sha256).ok_or_else(|| invalid(place, "huella no válida"))?;
         manifest.insert(fingerprint, print.copies.0);
