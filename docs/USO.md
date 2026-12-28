@@ -167,11 +167,26 @@ Lo exportado no lleva los textos, pero **los n-gramas pueden revelar partes de e
 
 ```powershell
 zka stats export diario informe.html
-zka stats export diario diario-excel.csv --delimiter semicolon
+zka stats export diario diario-punto.csv --delimiter semicolon --decimal-separator point
+zka stats export diario diario-coma.csv --delimiter semicolon
 zka stats export diario diario.csv
 ```
 
-`informe.html` se abre con el navegador, también en el móvil. Para Excel, si tu Windows usa coma decimal (lo normal en español), abre `diario-excel.csv`; si usa punto, `diario.csv`. Los patrones van entre `«»` para que Excel no los tome por fórmulas o fechas.
+`informe.html` se abre con el navegador, también en el móvil.
+
+Para Excel, el archivo tiene que usar los mismos separadores que tu Windows. Esta orden los dice, primero el de listas y después el decimal:
+
+```powershell
+(Get-Culture).TextInfo.ListSeparator + "  " + (Get-Culture).NumberFormat.NumberDecimalSeparator
+```
+
+| Sale | Abre | Habitual en |
+|---|---|---|
+| `;  .` | `diario-punto.csv` | Perú |
+| `;  ,` | `diario-coma.csv` | España |
+| `,  .` | `diario.csv` | Estados Unidos y México |
+
+**Comprueba siempre un porcentaje** contra `zka stats show diario`: con el decimal equivocado, Excel lee 15,74 % como un número enorme y no avisa. Los patrones van entre `«»` para que Excel no los tome por fórmulas o fechas.
 
 ### Llevar un corpus a otro proyecto
 

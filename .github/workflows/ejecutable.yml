@@ -32,6 +32,7 @@ jobs:
           paquete\zka.exe --project $proyecto corpus import prueba scripts\excel.txt
           paquete\zka.exe --project $proyecto stats export prueba paquete\excel\coma-decimal.csv --delimiter semicolon
           paquete\zka.exe --project $proyecto stats export prueba paquete\excel\punto-decimal.csv
+          paquete\zka.exe --project $proyecto stats export prueba paquete\excel\punto-y-coma-punto-decimal.csv --delimiter semicolon --decimal-separator point
       - name: No depende del runtime de C ni usa la red
         shell: pwsh
         run: |
@@ -66,6 +67,18 @@ jobs:
             if ($caso -eq "con" -and $salida -notmatch "verificar; ") { throw "no midió el archivo" }
           }
           if (Get-ChildItem $env:TEMP -Filter "ZKA prueba*") { throw "dejó archivos temporales" }
+      - name: Desde PowerShell 7
+        shell: pwsh
+        run: |
+          $destino = "C:\siete"
+          Copy-Item -Recurse paquete $destino
+          foreach ($caso in "cmd", "ps1") {
+            "== $caso"
+            Remove-Item "$destino\resultado.txt" -ErrorAction SilentlyContinue
+            if ($caso -eq "cmd") { "" | & "$destino\comprobar.cmd" -SinArchivo }
+            else { pwsh -NoProfile -ExecutionPolicy Bypass -File "$destino\comprobar.ps1" -SinArchivo }
+            if ((Get-Content "$destino\resultado.txt" -Raw -Encoding utf8) -notmatch "RESULTADO: todo bien") { throw "falló con $caso" }
+          }
       - name: Usuario estándar, sin red
         shell: pwsh
         run: |

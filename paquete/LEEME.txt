@@ -5,7 +5,7 @@
   LICENCIAS.txt   Licencias del software de terceros que lleva dentro.
   SHA256.txt      Huella de zka.exe, para saber que no ha cambiado.
   comprobar.cmd   Comprueba que todo funciona en este equipo (ver abajo).
-  excel           Dos tablas para probar en Excel (ver abajo).
+  excel           Tres tablas para probar en Excel (ver abajo).
 
 COMPROBAR (unos 15 minutos; casi todo es esperar)
 
@@ -24,9 +24,11 @@ COMPROBAR (unos 15 minutos; casi todo es esperar)
    se borran al final. No cierres la ventana antes de que termine: si la cierras,
    borra tú las carpetas «ZKA prueba…» de %TEMP%.
 
-4. Abre con Excel, con doble clic, excel\coma-decimal.csv. Si todo sale junto
-   en la columna A, abre excel\punto-decimal.csv. Mira:
+4. En la carpeta excel hay tres tablas iguales con distintos separadores. Al
+   final de la comprobación, la ventana dice cuál corresponde a tu Windows.
+   Ábrela con Excel, con doble clic, y mira:
    a) ¿Cada dato está en su columna, de la A a la F?
    b) ¿La columna B empieza siempre por « y no hay ningún #¿NOMBRE? ni fechas?
    c) ¿Se leen bien ñ, é y 😀?
    d) Selecciona de C2 a C29. ¿La suma, abajo a la derecha, es 42?
+   e) ¿La celda E2 vale 19 y pico (19.05 o 19,05), y no un número enorme?

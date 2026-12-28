@@ -47,16 +47,26 @@ pub fn export(
     if kind == Kind::Html && args.value("--decimals").is_none() {
         query.format.decimals = 2;
     }
-    // En CSV y TSV las cifras van con punto, y con coma solo lo decide
-    // `--delimiter`; el informe las escribe como `stats show`.
-    if kind != Kind::Html {
-        if args.flag("--decimal-separator") {
+    // En un CSV con `;` se puede pedir el decimal y, si no, es la coma; en los
+    // demás CSV y en TSV es el punto. El informe escribe las cifras como `stats show`.
+    let asked = args.flag("--decimal-separator");
+    match kind {
+        Kind::Html => {}
+        Kind::Csv(';') if asked => {}
+        Kind::Csv(';') => query.format.separator = ',',
+        Kind::Tsv if asked => {
             return Err(Failure::usage(lang.pick(
-                "--decimal-separator no vale para CSV ni TSV (--delimiter semicolon usa coma)",
-                "--decimal-separator is not for CSV or TSV (--delimiter semicolon uses a comma)",
-            )));
+                "--decimal-separator no vale para TSV",
+                "--decimal-separator is not for TSV",
+            )))
         }
-        query.format.separator = if kind == Kind::Csv(';') { ',' } else { '.' };
+        Kind::Csv(_) if asked && query.format.separator == ',' => {
+            return Err(Failure::usage(lang.pick(
+                "la coma decimal necesita --delimiter semicolon",
+                "a decimal comma needs --delimiter semicolon",
+            )))
+        }
+        Kind::Csv(_) | Kind::Tsv => query.format.separator = '.',
     }
     let source = Source::load(project, target)?;
     let families = families(&source, &query, args, lang)?;

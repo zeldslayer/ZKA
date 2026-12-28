@@ -33,3 +33,6 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q74 | 2026-12-28 | «Si» | U7 aceptada en el commit 2fe5b89 con los límites de `U7.md` |
 | Q75 | 2026-12-28 | «Si» | Autoriza U8 y U9 como un solo bloque: calibración y rendimiento, paquete y preparación de la aceptación de V1. El propietario prueba en su equipo su corpus de 1M de líneas y un CSV en Excel |
 | Q76 | 2026-12-28 | «Si» | Autoriza en U6 que `profile show` muestre F (10 por defecto, con opción de cambiarlo) y el tamaño de cada pliegue, sin guardar F ni cambiar cálculos o formatos |
+| Q77 | 2026-12-28 | «lo probé en otra PC con el cual te envio tus resultado» | Prueba en un Windows 10 Pro real en lugar de Windows Sandbox. Resultado en `ACEPTACION-V1.md` |
+| Q78 | 2026-12-28 | «si eso arregla ese problema» | Autoriza en U7 elegir el decimal del CSV, para combinar `;` con punto, sin cambiar lo que sale por defecto. Condicionada a que Excel lo lea bien |
+| Q79 | 2026-12-28 | «Si» | Excepción a T-101.1: V1 se puede cerrar sin la prueba en un Windows 10 limpio y sin red. No cuenta como superada; hay que hacerla antes de dar ZKA a otras personas |

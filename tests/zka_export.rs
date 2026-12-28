@@ -335,3 +335,43 @@ fn the_help_describes_stats_export_in_both_languages() {
         }
     }
 }
+
+/// Q78: donde Windows separa con `;` y el decimal es el punto, como en Perú.
+#[test]
+fn a_semicolon_file_can_use_decimal_points() {
+    let dir = Dir::new("punto y coma con punto");
+    dir.ok(&["corpus", "text", "c", ";,"]);
+    let export = ["stats", "export", "c", "t.csv", "--family", "n1"];
+    let semicolon = ["--delimiter", "semicolon", "--overwrite"];
+    let point = ["--decimal-separator", "point"];
+    dir.ok(&[&export[..], &semicolon, &point].concat());
+    let pointed = crlf(&[
+        "family;pattern;count;windows;share_percent;per_100_graphemes",
+        "n1;«,»;1;2;50.00000000;50.00000000",
+        "n1;\"«;»\";1;2;50.00000000;50.00000000",
+    ]);
+    assert_eq!(read(&dir, "t.csv"), pointed);
+    // Vuelve a entrar con los mismos porcentajes.
+    dir.ok(&[
+        "stats",
+        "import",
+        "x",
+        "t.csv",
+        "--value-column",
+        "share_percent",
+    ]);
+    let shown = dir.ok(&["stats", "show", "external:x", "--plain"]);
+    assert_eq!(shown.matches("\t50.00000000\t").count(), 2, "{shown}");
+
+    // Pedir lo que ya sale por defecto no cambia nada.
+    let comma = ["--decimal-separator", "comma"];
+    dir.ok(&[&export[..], &semicolon, &comma].concat());
+    assert_eq!(read(&dir, "t.csv"), pointed.replace("50.", "50,"));
+    dir.ok(&[&export[..], &["--overwrite"], &point].concat());
+    assert!(read(&dir, "t.csv").contains("n1,«;»,1,2,50.00000000,50.00000000\r\n"));
+
+    // Una coma decimal en un archivo separado por comas, o cualquiera en TSV, no.
+    dir.fails(2, &[&export[..], &["--overwrite"], &comma].concat());
+    let tsv = ["stats", "export", "c", "t.tsv"];
+    dir.fails(2, &[&tsv[..], &point].concat());
+}

@@ -2,9 +2,9 @@
 
 Cada criterio de `norma/ACCEPTANCE.md` que toca a V1, con su prueba y su estado. Q38: una prueba obligatoria fallida, sin ejecutar o sin evidencia impide cerrar V1. La aceptación es del propietario (Q41).
 
-**Resultado: V1 no se puede cerrar todavía.** Quedan dos cosas: Excel falla con la configuración regional del propietario y T-101.1 no se ha hecho en un Windows 10 limpio y sin red.
+**Resultado: V1 no se puede cerrar todavía.** Queda que el propietario confirme en su Excel la corrección de los porcentajes (Q78). T-101.1 se cierra por excepción (Q79), no como prueba superada.
 
-Estados: **pasa** (prueba automática en Ubuntu y Windows, en cada subida), **comprobado** (hecho una vez, con la evidencia que se cita), **pendiente** y **no cumple**.
+Estados: **pasa** (prueba automática en Ubuntu y Windows, en cada subida), **comprobado** (hecho una vez, con la evidencia que se cita), **pendiente** y **excepción** (no hecho entero; el propietario lo acepta así).
 
 T-103, T-106 y T-108 comprueban la especificación, no el programa, y no entran aquí.
 
@@ -37,7 +37,7 @@ T-103, T-106 y T-108 comprueban la especificación, no el programa, y no entran 
 | T-095.3 | `u7_exchange::what_is_read_is_what_was_exported`, `an_import_reproduces_the_composite_and_reuses_what_is_there` | pasa |
 | T-095.4 (bandera) | `u4_partitions::five_documents_report_their_real_occupation_and_one_is_not_enough` | pasa |
 | T-100.1 | `t100_concordancia::every_count_matches_oxeylyzer`: seis familias, 3,87 millones de ventanas, sin diferencias | pasa |
-| T-101.1 | Ver «Windows limpio» | **pendiente** |
+| T-101.1 | Ver «Windows limpio» | **excepción (Q79)** |
 | T-104.1 | `u4_partitions::partitions_and_folds_add_up_to_the_aggregate_in_every_family`, `folds_group_partitions_by_their_index_modulo_f` | pasa |
 | T-104.2 | Pliegues iguales tras exportar e importar: `u7_exchange::what_is_read_is_what_was_exported` | pasa |
 | T-104.3 | `u4_partitions::five_documents_report…` (M=5), `occupied_partitions_say_whether_uncertainty_can_be_estimated` (idénticos, M=1) | pasa |
@@ -59,7 +59,7 @@ T-103, T-106 y T-108 comprueban la especificación, no el programa, y no entran 
 | Sin telemetría ni cuentas | `zka.exe` no nombra ninguna biblioteca de red de Windows; lo exige `ejecutable.yml` | comprobado |
 | Python `csv` | 148 filas leídas; `U7.md` | comprobado |
 | LibreOffice Calc | Las dos tablas de `excel\`: 148 filas, 6 columnas, suma 42, ninguna fórmula | comprobado |
-| Excel | Prueba del propietario, 2026-12-28: columnas, patrones, acentos y emoji bien, sin fórmulas ni fechas; **porcentajes mal**. Ver «Excel» | **no cumple** |
+| Excel | Prueba del propietario, 2026-12-28: columnas, patrones, acentos y emoji bien, sin fórmulas ni fechas; porcentajes mal. Corregido, sin confirmar en su Excel. Ver «Excel» | **pendiente** |
 | Mediciones con hardware y corpus reales (Q39) | `U8-U9.md`, «Mediciones»: 100.000 líneas del propietario | comprobado |
 
 ## Excel
@@ -69,7 +69,7 @@ El Excel del propietario separa columnas con `;` y usa el punto como decimal y l
 - `punto-decimal.csv` (`,` y punto): todo queda en la columna A.
 - `coma-decimal.csv` (`;` y coma): cada dato va a su columna, pero `19,04761905` se lee como 1.904.761.905. Excel no avisa.
 
-`zka` no ofrece la combinación que hace falta, `;` con punto. Cambiarlo toca U7, aceptada, y lo decide el propietario.
+Faltaba la combinación `;` con punto. Desde Q78 se pide con `--delimiter semicolon --decimal-separator point` (`zka_export::a_semicolon_file_can_use_decimal_points`), y el paquete lleva `punto-y-coma-punto-decimal.csv` para comprobarlo. La guía recomendaba la coma decimal como lo normal en español: ahora enseña a mirar los separadores del equipo y a comprobar un porcentaje.
 
 ## Windows limpio (T-101.1)
 
@@ -86,4 +86,4 @@ Hecho por el propietario el 2026-12-28 en un Windows 10 Pro real (22H2, 64 bits)
 | Sin red | no | regla de bloqueo sin verificar |
 | Limpio, sin herramientas | no: Python y runtime de Visual C++ | no |
 
-Ninguna de las dos cumple T-101.1 entera. Lo que queda sin observar es que funcione sin el runtime de C++ y sin red en un Windows 10; `ejecutable.yml` comprueba en cada paquete que `zka.exe` no nombra ni ese runtime ni bibliotecas de red.
+Ninguna de las dos cumple T-101.1 entera. El propietario acepta la excepción (Q79): hay que hacer la prueba antes de dar ZKA a otras personas. Lo que queda sin observar es que funcione sin el runtime de C++ y sin red en un Windows 10; `ejecutable.yml` comprueba en cada paquete que `zka.exe` no nombra ni ese runtime ni bibliotecas de red.

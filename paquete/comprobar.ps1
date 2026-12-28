@@ -101,6 +101,9 @@ try {
     Say "procesador: $($cpu.Name.Trim()), $($cpu.NumberOfCores) núcleos"
     Say ("memoria: " + (Number ($windows.TotalVisibleMemorySize / 1MB)) + " GiB; PowerShell $($PSVersionTable.PSVersion)")
     Say "con permisos de administrador: $(if ($admin) { 'sí' } else { 'no' })"
+    $list = (Get-Culture).TextInfo.ListSeparator
+    $decimal = (Get-Culture).NumberFormat.NumberDecimalSeparator
+    Say "separadores de Windows: listas «$list», decimal «$decimal»"
     Say "red conectada: $(if ($network) { 'sí' } else { 'no' })"
     Say "herramientas de desarrollo: $(if ($tools) { $tools -join ', ' } else { 'ninguna' })"
     Say "runtime de Visual C++ instalado: $(if ($runtime) { 'sí' } else { 'no' })"
@@ -243,5 +246,7 @@ finally {
     Say "RESULTADO: $verdict"
     [IO.File]::WriteAllLines($result, $lines, (New-Object System.Text.UTF8Encoding $true))
 }
+$table = @{ ";." = "punto-y-coma-punto-decimal.csv"; ";," = "coma-decimal.csv"; ",." = "punto-decimal.csv" }["$list$decimal"]
+Write-Host $(if ($table) { "Para probar Excel, abre excel\$table" } else { "Ninguna tabla de la carpeta excel usa los separadores de tu Windows." })
 Write-Host "Guardado en resultado.txt, en la carpeta del programa."
 exit $script:failures
