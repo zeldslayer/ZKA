@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 autorizada (Q91), en decisiones; Q92 a Q97 preguntadas.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 autorizada (Q91), en decisiones; Q92 a Q97 respondidas y Q98 a Q100 preguntadas.** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -8,16 +8,16 @@ Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
 2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 448 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Cambia a la rama `u11` y resuelve Q92 a Q97 (U11 en `PLAN-V2.md`). Después, el encargo.
+4. Cambia a la rama `u11` y resuelve Q98 a Q100 y lo que cuelga de ellas (U11 en `PLAN-V2.md`). Después, el encargo.
 
-La siguiente pregunta libre es la **Q98**.
+La siguiente pregunta libre es la **Q101**.
 
 ## Cómo se trabaja
 
 - Preguntas al propietario: `❓ **Qnn - Título:** … ➡️ recomendación`, separadas por `---`, redactadas para que «sí» acepte la recomendación. La respuesta se anota literal en `APROBACIONES.md`.
 - El propietario lee en el móvil: lo decisivo primero, corto, sin elogios, con [Seguro], [Probable], [Incierto] o [Suponiendo] en lo discutible.
 - Por unidad: decisiones → encargo en `docs/ENCARGO-Un.md` con valores esperados → rama y worktree propios → `implementador` → oráculo escrito aparte → `revisor` → correcciones → CI en Ubuntu y Windows → `docs/Un.md` con evidencia y límites → fusión a `main` → `.exe` (Q70) → documentos del proyecto → pedir aceptación.
-- Skills de mattpocock: `codebase-design` y `grilling` al diseñar, `tdd` al implementar, `code-review` al cerrar. `wayfinder` solo la lanza el propietario.
+- Skills de mattpocock: `codebase-design` y `grilling` al diseñar, `tdd` al implementar, `code-review` al cerrar. Cargarlas con la herramienta de skills y anotarlo en `docs/Un.md`: en U10 se nombraron, pero la sesión principal no las cargó. `wayfinder` solo la lanza el propietario.
 - Comprobar siempre el resultado de un ayudante ejecutándolo en una copia limpia de la rama (`git archive`), no en su worktree.
 
 ## Límites que siguen vigentes

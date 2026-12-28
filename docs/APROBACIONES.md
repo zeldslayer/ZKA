@@ -49,3 +49,9 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q90 | 2026-12-28 | «Sí, pero después de probar el `.exe`» | Aceptación de U10 condicionada a que el propietario pruebe el ejecutable. Hasta que lo confirme, U10 no está aceptada ni se fusiona a `main` |
 | Q91 | 2026-12-28 | «Sí, despues de acpetar U10» | Autoriza U11 desde que U10 quede aceptada; antes, no se empieza |
 | Q90 | 2026-12-28 | «Todo salió bien, Fusiona U10 en main» | Condición cumplida: probó el ejecutable de la rama `u10`. U10 aceptada en el commit 1ee6277 con los límites de `U10.md`; desde aquí Q42 protege su código. Autoriza la fusión a `main`. Con ello U11 queda autorizada (Q91) |
+| Q92 | 2026-12-28 | «Si» | Un salto de línea pulsa Enter; en un teclado sin Enter, interrumpe y baja la cobertura |
+| Q93 | 2026-12-28 | «Claro, pero que sea sola, Shift, AltGr, Shift+AltGr, Enter o tecla muerta. Por otro lado hay teclados en los que los niveles funcionan como "capas" verificar si esta función está contemplada.» | Autoriza cambiar el código aceptado de U10: cuatro niveles por tecla y funciones Shift, AltGr, Enter y tecla muerta, con formato de teclado 2 que sigue leyendo el 1. Capas: la norma las pone en V4 (F15, F16, TP-030); adelantarlas se pregunta en Q98 |
+| Q94 | 2026-12-28 | «Sí, ahora si el texto es amplio se también contemplar el uso de block mayus.» | La mayúscula va sola en Shift salvo que se indique otra. Bloq Mayús: la norma lo pone en V4; se pregunta en Q99 |
+| Q95 | 2026-12-28 | «Dejar esas opciones visibles para flexibilidad del que quiera procesar el texto como priorizar el shift de un lado, usar ambos, etc.» | La forma de elegir ruta es una opción visible del análisis y no una regla fija. Las opciones concretas se preguntan en Q100 |
+| Q96 | 2026-12-28 | «Si» | Orden `zka keyboard analyze TECLADO OBJETIVO`, con resumen en consola e informe HTML con mapa de calor |
+| Q97 | 2026-12-28 | «Si» | Aviso solo de inicios de línea repetidos |
