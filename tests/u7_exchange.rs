@@ -589,3 +589,52 @@ fn partitions_corpora_and_fingerprints_go_in_order_and_once() {
         assert_eq!(place, "corpora", "{change}");
     }
 }
+
+#[test]
+fn reading_stops_at_its_limits() {
+    let within = |max_bytes, max_patterns| {
+        let limits = ReadLimits {
+            max_bytes,
+            max_patterns,
+        };
+        Document::read(BANANA.as_bytes(), &limits)
+    };
+    let size = BANANA.len() as u64;
+    // Tres grafemas y tres patrones en cada una de las cuatro familias.
+    assert!(within(size, 15).is_ok());
+    let found = within(size - 1, 15);
+    assert!(
+        matches!(found, Err(ExchangeError::TooLarge { max_bytes }) if max_bytes == size - 1),
+        "{found:?}"
+    );
+    for max_patterns in [14, 2, 0] {
+        let found = within(size, max_patterns);
+        assert!(
+            matches!(found, Err(ExchangeError::TooManyPatterns { .. })),
+            "{found:?}"
+        );
+    }
+    // Un archivo sin fin no se lee entero.
+    let endless = std::io::Read::chain(&br#"{"format":""#[..], std::io::repeat(b'x'));
+    let limits = ReadLimits {
+        max_bytes: 100_000,
+        max_patterns: 10,
+    };
+    let found = Document::read(endless, &limits);
+    assert!(
+        matches!(found, Err(ExchangeError::TooLarge { .. })),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_failure_to_read_is_not_a_bad_file() {
+    struct Broken;
+    impl std::io::Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+    let found = Document::read(Broken, &ReadLimits::default());
+    assert!(matches!(found, Err(ExchangeError::Io(_))), "{found:?}");
+}

@@ -64,6 +64,7 @@ struct Corpus<F, P> {
     fingerprints: Option<F>,
     #[serde(deserialize_with = "object")]
     totals: Totals,
+    #[serde(deserialize_with = "counted_graphemes")]
     graphemes: Vec<String>,
     partitions: P,
     empty_partitions: Vec<(u32, u32)>,
@@ -152,6 +153,62 @@ thread_local! {
     /// Por qué se detuvo la lectura en curso, si no fue por la forma del JSON:
     /// serde solo deja pasar un texto.
     static REFUSAL: Cell<Option<ExchangeError>> = const { Cell::new(None) };
+    /// Patrones y grafemas que aún admite la lectura en curso, y su límite.
+    static ROOM: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+}
+
+/// Cuenta un patrón o un grafema antes de guardarlo.
+fn take_room<E: de::Error>() -> Result<(), E> {
+    let (room, max_patterns) = ROOM.get();
+    let Some(room) = room.checked_sub(1) else {
+        return Err(refuse(ExchangeError::TooManyPatterns { max_patterns }));
+    };
+    ROOM.set((room, max_patterns));
+    Ok(())
+}
+
+/// Una fuente que no da más de `max_bytes`.
+struct Bounded<R> {
+    source: R,
+    read: u64,
+    max_bytes: u64,
+}
+
+impl<R: Read> Read for Bounded<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let found = self.source.read(buffer)?;
+        self.read = self.read.saturating_add(found as u64);
+        if self.read > self.max_bytes {
+            let max_bytes = self.max_bytes;
+            REFUSAL.set(Some(ExchangeError::TooLarge { max_bytes }));
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(found)
+    }
+}
+
+/// Los grafemas de un diccionario, contados según se leen.
+fn counted_graphemes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    deserializer.deserialize_seq(ReadGraphemes)
+}
+
+struct ReadGraphemes;
+
+impl<'de> de::Visitor<'de> for ReadGraphemes {
+    type Value = Vec<String>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("una lista de grafemas")
+    }
+
+    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<String>, A::Error> {
+        let mut graphemes = Vec::new();
+        while let Some(grapheme) = seq.next_element()? {
+            take_room()?;
+            graphemes.push(grapheme);
+        }
+        Ok(graphemes)
+    }
 }
 
 /// Detiene la lectura con ese motivo.
@@ -307,6 +364,7 @@ impl<'de> de::Visitor<'de> for ReadPatterns {
             entries: Vec::new(),
         };
         while let Some(ReadEntry { key, length, count }) = seq.next_element()? {
+            take_room()?;
             // Cero si no todos tienen la misma: ninguna familia la admite.
             let mixed = !patterns.entries.is_empty() && patterns.length != length;
             patterns.length = if mixed { 0 } else { length };
@@ -577,8 +635,14 @@ fn encoding_name(encoding: Encoding) -> &'static str {
 type ReadCorpus = Corpus<Vec<Object<Print>>, Vec<Object<Partition>>>;
 type ReadFile = Object<File<Vec<Object<ReadCorpus>>>>;
 
-pub(super) fn read(source: impl Read, _limits: &ReadLimits) -> Result<Document, ExchangeError> {
+pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, ExchangeError> {
     REFUSAL.set(None);
+    ROOM.set((limits.max_patterns, limits.max_patterns));
+    let source = Bounded {
+        source,
+        read: 0,
+        max_bytes: limits.max_bytes,
+    };
     let file: ReadFile = serde_json::from_reader(BufReader::new(source))
         .map_err(|error| REFUSAL.take().unwrap_or_else(|| syntax(error)))?;
     if file.0.corpora.len() != 1 {

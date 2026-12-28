@@ -64,6 +64,16 @@ pub enum ExchangeError {
         /// Qué no cuadra.
         reason: String,
     },
+    /// El JSON ocupa más de lo admitido.
+    TooLarge {
+        /// Límite aplicado.
+        max_bytes: u64,
+    },
+    /// Hay más patrones o grafemas de los admitidos.
+    TooManyPatterns {
+        /// Límite aplicado.
+        max_patterns: usize,
+    },
     /// Falló la lectura.
     Io(io::Error),
 }
@@ -80,6 +90,10 @@ impl fmt::Display for ExchangeError {
                 write!(f, "{field} que este programa no admite: {found:?}")
             }
             Self::Invalid { place, reason } => write!(f, "{place}: {reason}"),
+            Self::TooLarge { max_bytes } => write!(f, "ocupa más de {max_bytes} bytes"),
+            Self::TooManyPatterns { max_patterns } => {
+                write!(f, "hay más de {max_patterns} patrones")
+            }
             Self::Io(error) => write!(f, "no se pudo leer: {error}"),
         }
     }
