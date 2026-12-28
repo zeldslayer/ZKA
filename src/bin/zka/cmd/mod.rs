@@ -21,16 +21,18 @@ mod project;
 mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
+    let help = lang.pick(help::ES, help::EN);
     if args.wants_help() {
-        return Ok(write!(
-            std::io::stdout(),
-            "{}",
-            lang.pick(help::ES, help::EN)
-        )?);
+        return Ok(write!(std::io::stdout(), "{help}")?);
     }
     if args.flag("--version") {
         let version = env!("CARGO_PKG_VERSION");
         return Ok(writeln!(std::io::stdout(), "zka {version}")?);
+    }
+    // Sin grupo ni orden, con solo opciones generales, también es la ayuda.
+    if args.positionals().is_empty() {
+        args.allow(&[], lang)?;
+        return Ok(write!(std::io::stdout(), "{help}")?);
     }
     let project = Project::locate(&args)?;
     let words = args.positionals();

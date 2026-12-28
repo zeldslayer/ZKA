@@ -10,6 +10,20 @@ Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
   stats    show OBJETIVO | compare OBJETIVO OBJETIVO
   compose  mix NOMBRE CORPUS=PESO... | sum NOMBRE CORPUS... | list
            rename NOMBRE NUEVO | delete NOMBRE@VERSIÓN --yes
+
+OBJETIVO: NOMBRE, NOMBRE@3, corpus:NOMBRE o compose:NOMBRE.
+
+Generales:   --project ARCHIVO  --lang es|en  --help  -h  --version  -- (fin de opciones)
+Nombres:     --new-version (import, text, mix, sum)    --yes (delete)
+Archivos:    --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
+             --replace-invalid  (import, add)
+Conteo:      --remove G  --boundary G  --families n1,n2,n3,s1  --partitions K
+             --no-fingerprints  (import, text)
+             --max-patterns N  (import, text, add)
+Mezcla:      --allow-different-rules
+Estadística: --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
+             --sort share|difference|pattern  --ascending  --limit N (0: todo)
+             --offset N  --decimals 0..8  --decimal-separator comma|point  --plain
 ";
 
 pub const EN: &str = "\
@@ -22,4 +36,18 @@ Usage: zka [--project FILE] [--lang es|en] GROUP COMMAND ...
   stats    show TARGET | compare TARGET TARGET
   compose  mix NAME CORPUS=WEIGHT... | sum NAME CORPUS... | list
            rename NAME NEW | delete NAME@VERSION --yes
+
+TARGET: NAME, NAME@3, corpus:NAME or compose:NAME.
+
+General:     --project FILE  --lang es|en  --help  -h  --version  -- (end of options)
+Names:       --new-version (import, text, mix, sum)    --yes (delete)
+Files:       --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
+             --replace-invalid  (import, add)
+Counting:    --remove G  --boundary G  --families n1,n2,n3,s1  --partitions K
+             --no-fingerprints  (import, text)
+             --max-patterns N  (import, text, add)
+Mixing:      --allow-different-rules
+Statistics:  --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
+             --sort share|difference|pattern  --ascending  --limit N (0: all)
+             --offset N  --decimals 0..8  --decimal-separator comma|point  --plain
 ";
