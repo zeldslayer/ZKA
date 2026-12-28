@@ -233,11 +233,7 @@ fn export(
     }
     let layer = layer_of(args, lang)?;
     let keyboard = load(file)?;
-    if let Some(name) = layer.filter(|name| !keyboard.layers().contains(name)) {
-        let what = lang.pick("no hay ninguna capa", "there is no layer");
-        let message = format!("{what}: {}", table::cited(name));
-        return Err(Failure::new(MISSING, message));
-    }
+    existing(&keyboard, layer, lang)?;
     // El teclado propio no se pierde, ni pidiendo reemplazar.
     output::not_the_project(destination, file, lang).map_err(|_| {
         let what = lang.pick(
@@ -386,6 +382,8 @@ fn swap(
         None => keyboard.swap_layer(&one, &other, layer),
     }
     .map_err(|error| refused(error, lang))?;
+    // Después, para que un nombre que no vale se diga como tal.
+    existing(&before, layer, lang)?;
     let unchanged = keyboard == before;
     if !unchanged {
         rewrite(&keyboard, file, keep, lang)?;
@@ -483,6 +481,23 @@ pub(super) fn typed(written: &str, lang: Lang) -> Result<String, Failure> {
 /// La capa de `--layer`; `None` es la base.
 fn layer_of(args: &Args, lang: Lang) -> Result<Option<&str>, Failure> {
     Ok(args.text("--layer", lang)?.filter(|name| *name != "base"))
+}
+
+/// Falla si se pide una capa que el teclado no tiene, diciendo las que hay.
+fn existing(keyboard: &Keyboard, layer: Option<&str>, lang: Lang) -> Result<(), Failure> {
+    let layers = keyboard.layers();
+    let Some(name) = layer.filter(|name| !layers.contains(name)) else {
+        return Ok(());
+    };
+    let what = lang.pick("no hay ninguna capa", "there is no layer");
+    let name = table::cited(name);
+    let has = match layers.is_empty() {
+        true => lang
+            .pick("el teclado no tiene capas", "the keyboard has no layers")
+            .to_owned(),
+        false => format!("{}: {}", lang.pick("hay", "there are"), layers.join(" ")),
+    };
+    Err(Failure::new(MISSING, format!("{what}: {name} ({has})")))
 }
 
 /// El nivel de `--level`, si se da.
