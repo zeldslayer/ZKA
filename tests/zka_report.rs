@@ -252,3 +252,14 @@ fn a_report_follows_the_language_and_the_number_options() {
     let options = ["--decimals", "1", "--decimal-separator", "point"];
     assert!(report(&dir, "c", &options).contains("<td>33.3<span"));
 }
+
+#[test]
+fn table_options_are_not_for_a_report() {
+    let dir = Dir::new("opciones ajenas");
+    dir.ok(&["corpus", "text", "c", "banana"]);
+    for options in [&["--literal"][..], &["--delimiter", "semicolon"]] {
+        let arguments = ["stats", "export", "c", "i.html"];
+        dir.fails(2, &[&arguments[..], options].concat());
+    }
+    assert!(!dir.path("i.html").exists());
+}

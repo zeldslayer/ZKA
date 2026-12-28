@@ -32,6 +32,12 @@ pub fn export(
     lang: Lang,
 ) -> Result<(), Failure> {
     let kind = Kind::read(file, args, lang)?;
+    if kind == Kind::Html && args.flag("--literal") {
+        return Err(Failure::usage(lang.pick(
+            "--literal solo vale para CSV y TSV",
+            "--literal is only for CSV and TSV",
+        )));
+    }
     // La tabla es entera salvo que se pida menos; el informe, para leer, no.
     let limit = if kind == Kind::Html { 100 } else { 0 };
     let mut query = Query::read_for_export(args, limit, lang)?;
