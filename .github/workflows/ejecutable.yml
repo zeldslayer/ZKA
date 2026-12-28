@@ -24,7 +24,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
           Copy-Item target\release\zka.exe, docs\USO.md paquete
-          python scripts\licencias.py paquete\LICENCIAS.txt
+          python scripts\licencias.py paquete\LICENCIAS.txt paquete\LICENCIAS-RUST.html
           (Get-FileHash paquete\zka.exe -Algorithm SHA256).Hash.ToLower() + "  zka.exe" | Set-Content paquete\SHA256.txt
           Get-Content paquete\SHA256.txt
           New-Item -ItemType Directory paquete\excel | Out-Null
@@ -46,20 +46,22 @@ jobs:
           $ErrorActionPreference = "Stop"
           $destino = "C:\prueba ñ (1)"
           Copy-Item -Recurse paquete $destino
-          # Con un archivo de 170 000 líneas y nombre incómodo, soltado sobre comprobar.cmd.
+          # Con un archivo de 170 000 líneas y nombre incómodo; el tercero no es UTF-8 y tiene que fallar sin decir cuál es.
           $texto = [IO.File]::ReadAllText("$PWD\tests\data\concordancia\orgullo.txt")
           $lineas = 1..12 | ForEach-Object { $vuelta = $_; $texto -split "`n" | ForEach-Object { "$_ $vuelta" } }
           [IO.File]::WriteAllLines("$destino\mi corpus é.txt", [string[]]$lineas)
           New-Item "$env:RUNNER_TEMP\vacio.txt" | Out-Null
-          foreach ($caso in "sin", "con") {
-            # Así lo lanza el Explorador al soltar un archivo encima.
-            $archivo = if ($caso -eq "con") { " `"$destino\mi corpus é.txt`"" }
+          [IO.File]::WriteAllBytes("$destino\mi corpus malo.txt", [byte[]](0x61, 0xFF, 0x62))
+          foreach ($caso in "sin", "con", "malo") {
+            $archivo = @{ sin = " -SinArchivo"; con = " `"$destino\mi corpus é.txt`""; malo = " `"$destino\mi corpus malo.txt`"" }[$caso]
             Remove-Item "$destino\resultado.txt" -ErrorAction SilentlyContinue
             Start-Process cmd -Wait -NoNewWindow -RedirectStandardInput "$env:RUNNER_TEMP\vacio.txt" -RedirectStandardOutput "$env:RUNNER_TEMP\pantalla.txt" -ArgumentList "/c `"`"$destino\comprobar.cmd`"$archivo`""
             Get-Content "$env:RUNNER_TEMP\pantalla.txt" -Tail 3 -Encoding utf8
             $salida = Get-Content "$destino\resultado.txt" -Raw -Encoding utf8
             $salida
-            if ($salida -notmatch "RESULTADO: todo bien") { throw "falló la comprobación" }
+            $esperado = if ($caso -eq "malo") { "RESULTADO: 1 fallos" } else { "RESULTADO: todo bien" }
+            if ($salida -notmatch $esperado) { throw "se esperaba «$esperado»" }
+            if ($caso -eq "malo" -and $salida -notmatch "interrumpió -- .*<\.\.\.>") { throw "no se ocultó la ruta" }
             if ($salida -match "mi corpus|prueba ñ|C:\\|$env:USERNAME") { throw "el resultado revela rutas o nombres" }
             if ($caso -eq "con" -and $salida -notmatch "verificar; ") { throw "no midió el archivo" }
           }
@@ -76,7 +78,7 @@ jobs:
           Copy-Item -Recurse paquete $destino
           icacls $destino /grant "zkaprueba:(OI)(CI)M" | Out-Null
           $credencial = [pscredential]::new("$env:COMPUTERNAME\zkaprueba", $clave)
-          Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory $destino -Wait -UseNewEnvironment -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $destino\comprobar.ps1"
+          Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory $destino -Wait -UseNewEnvironment -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $destino\comprobar.ps1 -SinArchivo"
           $salida = Get-Content "$destino\resultado.txt" -Raw -Encoding utf8
           $salida
           if ($salida -notmatch "RESULTADO: todo bien") { throw "falló la comprobación" }

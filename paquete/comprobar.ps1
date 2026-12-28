@@ -1,7 +1,7 @@
 ﻿# Comprueba zka.exe en este equipo (T-101.1) y mide su velocidad con un archivo del usuario (Q39).
 # Trabaja en una carpeta temporal propia, que borra al terminar. No usa la red.
 # resultado.txt no lleva textos, patrones, nombres de archivo ni rutas.
-param([string]$Corpus = "")
+param([string]$Corpus = "", [switch]$SinArchivo)
 $ErrorActionPreference = "Stop"
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = $utf8
@@ -11,7 +11,17 @@ $here = $PSScriptRoot
 $original = Join-Path $here "zka.exe"
 $result = Join-Path $here "resultado.txt"
 if (-not (Test-Path -LiteralPath $original)) { Write-Host "No está zka.exe: extrae todo el ZIP en una carpeta."; exit 1 }
-if ($Corpus -and -not (Test-Path -LiteralPath $Corpus -PathType Leaf)) { Write-Host "Suelta un archivo de texto, no una carpeta."; exit 1 }
+Remove-Item -LiteralPath $result -Force -ErrorAction SilentlyContinue
+if (Test-Path -LiteralPath $result) { Write-Host "Cierra resultado.txt y vuelve a empezar."; exit 1 }
+if (-not $Corpus -and -not $SinArchivo) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $window = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
+    $dialog = New-Object System.Windows.Forms.OpenFileDialog
+    $dialog.Title = "Elige tu archivo de texto grande (Cancelar: comprobar sin medir la velocidad)"
+    $dialog.Filter = "Texto (*.txt)|*.txt|Todos los archivos (*.*)|*.*"
+    if ($dialog.ShowDialog($window) -eq "OK") { $Corpus = $dialog.FileName }
+}
+if ($Corpus -and -not (Test-Path -LiteralPath $Corpus -PathType Leaf)) { Write-Host "No encuentro ese archivo de texto."; exit 1 }
 Get-ChildItem -LiteralPath $here -File | Unblock-File -ErrorAction SilentlyContinue
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ("ZKA prueba ñ " + [guid]::NewGuid().ToString("N").Substring(0, 8))
@@ -23,6 +33,7 @@ Copy-Item -LiteralPath $original $exe
 
 $lines = New-Object System.Collections.Generic.List[string]
 $script:failures = 0
+$complete = $false
 function Say([string]$text) { $lines.Add($text); Write-Host $text }
 function Clean([string]$text) {
     $name = if ($Corpus) { [IO.Path]::GetFileName($Corpus) }
@@ -80,7 +91,10 @@ try {
     $cpu = @(Get-CimInstance Win32_Processor)[0]
     $me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
     $admin = $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    $tools = @("cargo", "rustc", "cl", "python", "node") | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue }
+    $tools = @("cargo", "rustc", "cl", "python", "node") | Where-Object {
+        # El Python de WindowsApps es un enlace a la Tienda que trae Windows, no una instalación.
+        Get-Command $_ -CommandType Application -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike "*\WindowsApps\*" }
+    }
     $runtime = Test-Path (Join-Path $env:windir "System32\vcruntime140.dll")
     $network = [Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable()
     Say "Windows: $($windows.Caption) $($windows.Version) $($windows.OSArchitecture)"
@@ -210,20 +224,24 @@ try {
             Say "$name; $(Number $run.Seconds 2); $(Number $run.MiB 0)"
         }
         Check "las cifras no dependen de K" {
-            $all = foreach ($store in $stores[0], $last) { (Zka @("--project", $store, "stats", "show", "c", "--family", "n3", "--plain")).Out }
+            $all = foreach ($store in $stores[0], $last) { (Must @("--project", $store, "stats", "show", "c", "--family", "n3", "--plain")).Out }
             Expect ($all[0] -ceq $all[1]) "cifras distintas"
         }
     }
+    $complete = $true
 }
 catch {
     $script:failures++
     Say ("FALLO  la comprobación se interrumpió -- " + (Clean $_.Exception.Message))
 }
 finally {
-    Say ""
-    Say $(if ($script:failures) { "RESULTADO: $script:failures fallos" } else { "RESULTADO: todo bien" })
-    [IO.File]::WriteAllLines($result, $lines, (New-Object System.Text.UTF8Encoding $true))
+    # Primero borrar: el proyecto temporal contiene combinaciones de letras del corpus.
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    Say ""
+    if (Test-Path -LiteralPath $root) { $script:failures++; Say "FALLO  no se pudieron borrar los archivos temporales" }
+    $verdict = if ($script:failures) { "$script:failures fallos" } elseif ($complete) { "todo bien" } else { "interrumpido" }
+    Say "RESULTADO: $verdict"
+    [IO.File]::WriteAllLines($result, $lines, (New-Object System.Text.UTF8Encoding $true))
 }
 Write-Host "Guardado en resultado.txt, en la carpeta del programa."
 exit $script:failures

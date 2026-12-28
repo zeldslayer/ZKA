@@ -11,9 +11,8 @@ COMPROBAR (unos 15 minutos; casi todo es esperar)
 
 1. Extrae todo el ZIP en una carpeta. No lo ejecutes desde dentro del ZIP.
 
-2. Arrastra tu archivo de texto grande (una línea por texto, en UTF-8) y
-   suéltalo encima de comprobar.cmd. Sin archivo, haz doble clic: se comprueba
-   todo menos la velocidad.
+2. Haz doble clic en comprobar.cmd y elige tu archivo de texto grande (una
+   línea por texto, en UTF-8). Si cancelas, se comprueba todo menos la velocidad.
    Windows puede avisar de que no conoce el programa, porque no está firmado:
    «Más información» y «Ejecutar de todas formas».
 
@@ -22,7 +21,8 @@ COMPROBAR (unos 15 minutos; casi todo es esperar)
    combinaciones de letras, nombres de archivo ni rutas. Ábrelo si quieres
    verlo antes de enviarlo.
    Nada sale de tu equipo: el programa no usa la red y los archivos temporales
-   se borran al final.
+   se borran al final. No cierres la ventana antes de que termine: si la cierras,
+   borra tú las carpetas «ZKA prueba…» de %TEMP%.
 
 4. Abre con Excel, con doble clic, excel\coma-decimal.csv. Si todo sale junto
    en la columna A, abre excel\punto-decimal.csv. Mira:

@@ -1,6 +1,7 @@
 //! A3: particiones y pliegues (D-095, D-104, Q22). Valores de `docs/ENCARGO-U4A.md`.
 
 use std::io;
+use std::num::NonZeroUsize;
 
 use zka_core::corpus::{Action, Profile};
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
@@ -293,4 +294,48 @@ fn five_documents_report_their_real_occupation_and_one_is_not_enough() {
     assert_eq!(one.occupied_partitions(), 1);
     assert_eq!(one.uncertainty(), Uncertainty::Unavailable);
     assert!(!supports_cross_validation(&one.folds(10).unwrap()));
+}
+
+/// T-095.1 y T-104.1 en todas las familias: lo que suman las particiones, y lo que suman los
+/// pliegues, es el agregado. Las ventanas de «banana» y «abcab» salen de contarlas a mano.
+#[test]
+fn partitions_and_folds_add_up_to_the_aggregate_in_every_family() {
+    let skip = |distance| Family::Skipgrams(NonZeroUsize::new(distance).unwrap());
+    let families = [
+        (Family::Unigrams, 13),
+        (Family::Bigrams, 10),
+        (Family::Trigrams, 7),
+        (skip(1), 7),
+        (skip(2), 5),
+        (skip(3), 3),
+    ];
+    let configuration = Configuration {
+        families: families.iter().map(|(family, _)| *family).collect(),
+        ..configuration()
+    };
+    let sources = ["banana", "abcab", "cd"].map(source);
+    let profile = CorpusProfile::build(configuration, sources, &LIMITS).unwrap();
+    let partitions: Vec<_> = (0..256)
+        .map(|k| profile.partition_counts(k).unwrap())
+        .collect();
+    let folds = |f| -> Vec<Counts> {
+        let folds = profile.folds(f).unwrap().into_iter();
+        folds.map(|fold| fold.counts).collect()
+    };
+    for parts in [partitions, folds(1), folds(3), folds(10), folds(256)] {
+        for (family, windows) in families {
+            let mut summed = std::collections::BTreeMap::new();
+            let mut found = 0;
+            for part in &parts {
+                let counted = part.family(family).unwrap();
+                found += counted.windows();
+                for (pattern, count) in counted.patterns() {
+                    *summed.entry(pattern.clone()).or_insert(0) += count;
+                }
+            }
+            assert_eq!(found, windows, "{family:?}");
+            let total = profile.counts().family(family).unwrap();
+            assert_eq!((windows, &summed), (total.windows(), total.patterns()));
+        }
+    }
 }

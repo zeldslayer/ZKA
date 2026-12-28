@@ -1,10 +1,13 @@
-"""Reúne las licencias de lo que va dentro de zka.exe: licencias.py DESTINO
+"""Reúne las licencias de lo que va dentro de zka.exe: licencias.py DESTINO.txt DESTINO-RUST.html
+
+El segundo son los avisos de la biblioteca estándar, tal como los da Rust.
 
 Falla si una dependencia no tiene texto de licencia o usa una que no se ha revisado.
 """
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
@@ -18,14 +21,18 @@ def cargo(*arguments):
 
 tree = cargo("tree", "--locked", "-e", "normal", "--target", TARGET, "--prefix", "none", "--format", "{p}")
 # Las macros se ejecutan al compilar y no van en el programa.
-wanted = {tuple(line.split()[:2]) for line in tree.splitlines() if line and "proc-macro" not in line}
+COMPILE_ONLY = {"proc-macro2", "quote", "syn", "unicode-ident"}
+wanted = {tuple(line.split()[:2]) for line in tree.splitlines() if line and "(proc-macro)" not in line}
+wanted = {(name, version) for name, version in wanted if name not in COMPILE_ONLY}
+sysroot = subprocess.run(["rustc", "--print", "sysroot"], check=True, capture_output=True, encoding="utf-8").stdout.strip()
+shutil.copyfile(pathlib.Path(sysroot, "share/doc/rust/COPYRIGHT-library.html"), sys.argv[2])
 packages = json.loads(cargo("metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET))["packages"]
 out = [
     "Zeldslayer Keyboard Analyzer (ZKA) incluye el software de terceros que sigue.",
     "Zeldslayer Keyboard Analyzer (ZKA) includes the third-party software below.",
     "",
     "== Rust standard library | MIT OR Apache-2.0",
-    "Copyright (c) The Rust Project Contributors. https://github.com/rust-lang/rust",
+    "Copyright (c) The Rust Project Contributors. Ver / see LICENCIAS-RUST.html",
     "",
     "== SQLite | public domain",
     "https://www.sqlite.org/copyright.html",

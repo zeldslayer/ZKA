@@ -8,6 +8,6 @@ if not exist "%~dp0comprobar.ps1" (
   pause
   exit /b 1
 )
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0comprobar.ps1" -Corpus "%~1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0comprobar.ps1" %*
 echo.
 pause

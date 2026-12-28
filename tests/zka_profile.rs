@@ -169,3 +169,13 @@ fn a_positive_normalized_weight_never_shows_as_zero() {
     let report = dir.ok(&["profile", "show", "compose:cero"]);
     assert!(report.contains("normalizado 0,00000000\n"), "{report}");
 }
+
+/// T-105.5: aceptar una codificación no válida queda registrado.
+#[test]
+fn an_accepted_invalid_encoding_is_recorded() {
+    let dir = Dir::new("sustituidos");
+    std::fs::write(dir.path("malo.txt"), b"a\xffb\xfe").unwrap();
+    dir.ok(&["corpus", "import", "c", "malo.txt", "--replace-invalid"]);
+    let report = dir.ok(&["profile", "show", "c"]);
+    assert_eq!(field(&report, "fragmentos sustituidos"), "2");
+}
