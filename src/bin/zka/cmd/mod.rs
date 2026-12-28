@@ -1,0 +1,33 @@
+//! Las órdenes.
+
+use std::path::PathBuf;
+
+use crate::args::Args;
+use crate::fail::Failure;
+use crate::text::Lang;
+
+mod corpus;
+mod stats;
+
+pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
+    let words: Vec<&str> = args
+        .positionals()
+        .iter()
+        .map(|word| {
+            word.to_str().ok_or_else(|| {
+                Failure::usage(lang.pick(
+                    "un argumento no es Unicode válido",
+                    "an argument is not valid Unicode",
+                ))
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    let project = PathBuf::from(std::env::var_os("ZKA_PROJECT").unwrap_or_default());
+    match words.as_slice() {
+        ["corpus", "text", name, text] => corpus::text(&project, name, text),
+        ["stats", "show", target] => stats::show(&project, target, &args),
+        _ => Err(Failure::usage(
+            lang.pick("orden desconocida", "unknown command"),
+        )),
+    }
+}
