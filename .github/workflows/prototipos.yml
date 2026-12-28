@@ -71,7 +71,8 @@ jobs:
           $guion = @'
           Expand-Archive C:\estandar\tauri.zip C:\estandar\zka
           "administrador: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) > C:\estandar\notas.txt
-          try { Invoke-WebRequest https://github.com -UseBasicParsing -TimeoutSec 10 | Out-Null; "con internet" } catch { "sin internet" } | Out-File -Append C:\estandar\notas.txt
+          $red = try { Invoke-WebRequest https://github.com -UseBasicParsing -TimeoutSec 10 | Out-Null; "con internet" } catch { "sin internet" }
+          $red | Out-File -Append C:\estandar\notas.txt
           $p = Start-Process "C:\estandar\zka\zka-tauri\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\estandar\r.json" -PassThru
           $bien = $p.WaitForExit(90000)
           "termina: $bien; salida: $($p.ExitCode)" | Out-File -Append C:\estandar\notas.txt
