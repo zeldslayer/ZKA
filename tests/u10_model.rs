@@ -2,7 +2,7 @@
 
 mod u10_common;
 use u10_common::{board, geometry, key};
-use zka_core::keyboard::{Finger, Key, Keyboard, KeyboardError, Legend};
+use zka_core::keyboard::{Finger, Hand, Key, Keyboard, KeyboardError, Legend};
 
 fn refused(name: &str, keys: Vec<Key>) -> KeyboardError {
     Keyboard::new(name, geometry(keys)).unwrap_err()
@@ -141,4 +141,38 @@ fn a_key_writes_one_grapheme_wears_a_label_or_is_empty() {
     assert_eq!(found.legend("C02"), Some(&text("a")));
     found.set_legend("C01", None).unwrap();
     assert_eq!(found.legend("C01"), None);
+}
+
+fn close(found: Option<(f64, f64)>, expected: (f64, f64)) {
+    let (x, y) = found.unwrap();
+    let off = (x - expected.0).abs().max((y - expected.1).abs());
+    assert!(off < 1e-9, "{x} {y} {expected:?}");
+}
+
+#[test]
+fn each_hand_measures_from_its_index_rest_towards_the_pinky_and_the_thumb() {
+    let keys = vec![key("C04", 4.0, 2.0), key("C07", 7.0, 2.0)];
+    let mut found = board(keys);
+    assert_eq!(found.local(Hand::Left, (4.0, 2.0)), None);
+    for (id, finger) in [("C04", Finger::Li), ("C07", Finger::Ri)] {
+        found.assign(id, Some(finger)).unwrap();
+        found.set_rest(finger, Some(id)).unwrap();
+    }
+    // A la izquierda del índice izquierdo está su meñique; hacia abajo, el pulgar.
+    close(found.local(Hand::Left, (1.0, 3.0)), (3.0, 1.0));
+    close(found.local(Hand::Right, (10.0, 1.0)), (3.0, -1.0));
+
+    // Manos giradas 90 grados en el sentido del reloj y al revés: el meñique de
+    // la izquierda queda arriba, y el de la derecha, también.
+    let mut turned = geometry(vec![key("C04", 4.0, 2.0), key("C07", 7.0, 2.0)]);
+    (turned.left_angle, turned.right_angle) = (90.0, -90.0);
+    let mut found = Keyboard::new("n", turned).unwrap();
+    for (id, finger) in [("C04", Finger::Li), ("C07", Finger::Ri)] {
+        found.assign(id, Some(finger)).unwrap();
+        found.set_rest(finger, Some(id)).unwrap();
+    }
+    close(found.local(Hand::Left, (4.0, 1.0)), (1.0, 0.0));
+    close(found.local(Hand::Left, (3.0, 2.0)), (0.0, 1.0));
+    close(found.local(Hand::Right, (7.0, 1.0)), (1.0, 0.0));
+    close(found.local(Hand::Right, (8.0, 2.0)), (0.0, 1.0));
 }

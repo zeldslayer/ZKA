@@ -121,6 +121,15 @@ impl Finger {
     }
 }
 
+/// Una mano.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hand {
+    /// Izquierda.
+    Left,
+    /// Derecha.
+    Right,
+}
+
 /// Lo que lleva una tecla.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Legend {
@@ -313,6 +322,20 @@ impl Keyboard {
         let (one, other) = (self.place(one)?, self.place(other)?);
         self.legends.swap(one, other);
         Ok(())
+    }
+
+    /// Un punto visto desde una mano: desde el reposo de su índice y con su
+    /// giro, `x` positiva hacia el meñique e `y` positiva hacia el pulgar.
+    /// `None` sin reposo del índice.
+    pub fn local(&self, hand: Hand, (x, y): (f64, f64)) -> Option<(f64, f64)> {
+        let (index, turned, pinky) = match hand {
+            Hand::Left => (Finger::Li, self.geometry.left_angle, -1.0),
+            Hand::Right => (Finger::Ri, self.geometry.right_angle, 1.0),
+        };
+        let origin = &self.geometry.keys[self.rest[index as usize]?];
+        let (dx, dy) = (x - origin.x, y - origin.y);
+        let (sin, cos) = turned.to_radians().sin_cos();
+        Some((pinky * (cos * dx + sin * dy), cos * dy - sin * dx))
     }
 
     fn may_rest(&self, finger: Finger, at: usize) -> bool {
