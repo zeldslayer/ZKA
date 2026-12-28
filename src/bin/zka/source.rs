@@ -1,7 +1,7 @@
 //! Un objetivo cargado y lo que sabe de una familia.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use zka_core::composite::{Composite, FamilyRates, PatternRates};
 use zka_core::corpus::Profile;
@@ -130,6 +130,24 @@ impl Distribution<'_> {
 }
 
 impl Source {
+    /// Las familias que se pueden pedir, en su orden.
+    pub fn families(&self) -> Vec<Family> {
+        match &self.data {
+            Data::Corpus(profile) => profile.configuration().families.clone(),
+            Data::Composite(composite) => {
+                let members = composite.members().iter();
+                let counted = members.flat_map(|member| {
+                    &member.component().profile.configuration().families
+                });
+                let counted: BTreeSet<Family> = counted.copied().collect();
+                counted
+                    .into_iter()
+                    .filter(|family| composite.lacking(*family).is_empty())
+                    .collect()
+            }
+        }
+    }
+
     pub fn load(project: &Project, written: &str) -> Result<Self, Failure> {
         if written.starts_with("compose:") {
             let (store, entry) = project.composite(written)?;
