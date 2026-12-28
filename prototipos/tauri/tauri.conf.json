@@ -1,0 +1,11 @@
+{
+  "productName": "ZKA prototipo Tauri",
+  "version": "0.0.0",
+  "identifier": "zka.prototipo.tauri",
+  "build": { "frontendDist": "ventana/dist" },
+  "app": {
+    "windows": [],
+    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": { "active": false }
+}
