@@ -183,6 +183,24 @@ impl Args {
         nothing || word || self.flag("--help")
     }
 
+    /// Se escribió `--version` y nada más.
+    pub fn only_version(&self) -> bool {
+        let options = self.options.iter().map(|option| option.0);
+        self.positionals.is_empty() && self.literal.is_none() && options.eq(["--version"])
+    }
+
+    /// La palabra de `zka GRUPO` o `zka GRUPO help`.
+    pub fn group(&self) -> Option<&str> {
+        if self.literal.is_some() || self.flag("--help") {
+            return None;
+        }
+        match self.positionals.as_slice() {
+            [group] => group.to_str(),
+            [group, help] if help == "help" => group.to_str(),
+            _ => None,
+        }
+    }
+
     pub fn flag(&self, name: &str) -> bool {
         self.options.iter().any(|option| option.0 == name)
     }

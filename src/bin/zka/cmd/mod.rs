@@ -22,12 +22,21 @@ mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
     let help = lang.pick(help::ES, help::EN);
-    if args.wants_help() {
-        return Ok(write!(std::io::stdout(), "{help}")?);
-    }
     if args.flag("--version") {
+        if !args.only_version() {
+            return Err(Failure::usage(
+                lang.pick("--version va sin nada más", "--version goes alone"),
+            ));
+        }
         let version = env!("CARGO_PKG_VERSION");
         return Ok(writeln!(std::io::stdout(), "zka {version}")?);
+    }
+    if let Some(group) = args.group().and_then(|g| help::group(help, g, lang)) {
+        args.allow(&[], lang)?;
+        return Ok(write!(std::io::stdout(), "{group}")?);
+    }
+    if args.wants_help() {
+        return Ok(write!(std::io::stdout(), "{help}")?);
     }
     // Sin grupo ni orden, con solo opciones generales, también es la ayuda.
     if args.positionals().is_empty() {

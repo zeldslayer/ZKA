@@ -25,7 +25,6 @@ fn badly_written_commands_exit_with_code_two() {
     let dir = Dir::new("sintaxis");
     for arguments in [
         &["nothing"][..],
-        &["corpus"],
         &["corpus", "nothing"],
         &["corpus", "text", "a"],
         &["corpus", "text", "a", "b", "c"],

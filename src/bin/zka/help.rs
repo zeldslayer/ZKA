@@ -1,5 +1,33 @@
 //! La ayuda. Los nombres de órdenes y opciones no se traducen.
 
+use crate::text::Lang;
+
+/// La ayuda de un grupo, sacada de la general; `None` si no hay tal grupo.
+pub fn group(help: &str, name: &str, lang: Lang) -> Option<String> {
+    let mut lines = help.lines();
+    let usage = lines.next()?.replace(
+        lang.pick("GRUPO ORDEN", "GROUP COMMAND"),
+        &format!("{name} {}", lang.pick("ORDEN", "COMMAND")),
+    );
+    let first = lines.find(|line| {
+        let found = line.strip_prefix("  ").and_then(|l| l.split(' ').next());
+        !name.is_empty() && found == Some(name)
+    })?;
+    let mut commands = vec![first];
+    commands.extend(lines.by_ref().take_while(|line| line.starts_with("   ")));
+    let mut text = format!("{usage}\n\n{}\n\n", commands.join("\n"));
+    let target = lang.pick("OBJETIVO", "TARGET");
+    if commands.iter().any(|line| line.contains(target)) {
+        let defined = lines.find(|line| line.starts_with(target))?;
+        text += &format!("{defined}\n");
+    }
+    text += lang.pick(
+        "zka --help: todas las órdenes y opciones.\n",
+        "zka --help: every command and option.\n",
+    );
+    Some(text)
+}
+
 pub const ES: &str = "\
 Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
 
