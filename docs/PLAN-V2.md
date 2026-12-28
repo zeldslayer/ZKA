@@ -21,13 +21,23 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 está a
 
 **Medidas:** Corne, Sofle, Ferris y ErgoDox salen de sus placas originales con `scripts/geometrias.py`. Las copias de otros programas no coinciden con ellas: QMK no guarda el giro, ZMK baja la columna del meñique de Sofle 0,37 u (en la placa son 0,60) y KLE gira 30° el grupo del pulgar de ErgoDox (en la placa son 25°).
 
+## U11
+
+**Autorizada (Q91). Preguntado al propietario y sin respuesta, antes del encargo:**
+
+- **Q92.** Un salto de línea pulsa Enter, como pide METRICS §3.2; en un teclado sin Enter, interrumpe y baja la cobertura.
+- **Q93.** Cambiar el código aceptado de U10 para que una tecla tenga cuatro niveles (sola, Shift, AltGr y las dos) y funciones (Shift, AltGr, Enter, tecla muerta), con formato de teclado 2 que sigue leyendo el 1.
+- **Q94.** Al poner una letra, su mayúscula va sola en Shift, salvo que se indique otra.
+- **Q95.** Si hay varias formas de escribir algo (TP-018): menos pulsaciones, luego modificador de la mano contraria, luego el primero en el orden de las teclas; y se dice cuál.
+- **Q96.** Orden `zka keyboard analyze TECLADO OBJETIVO`, con resumen en consola e informe HTML con mapa de calor.
+- **Q97.** Aviso solo de inicios de línea repetidos. El orden del corpus no se puede detectar: los conteos no lo guardan.
+
+**Por averiguar:** corpus público con licencia y versión de Oxeylyzer para la concordancia (T-100.2).
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
 |---|---|
-| U11 | Si un salto de línea pulsa Enter. METRICS §3.2 incluye LF en `Text`; el prototipo de Q51 interrumpía |
-| U11 | Modificador cuando valen las dos manos (TP-018) |
-| U11 | Aviso si un corpus está ordenado o repite inicios de línea (hallazgo de Q51) |
 | U14 | Definición exacta de LSB y scissors, y tecla repetida (TP-023); escalas y pesos (TP-017) |
 | U15 | Réplicas, cuantiles y umbral de «exploratorio» (TP-005, TP-009, TP-021); márgenes prácticos (TP-011) |
 
