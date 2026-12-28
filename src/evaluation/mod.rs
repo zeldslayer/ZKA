@@ -18,7 +18,7 @@ mod windows;
 
 pub use amount::{Amount, Fraction};
 pub use frequencies::Frequencies;
-use measure::{measure, Tables};
+use measure::{measure, Far, Tables};
 use routes::{Route, Router};
 pub use text::{Capitals, Starts};
 pub use windows::Metric;
@@ -142,9 +142,8 @@ pub struct Analysis {
     /// Hay las familias que dan las ventanas de dos y de tres pulsaciones.
     two: bool,
     three: bool,
-    /// Por separación de 2 o más: los sucesos con la misma tecla y con otra, y
-    /// las ventanas; `None` si no se pueden saber.
-    far: BTreeMap<usize, Option<[Amount; 3]>>,
+    /// Por separación de 2 o más; `None` si no se puede saber.
+    far: BTreeMap<usize, Option<Far>>,
     routes: BTreeMap<String, Route>,
     required: Amount,
     /// Grafemas distintos requeridos y escritos.
@@ -356,8 +355,8 @@ impl Analysis {
             return None;
         }
         match metric {
-            Metric::SfsSame(d @ 2..) => self.farther(d, 0),
-            Metric::SfsOther(d @ 2..) => self.farther(d, 1),
+            Metric::SfsSame(d @ 2..) => self.farther(d, |far| far.same),
+            Metric::SfsOther(d @ 2..) => self.farther(d, |far| far.other),
             _ => {
                 let known = if metric.of_three() {
                     self.three
@@ -369,9 +368,9 @@ impl Analysis {
         }
     }
 
-    fn farther(&self, distance: usize, which: usize) -> Option<Fraction> {
+    fn farther(&self, distance: usize, which: fn(&Far) -> Amount) -> Option<Fraction> {
         let found = self.far.get(&distance)?.as_ref()?;
-        Some(Fraction::new(found[which], found[2]))
+        Some(Fraction::new(which(found), found.windows))
     }
 
     /// Las separaciones de las que se habla en SFS: la 1 si hay sus familias y

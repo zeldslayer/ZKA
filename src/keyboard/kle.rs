@@ -378,7 +378,7 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
     let mut state = State::new();
     let mut keys = Vec::new();
     let mut worn = Vec::new();
-    let (mut decals, mut ghosts, mut lost, mut turned) = (0, 0, 0, 0);
+    let (mut decals, mut ghosts, mut lost, mut made_functions) = (0, 0, 0, 0);
     for (row, items) in rows.into_iter().enumerate() {
         let place = format!("[{row}]");
         for (at, item) in items.list(&place)?.into_iter().enumerate() {
@@ -401,7 +401,7 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
                         let id = format!("K{:03}", keys.len() + 1);
                         let (mut levels, dropped) = self::legends(&written, state.alignment);
                         lost += dropped;
-                        turned += functions(&mut levels);
+                        made_functions += functions(&mut levels);
                         let levels = levels.into_iter();
                         worn.extend(levels.map(|(level, legend)| (id.clone(), level, legend)));
                         keys.push(state.key(id));
@@ -447,7 +447,7 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
         decals,
         ghosts,
         lost,
-        functions: turned,
+        functions: made_functions,
         renamed,
     })
 }
@@ -570,7 +570,7 @@ pub fn export(keyboard: &Keyboard) -> String {
 
 /// Como [`export`], con lo de una capa en vez de la base (`None`).
 pub fn export_layer(keyboard: &Keyboard, layer: Option<&str>) -> String {
-    let (mut straight, turned): (Vec<&Key>, Vec<&Key>) =
+    let (mut straight, rotated): (Vec<&Key>, Vec<&Key>) =
         keyboard.keys().iter().partition(|key| key.angle == 0.0);
     let top = |key: &Key| rounded(key.y - key.h / 2.0);
     let left = |key: &Key| key.x - key.w / 2.0;
@@ -599,7 +599,7 @@ pub fn export_layer(keyboard: &Keyboard, layer: Option<&str>) -> String {
         lines.push(format!("[{}]", items.join(",")));
         y += 1.0;
     }
-    for key in turned {
+    for key in rotated {
         let properties = vec![
             ("r", key.angle),
             ("rx", key.x),

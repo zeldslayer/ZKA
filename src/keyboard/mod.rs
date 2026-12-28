@@ -840,7 +840,7 @@ pub fn is_text(text: &str) -> bool {
 }
 
 /// La mayúscula de un texto de un carácter, si es otro carácter y uno solo.
-pub fn capital(text: &str) -> Option<String> {
+fn capital(text: &str) -> Option<String> {
     let only = |mut chars: std::str::Chars| chars.next().filter(|_| chars.next().is_none());
     let lower = only(text.chars())?;
     let mut upper = lower.to_uppercase();
@@ -850,7 +850,7 @@ pub fn capital(text: &str) -> Option<String> {
 }
 
 /// De 1 a 40 caracteres, sin controles.
-pub fn is_label(label: &str) -> bool {
+fn is_label(label: &str) -> bool {
     let length = label.chars().count();
     (1..=40).contains(&length) && !label.chars().any(char::is_control)
 }

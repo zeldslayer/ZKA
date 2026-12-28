@@ -84,27 +84,23 @@ impl Writer {
         self.pick("indefinido", "undefined").to_owned()
     }
 
-    /// El cociente por `times`, con las cifras pedidas; `%` o no.
-    fn quotient(self, found: Option<Fraction>, times: u128, hundred: u128) -> Option<String> {
-        let found = match found {
-            None => return Some(self.unavailable()),
-            Some(found) => found,
+    /// La parte entre `hundred` veces el total, escrita como porcentaje y sin
+    /// el signo.
+    fn quotient(self, found: Option<Fraction>, hundred: u128) -> String {
+        let Some(found) = found else {
+            return self.unavailable();
         };
         let value = match (found.part, found.whole) {
-            _ if found.whole.is_zero() => return Some(self.undefined()),
-            (Amount::Count(part), Amount::Count(whole)) => {
-                Value::Exact(part * times, whole * hundred)
-            }
-            (part, whole) => {
-                Value::Float(part.value() * times as f64 / (whole.value() * hundred as f64))
-            }
+            _ if found.whole.is_zero() => return self.undefined(),
+            (Amount::Count(part), Amount::Count(whole)) => Value::Exact(part, whole * hundred),
+            (part, whole) => Value::Float(part.value() / (whole.value() * hundred as f64)),
         };
-        Some(self.format.percent(value))
+        self.format.percent(value)
     }
 
     fn percent(self, found: Option<Fraction>) -> String {
         let defined = found.is_some_and(|found| !found.whole.is_zero());
-        let mut text = self.quotient(found, 1, 1).unwrap_or_default();
+        let mut text = self.quotient(found, 1);
         // Lo que no llega al total no se escribe como el total.
         let short = found.is_some_and(|found| match (found.part, found.whole) {
             (Amount::Count(part), Amount::Count(whole)) => part < whole,
@@ -126,7 +122,7 @@ impl Writer {
 
     /// La parte entre el total, sin multiplicar.
     fn plain_quotient(self, found: Option<Fraction>) -> String {
-        self.quotient(found, 1, 100).unwrap_or_default()
+        self.quotient(found, 100)
     }
 
     /// Un conteo; una mezcla no los tiene.

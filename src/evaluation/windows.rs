@@ -173,6 +173,11 @@ impl Windows {
         self.events[metric.counted()].add(times);
     }
 
+    /// Cero de la clase de sus cantidades.
+    pub fn zero(&self) -> Amount {
+        self.two.zero()
+    }
+
     pub fn two(&mut self, fingers: &[Option<Finger>], keys: [usize; 2], times: Amount) {
         self.two.add(times);
         let [Some(one), Some(other)] = keys.map(|key| fingers[key]) else {
