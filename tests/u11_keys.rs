@@ -2,7 +2,7 @@
 
 mod u10_common;
 use u10_common::{board, key};
-use zka_core::keyboard::{Keyboard, Legend, Level, Slot};
+use zka_core::keyboard::{Keyboard, KeyboardError, Legend, Level, Slot};
 
 fn text(value: &str) -> Legend {
     Legend::Text(value.to_owned())
@@ -80,4 +80,35 @@ fn an_empty_shift_level_writes_the_capital_without_keeping_it() {
         (ALTGR, text("€")),
     ];
     assert_eq!(found.slots("C01"), all);
+}
+
+#[test]
+fn a_shift_level_can_be_silenced_or_cleared() {
+    let mut found = two();
+    found.set_legend("C01", Some(text("a"))).unwrap();
+    found.silence("C01", SHIFT).unwrap();
+    assert!(found.is_silenced("C01", SHIFT));
+    assert_eq!(found.effective("C01", SHIFT), None);
+    assert_eq!(found.explicit("C01", SHIFT), None);
+    // Sigue anulado aunque cambie la letra, hasta que se quita.
+    found.set_legend("C01", Some(text("b"))).unwrap();
+    assert_eq!(found.effective("C01", SHIFT), None);
+    found.set_slot("C01", SHIFT, None).unwrap();
+    assert_eq!(found.effective("C01", SHIFT), Some(text("B")));
+    // `clear` deja el sitio sin escribir nada: anula si hace falta.
+    found.clear("C01", SHIFT).unwrap();
+    assert!(found.is_silenced("C01", SHIFT));
+    found.set_slot("C01", SHIFT, Some(text("?"))).unwrap();
+    found.clear("C01", SHIFT).unwrap();
+    assert!(found.is_silenced("C01", SHIFT));
+    found.set_legend("C02", Some(text("1"))).unwrap();
+    found.set_slot("C02", SHIFT, Some(text("!"))).unwrap();
+    found.clear("C02", SHIFT).unwrap();
+    assert!(!found.is_silenced("C02", SHIFT));
+    assert_eq!(found.effective("C02", SHIFT), None);
+    // Solo se anula un nivel con mayúscula.
+    for slot in [Slot::PLAIN, ALTGR] {
+        let error = found.silence("C01", slot).unwrap_err();
+        assert_eq!(error, KeyboardError::Silence("C01".to_owned()));
+    }
 }

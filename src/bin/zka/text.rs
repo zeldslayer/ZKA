@@ -613,6 +613,11 @@ pub fn keyboard_error(error: &KeyboardError, lang: Lang) -> String {
             format!("el dedo {} no puede reposar en {id}", finger.code()),
             format!("finger {} cannot rest on {id}", finger.code()),
         ),
+        KeyboardError::Silence(id) => named(
+            "solo se anulan los niveles shift y shift-altgr",
+            "only the shift and shift-altgr levels can be silenced",
+            id,
+        ),
         KeyboardError::NoSymmetric => fixed(
             "la digitación symmetric es solo de ansi, iso y jis",
             "symmetric fingering is only for ansi, iso and jis",

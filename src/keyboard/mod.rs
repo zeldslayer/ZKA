@@ -153,7 +153,10 @@ pub enum Legend {
 }
 
 /// Lo de cada nivel, en el orden de [`Level::ALL`].
-type Levels = [Option<Legend>; 4];
+type Levels = [Cell; 4];
+
+/// Vacío (`None`), anulado (`Some(None)`) o con algo.
+type Cell = Option<Option<Legend>>;
 
 /// Qué invariante no se cumple.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +193,8 @@ pub enum KeyboardError {
     },
     /// La digitación simétrica solo es de ANSI, ISO y JIS.
     NoSymmetric,
+    /// Solo se anulan los niveles `shift` y `shift-altgr` de esa tecla.
+    Silence(String),
 }
 
 /// Un teclado que cumple sus invariantes.
@@ -282,7 +287,16 @@ impl Keyboard {
 
     /// Lo que se puso en ese sitio.
     pub fn explicit(&self, id: &str, slot: Slot) -> Option<&Legend> {
+        self.cell(id, slot)?.as_ref()
+    }
+
+    fn cell(&self, id: &str, slot: Slot) -> Option<&Option<Legend>> {
         self.legends[self.position(id)?][slot.level as usize].as_ref()
+    }
+
+    /// Ese nivel `shift` o `shift-altgr` está anulado: ni la mayúscula.
+    pub fn is_silenced(&self, id: &str, slot: Slot) -> bool {
+        matches!(self.cell(id, slot), Some(None))
     }
 
     /// La tecla de reposo de un dedo.
@@ -335,8 +349,8 @@ impl Keyboard {
     /// Lo que hace la tecla en ese sitio: lo puesto o, en `shift` y
     /// `shift-altgr` vacíos, la mayúscula de lo de `plain` o `altgr`.
     pub fn effective(&self, id: &str, slot: Slot) -> Option<Legend> {
-        if let Some(found) = self.explicit(id, slot) {
-            return Some(found.clone());
+        if let Some(found) = self.cell(id, slot) {
+            return found.clone();
         }
         let below = match slot.level {
             Level::Shift => Level::Plain,
@@ -380,8 +394,28 @@ impl Keyboard {
             }
             _ => {}
         }
-        self.legends[at][slot.level as usize] = legend;
+        self.legends[at][slot.level as usize] = legend.map(Some);
         Ok(())
+    }
+
+    /// Anula un nivel `shift` o `shift-altgr`: no escribe ni la mayúscula.
+    pub fn silence(&mut self, id: &str, slot: Slot) -> Result<(), KeyboardError> {
+        let at = self.place(id)?;
+        if !matches!(slot.level, Level::Shift | Level::ShiftAltGr) {
+            return Err(KeyboardError::Silence(id.to_owned()));
+        }
+        self.legends[at][slot.level as usize] = Some(None);
+        Ok(())
+    }
+
+    /// Deja un sitio sin escribir nada: lo vacía y, si quedaría una mayúscula
+    /// implícita, lo anula.
+    pub fn clear(&mut self, id: &str, slot: Slot) -> Result<(), KeyboardError> {
+        self.set_slot(id, slot, None)?;
+        match self.effective(id, slot) {
+            Some(_) => self.silence(id, slot),
+            None => Ok(()),
+        }
     }
 
     /// Intercambia lo que llevan dos teclas.
