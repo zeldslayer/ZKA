@@ -256,6 +256,21 @@ fn a_keyboard_file_that_cannot_be_read_or_understood_is_told_apart() {
         ),
         ("[".repeat(100_000), &["anidado"]),
         (" ".repeat((4 << 20) + 1), &["4194304"]),
+        (
+            LOOSE.replace("\"K002\",", "\"k2\","),
+            &["id de tecla", "k2"],
+        ),
+        (LOOSE.replace("\"left\":10", "\"left\":361"), &["360"]),
+        (
+            LOOSE.replace("\"name\":\"suelto\"", "\"name\":\"\""),
+            &["200"],
+        ),
+        (LOOSE.replace("\"x\":2.5", "\"x\":2000"), &["K003", "x"]),
+        (
+            LOOSE.replace("\"x\":2.5", "\"x\":2.5,\"x\":1"),
+            &["repetido"],
+        ),
+        (LOOSE.replace("\"text\":\"a\"", "\"label\":\"\""), &["40"]),
     ] {
         dir.write("k.json", &content);
         let message = dir.fails(4, &["keyboard", "show", "k.json"]);
@@ -264,6 +279,8 @@ fn a_keyboard_file_that_cannot_be_read_or_understood_is_told_apart() {
         let english = dir.fails(4, &["--lang", "en", "keyboard", "show", "k.json"]);
         assert_english(&english);
     }
+    dir.write("k.json", [0xff, 0xfe]);
+    contains(&dir.fails(4, &["keyboard", "show", "k.json"]), &["UTF-8"]);
 }
 
 /// Una carpeta con `k.json`, un ISO con letras de España.

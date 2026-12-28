@@ -204,6 +204,9 @@ fn ansi_and_jis_take_their_own_letters_by_default() {
 #[test]
 fn what_does_not_fit_is_returned() {
     assert_eq!(unplaced(Preset::Ansi, Letters::Spanish), sorted("<"));
+    // ANSI no tiene C12: la ç va a la segunda alternativa.
+    let (ansi, _) = built(Preset::Ansi, Letters::Spanish);
+    assert_eq!(worn(&ansi, "D13"), ["ç"]);
     assert_eq!(
         unplaced(Preset::Ferris, Letters::Spanish),
         sorted("º 1 2 3 4 5 6 7 8 9 0 ' ¡ + ç < [`] [´]")

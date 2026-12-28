@@ -37,7 +37,8 @@ fn a_keyboard_has_a_name_and_from_1_to_1000_keys_with_their_own_ids() {
 
 #[test]
 fn numbers_are_finite_and_within_their_limits() {
-    let cases: [(fn(&mut Key), &str); 10] = [
+    type Spoil = fn(&mut Key);
+    let cases: [(Spoil, &str); 10] = [
         (|k| k.x = 1000.5, "x"),
         (|k| k.y = -1000.5, "y"),
         (|k| k.x = f64::NAN, "x"),
