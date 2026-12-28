@@ -27,6 +27,17 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 y U11 e
 
 **Para el optimizador (V3), pedido en Q101:** mover también lo que hay dentro de las capas, según el texto. La norma lo tenía en V4 (F16).
 
+## U12
+
+**Autorizada (Q104). Preguntado y sin respuesta:**
+
+- **Q105.** Candidato Rust frente a Tauri + React: egui (la norma deja elegir entre egui, iced y Slint). Slint tiene licencia propia y la de ZKA no está decidida (TP-013).
+- **Q106.** Orden de criterios para elegir: que funcione sin instalar nada, edición cómoda, legibilidad, tablas fluidas, y al final tamaño y memoria.
+- **Q107.** Una sola pantalla, igual en los dos, con las tareas de ARCHITECTURE: teclado, arrastre, capas, métricas al momento, tabla de 100.000 filas, zoom y giro, y una tarea larga con progreso.
+- **Q108.** Prueba en los dos equipos del propietario; en el de Windows 10, sin red. No sustituye a un Windows 10 limpio.
+
+**Averiguado el 2026-12-28:** eframe 0.38.1, iced 0.14.0, slint 1.19.1 y tauri 2.13.1. El paquete de WebView2 para x64 ronda los 284 MB en el catálogo de Microsoft; el tamaño real de la versión fija se mide en el prototipo. Desde este entorno se puede compilar para Windows en GitHub, pero no usar la ventana: la fluidez y el arrastre los juzga el propietario.
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
