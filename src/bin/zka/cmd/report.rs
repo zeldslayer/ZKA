@@ -46,6 +46,7 @@ th:first-child { text-align: left; overflow-wrap: anywhere; }
 thead th { font-size: .8rem; color: var(--muted); vertical-align: bottom; }
 tbody th { font-family: ui-monospace, Consolas, monospace; white-space: pre-wrap; }
 td { white-space: nowrap; }
+.space { font-size: 1.6em; line-height: 1; }
 .bar { display: block; height: .4rem; margin-top: .15rem; background: var(--track); }
 .bar span { display: block; height: 100%; background: var(--bar); }
 @media (max-width: 30rem) { body { font-size: 14px; } main { padding: .6rem; } }
@@ -260,9 +261,11 @@ fn reliability(out: &mut impl Write, source: &Source, lang: Lang) -> std::io::Re
     heading(out, "Cuánto fiarse", "How far to trust it", lang)?;
     let what = lang.pick(
         "La incertidumbre dice si se puede calcular cuánto cambiarían las cifras con \
-         otros textos del mismo tipo.",
+         otros textos del mismo tipo. Para calcularlo hacen falta varias particiones (grupos \
+         en que se reparten los textos) con texto.",
         "Uncertainty says whether one can work out how much the figures would change \
-         with other texts of the same kind.",
+         with other texts of the same kind. Working it out takes several partitions (groups \
+         the texts are split into) with text.",
     );
     writeln!(out, "<p>{what}</p>")?;
     let (uncertainty, warnings) = match &source.data {
@@ -325,19 +328,23 @@ fn legend(out: &mut impl Write, mixed: bool, lang: Lang) -> std::io::Result<()> 
     let sentences = lang.pick(
         [
             "Lo que se ha contado: un grafema (una letra o un signo) o varios en su orden; \
-             ␠ es un espacio y [U+…] un carácter que no se ve.",
+             ␠ es un espacio y [U+…] un carácter que no se ve. Dos signos que parecen iguales \
+             pueden ser de alfabetos distintos.",
             "Cuántas veces aparece en los textos.",
             "Qué parte es de todas las ventanas de su tabla (los sitios donde cabe un \
              patrón así); la barra dibuja este mismo número.",
-            "Cuántas veces aparece por cada 100 grafemas de texto.",
+            "Cuántas veces aparece por cada 100 grafemas de texto; en los grafemas sueltos \
+             coincide con %.",
         ],
         [
             "What was counted: one grapheme (a letter or a sign) or several in order; \
-             ␠ is a space and [U+…] a character that cannot be seen.",
+             ␠ is a space and [U+…] a character that cannot be seen. Two signs that look alike \
+             may belong to different alphabets.",
             "How many times it appears in the texts.",
             "Its part of all the windows of its table (the places where such a pattern \
              fits); the bar draws this same number.",
-            "How many times it appears per 100 graphemes of text.",
+            "How many times it appears per 100 graphemes of text; for single graphemes it \
+             equals %.",
         ],
     );
     for (name, sentence) in [pattern, count, share, per].iter().zip(sentences) {
@@ -406,7 +413,10 @@ fn table_of(
             _ => escape(&cell),
         };
         let [count, _, share, per] = figures(&distribution, raw, query.format).map(unknown);
-        let pattern = escape(&table::readable(pattern, family));
+        // Un `␠` es siempre un espacio (el de verdad se ve `[U+2420]`); a su
+        // tamaño apenas se distingue.
+        let pattern = escape(&table::readable(pattern, family))
+            .replace('␠', "<span class=\"space\">␠</span>");
         // La barra repite el número de al lado: no se lee en voz alta.
         let width = distribution.stat(raw).share.approximate() * 100.0;
         writeln!(

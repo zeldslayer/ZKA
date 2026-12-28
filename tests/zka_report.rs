@@ -273,3 +273,19 @@ fn the_counted_families_are_listed_even_if_only_one_is_shown() {
     assert!(html.contains(all), "{html}");
     assert_eq!(html.matches("<section>").count(), 1);
 }
+
+#[test]
+fn a_report_explains_what_a_reader_could_not_guess() {
+    let dir = Dir::new("legibilidad");
+    dir.ok(&["corpus", "text", "c", "a b"]);
+    let html = report(&dir, "c", &[]);
+    for text in [
+        // El símbolo del espacio, a un tamaño que se lea.
+        "<bdi><span class=\"space\">␠</span></bdi>",
+        "de alfabetos distintos",
+        "en los grafemas sueltos coincide con %",
+        "particiones (grupos en que se reparten los textos)",
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+}
