@@ -54,3 +54,38 @@ fn a_csv_has_every_counted_family_with_protected_patterns() {
         assert!(notes.contains(word), "{word}: {notes}");
     }
 }
+
+/// Los nombres que hay en la carpeta, sin el proyecto.
+fn files(dir: &Dir) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(&dir.0)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name != "proyecto de prueba.zka")
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn an_existing_destination_needs_overwrite_and_a_failure_leaves_nothing() {
+    let dir = banana("destino");
+    dir.write("t.csv", "mío");
+    let message = dir.fails(6, &["stats", "export", "c", "t.csv"]);
+    assert!(message.contains("--overwrite"), "{message}");
+    assert_eq!(read(&dir, "t.csv"), "mío");
+    // Un fallo a medias no toca el que había ni deja temporales.
+    let family = ["--family", "s2", "--overwrite"];
+    dir.fails(3, &[&["stats", "export", "c", "t.csv"][..], &family].concat());
+    assert_eq!(read(&dir, "t.csv"), "mío");
+    dir.fails(3, &["stats", "export", "c", "u.csv", "--family", "s2"]);
+    assert_eq!(files(&dir), ["t.csv"]);
+    dir.ok(&["stats", "export", "c", "t.csv", "--overwrite"]);
+    assert!(read(&dir, "t.csv").contains("n1,«a»,3"));
+    assert_eq!(files(&dir), ["t.csv"]);
+    // Un destino que no se puede escribir.
+    std::fs::create_dir(dir.path("d.csv")).unwrap();
+    let message = dir.fails(1, &["stats", "export", "c", "d.csv", "--overwrite"]);
+    assert!(message.contains("d.csv"), "{message}");
+    dir.fails(1, &["stats", "export", "c", "no hay/t.csv"]);
+    assert_eq!(files(&dir), ["d.csv", "t.csv"]);
+}

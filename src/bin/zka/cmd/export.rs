@@ -1,7 +1,6 @@
 //! `stats export`: las cifras de `stats show` en un archivo.
 
-use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::Path;
 
 use crate::args::Args;
@@ -10,6 +9,7 @@ use crate::fail::Failure;
 use crate::note;
 use crate::project::Project;
 use crate::query::Query;
+use crate::safe_write;
 use crate::source::Source;
 use crate::table;
 use crate::text::{self, Lang};
@@ -24,24 +24,28 @@ pub fn export(
     let mut query = Query::read(args, "share", lang)?;
     query.format.separator = '.';
     let source = Source::load(project, target)?;
-    let families = source.families();
-    let mut out = BufWriter::new(File::create(file)?);
-    write!(out, "\u{feff}")?;
-    write!(
-        out,
-        "family,pattern,count,windows,share_percent,per_100_graphemes\r\n"
-    )?;
-    for family in &families {
-        query.family = *family;
-        let distribution = source.distribution(*family, lang)?;
-        let name = text::family(*family);
-        for (pattern, raw) in matching(&query, &distribution) {
-            let pattern = format!("«{}»", table::plain(pattern));
-            let [count, windows, share, per] = figures(&distribution, raw, query.format);
-            write!(out, "{name},{pattern},{count},{windows},{share},{per}\r\n")?;
+    let families = match args.value("--family") {
+        Some(_) => vec![query.family],
+        None => source.families(),
+    };
+    safe_write::write(file, args.flag("--overwrite"), lang, |out| {
+        write!(out, "\u{feff}")?;
+        write!(
+            out,
+            "family,pattern,count,windows,share_percent,per_100_graphemes\r\n"
+        )?;
+        for family in &families {
+            query.family = *family;
+            let distribution = source.distribution(*family, lang)?;
+            let name = text::family(*family);
+            for (pattern, raw) in matching(&query, &distribution) {
+                let pattern = format!("«{}»", table::plain(pattern));
+                let [count, windows, share, per] = figures(&distribution, raw, query.format);
+                write!(out, "{name},{pattern},{count},{windows},{share},{per}\r\n")?;
+            }
         }
-    }
-    out.flush()?;
+        Ok(())
+    })?;
     notice(&source, &families, file, lang);
     Ok(())
 }
