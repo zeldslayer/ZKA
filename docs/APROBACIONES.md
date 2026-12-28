@@ -55,3 +55,6 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q95 | 2026-12-28 | «Dejar esas opciones visibles para flexibilidad del que quiera procesar el texto como priorizar el shift de un lado, usar ambos, etc.» | La forma de elegir ruta es una opción visible del análisis y no una regla fija. Las opciones concretas se preguntan en Q100 |
 | Q96 | 2026-12-28 | «Si» | Orden `zka keyboard analyze TECLADO OBJETIVO`, con resumen en consola e informe HTML con mapa de calor |
 | Q97 | 2026-12-28 | «Si» | Aviso solo de inicios de línea repetidos |
+| Q98 | 2026-12-28 | «Si» | Se adelantan de V4 a U11 las capas que se activan manteniendo una tecla. Las fijadas, las de un solo uso, Layer-Tap y Mod-Tap siguen en V4 |
+| Q99 | 2026-12-28 | «Sí» | Se adelanta Bloq Mayús como opción apagada por defecto, para dos o más mayúsculas seguidas. Las métricas de tres teclas salen «no disponible». El informe dice siempre cuántas mayúsculas van seguidas |
+| Q100 | 2026-12-28 | «Si» | Opciones de Shift `opposite` (por defecto), `left` y `right`, con tabla que compara las tres; si el Shift pedido choca con el dedo de la letra, se usa el otro y se dice cuántas veces; elección manual de tecla para un carácter repetido |

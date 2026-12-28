@@ -23,19 +23,25 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 está a
 
 ## U11
 
-**Autorizada (Q91). Decidido: Q92 a Q97** (`APROBACIONES.md`).
+**Autorizada (Q91). Decidido: Q92 a Q100** (`APROBACIONES.md`).
 
 **Preguntado y sin respuesta:**
 
-- **Q98.** Adelantar de V4 las capas que se activan manteniendo una tecla. Las que quedan fijadas, las de un solo uso y las teclas que hacen dos cosas (Layer-Tap, Mod-Tap) siguen en V4.
-- **Q99.** Adelantar de V4 Bloq Mayús como opción apagada por defecto, para dos o más mayúsculas seguidas; las métricas de tres teclas salen «no disponible».
-- **Q100.** Opciones de Shift: `opposite` (por defecto), `left`, `right`; tabla que compara las tres; y elección manual si un carácter está en varias teclas.
+- **Q101.** Funciones y capa de fábrica de Corne, Sofle, Ferris, ErgoDox y la cuadrícula. Propuesta de capa, igual en los cinco, en las filas D, C y B, columnas 01 a 10:
 
-**Después de Q98:** si los teclados pequeños de fábrica traen una capa de números y signos, y cuál.
+```text
+solo          Shift
+1234567890    fila de números: · en 5, ª en 8, º en 9, - en 0
+@#€%&/()=+    | en @, ç en #, $ en €, ¬ en %, \ en /, Ç en =, _ en +
+<[]*"'¿?¡!    > en <, { en [, } en ]
+```
+
+  Pulgar izquierdo: capa. Pulgar derecho: espacio y, al lado, Enter; en Ferris, Shift al lado del espacio y Enter en el pulgar izquierdo. Shift en las dos esquinas de la fila B donde las hay; `<` pasa a la capa. En Ferris, `´` va donde estaba `-`. Cubre todo lo que escribe el ISO de España salvo las teclas muertas de acento circunflejo y tilde, comprobado con un programa.
+- **Q102.** Confirmación del conjunto de decisiones antes del encargo.
 
 **Demostrado:** con la regla de Q99, los conteos n1, n2 y n3 determinan las pulsaciones y las parejas físicas, pero no los tríos. Comprobado en los 9.840 textos de hasta 8 letras con `a`, `A` y `B`; contraejemplo para tríos: `aAaAAa` y `aAAaAa`.
 
-**Por averiguar:** corpus público con licencia y versión de Oxeylyzer para la concordancia (T-100.2).
+**Por averiguar:** corpus público con licencia para la concordancia (T-100.2). Oxeylyzer está disponible en GitHub (`O-X-E-Y/oxeylyzer`, 5a85ca0, 2026-11-12).
 
 ## Decisiones que esperan a su unidad
 
