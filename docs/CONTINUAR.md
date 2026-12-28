@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 implementada y revisada, pendiente de que el propietario la acepte (Q90).** Evidencia y límites en `U10.md`. No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 implementada y revisada, pendiente de fusionar a `main` y de que el propietario la acepte (Q90).** Está en la rama `u10`. Evidencia y límites en `U10.md`. No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
