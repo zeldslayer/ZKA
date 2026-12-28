@@ -1,5 +1,39 @@
 //! Porcentajes: redondeo al más cercano con empate al par, sobre la fracción
-//! exacta si hay conteos y sobre el `f64` en las mezclas.
+//! exacta si hay conteos y sobre las 14 cifras significativas del `f64` en las
+//! mezclas, cuyo error relativo es menor que 1e-14.
+
+/// Las 14 cifras significativas de un `f64`, como entero, y el exponente de la
+/// primera.
+fn figures(value: f64) -> (u64, i32) {
+    let text = format!("{value:.13e}");
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+    let digits = mantissa.bytes().filter(u8::is_ascii_digit);
+    let digits = digits.fold(0, |all, digit| all * 10 + u64::from(digit - b'0'));
+    (digits, exponent.parse().unwrap_or(0))
+}
+
+/// El valor con que se ordena una tasa de mezcla: sus 14 cifras.
+pub fn significant(value: f64) -> f64 {
+    let (digits, exponent) = figures(value);
+    format!("{digits}e{}", exponent - 13)
+        .parse()
+        .unwrap_or(value)
+}
+
+/// Las cifras de `value × 10^places` redondeado, con empate al par sobre sus 14
+/// cifras significativas.
+fn scaled_float(value: f64, places: usize) -> String {
+    let (digits, exponent) = figures(value);
+    let shift = i64::from(exponent) - 13 + places as i64;
+    if shift >= 0 {
+        return format!("{digits}{}", "0".repeat(shift as usize));
+    }
+    // Más allá de 15 cifras sobrantes no queda ni medio.
+    let unit = 10u128.pow((-shift).min(15) as u32);
+    let (kept, rest) = (u128::from(digits) / unit, u128::from(digits) % unit);
+    let up = 2 * rest > unit || (2 * rest == unit && kept % 2 == 1);
+    (kept + u128::from(up)).to_string()
+}
 
 /// Una fracción sin redondear.
 #[derive(Debug, Clone, Copy)]
@@ -35,10 +69,7 @@ impl Format {
                 numerator == 0,
                 scaled(numerator, denominator, self.decimals + 2),
             ),
-            Value::Float(value) => {
-                let text = format!("{:.*}", self.decimals, value * 100.0);
-                (value == 0.0, text.replace('.', ""))
-            }
+            Value::Float(value) => (value == 0.0, scaled_float(value, self.decimals + 2)),
         };
         if zero {
             return "0".to_owned();

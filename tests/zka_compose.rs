@@ -161,3 +161,41 @@ fn composites_are_listed_renamed_and_deleted() {
     dir.ok(&["corpus", "delete", "abc@1", "--yes"]);
     dir.ok(&["project", "verify"]);
 }
+
+/// El ruido de `f64` no decide ni el redondeo ni el orden de una mezcla.
+#[test]
+fn mix_rates_are_rounded_and_sorted_at_fourteen_figures() {
+    let dir = Dir::new("ruido");
+    // 23/40 es 57,5 %: empate, y el par es 58.
+    let text = format!("{}{}", "a".repeat(23), "b".repeat(17));
+    dir.ok(&["corpus", "text", "c", &text]);
+    dir.ok(&["compose", "mix", "uno", "c=1"]);
+    for target in ["c", "compose:uno"] {
+        let table = dir.ok(&["stats", "show", target, "--plain", "--decimals", "0"]);
+        assert_eq!(rows(&table)[0].split('|').nth(4), Some("58"), "{target}");
+    }
+    // `a` y `c` valen 15 %: manda el patrón.
+    dir.ok(&["corpus", "text", "x", "dbbacaabdd"]);
+    dir.ok(&["corpus", "text", "y", "dbcbd"]);
+    dir.ok(&["compose", "mix", "dos", "x=1", "y=1"]);
+    let table = dir.ok(&["stats", "show", "compose:dos", "--plain", "--decimals", "0"]);
+    let tied: Vec<String> = rows(&table).split_off(2);
+    assert_eq!(tied, ["n1|a|||15|15", "n1|c|||15|15"]);
+}
+
+#[test]
+fn a_difference_that_is_only_noise_is_zero() {
+    let dir = Dir::new("diferencia nula");
+    dir.ok(&["corpus", "text", "b", "banana"]);
+    dir.ok(&["compose", "mix", "solo", "b=1"]);
+    let arguments = ["stats", "compare", "b", "compose:solo", "--family", "n2"];
+    let table = dir.ok(&[&arguments[..], &["--plain"]].concat());
+    assert_eq!(
+        rows(&table),
+        [
+            "n2|a n|40.00000000|40.00000000|0",
+            "n2|b a|20.00000000|20.00000000|0",
+            "n2|n a|40.00000000|40.00000000|0",
+        ]
+    );
+}

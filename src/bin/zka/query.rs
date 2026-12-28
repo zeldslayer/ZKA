@@ -9,7 +9,7 @@ use zka_core::statistics::{Family, Pattern};
 
 use crate::args::Args;
 use crate::fail::Failure;
-use crate::number::{Format, Value};
+use crate::number::{self, Format, Value};
 use crate::text::{self, Lang};
 
 pub struct Query {
@@ -187,6 +187,9 @@ fn graphemes(written: &str) -> Option<Pattern> {
 pub fn ascending(one: &Value, other: &Value) -> Ordering {
     match (*one, *other) {
         (Value::Exact(one, _), Value::Exact(other, _)) => one.cmp(&other),
-        _ => one.approximate().total_cmp(&other.approximate()),
+        _ => {
+            let [one, other] = [one, other].map(|v| number::significant(v.approximate()));
+            one.total_cmp(&other)
+        }
     }
 }

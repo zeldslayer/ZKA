@@ -120,11 +120,22 @@ fn matching(query: &Query, a: &Distribution, b: &Distribution) -> Vec<(Pattern, 
         .collect();
     query.sort(&mut rows, |one, other| {
         match (one.difference, other.difference) {
-            (Some(one), Some(other)) => query::ascending(&one.size, &other.size),
+            (Some(one), Some(other)) => by_size(&one.size, &other.size),
             _ => Ordering::Equal,
         }
     });
     rows
+}
+
+/// Las diferencias exactas se comparan como son; las de mezcla, redondeadas a
+/// 1e-14.
+fn by_size(one: &Value, other: &Value) -> Ordering {
+    match (*one, *other) {
+        (Value::Float(one), Value::Float(other)) => {
+            (one * 1e14).round().total_cmp(&(other * 1e14).round())
+        }
+        _ => query::ascending(one, other),
+    }
 }
 
 /// Con conteos en los dos lados, B−A = (C_B·T_A − C_A·T_B) / (T_A·T_B), en
@@ -139,7 +150,12 @@ fn difference(a: Value, b: Value, exact: bool) -> Difference {
             }
         }
         _ => {
-            let difference = b.approximate() - a.approximate();
+            let (a, b) = (a.approximate(), b.approximate());
+            let mut difference = b - a;
+            // Lo que no se distingue del ruido de las tasas es cero.
+            if difference.abs() <= 1e-13 * a.max(b) {
+                difference = 0.0;
+            }
             Difference {
                 size: Value::Float(difference.abs()),
                 negative: difference < 0.0,
