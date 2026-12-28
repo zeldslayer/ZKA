@@ -3,6 +3,8 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use zka_core::statistics::{Family, Pattern};
+
 use crate::args::Args;
 use crate::cmd::stats::{figures, matching};
 use crate::fail::Failure;
@@ -30,30 +32,40 @@ pub fn export(
         Some(_) => vec![query.family],
         None => source.families(),
     };
+    let literal = args.flag("--literal");
     safe_write::write(file, args.flag("--overwrite"), lang, |out| {
         write!(out, "\u{feff}")?;
-        let header = [
-            "family",
-            "pattern",
-            "count",
-            "windows",
-            "share_percent",
-            "per_100_graphemes",
-        ];
-        record(out, kind, header)?;
+        let written: &[&str] = if literal {
+            &["grapheme_1", "grapheme_2", "grapheme_3"]
+        } else {
+            &["pattern"]
+        };
+        let figured = ["count", "windows", "share_percent", "per_100_graphemes"];
+        record(out, kind, &[&["family"], written, &figured[..]].concat())?;
         for family in &families {
             query.family = *family;
             let distribution = source.distribution(*family, lang)?;
             let name = text::family(*family);
             for (pattern, raw) in matching(&query, &distribution) {
-                let pattern = format!("«{}»", table::plain(pattern));
-                let [count, windows, share, per] = figures(&distribution, raw, query.format);
-                record(out, kind, [&name, &pattern, &count, &windows, &share, &per])?;
+                let cells = figures(&distribution, raw, query.format);
+                let written = columns(pattern, kind, literal);
+                let row: Vec<&str> = std::iter::once(&name)
+                    .chain(&written)
+                    .chain(&cells)
+                    .map(String::as_str)
+                    .collect();
+                record(out, kind, &row)?;
             }
         }
         Ok(())
     })?;
     notice(&source, &families, file, lang);
+    if literal {
+        note(lang.pick(
+            "aviso: con --literal el archivo no debe abrirse directamente en una hoja de cálculo",
+            "warning: with --literal, do not open the file directly in a spreadsheet",
+        ));
+    }
     Ok(())
 }
 
@@ -101,13 +113,36 @@ impl Kind {
     }
 }
 
+/// Las columnas del patrón. Protegido va entre `«` y `»`, con la notación de
+/// `--plain`: nada lo toma por fórmula, número o fecha y se puede deshacer.
+/// Literal va un grafema por columna.
+fn columns(pattern: &Pattern, kind: Kind, literal: bool) -> Vec<String> {
+    if !literal {
+        return vec![format!("«{}»", table::plain(pattern))];
+    }
+    (0..3)
+        .map(|at| {
+            let grapheme = pattern.get(at).map_or("", String::as_str);
+            match kind {
+                // Sin comillas, lo que rompería la línea se escribe aparte.
+                Kind::Tsv => grapheme
+                    .replace('\\', "\\\\")
+                    .replace('\t', "\\t")
+                    .replace('\n', "\\n")
+                    .replace('\r', "\\r"),
+                Kind::Csv(_) => grapheme.to_owned(),
+            }
+        })
+        .collect()
+}
+
 /// Una línea; en CSV, con comillas donde las pide RFC 4180. TSV no tiene.
-fn record<const N: usize>(out: &mut impl Write, kind: Kind, fields: [&str; N]) -> io::Result<()> {
+fn record(out: &mut impl Write, kind: Kind, fields: &[&str]) -> io::Result<()> {
     let delimiter = match kind {
         Kind::Csv(delimiter) => delimiter,
         Kind::Tsv => '\t',
     };
-    for (at, field) in fields.into_iter().enumerate() {
+    for (at, field) in fields.iter().enumerate() {
         if at > 0 {
             write!(out, "{delimiter}")?;
         }
@@ -122,7 +157,7 @@ fn record<const N: usize>(out: &mut impl Write, kind: Kind, fields: [&str; N]) -
 }
 
 /// Qué se ha escrito y el riesgo de repartirlo.
-fn notice(source: &Source, families: &[zka_core::statistics::Family], file: &Path, lang: Lang) {
+fn notice(source: &Source, families: &[Family], file: &Path, lang: Lang) {
     let names: Vec<String> = families.iter().map(|f| text::family(*f)).collect();
     let (names, label, file) = (names.join(", "), &source.label, file.display());
     note(&lang.pick(

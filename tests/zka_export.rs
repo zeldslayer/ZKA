@@ -165,3 +165,53 @@ fn the_format_comes_from_the_extension_or_from_the_option() {
         dir.fails(2, wrong);
     }
 }
+
+#[test]
+fn literal_columns_keep_the_characters_and_warn() {
+    let dir = Dir::new("literal");
+    // Salto de línea, tabulador, barra invertida y comillas.
+    dir.ok(&["corpus", "text", "c", "\n\t\\\""]);
+    let export = ["stats", "export", "c", "t.csv", "--literal"];
+    let output = dir.run(&[&export[..], &["--family", "n1"]].concat());
+    let notes = stderr(&output);
+    assert!(notes.contains("hoja de cálculo"), "{notes}");
+    assert_eq!(
+        read(&dir, "t.csv"),
+        crlf(&[
+            "family,grapheme_1,grapheme_2,grapheme_3,count,windows,share_percent,per_100_graphemes",
+            "n1,\t,,,1,4,25.00000000,25.00000000",
+            "n1,\"\n\",,,1,4,25.00000000,25.00000000",
+            "n1,\"\"\"\",,,1,4,25.00000000,25.00000000",
+            "n1,\\,,,1,4,25.00000000,25.00000000",
+        ])
+    );
+    dir.ok(&[
+        "stats",
+        "export",
+        "c",
+        "t.tsv",
+        "--literal",
+        "--family",
+        "n2",
+    ]);
+    assert_eq!(
+        read(&dir, "t.tsv"),
+        crlf(&[
+            "family\tgrapheme_1\tgrapheme_2\tgrapheme_3\tcount\twindows\tshare_percent\tper_100_graphemes",
+            "n2\t\\t\t\\\\\t\t1\t3\t33.33333333\t25.00000000",
+            "n2\t\\n\t\\t\t\t1\t3\t33.33333333\t25.00000000",
+            "n2\t\\\\\t\"\t\t1\t3\t33.33333333\t25.00000000",
+        ])
+    );
+    dir.ok(&["corpus", "text", "r", "a b"]);
+    dir.ok(&[
+        "stats",
+        "export",
+        "r",
+        "r.csv",
+        "--literal",
+        "--family",
+        "n3",
+    ]);
+    assert!(read(&dir, "r.csv").contains("\r\nn3,a, ,b,1,1,"));
+}
