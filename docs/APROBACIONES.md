@@ -42,3 +42,7 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q83 | 2026-12-28 | «Sí, también contemplar otros formatos.» | Autoriza solo U10: geometrías ANSI, ISO, JIS, Corne y Sofle, asignación de letras, digitación, KLE de entrada y salida y dibujo SVG, desde la consola. Qué «otros formatos» entran está por precisar (Q85) |
 | Q84 | 2026-12-28 | «Sí» | Teclado de referencia: ISO, distribución de España, digitación tradicional y espacio con el pulgar derecho. Editable por teclado |
 | Q85 | 2026-12-28 | «Me refiero a otras formas de teclado.» | «Otros formatos» de Q83 son formas físicas de teclado, no archivos de otros programas. No nombra cuáles: se pregunta en Q86. KLE sigue como único intercambio de U10 |
+| Q86 | 2026-12-28 | «Si, Considerar agregar el Ergodox.» | Se añaden la cuadrícula de 4x12 y Ferris (34 teclas). ANSI, ISO y JIS llevan solo el bloque principal; Corne, 42 teclas. ErgoDox (76 teclas) se consideró y se incluye: su placa original es pública y se puede medir |
+| Q87 | 2026-12-28 | «Sí, aparte» | En U10 cada teclado es un archivo aparte; pasará al proyecto `.zka` cuando haya evaluaciones que guardar. Mientras, el respaldo del proyecto no los incluye |
+| Q88 | 2026-12-28 | «Si» | Un archivo JSON propio por teclado con forma, dedos y letras separados. Al importar de KLE los dedos quedan sin asignar y se avisa |
+| Q89 | 2026-12-28 | «Si» | Grupo `zka keyboard`: `presets`, `new`, `show`, `set`, `swap`, `finger`, `import` y `export` |
