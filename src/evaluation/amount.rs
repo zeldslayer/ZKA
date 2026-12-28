@@ -32,6 +32,14 @@ impl Amount {
         self.value() == 0.0
     }
 
+    /// Cero de la misma clase.
+    pub(super) fn zero(self) -> Self {
+        match self {
+            Self::Count(_) => Self::Count(0),
+            Self::Rate(_) => Self::Rate(0.0),
+        }
+    }
+
     /// Suma otra cantidad de la misma clase.
     pub(super) fn add(&mut self, other: Self) {
         *self = match (*self, other) {

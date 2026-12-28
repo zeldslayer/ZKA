@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::keyboard::{Finger, Function, Keyboard, Legend, Level, DEAD_KEYS};
+use crate::keyboard::{Finger, Function, Hand, Keyboard, Legend, Level, DEAD_KEYS};
 
 use super::{Options, ShiftHand};
 
@@ -292,4 +292,12 @@ fn composition(grapheme: &str) -> Option<(char, char)> {
 /// La mano izquierda.
 pub(super) fn left(finger: Finger) -> bool {
     (finger as usize) < 5
+}
+
+pub(super) fn hand_of(finger: Finger) -> Hand {
+    if left(finger) {
+        Hand::Left
+    } else {
+        Hand::Right
+    }
 }

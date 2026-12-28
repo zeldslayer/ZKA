@@ -1,0 +1,58 @@
+//! U11-B: cobertura, lo que interrumpe, ámbitos, cargas y pulgares.
+
+mod u11_eval_common;
+use u11_eval_common::{board, evaluate, exact, metric, shift, text};
+use zka_core::evaluation::{Metric, Options};
+use zka_core::keyboard::Finger::{Li, Lp, Lr, Rp};
+use zka_core::keyboard::Hand;
+
+/// a?b con ? inaccesible: no hay ab, y se cubren 2 de 3.
+#[test]
+fn what_cannot_be_written_interrupts_and_is_counted() {
+    let built = board(&[
+        ("C01", Lp, text("a")),
+        ("C02", Lr, text("b")),
+        ("B11", Rp, shift()),
+    ]);
+    let found = evaluate(&built, "a?b", &Options::default());
+    assert_eq!(metric(&found, Metric::SameHand), (0, 0));
+    assert_eq!(metric(&found, Metric::OneHand), (0, 0));
+    assert_eq!(metric(&found, Metric::SfsOther(1)), (0, 0));
+    assert_eq!(found.graphemes().unwrap().count(), Some(2));
+    assert_eq!(found.required().unwrap().count(), Some(3));
+    assert_eq!(found.unique(), Some((2, 3)));
+    let missing: Vec<_> = found.missing().unwrap().iter().collect();
+    assert_eq!(missing.len(), 1);
+    assert_eq!((missing[0].0.as_str(), missing[0].1.count()), ("?", Some(1)));
+}
+
+/// T-094.6.
+#[test]
+fn a_skipgram_of_presses_exists_without_one_of_text() {
+    let built = board(&[
+        ("C01", Lp, text("a")),
+        ("C10", Rp, text("b")),
+        ("B11", Rp, shift()),
+    ]);
+    let found = evaluate(&built, "Ab", &Options::default());
+    assert_eq!(found.route("A"), Some(vec!["B11", "C01"]));
+    assert_eq!(metric(&found, Metric::SfsOther(1)), (1, 1));
+    assert_eq!(metric(&found, Metric::SfsSame(1)), (0, 1));
+}
+
+#[test]
+fn fingers_hands_and_keys_share_the_presses() {
+    let built = board(&[
+        ("C01", Lp, text("a")),
+        ("C04", Li, text("b")),
+        ("B11", Rp, shift()),
+    ]);
+    let found = evaluate(&built, "Abb", &Options::default());
+    assert_eq!(exact(found.finger(Li)), (2, 4));
+    assert_eq!(exact(found.finger(Rp)), (1, 4));
+    assert_eq!(exact(found.finger(Lr)), (0, 4));
+    assert_eq!(exact(found.hand(Hand::Left)), (3, 4));
+    assert_eq!(exact(found.hand(Hand::Right)), (1, 4));
+    assert_eq!(found.key("C04").unwrap().count(), Some(2));
+    assert_eq!(found.key("C01").unwrap().count(), Some(1));
+}

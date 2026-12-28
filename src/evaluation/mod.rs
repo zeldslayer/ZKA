@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::keyboard::{Finger, Keyboard};
+use crate::keyboard::{Finger, Hand, Keyboard};
 use crate::statistics::{Counts, Family};
 
 mod amount;
@@ -12,7 +12,7 @@ mod routes;
 mod windows;
 
 pub use amount::{Amount, Fraction};
-use routes::{Route, Router};
+use routes::{hand_of, Route, Router};
 pub use windows::Metric;
 use windows::Windows;
 
@@ -61,7 +61,14 @@ pub enum AnalysisError {}
 pub struct Analysis {
     /// El id de cada tecla.
     ids: Vec<String>,
+    fingers: Vec<Option<Finger>>,
     routes: BTreeMap<String, Route>,
+    required: Amount,
+    /// Grafemas distintos requeridos.
+    distinct: u64,
+    missing: BTreeMap<String, Amount>,
+    /// Por tecla.
+    presses: Vec<Amount>,
     graphemes: Amount,
     activations: Amount,
     fallbacks: Amount,
@@ -88,6 +95,47 @@ impl Analysis {
     /// Las pulsaciones de Shift en que no sirvió la mano preferida.
     pub fn fallbacks(&self) -> Option<Amount> {
         Some(self.fallbacks)
+    }
+
+    /// Los grafemas que pide el texto.
+    pub fn required(&self) -> Option<Amount> {
+        Some(self.required)
+    }
+
+    /// Lo que no se puede escribir, con sus veces.
+    pub fn missing(&self) -> Option<&BTreeMap<String, Amount>> {
+        Some(&self.missing)
+    }
+
+    /// Los grafemas distintos que se escriben y los que se piden.
+    pub fn unique(&self) -> Option<(u64, u64)> {
+        Some((self.routes.len() as u64, self.distinct))
+    }
+
+    /// La parte de las pulsaciones que hace un dedo.
+    pub fn finger(&self, finger: Finger) -> Option<Fraction> {
+        self.load(|own| own == finger)
+    }
+
+    /// La parte de las pulsaciones que hace una mano, con su pulgar.
+    pub fn hand(&self, hand: Hand) -> Option<Fraction> {
+        self.load(|own| hand_of(own) == hand)
+    }
+
+    fn load(&self, wanted: impl Fn(Finger) -> bool) -> Option<Fraction> {
+        let mut part = self.activations.zero();
+        for (presses, finger) in self.presses.iter().zip(&self.fingers) {
+            if finger.is_some_and(&wanted) {
+                part.add(*presses);
+            }
+        }
+        Some(Fraction::new(part, self.activations))
+    }
+
+    /// Las pulsaciones de una tecla.
+    pub fn key(&self, id: &str) -> Option<Amount> {
+        let at = self.ids.iter().position(|own| own == id)?;
+        Some(self.presses[at])
     }
 
     /// KPG: A/G.
@@ -117,12 +165,21 @@ pub fn analyze(
     let fingers: Vec<Option<Finger>> = router.fingers();
 
     let mut routes = BTreeMap::new();
+    let (mut required, mut distinct) = (zero, 0);
+    let mut missing = BTreeMap::new();
+    let mut presses = vec![zero; keyboard.keys().len()];
     let unigrams = counts.family(Family::Unigrams);
     for (pattern, count) in unigrams.into_iter().flat_map(|family| family.patterns()) {
         let count = Amount::Count((*count).into());
+        required.add(count);
+        distinct += 1;
         let Some(route) = router.route(&pattern[0]) else {
+            missing.insert(pattern[0].clone(), count);
             continue;
         };
+        for key in &route.keys {
+            presses[*key].add(count);
+        }
         graphemes.add(count);
         activations.add(count.times(route.keys.len()));
         fallbacks.add(count.times(route.fallbacks));
@@ -168,7 +225,12 @@ pub fn analyze(
     }
     Ok(Analysis {
         ids: keyboard.keys().iter().map(|key| key.id.clone()).collect(),
+        fingers,
         routes,
+        required,
+        distinct,
+        missing,
+        presses,
         graphemes,
         activations,
         fallbacks,
