@@ -8,11 +8,13 @@ use zka_core::keyboard::{Fingering, Letters, Preset};
 
 mod edit;
 mod problem;
+mod repeats;
 mod view;
 mod words;
 
 pub use edit::Edit;
 pub use problem::{Problem, ProblemKind};
+pub use repeats::{KeyRepeat, Place, Repeat};
 pub use view::{FingerView, KeyView, LegendKind, View};
 pub use zka_core::keyboard::{Finger, Function, Level};
 
@@ -130,6 +132,7 @@ impl Session {
         let keyboard = &document.keyboard;
         let layer = edit::layer_of(layer);
         let slot = Slot { layer, level };
+        let repeated = repeats::repeats(keyboard, &document.saved, |_| None);
         View {
             name: keyboard.name().to_owned(),
             path: None,
@@ -140,8 +143,12 @@ impl Session {
             keys: keyboard
                 .keys()
                 .iter()
-                .map(|key| view::key_view(keyboard, key, slot))
+                .map(|key| KeyView {
+                    repeated: repeats::marked(&repeated, &key.id),
+                    ..view::key_view(keyboard, key, slot)
+                })
                 .collect(),
+            repeated,
             dirty: document.keyboard != document.saved,
             can_undo: !document.past.is_empty(),
             can_redo: !document.future.is_empty(),

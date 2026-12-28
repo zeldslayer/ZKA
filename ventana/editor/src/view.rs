@@ -6,6 +6,7 @@ use zka_core::presentation::finger_name;
 use zka_core::presentation::foreign::visible;
 
 use crate::words::WRITER;
+use crate::{KeyRepeat, Repeat};
 
 /// Qué es lo que se rotula en una tecla.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -66,6 +67,8 @@ pub struct KeyView {
     pub implicit: bool,
     /// El dedo que la pulsa.
     pub finger: Option<FingerView>,
+    /// Lleva algo que está también en otro sitio.
+    pub repeated: Option<KeyRepeat>,
 }
 
 /// El teclado como se dibuja en una capa y un nivel.
@@ -91,6 +94,8 @@ pub struct View {
     pub can_undo: bool,
     /// Se puede rehacer.
     pub can_redo: bool,
+    /// Los grafemas que están en más de un sitio, los nuevos primero.
+    pub repeated: Vec<Repeat>,
 }
 
 /// Lo que se lee de un [`Legend`].
@@ -134,6 +139,7 @@ pub(crate) fn key_view(keyboard: &Keyboard, key: &Key, slot: Slot) -> KeyView {
         kind,
         implicit,
         finger: keyboard.finger(&key.id).map(finger_view),
+        repeated: None,
     }
 }
 
