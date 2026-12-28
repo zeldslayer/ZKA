@@ -274,15 +274,17 @@ fn exchanged(
     reference: Reference,
     fingerprints: bool,
 ) -> Result<Exchanged, StoreError> {
-    let record = rows::select(connection, id)?;
+    let mut record = rows::select(connection, id)?;
     if record.digest() != rows::digest(connection, id)? {
         return Err(corrupt("el contenido no coincide con su resumen"));
     }
     let program = record.program.clone();
-    let mut profile = record.profile()?;
+    // Las huellas se quitan antes de formar el perfil, que así no se copia: sin
+    // manifiesto ya se lee como retirado.
     if !fingerprints {
-        profile = profile.without_fingerprints();
+        record.manifest = Vec::new();
     }
+    let profile = record.profile()?;
     Ok(Exchanged {
         component: Component { reference, profile },
         program,
