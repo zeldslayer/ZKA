@@ -1,0 +1,4 @@
+# Espacio de trabajo aparte: compilar y probar `zka` no exige WebKit ni Node.
+[workspace]
+resolver = "2"
+members = ["editor"]
