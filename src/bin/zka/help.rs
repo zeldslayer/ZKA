@@ -19,6 +19,17 @@ pub fn group(help: &str, name: &str, lang: Lang) -> Option<String> {
     let target = lang.pick("OBJETIVO", "TARGET");
     if commands.iter().any(|line| line.contains(target)) {
         let defined = lines.find(|line| line.starts_with(target))?;
+        // `keyboard analyze` no admite todavía estadística externa.
+        let defined = match name {
+            "keyboard" => defined.replace(
+                lang.pick(
+                    ", compose:NOMBRE o external:NOMBRE",
+                    ", compose:NAME or external:NAME",
+                ),
+                lang.pick(" o compose:NOMBRE", " or compose:NAME"),
+            ),
+            _ => defined.to_owned(),
+        };
         text += &format!("{defined}\n");
     }
     text += lang.pick(

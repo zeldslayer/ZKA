@@ -470,3 +470,16 @@ fn the_report_says_what_and_the_warnings_before_the_figures() {
     let width = shown.chars().count() as f64 * 0.7 * size;
     assert!(width <= 54.0 - 2.0 * 2.0 - 4.0, "{shown} {size}");
 }
+
+#[test]
+fn the_keyboard_help_offers_no_external_target() {
+    let dir = Dir::new("ayuda");
+    for lang in ["es", "en"] {
+        let help = dir.ok(&["--lang", lang, "keyboard"]);
+        assert!(
+            help.contains("compose:") && !help.contains("external:"),
+            "{help}"
+        );
+        assert!(dir.ok(&["--lang", lang, "stats"]).contains("external:"));
+    }
+}
