@@ -29,7 +29,8 @@ Zeldslayer Keyboard Analyzer (ZKA): respaldo estadístico de un proyecto.
 
 Contiene project.zka, una copia comprobada del proyecto: nombres de corpus y de
 compuestos, reglas, grafemas, conteos de n-gramas y de documentos y, salvo en los
-corpus a los que se les retiraron, las huellas de los documentos.
+corpus a los que se les retiraron, las huellas de los documentos. Si hay
+tablas importadas (estadística externa), también sus nombres, procedencias y tablas de n-gramas.
 Los textos originales no están porque ZKA no los guarda, pero los n-gramas y las
 huellas pueden revelar partes de ellos o qué documentos se usaron.
 
@@ -41,7 +42,8 @@ Zeldslayer Keyboard Analyzer (ZKA): statistical backup of a project.
 
 It holds project.zka, a verified copy of the project: corpus and composite names,
 rules, graphemes, n-gram and document counts and, except for the corpora they were
-removed from, the fingerprints of the documents.
+removed from, the fingerprints of the documents. If tables were imported
+(external statistics), also their names, sources and n-gram tables.
 The original texts are not here because ZKA does not keep them, but n-grams and
 fingerprints can reveal parts of them or which documents were used.
 

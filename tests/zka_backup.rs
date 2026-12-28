@@ -47,6 +47,8 @@ fn a_project_is_exported_as_a_verified_copy_with_its_explanation() {
     for expected in [
         "respaldo estadístico",
         "textos originales",
+        "estadística externa",
+        "external statistics",
         "huellas",
         "project import",
         "statistical backup",
