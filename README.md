@@ -2,12 +2,15 @@
 
 Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
 
-**Estado:** U1 (núcleo de referencia), U2 (lectura de archivos), U3 (identidad y perfil), U4 (particiones, líneas y almacén) y U5 (mezcla de corpus) aceptadas; U6 (programa de consola) en curso. Ver `docs/U1.md` a `docs/U5.md`.
+**Estado:** U1 (núcleo de referencia), U2 (lectura de archivos), U3 (identidad y perfil), U4 (particiones, líneas y almacén) y U5 (mezcla de corpus) aceptadas; U6 (programa de consola, `zka`) en curso. Ver `docs/U1.md` a `docs/U6.md`.
+
+Para usar `zka`, la [guía de uso](docs/USO.md). Su contrato, evidencia y límites, en [U6](docs/U6.md).
 
 ## Probar
 
 ```
 cargo test
+cargo run --release --bin zka -- --help
 cargo run --bin zka-experimental -- "banana" n1 n2 n3 s1
 cargo run --release --example medir -- ARCHIVO
 ```
@@ -20,6 +23,9 @@ Requiere Rust 1.100.1; `rustup` lo selecciona solo.
 |---|---|
 | `src/corpus.rs` | Normalización, grafemas y reglas Preserve/Remove/Boundary |
 | `src/statistics.rs` | Conteos exactos, disponibilidad y razones |
+| `src/bin/zka/` | `zka`, el programa de consola |
+| [`docs/USO.md`](docs/USO.md) | Guía de uso de `zka` |
+| [`docs/U6.md`](docs/U6.md) | Estado de U6 |
 | `src/bin/zka-experimental.rs` | CLI experimental, no es la CLI de V1 |
 | `examples/medir.rs` | Medición de tiempo y memoria |
 | `docs/U1.md` | Contrato, evidencia y límites de U1 |

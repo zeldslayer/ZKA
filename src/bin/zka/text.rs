@@ -1,0 +1,316 @@
+//! Textos en los dos idiomas.
+
+use std::ffi::OsString;
+
+use zka_core::composite::{CompositeError, Reference};
+use zka_core::import::ImportError;
+use zka_core::profile::Observations;
+use zka_core::representativeness::{CompositeWarning, Warning};
+use zka_core::statistics::Family;
+use zka_core::store::StoreError;
+
+use crate::args;
+use crate::fail::Failure;
+use crate::table;
+
+/// Idioma de la ayuda, los encabezados, los avisos y los errores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    Es,
+    En,
+}
+
+impl Lang {
+    /// El de `--lang`; si no, el de `ZKA_LANG`; si no, español. Se busca antes
+    /// de leer las órdenes para que sus errores salgan ya en ese idioma.
+    pub fn detect(arguments: &[OsString]) -> Result<Self, Failure> {
+        let chosen = args::language(arguments)
+            .or_else(|| std::env::var_os("ZKA_LANG").filter(|value| !value.is_empty()));
+        match chosen.as_ref().map(|chosen| chosen.to_str()) {
+            None | Some(Some("es")) => Ok(Self::Es),
+            Some(Some("en")) => Ok(Self::En),
+            Some(_) => Err(Failure::usage(
+                "idioma no admitido / unsupported language: es, en",
+            )),
+        }
+    }
+
+    pub fn pick<T>(self, es: T, en: T) -> T {
+        match self {
+            Self::Es => es,
+            Self::En => en,
+        }
+    }
+}
+
+/// `nombre@versión`, como se escribe en las órdenes.
+pub fn reference(reference: &Reference) -> String {
+    table::visible(&format!("{}@{}", reference.corpus, reference.version))
+}
+
+pub fn store_error(error: &StoreError, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match error {
+        StoreError::AlreadyExists => fixed("el archivo ya existe", "the file already exists"),
+        StoreError::NotFound => fixed("el proyecto no existe", "the project does not exist"),
+        StoreError::NotAStore => fixed(
+            "el archivo no es un proyecto de ZKA",
+            "the file is not a ZKA project",
+        ),
+        StoreError::Incompatible { what, found } => {
+            let what = match *what {
+                "esquema" => lang.pick("esquema", "schema"),
+                "huella" => lang.pick("huella", "fingerprint"),
+                "códec" => lang.pick("códec", "codec"),
+                other => other,
+            };
+            let text = lang.pick(
+                "este programa no admite esa versión de",
+                "this program does not support that version of",
+            );
+            format!("{text} {what}: {found:?}")
+        }
+        StoreError::UnknownProfile => fixed(
+            "no existe ese nombre o esa versión",
+            "no such name or version",
+        ),
+        StoreError::ComponentMismatch(component) => {
+            let text = lang.pick(
+                "el corpus guardado ya no es el que se compuso",
+                "the stored corpus is no longer the one that was composed",
+            );
+            format!("{text}: {}", reference(component))
+        }
+        StoreError::InUse => fixed(
+            "algún compuesto usa esa versión",
+            "a composite uses that version",
+        ),
+        StoreError::NameTaken => fixed("ese nombre ya está en uso", "that name is already in use"),
+        StoreError::InvalidName => fixed(
+            "nombre no válido: de 1 a 200 caracteres, sin controles ni espacios en los extremos",
+            "invalid name: 1 to 200 characters, without controls or surrounding spaces",
+        ),
+        StoreError::Corrupt { reason } => {
+            let text = lang.pick("el proyecto está dañado", "the project is damaged");
+            format!("{text}: {reason}")
+        }
+        StoreError::Busy => fixed("el proyecto está ocupado", "the project is busy"),
+        StoreError::Storage(error) => {
+            let text = lang.pick("no se pudo leer o escribir", "could not read or write");
+            format!("{text}: {error}")
+        }
+        _ => fixed("falló el proyecto", "the project failed"),
+    }
+}
+
+pub fn import_error(error: &ImportError, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match error {
+        ImportError::Read(error) => {
+            let text = lang.pick("no se pudo leer", "could not read");
+            format!("{text}: {error}")
+        }
+        ImportError::SourceChanged => fixed(
+            "el archivo cambió mientras se leía",
+            "the file changed while it was being read",
+        ),
+        ImportError::Invalid { encoding, offset } => {
+            let text = lang.pick("secuencia no válida en", "invalid sequence in");
+            format!("{text} {encoding} (byte {offset})")
+        }
+        ImportError::Truncated { encoding, offset } => {
+            let text = lang.pick(
+                "carácter incompleto al final en",
+                "incomplete character at the end in",
+            );
+            format!("{text} {encoding} (byte {offset})")
+        }
+        ImportError::NoSegments => fixed("falta el texto", "there is no text"),
+        ImportError::UnsupportedUtf32 => fixed("UTF-32 no se admite", "UTF-32 is not supported"),
+        ImportError::AmbiguousMark => fixed(
+            "la marca inicial puede ser UTF-32 o UTF-16 LE; indica --encoding",
+            "the initial mark may be UTF-32 or UTF-16 LE; use --encoding",
+        ),
+        ImportError::ContradictoryMark { chosen, marked } => lang.pick(
+            format!("se eligió {chosen}, pero la marca inicial indica {marked}"),
+            format!("{chosen} was chosen, but the initial mark says {marked}"),
+        ),
+        ImportError::TooLarge { max_text_bytes } => lang.pick(
+            format!("el texto supera el límite de {max_text_bytes} bytes"),
+            format!("the text exceeds the limit of {max_text_bytes} bytes"),
+        ),
+        ImportError::TooManyEntries { max_entries } => lang.pick(
+            format!("hay más de {max_entries} patrones distintos (--max-patterns)"),
+            format!("there are more than {max_entries} distinct patterns (--max-patterns)"),
+        ),
+        ImportError::CountOverflow => fixed(
+            "un conteo supera el máximo de 64 bits",
+            "a count exceeds the 64-bit maximum",
+        ),
+        ImportError::NoFingerprints => fixed(
+            "el corpus no conserva las huellas de sus documentos y no admite más",
+            "the corpus keeps no document fingerprints and accepts no more documents",
+        ),
+        ImportError::GraphemeTooLong { max_grapheme_bytes } => lang.pick(
+            format!("un grafema supera el límite de {max_grapheme_bytes} bytes"),
+            format!("a grapheme exceeds the limit of {max_grapheme_bytes} bytes"),
+        ),
+    }
+}
+
+pub fn warning(warning: &Warning, lang: Lang) -> String {
+    match *warning {
+        Warning::SmallSample { graphemes } => lang.pick(
+            format!("muestra pequeña: {graphemes} grafemas"),
+            format!("small sample: {graphemes} graphemes"),
+        ),
+        Warning::HighConcentration { largest, graphemes } => lang.pick(
+            format!("una partición reúne {largest} de {graphemes} grafemas"),
+            format!("one partition holds {largest} of {graphemes} graphemes"),
+        ),
+        Warning::RepeatedDocuments { documents, unique } => lang.pick(
+            format!("documentos repetidos: {documents}, distintos {unique}"),
+            format!("repeated documents: {documents}, distinct {unique}"),
+        ),
+    }
+}
+
+pub fn invalid(option: &str, lang: Lang) -> Failure {
+    let what = lang.pick("valor no válido de", "invalid value of");
+    Failure::usage(format!("{what} {option}"))
+}
+
+pub fn family(family: Family) -> String {
+    match family {
+        Family::Skipgrams(between) => format!("s{between}"),
+        _ => format!("n{}", family.pattern_length()),
+    }
+}
+
+pub fn needs_version(written: &str, lang: Lang) -> Failure {
+    let what = lang.pick(
+        "hay que indicar la versión, como NOMBRE@1",
+        "the version is required, as in NAME@1",
+    );
+    Failure::usage(format!("{what}: {written}"))
+}
+
+/// Un borrado sin `--yes`: dice qué se borraría.
+pub fn unconfirmed(reference: &str, content: &str, lang: Lang) -> Failure {
+    Failure::usage(lang.pick(
+        format!("se borraría {reference} ({content}); para borrarlo, añade --yes"),
+        format!("this would delete {reference} ({content}); to delete it, add --yes"),
+    ))
+}
+
+/// Lo que se cambió o conviene saber de lo leído.
+pub fn observations(observed: &Observations, lang: Lang) -> Vec<String> {
+    let mut found = Vec::new();
+    if observed.replacements > 0 {
+        let (count, documents) = (observed.replacements, observed.repaired_documents);
+        found.push(lang.pick(
+            format!("fragmentos no válidos sustituidos: {count}; documentos: {documents}"),
+            format!("invalid fragments replaced: {count}; documents: {documents}"),
+        ));
+    }
+    if !observed.invisible.is_empty() {
+        let characters: Vec<String> = observed
+            .invisible
+            .iter()
+            .map(|(c, count)| format!("U+{:04X} ×{count}", u32::from(*c)))
+            .collect();
+        let what = lang.pick(
+            "caracteres invisibles, que se conservan",
+            "invisible characters, which are kept",
+        );
+        found.push(format!("{what}: {}", characters.join(", ")));
+    }
+    found
+}
+
+/// Un peso tal como se escribiría.
+pub fn weight(weight: f64, lang: Lang) -> String {
+    weight.to_string().replace('.', lang.pick(",", "."))
+}
+
+pub fn composite_error(error: &CompositeError, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match error {
+        CompositeError::NoComponents => fixed(
+            "no hay ningún corpus que componer",
+            "there is no corpus to compose",
+        ),
+        CompositeError::Repeated(corpus) => {
+            let what = lang.pick("corpus repetido", "repeated corpus");
+            format!("{what}: {}", reference(corpus))
+        }
+        CompositeError::DifferentProcessing => fixed(
+            "los corpus se procesaron con reglas distintas (mix: --allow-different-rules)",
+            "the corpora were processed with different rules (mix: --allow-different-rules)",
+        ),
+        CompositeError::InvalidWeight(corpus) => {
+            let what = lang.pick("peso no válido", "invalid weight");
+            format!("{what}: {}", reference(corpus))
+        }
+        CompositeError::NoPositiveWeight => {
+            fixed("ningún peso es positivo", "no weight is positive")
+        }
+        CompositeError::EmptyWithWeight(corpus) => {
+            let what = lang.pick(
+                "corpus sin grafemas con peso positivo",
+                "corpus without graphemes and with positive weight",
+            );
+            format!("{what}: {}", reference(corpus))
+        }
+        CompositeError::CountOverflow => fixed(
+            "un conteo supera el máximo de 64 bits",
+            "a count exceeds the 64-bit maximum",
+        ),
+        _ => fixed("no se puede componer", "it cannot be composed"),
+    }
+}
+
+pub fn composite_warning(found: &CompositeWarning, lang: Lang) -> String {
+    match found {
+        CompositeWarning::Component {
+            reference: corpus,
+            warning: found,
+        } => format!("{}: {}", reference(corpus), warning(found, lang)),
+        CompositeWarning::SmallSampleHighWeight {
+            reference: corpus,
+            graphemes,
+            weight,
+        } => {
+            let corpus = reference(corpus);
+            let percent = weight * 100.0;
+            lang.pick(
+                format!("{corpus}: muestra pequeña ({graphemes} grafemas) con mucho peso ({percent:.0} %)"),
+                format!("{corpus}: small sample ({graphemes} graphemes) with high weight ({percent:.0}%)"),
+            )
+        }
+        CompositeWarning::DifferentProcessing => lang
+            .pick(
+                "se mezclan corpus procesados con reglas distintas",
+                "corpora processed with different rules are mixed",
+            )
+            .to_owned(),
+        CompositeWarning::Overlap {
+            one,
+            other,
+            documents,
+        } => {
+            let (one, other) = (reference(one), reference(other));
+            lang.pick(
+                format!("{one} y {other} tienen documentos en común: {documents}"),
+                format!("{one} and {other} have documents in common: {documents}"),
+            )
+        }
+        CompositeWarning::UnverifiableOverlap { reference: corpus } => {
+            let corpus = reference(corpus);
+            lang.pick(
+                format!("{corpus}: sin huellas, no se sabe si comparte documentos"),
+                format!("{corpus}: without fingerprints, shared documents are unknown"),
+            )
+        }
+    }
+}
