@@ -2,7 +2,7 @@
 
 mod u10_common;
 use u10_common::{board, geometry, key};
-use zka_core::keyboard::{Key, Keyboard, KeyboardError};
+use zka_core::keyboard::{Finger, Key, Keyboard, KeyboardError, Legend};
 
 fn refused(name: &str, keys: Vec<Key>) -> KeyboardError {
     Keyboard::new(name, geometry(keys)).unwrap_err()
@@ -64,4 +64,81 @@ fn numbers_are_finite_and_within_their_limits() {
         let error = Keyboard::new("n", turned).unwrap_err();
         assert_eq!(error, KeyboardError::HandAngle);
     }
+}
+
+#[test]
+fn a_finger_rests_on_its_own_key_or_a_thumb_on_a_shared_one_of_the_other() {
+    let mut shared = key("A01", 2.0, 0.0);
+    shared.shared_thumb = true;
+    let mut found = board(vec![key("C01", 0.0, 0.0), key("A02", 1.0, 0.0), shared]);
+    for (id, finger) in [
+        ("C01", Finger::Lp),
+        ("A01", Finger::Rt),
+        ("A02", Finger::Rt),
+    ] {
+        assert_eq!(found.assign(id, Some(finger)).unwrap(), []);
+        assert_eq!(found.finger(id), Some(finger));
+    }
+    found.set_rest(Finger::Lp, Some("C01")).unwrap();
+    found.set_rest(Finger::Rt, Some("A01")).unwrap();
+    found.set_rest(Finger::Lt, Some("A01")).unwrap();
+    assert_eq!(found.rest(Finger::Lt), Some("A01"));
+    assert_eq!(found.resting("A01"), [Finger::Lt, Finger::Rt]);
+    // Ni un dedo que no es pulgar, ni un pulgar en una tecla sin compartir.
+    for (finger, id) in [
+        (Finger::Lr, "C01"),
+        (Finger::Lt, "A02"),
+        (Finger::Lp, "A01"),
+    ] {
+        let error = found.set_rest(finger, Some(id)).unwrap_err();
+        let id = id.to_owned();
+        assert_eq!(error, KeyboardError::Rest { finger, id });
+    }
+    let unknown = KeyboardError::UnknownKey("Z99".to_owned());
+    assert_eq!(
+        found.set_rest(Finger::Lp, Some("Z99")).unwrap_err(),
+        unknown
+    );
+    assert_eq!(found.assign("Z99", None).unwrap_err(), unknown);
+
+    // Lo que deja de cumplirse se retira y se dice.
+    assert_eq!(found.set_shared_thumb("A01", false).unwrap(), [Finger::Lt]);
+    assert_eq!(found.rest(Finger::Lt), None);
+    assert_eq!(found.assign("C01", Some(Finger::Lr)).unwrap(), [Finger::Lp]);
+    assert_eq!(found.assign("A01", None).unwrap(), [Finger::Rt]);
+    assert_eq!(found.finger("A01"), None);
+}
+
+#[test]
+fn a_key_writes_one_grapheme_wears_a_label_or_is_empty() {
+    let mut found = board(vec![key("C01", 0.0, 0.0), key("C02", 1.0, 0.0)]);
+    let text = |t: &str| Legend::Text(t.to_owned());
+    let label = |t: &str| Legend::Label(t.to_owned());
+    for good in [
+        text("ñ"),
+        text(" "),
+        text("👩‍👩‍👦"),
+        label("Enter"),
+        label(&"é".repeat(40)),
+    ] {
+        found.set_legend("C01", Some(good.clone())).unwrap();
+        assert_eq!(found.legend("C01"), Some(&good));
+    }
+    // La misma letra en dos teclas vale.
+    found.set_legend("C01", Some(text("a"))).unwrap();
+    found.set_legend("C02", Some(text("a"))).unwrap();
+    for bad in ["", "ab", "\n", "n\u{303}"] {
+        let error = found.set_legend("C01", Some(text(bad))).unwrap_err();
+        assert_eq!(error, KeyboardError::Text("C01".to_owned()), "{bad:?}");
+    }
+    for bad in ["", "a\tb", &"x".repeat(41)] {
+        let error = found.set_legend("C01", Some(label(bad))).unwrap_err();
+        assert_eq!(error, KeyboardError::Label("C01".to_owned()), "{bad:?}");
+    }
+    found.set_legend("C02", Some(label("Tab"))).unwrap();
+    found.swap("C01", "C02").unwrap();
+    assert_eq!(found.legend("C01"), Some(&label("Tab")));
+    assert_eq!(found.legend("C02"), Some(&text("a")));
+    found.set_legend("C01", None).unwrap();
+    assert_eq!(found.legend("C01"), None);
 }

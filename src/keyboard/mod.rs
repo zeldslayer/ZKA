@@ -5,7 +5,10 @@
 //! grados, son positivos en el sentido del reloj. Un [`Keyboard`] solo se
 //! obtiene comprobado, y sus cambios no rompen sus invariantes.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
+
+use unicode_normalization::is_nfc;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Los límites del modelo.
 const MOST_KEYS: usize = 1000;
@@ -61,6 +64,72 @@ pub struct Geometry {
     pub keys: Vec<Key>,
 }
 
+/// Un dedo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Finger {
+    /// Meñique izquierdo.
+    Lp,
+    /// Anular izquierdo.
+    Lr,
+    /// Corazón izquierdo.
+    Lm,
+    /// Índice izquierdo.
+    Li,
+    /// Pulgar izquierdo.
+    Lt,
+    /// Pulgar derecho.
+    Rt,
+    /// Índice derecho.
+    Ri,
+    /// Corazón derecho.
+    Rm,
+    /// Anular derecho.
+    Rr,
+    /// Meñique derecho.
+    Rp,
+}
+
+impl Finger {
+    /// Los diez, de izquierda a derecha.
+    pub const ALL: [Self; 10] = [
+        Self::Lp,
+        Self::Lr,
+        Self::Lm,
+        Self::Li,
+        Self::Lt,
+        Self::Rt,
+        Self::Ri,
+        Self::Rm,
+        Self::Rr,
+        Self::Rp,
+    ];
+
+    /// `LP`, `LR`…
+    pub fn code(self) -> &'static str {
+        const CODES: [&str; 10] = ["LP", "LR", "LM", "LI", "LT", "RT", "RI", "RM", "RR", "RP"];
+        CODES[self as usize]
+    }
+
+    /// El de ese código, en mayúsculas.
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|finger| finger.code() == code)
+    }
+
+    /// Es un pulgar.
+    pub fn is_thumb(self) -> bool {
+        matches!(self, Self::Lt | Self::Rt)
+    }
+}
+
+/// Lo que lleva una tecla.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Legend {
+    /// El grafema que escribe, en NFC.
+    Text(String),
+    /// Un rótulo de 1 a 40 caracteres, que no escribe nada.
+    Label(String),
+}
+
 /// Qué invariante no se cumple.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyboardError {
@@ -81,6 +150,19 @@ pub enum KeyboardError {
     },
     /// El ángulo de una mano no es finito o pasa de 360.
     HandAngle,
+    /// Lo que escribe esa tecla no es un solo grafema, en NFC y sin controles.
+    Text(String),
+    /// El rótulo de esa tecla no tiene de 1 a 40 caracteres sin controles.
+    Label(String),
+    /// No hay ninguna tecla con ese id.
+    UnknownKey(String),
+    /// Ese dedo no puede reposar en esa tecla.
+    Rest {
+        /// El dedo.
+        finger: Finger,
+        /// La tecla.
+        id: String,
+    },
 }
 
 /// Un teclado que cumple sus invariantes.
@@ -88,6 +170,13 @@ pub enum KeyboardError {
 pub struct Keyboard {
     name: String,
     geometry: Geometry,
+    /// Dónde está cada id.
+    places: HashMap<String, usize>,
+    /// Por tecla.
+    fingers: Vec<Option<Finger>>,
+    legends: Vec<Option<Legend>>,
+    /// Por dedo, en el orden de [`Finger::ALL`].
+    rest: [Option<usize>; 10],
 }
 
 impl Keyboard {
@@ -98,10 +187,10 @@ impl Keyboard {
         if !(1..=MOST_KEYS).contains(&count) {
             return Err(KeyboardError::KeyCount(count));
         }
-        let mut ids = HashSet::new();
-        for key in &geometry.keys {
+        let mut places = HashMap::new();
+        for (at, key) in geometry.keys.iter().enumerate() {
             check_key(key)?;
-            if !ids.insert(key.id.as_str()) {
+            if places.insert(key.id.clone(), at).is_some() {
                 return Err(KeyboardError::RepeatedId(key.id.clone()));
             }
         }
@@ -114,6 +203,10 @@ impl Keyboard {
         Ok(Self {
             name: name.to_owned(),
             geometry,
+            places,
+            fingers: vec![None; count],
+            legends: vec![None; count],
+            rest: [None; 10],
         })
     }
 
@@ -131,6 +224,127 @@ impl Keyboard {
     pub fn keys(&self) -> &[Key] {
         &self.geometry.keys
     }
+
+    /// El lugar de una tecla en [`Keyboard::keys`].
+    pub fn position(&self, id: &str) -> Option<usize> {
+        self.places.get(id).copied()
+    }
+
+    fn place(&self, id: &str) -> Result<usize, KeyboardError> {
+        let unknown = || KeyboardError::UnknownKey(id.to_owned());
+        self.position(id).ok_or_else(unknown)
+    }
+
+    /// El dedo de una tecla.
+    pub fn finger(&self, id: &str) -> Option<Finger> {
+        self.fingers[self.position(id)?]
+    }
+
+    /// Lo que lleva una tecla.
+    pub fn legend(&self, id: &str) -> Option<&Legend> {
+        self.legends[self.position(id)?].as_ref()
+    }
+
+    /// La tecla de reposo de un dedo.
+    pub fn rest(&self, finger: Finger) -> Option<&str> {
+        let at = self.rest[finger as usize]?;
+        Some(&self.geometry.keys[at].id)
+    }
+
+    /// Los dedos que reposan en una tecla.
+    pub fn resting(&self, id: &str) -> Vec<Finger> {
+        let fingers = Finger::ALL.into_iter();
+        fingers.filter(|f| self.rest(*f) == Some(id)).collect()
+    }
+
+    /// Da la tecla a un dedo, o a ninguno. Devuelve los dedos cuyo reposo en
+    /// ella deja de valer y se retira.
+    pub fn assign(
+        &mut self,
+        id: &str,
+        finger: Option<Finger>,
+    ) -> Result<Vec<Finger>, KeyboardError> {
+        let at = self.place(id)?;
+        self.fingers[at] = finger;
+        Ok(self.retire(at))
+    }
+
+    /// Comparte o deja de compartir una tecla entre los pulgares. Devuelve los
+    /// reposos retirados.
+    pub fn set_shared_thumb(
+        &mut self,
+        id: &str,
+        shared: bool,
+    ) -> Result<Vec<Finger>, KeyboardError> {
+        let at = self.place(id)?;
+        self.geometry.keys[at].shared_thumb = shared;
+        Ok(self.retire(at))
+    }
+
+    /// Pone o quita el reposo de un dedo.
+    pub fn set_rest(&mut self, finger: Finger, id: Option<&str>) -> Result<(), KeyboardError> {
+        let at = id.map(|id| self.place(id)).transpose()?;
+        if let Some(at) = at.filter(|at| !self.may_rest(finger, *at)) {
+            let id = self.geometry.keys[at].id.clone();
+            return Err(KeyboardError::Rest { finger, id });
+        }
+        self.rest[finger as usize] = at;
+        Ok(())
+    }
+
+    /// Pone o quita lo que lleva una tecla.
+    pub fn set_legend(&mut self, id: &str, legend: Option<Legend>) -> Result<(), KeyboardError> {
+        let at = self.place(id)?;
+        match &legend {
+            Some(Legend::Text(text)) if !is_text(text) => {
+                return Err(KeyboardError::Text(id.to_owned()))
+            }
+            Some(Legend::Label(label)) if !is_label(label) => {
+                return Err(KeyboardError::Label(id.to_owned()))
+            }
+            _ => {}
+        }
+        self.legends[at] = legend;
+        Ok(())
+    }
+
+    /// Intercambia lo que llevan dos teclas.
+    pub fn swap(&mut self, one: &str, other: &str) -> Result<(), KeyboardError> {
+        let (one, other) = (self.place(one)?, self.place(other)?);
+        self.legends.swap(one, other);
+        Ok(())
+    }
+
+    fn may_rest(&self, finger: Finger, at: usize) -> bool {
+        match self.fingers[at] {
+            Some(own) if own == finger => true,
+            Some(own) => finger.is_thumb() && own.is_thumb() && self.geometry.keys[at].shared_thumb,
+            None => false,
+        }
+    }
+
+    /// Retira los reposos de esa tecla que ya no valen.
+    fn retire(&mut self, at: usize) -> Vec<Finger> {
+        let mut retired = Vec::new();
+        for finger in Finger::ALL {
+            if self.rest[finger as usize] == Some(at) && !self.may_rest(finger, at) {
+                self.rest[finger as usize] = None;
+                retired.push(finger);
+            }
+        }
+        retired
+    }
+}
+
+/// Un solo grafema, en NFC y sin controles.
+pub fn is_text(text: &str) -> bool {
+    text.graphemes(true).count() == 1 && is_nfc(text) && !text.chars().any(char::is_control)
+}
+
+/// De 1 a 40 caracteres, sin controles.
+pub fn is_label(label: &str) -> bool {
+    let length = label.chars().count();
+    (1..=40).contains(&length) && !label.chars().any(char::is_control)
 }
 
 fn check_name(name: &str) -> Result<(), KeyboardError> {
