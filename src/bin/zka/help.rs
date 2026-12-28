@@ -23,7 +23,7 @@ Conteo:      --remove G  --boundary G  --families n1+n2+n3+s1  --partitions K
              --max-patterns N  (import, text, add)
 Mezcla:      --allow-different-rules
 Estadística: --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
-             --sort share|difference|pattern  --ascending  --limit N (0: todo)
+             --sort share|difference|pattern  --ascending  --limit N (0: todo; 20, o todo con --plain)
              --offset N  --decimals 0..8  --decimal-separator comma|point  --plain
 ";
 
@@ -50,6 +50,6 @@ Counting:    --remove G  --boundary G  --families n1+n2+n3+s1  --partitions K
              --max-patterns N  (import, text, add)
 Mixing:      --allow-different-rules
 Statistics:  --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
-             --sort share|difference|pattern  --ascending  --limit N (0: all)
+             --sort share|difference|pattern  --ascending  --limit N (0: all; 20, or all with --plain)
              --offset N  --decimals 0..8  --decimal-separator comma|point  --plain
 ";

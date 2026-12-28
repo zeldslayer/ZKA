@@ -88,7 +88,8 @@ impl Query {
             invisible: args.flag("--invisible"),
             by_pattern,
             ascending: args.flag("--ascending"),
-            limit: number("--limit", 20)?,
+            // La tabulada es para otro programa: entera salvo que se pida menos.
+            limit: number("--limit", if plain { 0 } else { 20 })?,
             offset: number("--offset", 0)?,
             plain,
             format,

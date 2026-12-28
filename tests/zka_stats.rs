@@ -35,8 +35,16 @@ fn rows_are_sorted_and_paged_with_ties_by_pattern() {
     assert_eq!(show(&dir, &["--offset", "9"]), [""; 0]);
     let many: String = ('a'..='y').collect();
     dir.ok(&["corpus", "text", "c", &many, "--new-version"]);
-    assert_eq!(show(&dir, &[]).len(), 20);
-    assert_eq!(show(&dir, &["--limit", "0"]).len(), 25);
+    // La tabulada da todo si no se pide un límite; la de leer, 20 filas.
+    assert_eq!(show(&dir, &[]).len(), 25);
+    assert_eq!(show(&dir, &["--limit", "20"]).len(), 20);
+    assert_eq!(show(&dir, &["--offset", "3"]).len(), 22);
+    let view = dir.ok(&["stats", "show", "c"]);
+    assert!(view.contains("mostrados 20 de 25"), "{view}");
+    let compared = dir.ok(&["stats", "compare", "c", "c", "--plain"]);
+    assert_eq!(rows(&compared).len(), 25);
+    let compared = dir.ok(&["stats", "compare", "c", "c"]);
+    assert!(compared.contains("mostrados 20 de 25"), "{compared}");
     let view = dir.ok(&["stats", "show", "c", "--offset", "22"]);
     assert!(view.contains("mostrados 3 de 25"), "{view}");
 }
