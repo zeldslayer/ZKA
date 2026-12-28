@@ -82,7 +82,7 @@ impl Writer {
     }
 
     /// `12 de 14` y su porcentaje.
-    pub fn covered(self, found: Option<Fraction>) -> [String; 2] {
+    pub(super) fn covered(self, found: Option<Fraction>) -> [String; 2] {
         let of = self.pick("de", "of");
         let counted = match found.map(|found| (found.part, found.whole)) {
             None => self.unavailable(),

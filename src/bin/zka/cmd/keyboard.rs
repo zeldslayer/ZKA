@@ -19,6 +19,7 @@ use crate::project::Project;
 use crate::table;
 use crate::text::{self, Lang};
 use crate::{confirm, note};
+use zka_core::presentation::idle_labels;
 
 /// Lo que empieza así es una base de SQLite, como cualquier proyecto.
 const SQLITE: &[u8] = b"SQLite format 3\0";
@@ -1017,18 +1018,6 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
         note(&format!("{}: {old}{found}", lang.pick("aviso", "warning")));
     }
     Ok(())
-}
-
-/// Lo que hay que decir de los rótulos que nombran una función sin hacerla.
-pub(super) fn idle_labels(keyboard: &Keyboard, lang: Lang) -> Option<String> {
-    let found = keyboard.idle_function_labels();
-    let what = lang.pick(
-        "hay rótulos Shift, Enter, AltGr o Caps que no hacen nada y ninguna tecla con esa \
-         función; para analizarlo, ponlos como función (set --function) en",
-        "there are Shift, Enter, AltGr or Caps labels that do nothing and no key with that \
-         function; to analyse it, make them functions (set --function) on",
-    );
-    (!found.is_empty()).then(|| format!("{what}: {}", found.join(" ")))
 }
 
 /// Lo que le falta al teclado, un aviso por asunto.

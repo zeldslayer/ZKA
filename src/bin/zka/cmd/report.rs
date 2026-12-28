@@ -3,7 +3,7 @@
 
 use std::io::Write;
 
-use zka_core::composite::{Composite, Member};
+use zka_core::composite::Composite;
 use zka_core::profile::Uncertainty;
 use zka_core::representativeness::Thresholds;
 use zka_core::statistics::Family;
@@ -17,6 +17,7 @@ use crate::rules;
 use crate::source::{Data, Source};
 use crate::table;
 use crate::text::{self, Lang};
+use zka_core::presentation::rules::component_rules;
 
 /// Lo que no depende de los datos. La política impide cargar o ejecutar nada.
 pub(super) const HEAD: &str = "<meta charset=\"utf-8\">
@@ -219,35 +220,6 @@ fn measured(
         components(out, composite, format, lang)?;
     }
     Ok(())
-}
-
-/// Las reglas de todos si son las mismas; si no, las de cada componente.
-pub(super) fn component_rules(composite: &Composite, lang: Lang) -> String {
-    let members = composite.members();
-    let processing = |member: &Member| {
-        member
-            .component()
-            .profile
-            .configuration()
-            .processing
-            .clone()
-    };
-    let first = members.first().map(processing);
-    if members
-        .iter()
-        .all(|member| Some(processing(member)) == first)
-    {
-        return first.map_or_else(String::new, |rules| rules::describe(&rules, lang));
-    }
-    let each = members.iter().map(|member| {
-        let reference = text::reference(&member.component().reference);
-        format!(
-            "{reference}: {}",
-            rules::describe(&processing(member), lang)
-        )
-    });
-    let what = lang.pick("distintas", "different");
-    format!("{what}: {}", each.collect::<Vec<_>>().join("; "))
 }
 
 /// Los corpus que forman el compuesto y cuánto pesa cada uno.

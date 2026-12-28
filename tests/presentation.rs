@@ -7,9 +7,13 @@
 use zka_core::corpus::{process, Document, Profile};
 use zka_core::evaluation::Unreachable;
 use zka_core::evaluation::{analyze, Amount, Analysis, Frequencies, Metric, Options};
+use zka_core::import::Limits;
 use zka_core::keyboard::{Finger, Fingering, Keyboard, Letters, Preset};
 use zka_core::presentation::number::Format;
-use zka_core::presentation::{finger_name, named, reason, Lang, Writer};
+use zka_core::presentation::{
+    finger_name, named, reason, sections, warnings, Analyzed, Lang, Text, Writer,
+};
+use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::{count, Counts, Family};
 
 const PHRASE: &str = "La OTAN y la ONU firmaron en ESPAÑA.";
@@ -32,9 +36,27 @@ fn board() -> Keyboard {
 
 fn counts() -> Counts {
     let documents = [Document::from_segments([PHRASE])];
+    count(&process(&documents, &Profile::default()), &families()).unwrap()
+}
+
+/// El corpus como lo guarda un proyecto.
+fn profile() -> CorpusProfile {
+    let configuration = Configuration {
+        processing: Profile::default(),
+        families: families(),
+    };
+    let limits = Limits {
+        max_grapheme_bytes: 65_536,
+        max_entries: 20_000_000,
+    };
+    let builder = ProfileBuilder::new(configuration, PartitionCount::default(), limits);
+    builder.add_text(&[PHRASE]).unwrap().finish()
+}
+
+/// Las familias que cuenta `zka corpus text` si no se piden otras.
+fn families() -> Vec<Family> {
     let skip = Family::Skipgrams(std::num::NonZeroUsize::MIN);
-    let families = [Family::Unigrams, Family::Bigrams, Family::Trigrams, skip];
-    count(&process(&documents, &Profile::default()), &families).unwrap()
+    vec![Family::Unigrams, Family::Bigrams, Family::Trigrams, skip]
 }
 
 fn analysis() -> Analysis {
@@ -69,5 +91,51 @@ fn metrics_fingers_and_causes_have_their_names() {
     assert_eq!(
         reason(es, Unreachable::NotOnKeyboard),
         "no está en el teclado"
+    );
+}
+
+#[test]
+fn an_analysis_gives_its_warnings_and_sections() {
+    let (board, counts, options) = (board(), counts(), Options::default());
+    let profile = profile();
+    let analyzed = Analyzed {
+        board: &board,
+        file: "analisis.json",
+        label: "frase@1",
+        text: Text::Corpus(&profile),
+        options: &options,
+    };
+    let frequencies = Frequencies::from_counts(&counts);
+    let found = analyze(&board, &frequencies, &options).unwrap();
+    let es = writer(Lang::Es);
+
+    let found_sections = sections(es, &analyzed, &found).unwrap();
+    let titles: Vec<&str> = found_sections.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Análisis de teclado",
+            "Cobertura",
+            "Lo que no se puede escribir (los diez más frecuentes)",
+            "Carga por dedo y mano",
+            "Métricas",
+            "Modos de Shift",
+            "Mayúsculas seguidas",
+            "Con el pulgar contrario",
+            "Avisos",
+        ]
+    );
+    assert_eq!(found_sections[0].rows[1], ["Texto", "frase@1"]);
+    assert_eq!(
+        found_sections[1].rows[1],
+        ["Grafemas escritos", "36 de 36", "100,00 %"]
+    );
+    assert_eq!(
+        warnings(es, &analyzed, &found).notes,
+        [
+            "Se pulsan teclas que comparten los pulgares (A03): el ritmo de las manos depende \
+             de con cuál se pulsen.",
+            "Inicios de línea: no aplicable, no hay saltos de línea en el texto.",
+        ]
     );
 }

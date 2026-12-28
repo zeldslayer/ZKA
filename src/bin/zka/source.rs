@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use zka_core::composite::{Composite, FamilyRates, PatternRates};
 use zka_core::corpus::Profile;
 use zka_core::external::{ExternalProfile, Table, Values};
+use zka_core::presentation::Text;
 use zka_core::profile::CorpusProfile;
 use zka_core::statistics::{Family, FamilyCounts, Pattern};
 
@@ -259,16 +260,8 @@ impl Source {
     /// Las reglas con que se procesó lo que interviene.
     pub fn rules(&self) -> Vec<&Profile> {
         match &self.data {
-            Data::Corpus(profile) => vec![&profile.configuration().processing],
-            Data::Composite(composite) => composite
-                .members()
-                .iter()
-                .filter(|member| match member.given() {
-                    Some(weight) => weight > 0.0,
-                    None => member.component().profile.counts().graphemes() > 0,
-                })
-                .map(|member| &member.component().profile.configuration().processing)
-                .collect(),
+            Data::Corpus(profile) => Text::Corpus(profile).rules(),
+            Data::Composite(composite) => Text::Composite(composite).rules(),
             // Una tabla ajena no dice con qué reglas se hizo.
             Data::External(_) => Vec::new(),
         }

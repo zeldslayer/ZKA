@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 
-use zka_core::composite::{CompositeError, Reference};
+use zka_core::composite::CompositeError;
 use zka_core::corpus::ProfileError;
 use zka_core::exchange::{ExchangeError, Reason};
 use zka_core::external::{Problem, TableError};
@@ -13,6 +13,7 @@ use zka_core::representativeness::{CompositeWarning, Warning};
 use zka_core::statistics::Family;
 use zka_core::store::StoreError;
 
+pub use zka_core::presentation::foreign::reference;
 pub use zka_core::presentation::Lang;
 
 use crate::args;
@@ -31,11 +32,6 @@ pub fn detect_language(arguments: &[OsString]) -> Result<Lang, Failure> {
             "idioma no admitido / unsupported language: es, en",
         )),
     }
-}
-
-/// `nombre@versión`, como se escribe en las órdenes.
-pub fn reference(reference: &Reference) -> String {
-    format!("{}@{}", table::cited(&reference.corpus), reference.version)
 }
 
 pub fn store_error(error: &StoreError, lang: Lang) -> String {

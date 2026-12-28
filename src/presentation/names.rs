@@ -308,7 +308,7 @@ pub fn reason(writer: Writer, why: Unreachable) -> String {
 }
 
 /// El Shift preferido, en palabras.
-pub fn shift_name(writer: Writer, shift: ShiftHand) -> &'static str {
+pub(super) fn shift_name(writer: Writer, shift: ShiftHand) -> &'static str {
     match shift {
         ShiftHand::Opposite => writer.pick("la mano contraria", "the opposite hand"),
         ShiftHand::Left => writer.pick("la izquierda", "the left hand"),

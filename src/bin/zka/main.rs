@@ -13,7 +13,6 @@ mod output;
 mod progress;
 mod project;
 mod query;
-mod rules;
 mod settings;
 mod source;
 mod table;
@@ -22,7 +21,7 @@ mod text;
 
 use args::Args;
 use text::Lang;
-use zka_core::presentation::number;
+use zka_core::presentation::{number, rules};
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
