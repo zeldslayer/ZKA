@@ -7,11 +7,13 @@
 //!   [`store`], que guarda los perfiles en disco.
 //! - U5: [`composite`], mezcla y suma directa de corpus, y
 //!   [`representativeness`], advertencias descriptivas.
+//! - U7: [`exchange`], intercambio de corpus y compuestos.
 //!
 //! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
 pub mod composite;
 pub mod corpus;
+pub mod exchange;
 pub mod identity;
 pub mod import;
 pub mod profile;

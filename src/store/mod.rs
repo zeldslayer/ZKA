@@ -15,6 +15,7 @@ use unicode_normalization::UnicodeNormalization;
 mod codec;
 mod composite;
 mod error;
+mod exchange;
 mod record;
 mod rows;
 mod schema;
@@ -22,6 +23,8 @@ mod schema;
 pub use composite::CompositeEntry;
 pub use error::StoreError;
 use error::{corrupt, storage, Sql};
+pub use exchange::Selection;
+pub(crate) use record::unicode;
 use record::Record;
 
 use crate::profile::CorpusProfile;
@@ -292,6 +295,13 @@ impl Store {
                 .pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()));
         update.sql()
     }
+}
+
+/// El resumen canónico de ese contenido, publicado por esa versión del programa.
+pub(crate) fn content_digest(profile: &CorpusProfile, program: &str) -> [u8; 32] {
+    let mut record = Record::of(profile);
+    record.program = program.into();
+    record.digest()
 }
 
 /// Las versiones van de 1 a la última que se numeró en su corpus.

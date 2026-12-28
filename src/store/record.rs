@@ -26,7 +26,7 @@ const CANONICAL_FORM: &str = "ZKA-STORE/1";
 const PROGRAM: &str = env!("CARGO_PKG_VERSION");
 
 /// Versión de Unicode con la que se normaliza y se segmenta.
-fn unicode() -> String {
+pub(crate) fn unicode() -> String {
     let (a, b, c) = unicode_normalization::UNICODE_VERSION;
     let (d, e, f) = unicode_segmentation::UNICODE_VERSION;
     let normalization = format!("{a}.{b}.{c}");
