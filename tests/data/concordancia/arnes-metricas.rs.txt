@@ -1,0 +1,23 @@
+use oxeylyzer_core::{corpus_cleaner::CorpusCleaner,data::Data,generate::Oxeylyzer,layout::Layout,weights::Config};
+use std::collections::BTreeMap;
+fn main(){
+  let t=std::fs::read_to_string("texto.txt").unwrap();
+  let ch:Vec<char>=t.chars().collect();
+  let data=Data::from_file(std::fs::File::open("texto.txt").unwrap(),"t",&CorpusCleaner::raw()).unwrap();
+  let l:Layout=serde_json::from_str(r#"{"name":"Q","board":"ansi","layers":{"main":["q w e r t  y u i o p","a s d f g  h j k l ;","z x c v b  n m , . /"]},"fingering":"traditional"}"#).unwrap();
+  println!("trigram_total {} chars {}",data.trigram_total,data.char_total);
+  let ox=Oxeylyzer::new(data,Config::with_defaults());let f=ox.fast_layout(&l,&[]);
+  let mut m:BTreeMap<String,u64>=BTreeMap::new();
+  for w in ch.windows(3){let id:Vec<u8>=w.iter().map(|c|ox.mapping.get_u(*c)).collect();
+    let p=ox.get_trigram_pattern(&f,&[id[0],id[1],id[2]]);*m.entry(format!("{p:?}")).or_default()+=1;}
+  println!("{}",serde_json::to_string(&m).unwrap());
+  let s=ox.get_layout_stats(&f);println!("sfb {:.12} sfs {:.12}", s.sfb*0.01, s.dsfb*0.01);
+}
+#[test] fn sk(){
+  let d=Data::from_file(std::fs::File::open("texto.txt").unwrap(),"t",&CorpusCleaner::raw()).unwrap();
+  let ch:Vec<char>=std::fs::read_to_string("texto.txt").unwrap().chars().collect();
+  println!("total {}",d.skipgram_total);
+  let mut m:BTreeMap<[char;2],i64>=BTreeMap::new();for w in ch.windows(3){*m.entry([w[0],w[2]]).or_default()+=1;}
+  let mut n=0;for(k,v) in &m{let f=(d.get_skipgram(*k).copied().unwrap_or(0.)*d.skipgram_total as f64/100.).round() as i64;let g=(d.get_skipgram(*k).copied().unwrap_or(0.)*d.skipgram_total as f64).round() as i64;
+   if f!=*v && g!=*v && n<12{println!("{k:?} real {v} suyo {f} o {g}");n+=1;}}
+}
