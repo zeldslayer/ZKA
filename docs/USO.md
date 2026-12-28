@@ -234,6 +234,89 @@ Se escribe `external:ajena` para distinguirla de un corpus. **`—` significa «
 
 Un proyecto hecho con una versión anterior de `zka` se actualiza solo al abrirlo, y el programa lo dice; después la versión anterior ya no lo abre.
 
+## Teclados
+
+Cada teclado es un archivo `.json` con su forma, qué dedo pulsa cada tecla y qué letra lleva. Es aparte del proyecto: `zka project export` no lo incluye.
+
+```powershell
+zka keyboard presets
+```
+
+```text
+nombre     teclas  desplazamiento  partido    letras
+ansi           61           filas       no        us
+iso            62           filas       no   spanish
+jis            65           filas       no  japanese
+corne          42        columnas       sí   spanish
+sofle          58        columnas       sí   spanish
+ferris         34        columnas       sí   spanish
+ergodox        76        columnas       sí   spanish
+ortho4x12      48         ninguno       no   spanish
+```
+
+Crea uno ISO con letras de España y míralo:
+
+```powershell
+zka keyboard new mio.json --preset iso
+zka keyboard show mio.json
+```
+
+```text
+creado: mio.json (iso, 62 teclas, letras spanish)
+nombre: iso
+teclas: 62
+desplazamiento: filas
+partido: no
+
+º 1 2 3 4 5 6 7 8 9 0 ' ¡ ‹Backspace›
+‹Tab› q w e r t y u i o p ‹`› +
+‹Caps› a s d f g h j k l ñ ‹´› ç ‹Enter›
+‹Shift› < z x c v b n m , . - ‹Shift›
+‹Ctrl› ‹Win› ‹Alt› ␠ ‹AltGr› ‹Win› ‹Menu› ‹Ctrl›
+
+tecla        letra  dedo  reposo       x    y
+E00              º    LP       ·     0,5  0,5
+E01              1    LP       ·     1,5  0,5
+```
+
+(Aquí se han dejado solo las dos primeras filas de la tabla.) Entre `‹ ›` van los rótulos, que no escriben nada; `␠` es el espacio. Las teclas muertas son, de momento, rótulos.
+
+Para cambiarlo, una tecla se nombra por su id (`C01`) o por lo que escribe (`a`):
+
+```powershell
+zka keyboard swap mio.json q w
+zka keyboard finger mio.json a LR --rest
+```
+
+```text
+intercambiado: D01 w, D02 q
+cambiado: C01 LR
+aviso: C01 deja de ser el reposo de: LP
+```
+
+`zka keyboard set mio.json C10 U+00F1` pone una letra; con `--label Fn`, un rótulo, y con `--clear` la deja vacía. Los dedos son `LP LR LM LI LT RT RI RM RR RP` (izquierda `L`, derecha `R`; del meñique `P` al pulgar `T`).
+
+En los teclados pequeños no cabe todo, y se dice:
+
+```powershell
+zka keyboard new corne.json --preset corne
+zka keyboard export corne.json corne.svg --with-fingers
+zka keyboard export mio.json kle.json
+zka keyboard import kle.json vuelta.json
+```
+
+```text
+creado: corne.json (corne, 42 teclas, letras spanish)
+aviso: sin sitio: 1 2 3 4 5 6 7 8 9 0 º ' ¡ + ç
+exportado: corne.svg
+exportado: kle.json
+aviso: KLE no guarda los dedos, los reposos ni el pulgar compartido
+importado: vuelta.json (teclas: 62, letras: 49, rótulos: 13, adornos: 0, fantasmas: 0, leyendas no conservadas: 0)
+aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger
+```
+
+El `.svg` se abre con el navegador. El `.json` exportado se pega o se sube en keyboard-layout-editor.com, y de ahí también se importa (el archivo descargado o los datos de «Raw data»). Al importar, una mayúscula sola pasa a minúscula, y un rótulo de un solo carácter pasa a ser una letra que se escribe.
+
 ## Ayuda
 
 `zka --help` lista todas las órdenes y opciones, y `zka stats` (o `corpus`, `compose`…) las de un grupo. Con `--lang en`, en inglés.
