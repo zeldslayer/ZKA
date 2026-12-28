@@ -298,8 +298,8 @@ impl<I: Iterator<Item = char>> Iterator for Graphemes<'_, I> {
 }
 
 /// Controles (salvo tabulación y LF), formatos sin trazo, selectores de variación
-/// y espacios distintos de U+0020.
-fn is_invisible(c: char) -> bool {
+/// y espacios distintos de U+0020. Es el criterio de los avisos de invisibles.
+pub fn is_invisible(c: char) -> bool {
     match c {
         '\t' | '\n' => false,
         '\u{a0}' | '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' => true,

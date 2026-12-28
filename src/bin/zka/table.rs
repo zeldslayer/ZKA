@@ -2,6 +2,43 @@
 
 use std::io::{self, Write};
 
+use zka_core::import::is_invisible;
+use zka_core::statistics::{Family, Pattern};
+
+/// No se ve o rompería la tabla.
+fn hidden(c: char) -> bool {
+    c.is_control() || is_invisible(c)
+}
+
+/// En la tabulada: grafemas separados por espacio, y `\u{…}` para la barra
+/// invertida, el espacio y lo que no se ve.
+pub fn plain(pattern: &Pattern) -> String {
+    let escape = |c: char| match c {
+        '\\' | ' ' => format!("\\u{{{:x}}}", u32::from(c)),
+        c if hidden(c) => format!("\\u{{{:x}}}", u32::from(c)),
+        c => c.to_string(),
+    };
+    let grapheme = |grapheme: &String| grapheme.chars().map(escape).collect();
+    let graphemes: Vec<String> = pattern.iter().map(grapheme).collect();
+    graphemes.join(" ")
+}
+
+/// En la de leer: `␠`, `[U+00A0]` y, en los skipgrams, `a … b`.
+pub fn readable(pattern: &Pattern, family: Family) -> String {
+    let show = |c: char| match c {
+        ' ' => "␠".to_owned(),
+        c if hidden(c) => format!("[U+{:04X}]", u32::from(c)),
+        c => c.to_string(),
+    };
+    let grapheme = |grapheme: &String| grapheme.chars().map(show).collect();
+    let graphemes: Vec<String> = pattern.iter().map(grapheme).collect();
+    let between = match family {
+        Family::Skipgrams(_) => " … ",
+        _ => "",
+    };
+    graphemes.join(between)
+}
+
 /// Columnas separadas por dos espacios; la primera a la izquierda y las demás,
 /// que son números, a la derecha.
 pub fn aligned(out: &mut impl Write, rows: &[Vec<String>]) -> io::Result<()> {

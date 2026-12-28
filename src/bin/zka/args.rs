@@ -9,13 +9,14 @@ use crate::text::{self, Lang};
 const GLOBAL: [&str; 4] = ["--help", "--lang", "--project", "--version"];
 
 /// Opciones conocidas y si llevan valor.
-const OPTIONS: [(&str, bool); 15] = [
+const OPTIONS: [(&str, bool); 16] = [
     ("--ascending", false),
     ("--contains", true),
     ("--decimal-separator", true),
     ("--decimals", true),
     ("--family", true),
     ("--help", false),
+    ("--invisible", false),
     ("--lang", true),
     ("--limit", true),
     ("--new-version", false),

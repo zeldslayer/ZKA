@@ -6,7 +6,6 @@ use zka_core::statistics::Pattern;
 
 use crate::args::Args;
 use crate::fail::Failure;
-use crate::number::Format;
 use crate::project::Project;
 use crate::query::{self, Query};
 use crate::source::{Distribution, Source, Stat};
@@ -35,7 +34,7 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
         table.extend(shown.iter().map(|(pattern, stat)| {
             vec![
                 family.clone(),
-                plain(pattern),
+                table::plain(pattern),
                 number(stat.count, ""),
                 windows.clone(),
                 query.format.percent(stat.share),
@@ -67,7 +66,7 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
     table.extend(
         shown
             .iter()
-            .map(|(pattern, stat)| human(pattern, stat, query.format)),
+            .map(|(pattern, stat)| human(pattern, stat, &query)),
     );
     table::aligned(&mut out, &table)?;
     Ok(())
@@ -101,14 +100,10 @@ fn number(value: Option<u64>, unknown: &str) -> String {
     value.map_or_else(|| unknown.to_owned(), |value| value.to_string())
 }
 
-fn plain(pattern: &Pattern) -> String {
-    let grapheme = |grapheme: &String| grapheme.replace(' ', "\\u{20}");
-    pattern.iter().map(grapheme).collect::<Vec<_>>().join(" ")
-}
-
-fn human(pattern: &Pattern, stat: &Stat, format: Format) -> Vec<String> {
+fn human(pattern: &Pattern, stat: &Stat, query: &Query) -> Vec<String> {
+    let format = query.format;
     vec![
-        pattern.concat(),
+        table::readable(pattern, query.family),
         number(stat.count, "—"),
         format.percent(stat.share),
         format.percent(stat.per_grapheme),

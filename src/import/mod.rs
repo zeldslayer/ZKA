@@ -8,6 +8,7 @@ mod lines;
 mod stream;
 
 pub(crate) use lines::read_lines;
+pub use stream::is_invisible;
 
 use decode::open;
 use stream::{Graphemes, Monitor, Survivors};

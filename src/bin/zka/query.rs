@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::num::NonZeroUsize;
 
 use zka_core::corpus::{process, Document, Profile};
+use zka_core::import::is_invisible;
 use zka_core::statistics::{Family, Pattern};
 
 use crate::args::Args;
@@ -16,6 +17,8 @@ pub struct Query {
     /// El patrón entero que se busca.
     pub pattern: Option<Pattern>,
     contains: Option<String>,
+    /// Solo patrones con algún carácter invisible.
+    invisible: bool,
     /// Se ordena por patrón y no por el valor.
     pub by_pattern: bool,
     ascending: bool,
@@ -33,6 +36,7 @@ pub const OPTIONS: &[&str] = &[
     "--decimal-separator",
     "--decimals",
     "--family",
+    "--invisible",
     "--limit",
     "--offset",
     "--pattern",
@@ -81,6 +85,7 @@ impl Query {
             family,
             pattern,
             contains,
+            invisible: args.flag("--invisible"),
             by_pattern,
             ascending: args.flag("--ascending"),
             limit: number("--limit", 20)?,
@@ -92,9 +97,9 @@ impl Query {
 
     /// El patrón pasa los filtros de contenido.
     pub fn accepts(&self, pattern: &Pattern) -> bool {
-        self.contains
-            .as_ref()
-            .is_none_or(|wanted| pattern.contains(wanted))
+        let contains = self.contains.as_ref();
+        let visible = || !pattern.iter().any(|g| g.chars().any(is_invisible));
+        contains.is_none_or(|wanted| pattern.contains(wanted)) && !(self.invisible && visible())
     }
 
     /// Ordena por valor, de mayor a menor salvo `--ascending`, y los empates por
