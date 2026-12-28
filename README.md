@@ -2,7 +2,7 @@
 
 Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
 
-**Estado:** U1 (núcleo de referencia), U2 (lectura de archivos), U3 (identidad y perfil), U4 (particiones, líneas y almacén), U5 (mezcla de corpus) y U6 (programa de consola, `zka`) aceptadas; U7 (intercambio y estadística externa) en curso. Ver `docs/U1.md` a `docs/U6.md`.
+**Estado:** U1 (núcleo de referencia), U2 (lectura de archivos), U3 (identidad y perfil), U4 (particiones, líneas y almacén), U5 (mezcla de corpus) y U6 (programa de consola, `zka`) aceptadas; U7 (intercambio y estadística externa) terminada, pendiente de aceptación. Ver `docs/U1.md` a `docs/U7.md`.
 
 Para usar `zka`, la [guía de uso](docs/USO.md). Su contrato, evidencia y límites, en [U6](docs/U6.md).
 
@@ -26,6 +26,7 @@ Requiere Rust 1.100.1; `rustup` lo selecciona solo.
 | `src/bin/zka/` | `zka`, el programa de consola |
 | [`docs/USO.md`](docs/USO.md) | Guía de uso de `zka` |
 | [`docs/U6.md`](docs/U6.md) | Estado de U6 |
+| [`docs/U7.md`](docs/U7.md) | Estado de U7 y formato de intercambio |
 | `src/bin/zka-experimental.rs` | CLI experimental, no es la CLI de V1 |
 | `examples/medir.rs` | Medición de tiempo y memoria |
 | `docs/U1.md` | Contrato, evidencia y límites de U1 |

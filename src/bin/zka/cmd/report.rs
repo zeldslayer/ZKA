@@ -348,7 +348,12 @@ fn reliability(out: &mut impl Write, source: &Source, lang: Lang) -> std::io::Re
     writeln!(out, "<p><strong>{title}:</strong> {uncertainty}</p>")?;
     let title = lang.pick("Advertencias", "Warnings");
     if warnings.is_empty() {
-        let none = lang.pick("ninguna", "none");
+        let none = lang.pick(
+            "ninguna. Eso no significa que los textos representen cómo se escribe: aquí solo \
+             se miran el tamaño, los repetidos y el reparto.",
+            "none. That does not mean the texts represent how people write: only size, \
+             repeats and spread are checked here.",
+        );
         return writeln!(out, "<p><strong>{title}:</strong> {none}</p>");
     }
     writeln!(out, "<p><strong>{title}:</strong></p>\n<ul>")?;

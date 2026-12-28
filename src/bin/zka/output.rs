@@ -35,24 +35,8 @@ pub struct Draft<'a> {
 impl<'a> Draft<'a> {
     pub fn beside(destination: Destination<'a>, lang: Lang) -> Result<Self, Failure> {
         let path = destination.path;
-        let kept = destination.keep;
-        let project = kept.is_some_and(|kept| same_file(path, kept));
-        if project || kept.is_some_and(|kept| journal_of(path, kept)) {
-            let what = if project {
-                lang.pick(
-                    "el destino es el proyecto",
-                    "the destination is the project",
-                )
-            } else {
-                lang.pick(
-                    "el destino es un diario del proyecto",
-                    "the destination is a journal of the project",
-                )
-            };
-            return Err(Failure::new(
-                CONFLICT,
-                format!("{what}: {}", path.display()),
-            ));
+        if let Some(project) = destination.keep {
+            not_the_project(path, project, lang)?;
         }
         if !destination.overwrite && fs::symlink_metadata(path).is_ok() {
             return Err(taken(path, lang));
@@ -118,6 +102,25 @@ impl Drop for Draft<'_> {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.folder);
     }
+}
+
+/// El destino no puede ser el proyecto, con ningún nombre, ni uno de sus diarios.
+pub fn not_the_project(path: &Path, project: &Path, lang: Lang) -> Result<(), Failure> {
+    let what = if same_file(path, project) {
+        lang.pick(
+            "el destino es el proyecto",
+            "the destination is the project",
+        )
+    } else if journal_of(path, project) {
+        lang.pick(
+            "el destino es un diario del proyecto",
+            "the destination is a journal of the project",
+        )
+    } else {
+        return Ok(());
+    };
+    let message = format!("{what}: {}", path.display());
+    Err(Failure::new(CONFLICT, message))
 }
 
 /// El destino es donde SQLite pondría un diario del proyecto, escrito como

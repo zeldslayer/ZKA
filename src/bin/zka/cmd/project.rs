@@ -56,7 +56,9 @@ pub fn verify(project: &Project, lang: Lang) -> Result<(), Failure> {
 }
 
 pub fn backup(project: &Project, destination: &Path, lang: Lang) -> Result<(), Failure> {
-    let copied = project.open()?.back_up(destination);
+    let store = project.open()?;
+    crate::output::not_the_project(destination, &project.path, lang)?;
+    let copied = store.back_up(destination);
     copied.map_err(|error| match error {
         StoreError::AlreadyExists | StoreError::Storage(_) => Failure::Project {
             path: destination.to_owned(),

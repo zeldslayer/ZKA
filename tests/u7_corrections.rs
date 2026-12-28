@@ -257,9 +257,12 @@ fn nothing_is_exported_over_the_journals_of_the_project() {
                 &["profile", "export", "c", destination][..],
                 &["stats", "export", "c", destination, "--format", "csv"],
                 &["project", "export", destination],
+                &["project", "backup", destination],
             ] {
                 dir.fails(6, arguments);
-                dir.fails(6, &[arguments, &["--overwrite"]].concat());
+                if arguments[1] == "export" {
+                    dir.fails(6, &[arguments, &["--overwrite"]].concat());
+                }
                 assert!(!dir.path(&name).exists(), "{arguments:?}");
             }
         }
