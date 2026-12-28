@@ -5,13 +5,14 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
 
+use unicode_normalization::UnicodeNormalization;
 use zka_core::keyboard::{
     Finger, Fingering, Key, Keyboard, KeyboardError, Legend, Letters, Preset, Stagger, MAX_BYTES,
 };
 
 use crate::args::Args;
-use crate::cmd::unknown;
-use crate::fail::{Failure, USAGE};
+use crate::cmd::{unicode, unknown};
+use crate::fail::{Failure, MISSING, USAGE};
 use crate::output::{self, Destination};
 use crate::table;
 use crate::text::{self, Lang};
@@ -42,8 +43,94 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             args.allow(&[], lang)?;
             show(Path::new(file), lang)
         }
+        ("set", [file, key, text @ ..]) if text.len() <= 1 => {
+            args.allow(&["--clear", "--label"], lang)?;
+            let text = text.first().map(|text| unicode(text, lang)).transpose()?;
+            set(Path::new(file), unicode(key, lang)?, text, args, lang)
+        }
         _ => Err(unknown(lang)),
     }
+}
+
+/// El id de la tecla que se pide: por su id, sin distinguir mayúsculas, o por
+/// lo que escribe.
+fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<String, Failure> {
+    let id = written.to_ascii_uppercase();
+    if keyboard.position(&id).is_some() {
+        return Ok(id);
+    }
+    let text = Legend::Text(written.nfc().collect());
+    let ids = keyboard.keys().iter().map(|key| &key.id);
+    let found: Vec<&String> = ids
+        .filter(|id| keyboard.legend(id) == Some(&text))
+        .collect();
+    match found.as_slice() {
+        [only] => Ok((*only).clone()),
+        [] => {
+            let what = lang.pick("no hay ninguna tecla", "there is no key");
+            Err(Failure::new(
+                MISSING,
+                format!("{what}: {}", table::cited(written)),
+            ))
+        }
+        several => {
+            let what = lang.pick(
+                "varias teclas escriben eso; indica el id",
+                "several keys write that; give the id",
+            );
+            let ids: Vec<&str> = several.iter().map(|id| id.as_str()).collect();
+            Err(Failure::usage(format!("{what}: {}", ids.join(" "))))
+        }
+    }
+}
+
+/// Vuelve a escribir el archivo leído, con sus permisos; a través de un enlace,
+/// el archivo al que lleva.
+fn rewrite(keyboard: &Keyboard, file: &Path, lang: Lang) -> Result<(), Failure> {
+    let followed = file
+        .canonicalize()
+        .map_err(|error| Failure::read(file, error))?;
+    save(keyboard, &followed, true, lang)
+}
+
+/// Lo que se escribe como `TEXTO`: tal cual, o un punto de código `U+00F1`.
+fn typed(written: &str, lang: Lang) -> Result<String, Failure> {
+    let Some(digits) = written.strip_prefix("U+").filter(|rest| !rest.is_empty()) else {
+        return Ok(written.nfc().collect());
+    };
+    let hexadecimal =
+        (4..=6).contains(&digits.len()) && digits.chars().all(|c| c.is_ascii_hexdigit());
+    let found = u32::from_str_radix(digits, 16).ok().filter(|_| hexadecimal);
+    let found = found.and_then(char::from_u32).ok_or_else(|| {
+        let what = lang.pick("no es un carácter", "it is not a character");
+        Failure::usage(format!("{what}: {}", table::cited(written)))
+    })?;
+    Ok(std::iter::once(found).nfc().collect())
+}
+
+fn set(file: &Path, key: &str, text: Option<&str>, args: &Args, lang: Lang) -> Result<(), Failure> {
+    let label = args.text("--label", lang)?;
+    let clear = args.flag("--clear");
+    let legend = match (text, label, clear) {
+        (Some(text), None, false) => Some(Legend::Text(typed(text, lang)?)),
+        (None, Some(label), false) => Some(Legend::Label(label.nfc().collect())),
+        (None, None, true) => None,
+        _ => {
+            return Err(Failure::usage(lang.pick(
+                "se da una cosa: TEXTO, --label R o --clear",
+                "give one of TEXT, --label L or --clear",
+            )))
+        }
+    };
+    let mut keyboard = load(file)?;
+    let id = key_of(&keyboard, key, lang)?;
+    keyboard
+        .set_legend(&id, legend)
+        .map_err(|error| refused(error, lang))?;
+    rewrite(&keyboard, file, lang)?;
+    let what = lang.pick("cambiado", "changed");
+    confirm(&format!("{what}: {id} {}", worn(&keyboard, &id)), lang);
+    Ok(())
 }
 
 /// Los bytes de un archivo, y uno de más si pasa de lo admitido.

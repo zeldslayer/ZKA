@@ -265,3 +265,80 @@ fn a_keyboard_file_that_cannot_be_read_or_understood_is_told_apart() {
         assert_english(&english);
     }
 }
+
+/// Una carpeta con `k.json`, un ISO con letras de España.
+fn iso(name: &str) -> Dir {
+    let dir = Dir::new(name);
+    dir.ok(&["keyboard", "new", "k.json", "--preset", "iso"]);
+    dir
+}
+
+#[test]
+fn a_key_is_set_by_its_id_or_by_what_it_writes() {
+    let dir = iso("poner");
+    let done = dir.ok(&["keyboard", "set", "k.json", "c10", "U+00F1"]);
+    contains(&done, &["C10", "ñ"]);
+    assert_eq!(board(&dir, "k.json").legend("C10"), Some(&text("ñ")));
+    // Por lo que escribe, y lo escrito descompuesto se compone.
+    dir.ok(&["keyboard", "set", "k.json", "ñ", "e\u{301}"]);
+    assert_eq!(board(&dir, "k.json").legend("C10"), Some(&text("é")));
+    dir.ok(&["keyboard", "set", "k.json", "é", "--label", "Mayús fija"]);
+    let label = Legend::Label("Mayús fija".to_owned());
+    assert_eq!(board(&dir, "k.json").legend("C10"), Some(&label));
+    dir.ok(&["keyboard", "set", "k.json", "C10", "--clear"]);
+    assert_eq!(board(&dir, "k.json").legend("C10"), None);
+    dir.ok(&["keyboard", "set", "k.json", "C10", "--", "-"]);
+    assert_eq!(board(&dir, "k.json").legend("C10"), Some(&text("-")));
+    // La forma y los dedos no cambian.
+    assert_eq!(board(&dir, "k.json").finger("C10"), Some(Finger::Rp));
+}
+
+#[test]
+fn a_key_that_cannot_be_told_or_set_is_refused_and_the_file_stays() {
+    let dir = iso("poner mal");
+    let before = std::fs::read(dir.path("k.json")).unwrap();
+    // `-` lo escribe B10; después, también C10.
+    let message = dir.fails(3, &["keyboard", "set", "k.json", "Z99", "a"]);
+    contains(&message, &["Z99"]);
+    contains(
+        &dir.fails(3, &["keyboard", "set", "k.json", "€", "a"]),
+        &["€"],
+    );
+    for (arguments, expected) in [
+        (&["C10"][..], &["--label", "--clear"][..]),
+        (&["C10", "a", "--clear"], &["--clear"]),
+        (&["C10", "a", "--label", "x"], &["--label"]),
+        (&["C10", "--label", "x", "--clear"], &["--label"]),
+        (&["C10", "ab"], &["grafema"]),
+        (&["C10", ""], &["grafema"]),
+        (&["C10", "U+0009"], &["grafema"]),
+        (&["C10", "U+D800"], &["U+D800"]),
+        (&["C10", "U+110000"], &["U+110000"]),
+        (&["C10", "--label", ""], &["40"]),
+    ] {
+        let arguments = [&["keyboard", "set", "k.json"][..], arguments].concat();
+        contains(&dir.fails(2, &arguments), expected);
+        let english = [&["--lang", "en"][..], &arguments].concat();
+        assert_english(&dir.fails(2, &english));
+    }
+    assert_eq!(std::fs::read(dir.path("k.json")).unwrap(), before);
+    dir.ok(&["keyboard", "set", "k.json", "C10", "--", "-"]);
+    let message = dir.fails(2, &["keyboard", "set", "k.json", "--", "-", "a"]);
+    contains(&message, &["C10", "B10"]);
+    dir.fails(1, &["keyboard", "set", "no.json", "C10", "a"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn rewriting_a_keyboard_keeps_its_permissions_and_follows_its_link() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = iso("permisos");
+    let private = std::fs::Permissions::from_mode(0o600);
+    std::fs::set_permissions(dir.path("k.json"), private).unwrap();
+    std::os::unix::fs::symlink("k.json", dir.path("enlace.json")).unwrap();
+    dir.ok(&["keyboard", "set", "enlace.json", "C10", "x"]);
+    let found = std::fs::metadata(dir.path("k.json")).unwrap();
+    assert_eq!(found.permissions().mode() & 0o777, 0o600);
+    assert!(dir.path("enlace.json").is_symlink());
+    assert_eq!(board(&dir, "k.json").legend("C10"), Some(&text("x")));
+}
