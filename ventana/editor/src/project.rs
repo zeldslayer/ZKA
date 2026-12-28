@@ -1,6 +1,6 @@
 //! El proyecto, abierto solo para leer: nunca se crea, se migra ni se cambia.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use zka_core::composite::Composite;
@@ -116,7 +116,7 @@ pub(crate) fn targets(path: &Path) -> Result<Vec<Target>, Problem> {
     Ok(corpora.chain(composites).collect())
 }
 
-pub(crate) fn load(path: &PathBuf, target: &Target) -> Result<Loaded, Problem> {
+pub(crate) fn load(path: &Path, target: &Target) -> Result<Loaded, Problem> {
     let store = store(path)?;
     let (name, version) = (&target.name, target.version);
     let loaded = match target.kind {

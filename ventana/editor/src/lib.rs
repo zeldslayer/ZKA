@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use zka_core::evaluation::Analysis;
-use zka_core::keyboard::{Keyboard, Legend, Slot, MAX_BYTES};
+use zka_core::keyboard::{Keyboard, KeyboardError, Legend, Slot, MAX_BYTES};
+use zka_core::presentation::keyboard_error;
 
 use compute::{Computer, Request};
 use open::Saved;
@@ -32,7 +33,7 @@ pub use project::{Target, TargetKind};
 pub use recovery::Recent;
 pub use repeats::{KeyRepeat, Place, Repeat};
 pub use results::{Figure, Load, Options, Results, SectionView, State};
-pub use view::{FingerView, KeyView, LegendKind, View};
+pub use view::{FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, View};
 pub use zka_core::keyboard::{Finger, Function, Level};
 
 /// Algo que conviene saber de lo que se ha hecho.
@@ -202,6 +203,31 @@ impl Session {
     /// Espera a que termine el cálculo en curso.
     pub fn wait(&self) {
         self.computer.wait();
+    }
+
+    /// Los cuatro niveles de una tecla en una capa, su dedo y sus repetidos.
+    pub fn key(&self, id: &str, layer: Option<&str>) -> Result<KeyDetail, Problem> {
+        let document = self.document.as_ref().ok_or_else(nothing_open)?;
+        let keyboard = &document.keyboard;
+        let key = keyboard.position(id).map(|at| &keyboard.keys()[at]);
+        let key = key.ok_or_else(|| {
+            let unknown = KeyboardError::UnknownKey(id.to_owned());
+            Problem::refused(keyboard_error(&unknown, words::LANG))
+        })?;
+        let repeated = self.repeats(document);
+        let layer = edit::layer_of(layer);
+        Ok(view::key_detail(keyboard, key, layer, &repeated))
+    }
+
+    fn repeats(&self, document: &Document) -> Vec<Repeat> {
+        let found = self.computer.snapshot();
+        // Cuál se usa solo se dice con el análisis de este teclado.
+        let current = !found.waiting && found.error.is_none();
+        let analysis = found.figures.as_ref().filter(|_| current);
+        let keyboard = &document.keyboard;
+        repeats::repeats(keyboard, &document.saved, |grapheme| {
+            used_key(keyboard, &analysis?.1, grapheme)
+        })
     }
 
     /// Las cifras que haya, sin esperar.
@@ -459,11 +485,7 @@ impl Session {
         let found = self.computer.snapshot();
         let current = !found.waiting && found.error.is_none();
         let analysis = found.figures.as_ref().map(|(_, analysis)| &**analysis);
-        // Cuál se usa solo se dice con el análisis de este teclado.
-        let used = analysis.filter(|_| current);
-        let repeated = repeats::repeats(keyboard, &document.saved, |grapheme| {
-            used_key(keyboard, used?, grapheme)
-        });
+        let repeated = self.repeats(document);
         let shares = loads(keyboard, analysis);
         View {
             name: keyboard.name().to_owned(),
@@ -471,7 +493,7 @@ impl Session {
             bounds: keyboard.bounds(1.0),
             layers: keyboard.layers().into_iter().map(str::to_owned).collect(),
             layer: layer.map(str::to_owned),
-            level: view::level_name(level),
+            level: level.name(),
             keys: keyboard
                 .keys()
                 .iter()

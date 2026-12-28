@@ -221,6 +221,98 @@ pub(crate) fn key_view(keyboard: &Keyboard, key: &Key, slot: Slot) -> KeyView {
     }
 }
 
-pub(crate) fn level_name(level: Level) -> &'static str {
-    level.name()
+/// De dónde sale lo de un nivel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LevelOrigin {
+    /// Puesto.
+    Explicit,
+    /// La mayúscula de su letra, sin ponerla.
+    Implicit,
+    /// Anulado: ni la mayúscula.
+    Silenced,
+    /// Nada.
+    Empty,
+}
+
+/// Un nivel de la tecla elegida.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LevelDetail {
+    /// `plain`, `shift`, `altgr` o `shift-altgr`.
+    pub level: &'static str,
+    /// Lo que se lee; vacío si nada.
+    pub label: String,
+    /// De qué clase es.
+    pub kind: LegendKind,
+    /// De dónde sale.
+    pub origin: LevelOrigin,
+    /// Lo escrito tal cual, para editarlo.
+    pub value: Option<String>,
+}
+
+/// Todo lo de una tecla en una capa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeyDetail {
+    /// Su id.
+    pub id: String,
+    /// El dedo que la pulsa.
+    pub finger: Option<FingerView>,
+    /// La comparten los dos pulgares.
+    pub shared_thumb: bool,
+    /// Los dedos que reposan en ella.
+    pub rests: Vec<&'static str>,
+    /// Los cuatro niveles.
+    pub levels: Vec<LevelDetail>,
+    /// Las frases de lo que lleva y está también en otro sitio.
+    pub repeated: Vec<String>,
+}
+
+fn level_detail(keyboard: &Keyboard, id: &str, slot: Slot) -> LevelDetail {
+    let found = keyboard.effective(id, slot);
+    let origin = match &found {
+        Some(_) if keyboard.explicit(id, slot).is_some() => LevelOrigin::Explicit,
+        Some(_) => LevelOrigin::Implicit,
+        None if keyboard.is_silenced(id, slot) => LevelOrigin::Silenced,
+        None => LevelOrigin::Empty,
+    };
+    let value = found.as_ref().map(|legend| match legend {
+        Legend::Text(text) | Legend::Label(text) => text.clone(),
+        Legend::Dead(mark) => mark.to_string(),
+        Legend::Function(function) => function.name().to_owned(),
+    });
+    let (label, kind) = found
+        .as_ref()
+        .map_or((String::new(), LegendKind::Empty), face);
+    LevelDetail {
+        level: slot.level.name(),
+        label,
+        kind,
+        origin,
+        value,
+    }
+}
+
+pub(crate) fn key_detail(
+    keyboard: &Keyboard,
+    key: &Key,
+    layer: Option<&str>,
+    repeats: &[Repeat],
+) -> KeyDetail {
+    let id = &key.id;
+    let held = |repeat: &&Repeat| repeat.places.iter().any(|place| place.key == *id);
+    KeyDetail {
+        id: id.clone(),
+        finger: keyboard.finger(id).map(finger_view),
+        shared_thumb: key.shared_thumb,
+        rests: keyboard.resting(id).into_iter().map(Finger::code).collect(),
+        levels: Level::ALL
+            .into_iter()
+            .map(|level| level_detail(keyboard, id, Slot { layer, level }))
+            .collect(),
+        repeated: repeats
+            .iter()
+            .filter(held)
+            .map(|repeat| repeat.sentence.clone())
+            .collect(),
+    }
 }
