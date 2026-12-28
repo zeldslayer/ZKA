@@ -11,10 +11,12 @@ mod amount;
 mod frequencies;
 mod measure;
 mod routes;
+mod text;
 mod windows;
 
 pub use amount::{Amount, Fraction};
 pub use frequencies::Frequencies;
+pub use text::{Capitals, Starts};
 use measure::{measure, Tables};
 use routes::{hand_of, Route, Router};
 pub use windows::Metric;
@@ -106,9 +108,21 @@ pub struct Analysis {
     windows: Windows,
     comparable: bool,
     other_thumb: Option<Box<Analysis>>,
+    capitals: Capitals,
+    starts: Starts,
 }
 
 impl Analysis {
+    /// Las mayúsculas del texto, escriba lo que escriba el teclado.
+    pub fn capitals(&self) -> Capitals {
+        self.capitals
+    }
+
+    /// Con qué empiezan las líneas.
+    pub fn starts(&self) -> &Starts {
+        &self.starts
+    }
+
     /// Las teclas que comparten los pulgares y tienen pulsaciones de uno.
     fn shared_pressed(&self, keyboard: &Keyboard) -> Vec<usize> {
         let keys = keyboard.keys().iter().enumerate();

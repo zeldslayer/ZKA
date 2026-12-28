@@ -49,6 +49,20 @@ impl Amount {
         };
     }
 
+    /// Resta otra que es parte de ella. En las tasas, lo que no llega a un
+    /// resto de redondeo es cero.
+    pub(super) fn subtract(&mut self, other: Self) {
+        *self = match (*self, other) {
+            (Self::Count(one), Self::Count(other)) => Self::Count(one.saturating_sub(other)),
+            (one, other) => {
+                let (one, other) = (one.value(), other.value());
+                let left = one - other;
+                let noise = one.abs() * 1e-12;
+                Self::Rate(if left > noise { left } else { 0.0 })
+            }
+        };
+    }
+
     /// Repetida unas veces.
     pub(super) fn times(self, times: usize) -> Self {
         match self {

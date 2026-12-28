@@ -8,6 +8,7 @@ use crate::statistics::Pattern;
 use super::amount::Amount;
 use super::frequencies::Table;
 use super::routes::{Route, Router};
+use super::text;
 use super::windows::Windows;
 use super::{Analysis, Options, Thumbs};
 
@@ -140,5 +141,7 @@ pub(super) fn measure(
         windows,
         comparable: true,
         other_thumb: None,
+        capitals: text::capitals(tables),
+        starts: text::starts(tables),
     }
 }
