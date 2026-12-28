@@ -236,7 +236,7 @@ Un proyecto hecho con una versión anterior de `zka` se actualiza solo al abrirl
 
 ## Teclados
 
-Cada teclado es un archivo `.json` con su forma, qué dedo pulsa cada tecla y qué letra lleva. Es aparte del proyecto: `zka project export` no lo incluye.
+Cada teclado es un archivo `.json` con su forma, qué dedo pulsa cada tecla y qué hace. Es aparte del proyecto: `zka project export` no lo incluye.
 
 ```powershell
 zka keyboard presets
@@ -269,23 +269,30 @@ desplazamiento: filas
 partido: no
 
 º 1 2 3 4 5 6 7 8 9 0 ' ¡ ‹Backspace›
-‹Tab› q w e r t y u i o p ‹`› +
-‹Caps› a s d f g h j k l ñ ‹´› ç ‹Enter›
+‹Tab› q w e r t y u i o p ‹` muerta› +
+‹Caps› a s d f g h j k l ñ ‹´ muerta› ç ‹Enter›
 ‹Shift› < z x c v b n m , . - ‹Shift›
 ‹Ctrl› ‹Win› ‹Alt› ␠ ‹AltGr› ‹Win› ‹Menu› ‹Ctrl›
 
-tecla        letra   dedo  reposo       x    y
-E00              º     LP       ·     0,5  0,5
-E01              1     LP       ·     1,5  0,5
+tecla        letra       Shift       AltGr  Shift+AltGr   dedo  reposo       x    y
+E00              º           ª           \            ·     LP       ·     0,5  0,5
+E01              1           !           |            ·     LP       ·     1,5  0,5
+D03              e           E           €            ·     LM       ·       4  1,5
+D11     ‹` muerta›  ‹^ muerta›           [            ·     RP       ·      12  1,5
+C01              a           A           ·            ·     LP      LP    2,25  2,5
+B99        ‹Shift›           ·           ·            ·     LP       ·   0,625  3,5
 ```
 
-(Aquí se han dejado solo las dos primeras filas de la tabla.) Entre `‹ ›` van los rótulos, que no escriben nada; `␠` es el espacio. Las teclas muertas son, de momento, rótulos.
+(Aquí se han dejado solo algunas filas de la tabla.) Cada tecla puede hacer cuatro cosas: sola, con Shift, con AltGr y con los dos; `·` es nada. La mayúscula de una letra sale sola en Shift. `‹´ muerta›` es una tecla muerta; las otras cosas entre `‹ ›` son funciones (`Shift`, `AltGr`, `Caps`, `Enter`, una capa) o rótulos que no hacen nada (`Tab`, `Ctrl`). `␠` es el espacio.
 
 Para cambiarlo, una tecla se nombra por su id (`C01`) o por lo que escribe (`a`):
 
 ```powershell
 zka keyboard swap mio.json q w
 zka keyboard finger mio.json a LR --rest
+zka keyboard set mio.json E05 --dead "¨" --level altgr
+zka keyboard set mio.json A01 --hold-layer flechas
+zka keyboard set mio.json D01 "←" --layer flechas
 ```
 
 ```text
@@ -293,30 +300,70 @@ intercambiado: D01 w, D02 q
 cambiado: C01 LR
 aviso: C01 deja de ser el reposo de: LP
 aviso: C02 deja de ser el reposo de: LR
+cambiado: E05 (altgr) ‹¨ muerta›
+cambiado: A01 ‹flechas›
+capa creada: flechas
+cambiado: D01 (flechas) ←
 ```
 
-`zka keyboard set mio.json C10 U+00F1` pone una letra; con `--label Fn`, un rótulo, y con `--clear` la deja vacía. En PowerShell, los signos van entre comillas (`"<"`) o como código (`U+003C`). La barra espaciadora es `A03` o `" "`. En la tabla, `RT+LT` indica que los dos pulgares comparten la tecla. Los dedos son `LP LR LM LI LT RT RI RM RR RP` (izquierda `L`, derecha `R`; del meñique `P` al pulgar `T`).
+- `zka keyboard set mio.json C10 U+00F1` pone una letra; con `--label Fn`, un rótulo; con `--dead`, una tecla muerta; con `--function shift|altgr|caps|enter`, una función; con `--hold-layer NOMBRE`, la tecla que se mantiene para una capa, y con `--clear` deja el sitio vacío.
+- `--level plain|shift|altgr|shift-altgr` dice el nivel y `--layer NOMBRE`, la capa (hasta 8; el nombre, con `a-z`, `0-9`, `_` y `-`).
+- `Shift`, `AltGr`, `Caps` y las capas ocupan la tecla entera: vacía antes lo que tenga en otros niveles y capas. `Enter` va en cualquier sitio.
+- `swap` intercambia los cuatro niveles de la base; con `--layer`, los de una capa, y con `--level`, uno solo.
+- En PowerShell, los signos van entre comillas (`"<"`) o como código (`U+003C`). La barra espaciadora es `A03` o `" "`. En la tabla, `RT+LT` indica que los dos pulgares comparten la tecla. Los dedos son `LP LR LM LI LT RT RI RM RR RP` (izquierda `L`, derecha `R`; del meñique `P` al pulgar `T`).
 
-En los teclados pequeños no cabe todo, y se dice:
+Los teclados pequeños llevan cifras y signos en una capa `signos`, que `show` muestra aparte:
 
 ```powershell
 zka keyboard new corne.json --preset corne
+zka keyboard show corne.json
+```
+
+```text
+creado: corne.json (corne, 42 teclas, letras spanish)
+aviso: sin sitio: ‹~ muerta›
+```
+
+```text
+capa signos
+
+1 2 3 4 5 6 7 8 9 0
+@ # € % & / ( ) = +
+< [ ] * " ' ¿ ? ¡ !
+
+tecla  letra  Shift  AltGr  Shift+AltGr
+D01        1      ·      ·            ·
+D02        2      ·      ·            ·
+D03        3      ·      ·            ·
+D04        4      ·      ·            ·
+```
+
+(De la segunda salida se ha dejado solo el principio de la capa.) «Sin sitio» es lo que el teclado clásico de ese idioma escribe y este no tiene en ninguna parte.
+
+Dibujos y KLE:
+
+```powershell
 zka keyboard export corne.json corne.svg --with-fingers
+zka keyboard export corne.json signos.svg --layer signos
 zka keyboard export mio.json kle.json
 zka keyboard import kle.json vuelta.json
 ```
 
 ```text
-creado: corne.json (corne, 42 teclas, letras spanish)
-aviso: sin sitio: 1 2 3 4 5 6 7 8 9 0 º ' ¡ + ç
 exportado: corne.svg
+exportado: signos.svg
 exportado: kle.json
 aviso: KLE no guarda los dedos, los reposos ni el pulgar compartido
-importado: vuelta.json (teclas: 62, letras: 49, rótulos: 13, adornos: 0, fantasmas: 0, leyendas no conservadas: 0)
+aviso: las capas no caben en KLE; --layer exporta una: flechas
+importado: vuelta.json (teclas: 62, letras: 49, rótulos: 8, funciones: 5, adornos: 0, fantasmas: 0, leyendas no conservadas: 0)
 aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger
 ```
 
-El `.svg` se abre con el navegador. El `.json` exportado se sube como archivo en keyboard-layout-editor.com (no se pega). De ahí se importa el archivo descargado o los datos de «Raw data». Al importar, una mayúscula sola pasa a minúscula, y los rótulos de un solo carácter, como `´` y `` ` `` exportados como rótulo, vuelven como letra.
+El `.svg` se abre con el navegador: en el centro, lo que la tecla escribe sola; en las esquinas, Shift (arriba a la izquierda), Shift+AltGr (arriba a la derecha) y AltGr (abajo a la derecha). El `.json` exportado se sube como archivo en keyboard-layout-editor.com (no se pega). De ahí se importa el archivo descargado o los datos de «Raw data».
+
+Al volver de KLE se pierde algo: una tecla muerta vuelve como letra, y la tecla de una capa, como rótulo; una mayúscula sola pasa a minúscula. Además, los niveles solo se reconocen si la tecla lleva algo en su sitio normal y en Shift. Un rótulo `Shift`, `Enter`, `Intro`, `Return`, `AltGr`, `Caps`, `Caps Lock` o `Bloq Mayús` pasa a función.
+
+Un teclado guardado con la versión anterior se sigue abriendo; al cambiarlo se guarda con el formato nuevo. Sus rótulos `Shift`, `Enter`, `AltGr` y `Caps` no hacen nada hasta ponerlos como función con `--function`, y `show` lo avisa.
 
 ## Ayuda
 
