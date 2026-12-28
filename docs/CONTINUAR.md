@@ -1,16 +1,16 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 autorizada (Q83), en decisiones: Q85 respondida; Q86 a Q89 preguntadas y sin respuesta.** Lo de U10 está en la rama `u10`, solo documentos. No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 implementada y revisada, pendiente de que el propietario la acepte (Q90).** Evidencia y límites en `U10.md`. No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
 1. Conecta el repositorio privado `zeldslayer/ZKA` con acceso de escritura, clónalo en `/home/claude/zka` y lee `CLAUDE.md`, `docs/APROBACIONES.md`, `docs/PLAN-V2.md` y `docs/OBJETIVOS.md`.
-2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 392 pruebas.
+2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 448 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Cambia a la rama `u10` y resuelve Q86 a Q89 («Por decidir» de U10). Después, el encargo.
+4. Pregunta **Q90** (aceptar U10) y **Q91** (autorizar U11) si siguen sin respuesta. Después, las decisiones de U11 en `PLAN-V2.md`.
 
-La siguiente pregunta libre es la **Q90**.
+La siguiente pregunta libre es la **Q92**.
 
 ## Cómo se trabaja
 
