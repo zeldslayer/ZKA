@@ -175,3 +175,24 @@ fn a_file_that_cannot_be_imported_publishes_nothing() {
     }
     assert!(!dir.path("otro.zka").exists());
 }
+
+#[test]
+fn the_help_names_the_commands_and_their_options() {
+    let dir = Dir::new("ayuda del intercambio");
+    for lang in ["es", "en"] {
+        let help = dir.ok(&["--lang", lang, "--help"]);
+        for expected in [
+            "export ",
+            "import ",
+            "--overwrite",
+            "--with-fingerprints",
+            "--name",
+        ] {
+            assert!(help.contains(expected), "{expected}: {help}");
+        }
+        for group in ["profile", "project"] {
+            let help = dir.ok(&["--lang", lang, group]);
+            assert!(help.contains("export ") && help.contains("import "), "{help}");
+        }
+    }
+}
