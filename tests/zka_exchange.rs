@@ -192,7 +192,10 @@ fn the_help_names_the_commands_and_their_options() {
         }
         for group in ["profile", "project"] {
             let help = dir.ok(&["--lang", lang, group]);
-            assert!(help.contains("export ") && help.contains("import "), "{help}");
+            assert!(
+                help.contains("export ") && help.contains("import "),
+                "{help}"
+            );
         }
     }
 }
