@@ -651,6 +651,11 @@ pub fn read_error(error: &ReadError, lang: Lang) -> String {
             format!("the file exceeds {max_bytes} bytes"),
         ),
         ReadError::Utf8 => fixed("no es UTF-8", "it is not UTF-8"),
+        ReadError::Kle => fixed(
+            "parece un archivo de KLE: se trae con keyboard import",
+            "it looks like a KLE file: bring it in with keyboard import",
+        ),
+        ReadError::Zka => fixed("ya es un teclado de ZKA", "it is already a ZKA keyboard"),
         ReadError::Syntax {
             line,
             column,

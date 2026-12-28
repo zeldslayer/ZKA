@@ -157,6 +157,12 @@ fn rows(text: &str) -> Result<(Option<String>, Vec<Value>), ReadError> {
     }
     let mut name = None;
     if let Some(Value::Object(fields)) = values.first() {
+        let ours = |field: &(String, Value)| {
+            field.0 == "format" && matches!(&field.1, Value::Text(f) if f == super::file::FORMAT)
+        };
+        if fields.iter().any(ours) {
+            return Err(ReadError::Zka);
+        }
         let found = fields.iter().find(|field| field.0 == "name");
         if let Some((_, Value::Text(text))) = found {
             name = Some(text.clone());

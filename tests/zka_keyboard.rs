@@ -735,3 +735,36 @@ fn the_name_of_a_kle_file_is_made_valid_with_a_warning() {
     assert!(stderr(&output).contains("name"), "{}", stderr(&output));
     assert_english(&stderr(&output));
 }
+
+#[test]
+fn a_kle_file_and_a_keyboard_are_told_apart() {
+    let dir = iso("confusión");
+    dir.ok(&["keyboard", "export", "k.json", "completo.json"]);
+    dir.write("crudo.txt", "[\"q\"],\n[{x:1},\"a\"]");
+    for kle in ["completo.json", "crudo.txt"] {
+        for order in [
+            vec!["show", kle],
+            vec!["set", kle, "C01", "x"],
+            vec!["export", kle, "x.svg"],
+        ] {
+            let arguments = [&["keyboard"][..], &order].concat();
+            let message = dir.fails(4, &arguments);
+            contains(
+                &message,
+                &[kle, "parece un archivo de KLE", "keyboard import"],
+            );
+            let english = dir.fails(4, &[&["--lang", "en"][..], &arguments].concat());
+            contains(&english, &["KLE", "keyboard import"]);
+            assert_english(&english.replace(kle, ""));
+        }
+    }
+    let message = dir.fails(4, &["keyboard", "import", "k.json", "x.json"]);
+    contains(&message, &["k.json", "ya es un teclado de ZKA"]);
+    let english = dir.fails(
+        4,
+        &["--lang", "en", "keyboard", "import", "k.json", "x.json"],
+    );
+    contains(&english, &["already a ZKA keyboard"]);
+    assert_english(&english);
+    assert!(!dir.path("x.json").exists() && !dir.path("x.svg").exists());
+}

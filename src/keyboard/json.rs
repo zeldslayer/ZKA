@@ -33,6 +33,10 @@ pub enum ReadError {
     },
     /// Es de otro formato.
     Format(String),
+    /// Donde va un teclado hay un archivo de KLE.
+    Kle,
+    /// Donde va un archivo de KLE hay un teclado de ZKA.
+    Zka,
     /// Es de otra versión del formato.
     Version(String),
     /// El JSON se lee, pero no dice un teclado.

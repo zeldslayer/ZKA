@@ -211,6 +211,14 @@ fn read_legend(value: Value, place: &str) -> Result<Legend, ReadError> {
 impl Keyboard {
     /// Lee un teclado del formato propio, de 4 MiB como mucho.
     pub fn from_json(bytes: &[u8]) -> Result<Self, ReadError> {
+        // Si no es un teclado pero KLE sí lo lee, es de KLE.
+        Self::read(bytes).map_err(|error| match super::kle::import(bytes, None) {
+            Ok(_) => ReadError::Kle,
+            Err(_) => error,
+        })
+    }
+
+    fn read(bytes: &[u8]) -> Result<Self, ReadError> {
         let document = json::document(json::text(bytes)?)?;
         let mut fields = Fields::new(document, "")?;
         header(&mut fields)?;
