@@ -141,7 +141,7 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             exchange::export(&project, target, Path::new(destination), &args, lang)
         }
         ("profile", "import", [source]) => {
-            args.allow(&["--name", "--new-version"], lang)?;
+            args.allow(&["--max-patterns", "--name", "--new-version"], lang)?;
             exchange::import(&project, Path::new(source), &args, lang)
         }
         ("profile", "compare", [a, b]) => {

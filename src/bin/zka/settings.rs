@@ -23,16 +23,20 @@ pub const OPTIONS: &[&str] = &[
     "--remove",
 ];
 
-pub fn limits(args: &Args, lang: Lang) -> Result<Limits, Failure> {
-    let max_entries = match args.text("--max-patterns", lang)? {
-        None => 20_000_000,
+/// El valor de `--max-patterns`, 20.000.000 si no se da.
+pub fn max_patterns(args: &Args, lang: Lang) -> Result<usize, Failure> {
+    match args.text("--max-patterns", lang)? {
+        None => Ok(20_000_000),
         Some(number) => number
             .parse()
-            .map_err(|_| text::invalid("--max-patterns", lang))?,
-    };
+            .map_err(|_| text::invalid("--max-patterns", lang)),
+    }
+}
+
+pub fn limits(args: &Args, lang: Lang) -> Result<Limits, Failure> {
     Ok(Limits {
         max_grapheme_bytes: 65_536,
-        max_entries,
+        max_entries: max_patterns(args, lang)?,
     })
 }
 

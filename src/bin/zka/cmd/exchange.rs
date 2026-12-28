@@ -12,6 +12,7 @@ use crate::cmd::corpus::summary;
 use crate::fail::Failure;
 use crate::output::{self, Destination};
 use crate::project::Project;
+use crate::settings;
 use crate::table;
 use crate::target::check_new_name;
 use crate::text::Lang;
@@ -84,8 +85,12 @@ pub fn import(project: &Project, source: &Path, args: &Args, lang: Lang) -> Resu
         error,
     };
     let given = args.text("--name", lang)?;
+    let limits = ReadLimits {
+        max_patterns: settings::max_patterns(args, lang)?,
+        ..ReadLimits::default()
+    };
     let file = File::open(source).map_err(|error| Failure::read(source, error))?;
-    let document = Document::read(file, &ReadLimits::default()).map_err(failed)?;
+    let document = Document::read(file, &limits).map_err(failed)?;
     check_names(&document, given, lang)?;
     let arrival = Arrival {
         name: given,

@@ -53,7 +53,7 @@ Archivos:    --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
              --replace-invalid  (import, add)
 Conteo:      --remove G  --boundary G  --families n1+n2+n3+s1  --partitions K
              --no-fingerprints  (import, text)
-             --max-patterns N  (import, text, add)
+             --max-patterns N  (import, text, add, profile import)
 Mezcla:      --allow-different-rules
 Estadística: --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
              --sort share|difference|pattern  --ascending  --limit N (0: todo; 20, o todo con --plain)
@@ -88,7 +88,7 @@ Files:       --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
              --replace-invalid  (import, add)
 Counting:    --remove G  --boundary G  --families n1+n2+n3+s1  --partitions K
              --no-fingerprints  (import, text)
-             --max-patterns N  (import, text, add)
+             --max-patterns N  (import, text, add, profile import)
 Mixing:      --allow-different-rules
 Statistics:  --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
              --sort share|difference|pattern  --ascending  --limit N (0: all; 20, or all with --plain)

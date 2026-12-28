@@ -143,8 +143,8 @@ pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {
             format!("the exchange file exceeds {max_bytes} bytes"),
         ),
         ExchangeError::TooManyPatterns { max_patterns } => lang.pick(
-            format!("el intercambio tiene más de {max_patterns} patrones"),
-            format!("the exchange file has more than {max_patterns} patterns"),
+            format!("el intercambio tiene más de {max_patterns} patrones (--max-patterns)"),
+            format!("the exchange file has more than {max_patterns} patterns (--max-patterns)"),
         ),
         ExchangeError::Io(error) => {
             let what = lang.pick("no se pudo leer", "could not read");

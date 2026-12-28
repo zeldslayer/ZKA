@@ -199,3 +199,30 @@ fn the_help_names_the_commands_and_their_options() {
         }
     }
 }
+
+#[test]
+fn the_limit_of_patterns_of_an_import_can_be_changed() {
+    let dir = Dir::new("límite de patrones");
+    dir.ok(&["corpus", "text", "es", "banana"]);
+    dir.ok(&["profile", "export", "es", "es.json"]);
+    let import =
+        |limit: &'static str| other(&["profile", "import", "es.json", "--max-patterns", limit]);
+    // Tres patrones por familia, cuatro familias, y tres grafemas: 15.
+    let message = dir.fails(4, &import("14"));
+    assert!(
+        message.contains("14") && message.contains("--max-patterns"),
+        "{message}"
+    );
+    assert!(!dir.path("otro.zka").exists());
+    let english = dir.fails(4, &[&["--lang", "en"][..], &import("14")].concat());
+    assert!(english.contains("--max-patterns"), "{english}");
+    dir.fails(2, &import("muchos"));
+    dir.ok(&import("15"));
+    for lang in ["es", "en"] {
+        let help = dir.ok(&["--lang", lang, "--help"]);
+        assert!(
+            help.contains("--max-patterns N  (import, text, add, profile import)"),
+            "{help}"
+        );
+    }
+}
