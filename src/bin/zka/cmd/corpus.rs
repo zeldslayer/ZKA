@@ -4,9 +4,8 @@ use std::ffi::OsString;
 use std::io::Write;
 
 use unicode_normalization::UnicodeNormalization;
-use zka_core::profile::CorpusProfile;
+use zka_core::profile::{CorpusProfile, ProfileBuilder};
 use zka_core::representativeness::Thresholds;
-use zka_core::store::StoreError;
 
 use crate::args::Args;
 use crate::cmd::import;
@@ -135,14 +134,9 @@ pub fn rename(project: &Project, name: &str, new: &str) -> Result<(), Failure> {
 }
 
 pub fn delete(project: &Project, written: &str, args: &Args, lang: Lang) -> Result<(), Failure> {
-    let wanted = Target::parse(written);
-    let version = wanted
-        .version
-        .ok_or_else(|| text::needs_version(written, lang))?;
-    let mut store = project.open()?;
-    let entries = store.list()?;
-    let found = wanted.pick(&entries, |e| (&e.corpus, e.version));
-    let entry = found.ok_or(StoreError::UnknownProfile)?;
+    let version = Target::parse(written).version;
+    let version = version.ok_or_else(|| text::needs_version(written, lang))?;
+    let (mut store, entry) = project.corpus(written)?;
     if !args.flag("--yes") {
         let (documents, graphemes) = (entry.documents, entry.graphemes);
         return Err(text::unconfirmed(
@@ -155,4 +149,27 @@ pub fn delete(project: &Project, written: &str, args: &Args, lang: Lang) -> Resu
         ));
     }
     Ok(store.delete(&entry.corpus, version)?)
+}
+
+/// Publica una versión nueva con más documentos que la indicada o la última.
+pub fn add(
+    project: &Project,
+    written: &str,
+    paths: &[OsString],
+    args: &Args,
+    lang: Lang,
+) -> Result<(), Failure> {
+    let (store, entry) = project.corpus(written)?;
+    let base = store.load(&entry.corpus, entry.version)?;
+    drop(store);
+    let builder = ProfileBuilder::extending(&base, settings::limits(args, lang)?);
+    let profile = import::add(builder, paths, args, lang)?;
+    publish(project, &entry.corpus, &profile, lang)
+}
+
+pub fn strip_fingerprints(project: &Project, written: &str, lang: Lang) -> Result<(), Failure> {
+    let (store, entry) = project.corpus(written)?;
+    let base = store.load(&entry.corpus, entry.version)?;
+    drop(store);
+    publish(project, &entry.corpus, &base.without_fingerprints(), lang)
 }

@@ -7,6 +7,7 @@ use zka_core::store::{Entry, Store, StoreError};
 use crate::args::Args;
 use crate::fail::Failure;
 use crate::note;
+use crate::target::Target;
 use crate::text::Lang;
 
 const DEFAULT_NAME: &str = "zka-project.zka";
@@ -70,5 +71,15 @@ impl Project {
                 Err(error.into())
             }
         }
+    }
+
+    /// El proyecto abierto y la versión de corpus que pide el objetivo.
+    pub fn corpus(&self, written: &str) -> Result<(Store, Entry), Failure> {
+        let store = self.open()?;
+        let wanted = Target::parse(written.strip_prefix("corpus:").unwrap_or(written));
+        let mut entries = store.list()?;
+        let found = wanted.position(&entries, |e| (&e.corpus, e.version));
+        let entry = entries.swap_remove(found.ok_or(StoreError::UnknownProfile)?);
+        Ok((store, entry))
     }
 }

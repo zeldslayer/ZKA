@@ -26,12 +26,14 @@ impl Target {
         }
     }
 
-    /// La versión indicada o la última de las existentes.
-    pub fn pick<'a, E>(&self, entries: &'a [E], key: impl Fn(&E) -> (&str, u32)) -> Option<&'a E> {
-        let named = entries.iter().filter(|entry| key(entry).0 == self.name);
-        match self.version {
-            Some(version) => { named }.find(|entry| key(entry).1 == version),
-            None => named.max_by_key(|entry| key(entry).1),
-        }
+    /// Dónde está la versión indicada o la última de las existentes.
+    pub fn position<E>(&self, entries: &[E], key: impl Fn(&E) -> (&str, u32)) -> Option<usize> {
+        let named = entries.iter().enumerate();
+        let mut named = named.filter(|(_, entry)| key(entry).0 == self.name);
+        let found = match self.version {
+            Some(version) => named.find(|(_, entry)| key(entry).1 == version),
+            None => named.max_by_key(|(_, entry)| key(entry).1),
+        };
+        found.map(|(at, _)| at)
     }
 }

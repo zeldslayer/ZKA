@@ -3,12 +3,10 @@
 use std::collections::BTreeMap;
 
 use zka_core::statistics::{Family, Pattern};
-use zka_core::store::StoreError;
 
 use crate::fail::{Failure, MISSING};
 use crate::number::Value;
 use crate::project::Project;
-use crate::target::Target;
 use crate::text::{self, Lang};
 
 /// Un corpus cargado.
@@ -37,11 +35,7 @@ pub struct Distribution {
 
 impl Source {
     pub fn load(project: &Project, written: &str) -> Result<Self, Failure> {
-        let store = project.open()?;
-        let wanted = Target::parse(written.strip_prefix("corpus:").unwrap_or(written));
-        let entries = store.list()?;
-        let found = wanted.pick(&entries, |e| (&e.corpus, e.version));
-        let entry = found.ok_or(StoreError::UnknownProfile)?;
+        let (store, entry) = project.corpus(written)?;
         Ok(Self {
             label: format!("{}@{}", entry.corpus, entry.version),
             profile: store.load(&entry.corpus, entry.version)?,

@@ -59,6 +59,15 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             args.allow(&options.concat(), lang)?;
             corpus::import(&project, unicode(name, lang)?, paths, &args, lang)
         }
+        ("corpus", "add", [target, paths @ ..]) if !paths.is_empty() => {
+            let options = [import::FILE_OPTIONS, &["--max-patterns"]];
+            args.allow(&options.concat(), lang)?;
+            corpus::add(&project, unicode(target, lang)?, paths, &args, lang)
+        }
+        ("corpus", "strip-fingerprints", [target]) => {
+            args.allow(&[], lang)?;
+            corpus::strip_fingerprints(&project, unicode(target, lang)?, lang)
+        }
         ("corpus", "list", []) => {
             args.allow(&[], lang)?;
             corpus::list(&project, lang)
