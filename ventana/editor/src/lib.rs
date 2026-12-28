@@ -416,7 +416,9 @@ impl Session {
             ));
         }
         files::publish_file(&to, written.as_bytes(), overwrite, self.project.as_deref())?;
-        let referred = document.saved != document.keyboard;
+        // Las cifras dicen de qué archivo son y frente a qué es la diferencia.
+        let renamed = document.file.as_ref().is_none_or(|file| file.path != name);
+        let referred = renamed || document.saved != document.keyboard;
         document.saved = document.keyboard.clone();
         document.file = Some(Saved {
             path: name,
@@ -428,7 +430,6 @@ impl Session {
             recovery::remember(&self.home, |recent| recent.keyboard = Some(path));
         }
         self.keeper.clear();
-        // La diferencia es ahora frente a esto.
         if referred {
             self.recompute();
         }

@@ -329,3 +329,14 @@ fn the_window_is_told_when_the_figures_arrive() {
         .unwrap();
     assert_eq!(session.results().state, State::Current);
 }
+
+#[test]
+fn the_full_view_names_the_file_the_keyboard_is_in() {
+    let (mut session, home) = ready("archivo");
+    let path = home.join("mio.json");
+    session.save_as(path.clone(), false).unwrap();
+    session.wait();
+    let subject = &session.results().sections[0];
+    let expected = format!("iso ({})", path.display());
+    assert_eq!(subject.rows[0], ["Teclado", expected.as_str()]);
+}

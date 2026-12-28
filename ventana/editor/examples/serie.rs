@@ -141,7 +141,13 @@ fn main() -> io::Result<()> {
         if line.trim().is_empty() {
             continue;
         }
-        let answer = serde_json::from_str::<Order>(&line)
+        // `"view"` y `"save"` sueltos, sin nada más que decir.
+        let line = match line.trim() {
+            "\"view\"" => r#"{"view":{}}"#,
+            "\"save\"" => r#"{"save":{}}"#,
+            other => other,
+        };
+        let answer = serde_json::from_str::<Order>(line)
             .map_err(|error| error.to_string())
             .and_then(|order| run(&mut session, order));
         let answer = match answer {
