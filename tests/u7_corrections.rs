@@ -285,3 +285,25 @@ fn nor_over_the_journals_of_the_file_a_linked_project_points_to() {
         dir.fails(6, &[&arguments[..], &[destination]].concat());
     }
 }
+
+#[test]
+fn fingerprints_are_null_unless_asked_for_even_with_no_documents() {
+    let dir = Dir::new("sin documentos");
+    dir.write("nada.txt", "");
+    dir.ok(&["corpus", "import", "c", "nada.txt", "--lines"]);
+    dir.ok(&["profile", "export", "c", "sin.json"]);
+    let text = std::fs::read_to_string(dir.path("sin.json")).unwrap();
+    assert!(text.contains(r#""total":"0""#), "{text}");
+    assert!(text.contains(r#""fingerprints":null"#), "{text}");
+    dir.ok(&["profile", "export", "c", "con.json", "--with-fingerprints"]);
+    let asked = std::fs::read_to_string(dir.path("con.json")).unwrap();
+    assert!(asked.contains(r#""fingerprints":[]"#), "{asked}");
+    // Reescribir lo leído da los mismos bytes.
+    for written in [text, asked] {
+        let limits = zka_core::exchange::ReadLimits::default();
+        let document = zka_core::exchange::Document::read(written.as_bytes(), &limits).unwrap();
+        let mut again = Vec::new();
+        document.write(&mut again).unwrap();
+        assert_eq!(String::from_utf8(again).unwrap(), written);
+    }
+}

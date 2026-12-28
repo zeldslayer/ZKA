@@ -356,6 +356,7 @@ fn exchanged(
     Ok(Exchanged {
         component: Component { reference, profile },
         program,
+        fingerprints,
     })
 }
 
@@ -385,6 +386,7 @@ mod tests {
                     profile: profile.clone(),
                 },
                 program: program.into(),
+                fingerprints: true,
             }],
             composite: None,
             external: None,

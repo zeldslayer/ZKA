@@ -166,6 +166,8 @@ impl std::error::Error for ExchangeError {}
 pub(crate) struct Exchanged {
     pub(crate) component: Component,
     pub(crate) program: String,
+    /// El archivo lleva la lista de huellas, aunque esté vacía; si no, `null`.
+    pub(crate) fingerprints: bool,
 }
 
 impl Document {

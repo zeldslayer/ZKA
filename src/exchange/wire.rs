@@ -665,7 +665,11 @@ fn composition(composed: &Composed) -> Composition {
 }
 
 fn corpus(exchanged: &Exchanged) -> Corpus<Prints<'_>, Partitions<'_>> {
-    let Exchanged { component, program } = exchanged;
+    let Exchanged {
+        component,
+        program,
+        fingerprints,
+    } = exchanged;
     let profile = &component.profile;
     let configuration = profile.configuration();
     let origins = profile.origins();
@@ -719,7 +723,10 @@ fn corpus(exchanged: &Exchanged) -> Corpus<Prints<'_>, Partitions<'_>> {
                 })
                 .collect(),
         },
-        fingerprints: profile.manifest().map(|_| Prints(profile)),
+        fingerprints: profile
+            .manifest()
+            .filter(|_| *fingerprints)
+            .map(|_| Prints(profile)),
         totals: Totals {
             graphemes: Count(counts.graphemes()),
             windows: windows.collect(),
@@ -1083,6 +1090,7 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
         })
         .collect::<Result<_, _>>()?;
     ordered(families.iter(), &format!("{place}.families"))?;
+    let listed = corpus.fingerprints.is_some();
     let parts = restore_parts(corpus.partitions, &families, corpus.graphemes.len(), place)?;
     let manifest = match corpus.fingerprints {
         None => BTreeMap::new(),
@@ -1149,6 +1157,7 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
             profile,
         },
         program: corpus.program,
+        fingerprints: listed,
     })
 }
 
