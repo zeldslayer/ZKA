@@ -36,7 +36,13 @@ Se mueve de la consola, sin reescribir: `Lang`, `number.rs`, `Writer`, `Section`
 - **Recuperación:** copia aparte mientras haya cambios sin guardar; se ofrece al volver a abrir y se borra al guardar o descartar.
 - **Lo último usado:** rutas en la carpeta del programa; se pueden olvidar.
 
+**Hecho** (acc86a8). Con una comparación escrita aparte: 300 series al azar, 2.039 cambios y 4.921 cifras iguales a los del `zka` de `main`. Con 519.000 tríos distintos, un cambio responde en menos de 5 ms y las cifras llegan en menos de 1 s. El proyecto no se modifica.
+
+- **Dos copias a sabiendas:** la escritura protegida de archivos (`editor/src/files.rs`, frente a `output.rs`) y la orden de dedos. Unirlas toca código aceptado que Q124 no cubre.
+
 ## Paso 3. La ventana
+
+- **Repetidos de fábrica:** Sofle y ErgoDox traen 26, y Corne y la cuadrícula, 2. La señal fuerte es solo para los que crea el usuario; los de fábrica se dicen en el panel de la tecla.
 
 - Barra: abrir, guardar, guardar como, exportar, deshacer, rehacer, capa, nivel, «solo este nivel», colores, zoom.
 - Teclado en el centro; tecla elegida debajo, con cuatro niveles, dedo y función; métricas al lado (Q126): cobertura, SFB, SKB, SFS a 1, alternancia, redirects, carga por dedo y por mano, y «Ver todas». Opciones en un menú: ámbito, pulgares, Shift y Bloq Mayús.
