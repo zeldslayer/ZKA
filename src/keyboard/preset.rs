@@ -1,6 +1,9 @@
 //! Los teclados de fábrica. Sus tablas, en `presets/`, se incrustan tal cual.
 
-use super::{Finger, Geometry, Key, Keyboard, KeyboardError, Legend, Stagger};
+use super::{
+    Finger, Function, Geometry, Key, Keyboard, KeyboardError, Legend, Level, Slot, Stagger,
+    DEAD_KEYS,
+};
 
 /// Un teclado de fábrica.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,7 +137,8 @@ impl Preset {
         }
     }
 
-    /// El teclado, y lo de ese conjunto que se queda sin sitio.
+    /// El teclado, y lo que escribe el clásico de esas letras (iso, ansi o
+    /// jis) y este no lleva en ningún sitio: textos y teclas muertas.
     pub fn build(
         self,
         letters: Letters,
@@ -191,7 +195,18 @@ impl Preset {
                 }
             }
         }
-        let unplaced = self.write(&mut built, letters)?;
+        self.write(&mut built, letters)?;
+        let classic = match letters {
+            Letters::Spanish => Self::Iso,
+            Letters::Us => Self::Ansi,
+            Letters::Japanese => Self::Jis,
+            Letters::None => return Ok((built, Vec::new())),
+        };
+        if classic == self {
+            return Ok((built, Vec::new()));
+        }
+        let (classic, _) = classic.build(letters, Fingering::Traditional)?;
+        let unplaced = missing(&classic, &built);
         Ok((built, unplaced))
     }
 
@@ -207,54 +222,90 @@ impl Preset {
         }
     }
 
-    /// Pone las letras y, en los clásicos, los rótulos de función. Devuelve lo
-    /// que no tiene tecla.
-    fn write(
-        self,
-        keyboard: &mut Keyboard,
-        letters: Letters,
-    ) -> Result<Vec<Legend>, KeyboardError> {
-        let own = match letters {
-            Letters::Spanish => SPANISH,
-            Letters::Us => US,
-            Letters::Japanese => JAPANESE,
-            Letters::None => return Ok(Vec::new()),
+    /// Pone las letras, las funciones y, en los teclados pequeños, la capa de
+    /// signos.
+    fn write(self, keyboard: &mut Keyboard, letters: Letters) -> Result<(), KeyboardError> {
+        let (own, shifts, altgr) = match letters {
+            Letters::Spanish => (SPANISH, SPANISH_SHIFT, SPANISH_ALTGR),
+            Letters::Us => (US, US_SHIFT, NONE),
+            Letters::Japanese => (JAPANESE, JAPANESE_SHIFT, NONE),
+            Letters::None => return Ok(()),
         };
+        let small = self.small();
+        // Las teclas de la capa y de Shift no llevan letras.
+        let held: Vec<&str> = small.iter().flat_map(Small::held).collect();
         let text = |c: char| Legend::Text(c.to_string());
-        let mut wanted: Vec<(String, Legend)> = Vec::new();
+        let mut wanted: Vec<(Level, String, Legend)> = Vec::new();
         for (row, first, written) in ROWS {
             for (at, c) in written.chars().enumerate() {
-                wanted.push((format!("{row}{:02}", first + at), text(c)));
+                let id = format!("{row}{:02}", first + at);
+                wanted.push((Level::Plain, id, text(c)));
             }
         }
-        wanted.push((self.space().to_owned(), text(' ')));
-        for (ids, legend) in own {
-            let legend = match legend.strip_prefix("label:") {
-                Some(label) => Legend::Label(label.to_owned()),
-                None => Legend::Text((*legend).to_owned()),
-            };
-            wanted.push(((*ids).to_owned(), legend));
+        wanted.push((Level::Plain, self.space().to_owned(), text(' ')));
+        let (row, first, written) = shifts.0;
+        for (at, c) in written.chars().enumerate() {
+            let id = format!("{row}{:02}", first + at);
+            wanted.push((Level::Shift, id, text(c)));
         }
-        let mut unplaced = Vec::new();
-        for (ids, legend) in wanted {
+        // Solo ansi e iso tienen tecla AltGr.
+        let altgr = match self {
+            Self::Ansi | Self::Iso => altgr,
+            _ => NONE,
+        };
+        for (level, set) in [
+            (Level::Plain, own),
+            (Level::Shift, shifts.1),
+            (Level::AltGr, altgr),
+        ] {
+            for (ids, legend) in set {
+                wanted.push((level, (*ids).to_owned(), written_as(legend)));
+            }
+        }
+        for (level, ids, legend) in wanted {
             // `¥` y `\` son teclas que solo tiene JIS: en otro, E13 y B11 son
             // Retroceso y Shift.
             let only_jis = letters == Letters::Japanese && ["E13", "B11"].contains(&&*ids);
             let exists =
                 |id: &&str| !(only_jis && self != Self::Jis) && keyboard.position(id).is_some();
             // La primera de las alternativas que exista.
-            match ids.split('/').find(exists) {
-                Some(id) => keyboard.set_legend(id, Some(legend))?,
-                None => unplaced.push(legend),
+            let found = ids.split('/').find(exists);
+            if let Some(id) = found.filter(|id| !held.contains(id)) {
+                keyboard.set_slot(id, Slot::base(level), Some(legend))?;
             }
         }
         if self.classic() {
             self.label_functions(keyboard)?;
         }
-        Ok(unplaced)
+        if let Some(small) = small {
+            small.write(keyboard, letters)?;
+        }
+        if self == Self::Ferris && letters == Letters::Spanish {
+            for (level, mark) in [(Level::Plain, '´'), (Level::Shift, '¨')] {
+                keyboard.set_slot("B10", Slot::base(level), Some(Legend::Dead(mark)))?;
+            }
+        }
+        Ok(())
     }
 
-    /// Los rótulos de las teclas que las letras no usan.
+    /// Dónde van la capa de signos y las funciones de un teclado pequeño.
+    fn small(self) -> Option<Small> {
+        let (signs, enter, shifts): (_, _, &[&str]) = match self {
+            Self::Ansi | Self::Iso | Self::Jis => return None,
+            Self::Corne => ("LT3", "RT2", &["B00", "B11"]),
+            Self::Sofle => ("LT5", "RT4", &["B00", "B11"]),
+            Self::Ferris => ("LT1", "LT2", &["RT2"]),
+            Self::Ergodox => ("LT1", "RT2", &["B00", "B11"]),
+            Self::Ortho4x12 => ("A05", "A07", &["B00", "B11"]),
+        };
+        Some(Small {
+            signs,
+            enter,
+            shifts,
+        })
+    }
+
+    /// Las funciones y los rótulos de las teclas que las letras no usan.
     fn label_functions(self, keyboard: &mut Keyboard) -> Result<(), KeyboardError> {
         let last = |keyboard: &Keyboard, row: char| {
             let mut ids = keyboard.keys().iter().rev().map(|key| &key.id);
@@ -291,11 +342,112 @@ impl Preset {
         }
         for (id, label) in labels {
             if keyboard.position(&id).is_some() && keyboard.legend(&id).is_none() {
-                keyboard.set_legend(&id, Some(Legend::Label(label.to_owned())))?;
+                let legend = match label {
+                    "Caps" => Legend::Function(Function::Caps),
+                    "Shift" => Legend::Function(Function::Shift),
+                    "Enter" => Legend::Function(Function::Enter),
+                    "AltGr" => Legend::Function(Function::AltGr),
+                    label => Legend::Label(label.to_owned()),
+                };
+                keyboard.set_legend(&id, Some(legend))?;
             }
         }
         Ok(())
     }
+}
+
+/// Lo que se le pone a un teclado pequeño además de las letras.
+struct Small {
+    /// La tecla que se mantiene para la capa `signos`.
+    signs: &'static str,
+    enter: &'static str,
+    shifts: &'static [&'static str],
+}
+
+impl Small {
+    /// Las teclas que se mantienen.
+    fn held(&self) -> impl Iterator<Item = &'static str> {
+        self.shifts.iter().copied().chain([self.signs])
+    }
+
+    fn write(&self, keyboard: &mut Keyboard, letters: Letters) -> Result<(), KeyboardError> {
+        let function = |function| Some(Legend::Function(function));
+        let signs = Function::Layer(SIGNS.to_owned());
+        keyboard.set_legend(self.signs, function(signs))?;
+        keyboard.set_legend(self.enter, function(Function::Enter))?;
+        for id in self.shifts {
+            keyboard.set_legend(id, function(Function::Shift))?;
+        }
+        for (row, plain) in LAYER {
+            for (at, c) in plain.chars().enumerate() {
+                let id = format!("{row}{:02}", at + 1);
+                let slot = Slot::on(SIGNS, Level::Plain);
+                keyboard.set_slot(&id, slot, Some(Legend::Text(c.to_string())))?;
+            }
+        }
+        let more = match letters {
+            Letters::Spanish => &[][..],
+            _ => LAYER_SHIFT_MORE,
+        };
+        for (id, text) in LAYER_SHIFT.iter().chain(more) {
+            let slot = Slot::on(SIGNS, Level::Shift);
+            keyboard.set_slot(id, slot, Some(Legend::Text((*text).to_owned())))?;
+        }
+        Ok(())
+    }
+}
+
+/// La capa de signos de los teclados pequeños, desde la columna 01.
+const SIGNS: &str = "signos";
+
+const LAYER: [(char, &str); 3] = [
+    ('D', "1234567890"),
+    ('C', "@#€%&/()=+"),
+    ('B', "<[]*\"'¿?¡!"),
+];
+
+#[rustfmt::skip]
+const LAYER_SHIFT: &[(&str, &str)] = &[
+    ("D05", "·"), ("D08", "ª"), ("D09", "º"), ("D10", "-"),
+    ("C01", "|"), ("C02", "ç"), ("C03", "$"), ("C04", "¬"), ("C06", "\\"),
+    ("C09", "Ç"), ("C10", "_"),
+    ("B01", ">"), ("B02", "{"), ("B03", "}"),
+];
+
+/// Con `us` y `japanese`, además.
+const LAYER_SHIFT_MORE: &[(&str, &str)] = &[("D01", "~"), ("D02", "`"), ("D03", "^")];
+
+/// Lo que escriben los textos y las teclas muertas de un teclado, en cualquier
+/// sitio.
+fn written(keyboard: &Keyboard) -> Vec<Legend> {
+    let keys = keyboard.keys().iter();
+    keys.flat_map(|key| keyboard.slots(&key.id))
+        .map(|(_, legend)| legend)
+        .filter(|legend| matches!(legend, Legend::Text(_) | Legend::Dead(_)))
+        .collect()
+}
+
+/// Lo que escribe `classic` y no está en `built`, una vez.
+fn missing(classic: &Keyboard, built: &Keyboard) -> Vec<Legend> {
+    let mut there = written(built);
+    let mut found = Vec::new();
+    for legend in written(classic) {
+        if !there.contains(&legend) {
+            there.push(legend.clone());
+            found.push(legend);
+        }
+    }
+    found
+}
+
+/// Una entrada de las tablas: `label:` marca un rótulo y `dead:` una muerta.
+fn written_as(legend: &str) -> Legend {
+    if let Some(label) = legend.strip_prefix("label:") {
+        return Legend::Label(label.to_owned());
+    }
+    let dead = legend.strip_prefix("dead:").and_then(|d| d.chars().next());
+    let known = dead.filter(|dead| DEAD_KEYS.iter().any(|known| known.0 == *dead));
+    known.map_or_else(|| Legend::Text(legend.to_owned()), Legend::Dead)
 }
 
 /// Lo común a todos los conjuntos: fila, primera columna y lo que se escribe.
@@ -308,17 +460,18 @@ const ROWS: [(char, usize, &str); 6] = [
     ('E', 10, "0"),
 ];
 
-/// Lo propio de cada uno. `/` separa alternativas y `label:` marca un rótulo.
+/// Lo propio de cada uno. `/` separa alternativas, `label:` marca un rótulo y
+/// `dead:`, una tecla muerta.
 type Set = &'static [(&'static str, &'static str)];
 
 const SPANISH: Set = &[
     ("E00", "º"),
     ("E11", "'"),
     ("E12", "¡"),
-    ("D11", "label:`"),
+    ("D11", "dead:`"),
     ("D12", "+"),
     ("C10", "ñ"),
-    ("C11", "label:´"),
+    ("C11", "dead:´"),
     ("C12/D13", "ç"),
     ("B00", "<"),
     ("B10", "-"),
@@ -348,4 +501,69 @@ const JAPANESE: Set = &[
     ("C12/D13", "]"),
     ("B10", "/"),
     ("B11", "\\"),
+];
+
+/// El nivel Shift: una fila seguida (fila, primera columna y lo que escribe) y
+/// las teclas sueltas.
+type Shifts = ((char, usize, &'static str), Set);
+
+const NONE: Set = &[];
+
+const SPANISH_SHIFT: Shifts = (
+    ('E', 0, "ª!\"·$%&/()=?¿"),
+    &[
+        ("D11", "dead:^"),
+        ("D12", "*"),
+        ("C11", "dead:¨"),
+        ("B00", ">"),
+        ("B08", ";"),
+        ("B09", ":"),
+        ("B10", "_"),
+    ],
+);
+
+const US_SHIFT: Shifts = (
+    ('E', 0, "~!@#$%^&*()_+"),
+    &[
+        ("D11", "{"),
+        ("D12", "}"),
+        ("D13/C12", "|"),
+        ("C10", ":"),
+        ("C11", "\""),
+        ("B08", "<"),
+        ("B09", ">"),
+        ("B10", "?"),
+    ],
+);
+
+const JAPANESE_SHIFT: Shifts = (
+    ('E', 1, "!\"#$%&'()"),
+    &[
+        ("E11", "="),
+        ("E12", "~"),
+        ("E13", "|"),
+        ("D11", "`"),
+        ("D12", "{"),
+        ("C10", "+"),
+        ("C11", "*"),
+        ("C12/D13", "}"),
+        ("B08", "<"),
+        ("B09", ">"),
+        ("B10", "?"),
+        ("B11", "_"),
+    ],
+);
+
+const SPANISH_ALTGR: Set = &[
+    ("E00", "\\"),
+    ("E01", "|"),
+    ("E02", "@"),
+    ("E03", "#"),
+    ("E04", "dead:~"),
+    ("E06", "¬"),
+    ("D03", "€"),
+    ("D11", "["),
+    ("D12", "]"),
+    ("C11", "{"),
+    ("C12/D13", "}"),
 ];

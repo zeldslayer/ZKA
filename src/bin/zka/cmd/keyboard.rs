@@ -338,7 +338,7 @@ fn swap(file: &Path, keep: &Path, (one, other): (&str, &str), lang: Lang) -> Res
         .map_err(|error| refused(error, lang))?;
     rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("intercambiado", "swapped");
-    let (first, second) = (worn(&keyboard, &one), worn(&keyboard, &other));
+    let (first, second) = (worn(&keyboard, &one, lang), worn(&keyboard, &other, lang));
     confirm(&format!("{what}: {one} {first}, {other} {second}"), lang);
     Ok(())
 }
@@ -427,7 +427,10 @@ fn set(
         .map_err(|error| refused(error, lang))?;
     rewrite(&keyboard, file, keep, lang)?;
     let what = lang.pick("cambiado", "changed");
-    confirm(&format!("{what}: {id} {}", worn(&keyboard, &id)), lang);
+    confirm(
+        &format!("{what}: {id} {}", worn(&keyboard, &id, lang)),
+        lang,
+    );
     Ok(())
 }
 
@@ -577,13 +580,13 @@ fn save(
     })
 }
 
-/// Una letra como se lee, y un rótulo entre `‹ ›`.
-fn shown(legend: &Legend) -> String {
+/// Una letra como se lee; un rótulo, una muerta o una función, entre `‹ ›`.
+fn shown(legend: &Legend, lang: Lang) -> String {
     match legend {
         Legend::Text(text) if text == " " => "␠".to_owned(),
         Legend::Text(text) => table::visible(text),
         Legend::Label(label) => format!("‹{}›", table::visible(label)),
-        Legend::Dead(mark) => format!("‹{mark}›"),
+        Legend::Dead(mark) => format!("‹{mark} {}›", lang.pick("muerta", "dead")),
         Legend::Function(function) => format!("‹{}›", table::visible(function.name())),
     }
 }
@@ -639,7 +642,7 @@ fn new(file: &Path, keep: &Path, args: &Args, lang: Lang) -> Result<(), Failure>
     );
     if !unplaced.is_empty() {
         let what = lang.pick("aviso: sin sitio", "warning: no key for");
-        let listed: Vec<String> = unplaced.iter().map(shown).collect();
+        let listed: Vec<String> = unplaced.iter().map(|legend| shown(legend, lang)).collect();
         note(&format!("{what}: {}", listed.join(" ")));
     }
     Ok(())
@@ -664,22 +667,23 @@ fn row(id: &str) -> Option<usize> {
 
 /// El teclado por filas, de izquierda a derecha; `None` si algún id no es de
 /// fila.
-fn diagram(keyboard: &Keyboard) -> Option<Vec<String>> {
+fn diagram(keyboard: &Keyboard, lang: Lang) -> Option<Vec<String>> {
     let mut rows: BTreeMap<usize, Vec<&Key>> = BTreeMap::new();
     for key in keyboard.keys() {
         rows.entry(row(&key.id)?).or_default().push(key);
     }
     let line = |mut keys: Vec<&Key>| {
         keys.sort_by(|one, other| one.x.total_cmp(&other.x));
-        let cells = keys.iter().map(|key| worn(keyboard, &key.id));
+        let cells = keys.iter().map(|key| worn(keyboard, &key.id, lang));
         cells.collect::<Vec<_>>().join(" ")
     };
     Some(rows.into_values().map(line).collect())
 }
 
 /// Lo que lleva una tecla, o `·` si nada.
-fn worn(keyboard: &Keyboard, id: &str) -> String {
-    keyboard.legend(id).map_or_else(|| "·".to_owned(), shown)
+fn worn(keyboard: &Keyboard, id: &str, lang: Lang) -> String {
+    let legend = keyboard.legend(id);
+    legend.map_or_else(|| "·".to_owned(), |legend| shown(legend, lang))
 }
 
 fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
@@ -711,7 +715,7 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
         writeln!(out, "{angles}: {left} {right}")?;
     }
     writeln!(out)?;
-    if let Some(lines) = diagram(&keyboard) {
+    if let Some(lines) = diagram(&keyboard, lang) {
         for line in lines {
             writeln!(out, "{line}")?;
         }
@@ -740,7 +744,7 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
         };
         rows.push(vec![
             key.id.clone(),
-            worn(&keyboard, &key.id),
+            worn(&keyboard, &key.id, lang),
             finger.to_owned(),
             resting,
             text::weight(key.x, lang),
@@ -789,7 +793,7 @@ fn warnings(keyboard: &Keyboard, lang: Lang) {
         .into_iter()
         .filter(|(_, keys)| keys.len() > 1)
         .map(|(text, keys)| {
-            let text = shown(&Legend::Text(text.to_owned()));
+            let text = shown(&Legend::Text(text.to_owned()), lang);
             format!("{text} ({})", keys.join(" "))
         })
         .collect();

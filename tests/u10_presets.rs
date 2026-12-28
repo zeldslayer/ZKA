@@ -140,19 +140,19 @@ fn iso_takes_the_spanish_letters_and_function_labels() {
     );
     assert_eq!(
         worn(&iso, "D00 D01 D10 D11 D12"),
-        ["[Tab]", "q", "p", "[`]", "+"]
+        ["[Tab]", "q", "p", "‹`›", "+"]
     );
     assert_eq!(
         worn(&iso, "C00 C01 C10 C11 C12 C13"),
-        ["[Caps]", "a", "ñ", "[´]", "ç", "[Enter]"]
+        ["{Caps}", "a", "ñ", "‹´›", "ç", "{Enter}"]
     );
     assert_eq!(
         worn(&iso, "B99 B00 B01 B07 B08 B09 B10 B11"),
-        ["[Shift]", "<", "z", "m", ",", ".", "-", "[Shift]"]
+        ["{Shift}", "<", "z", "m", ",", ".", "-", "{Shift}"]
     );
     assert_eq!(
         worn(&iso, "A00 A01 A02 A03 A04 A05 A06 A07"),
-        ["[Ctrl]", "[Win]", "[Alt]", " ", "[AltGr]", "[Win]", "[Menu]", "[Ctrl]"]
+        ["[Ctrl]", "[Win]", "[Alt]", " ", "{AltGr}", "[Win]", "[Menu]", "[Ctrl]"]
     );
 }
 
@@ -166,7 +166,7 @@ fn ansi_and_jis_take_their_own_letters_by_default() {
     assert_eq!(out, []);
     assert_eq!(
         worn(&ansi, "E00 E11 E12 D11 D12 D13 C10 C11 B10 B11 B99 C13"),
-        ["`", "-", "=", "[", "]", "\\", ";", "'", "/", "[Shift]", "[Shift]", "[Enter]"]
+        ["`", "-", "=", "[", "]", "\\", ";", "'", "/", "{Shift}", "{Shift}", "{Enter}"]
     );
     let (jis, out) = built(Preset::Jis, Letters::Japanese);
     assert_eq!(out, []);
@@ -185,7 +185,7 @@ fn ansi_and_jis_take_their_own_letters_by_default() {
             "]",
             "/",
             "\\",
-            "[Shift]"
+            "{Shift}"
         ]
     );
     assert_eq!(
@@ -207,23 +207,20 @@ fn ansi_and_jis_take_their_own_letters_by_default() {
 
 #[test]
 fn what_does_not_fit_is_returned() {
-    assert_eq!(unplaced(Preset::Ansi, Letters::Spanish), sorted("<"));
+    assert_eq!(unplaced(Preset::Ansi, Letters::Spanish), sorted("< >"));
     // ANSI no tiene C12: la ç va a la segunda alternativa.
     let (ansi, _) = built(Preset::Ansi, Letters::Spanish);
     assert_eq!(worn(&ansi, "D13"), ["ç"]);
+    // Lo demás va en la capa de signos; las muertas que faltan se dicen.
     assert_eq!(
         unplaced(Preset::Ferris, Letters::Spanish),
-        sorted("º 1 2 3 4 5 6 7 8 9 0 ' ¡ + ç < [`] [´]")
+        sorted("‹^› ‹`› ‹~›")
     );
-    assert_eq!(
-        unplaced(Preset::Corne, Letters::Spanish),
-        sorted("º 1 2 3 4 5 6 7 8 9 0 ' ¡ + ç")
-    );
+    assert_eq!(unplaced(Preset::Corne, Letters::Spanish), sorted("‹~›"));
     let (corne, _) = built(Preset::Corne, Letters::Spanish);
-    // Sin rótulos de función en los que no son clásicos.
     assert_eq!(
         worn(&corne, "B00 D00 C00 D11 C11 RT3 RT1"),
-        ["<", "-", "-", "[`]", "[´]", " ", "-"]
+        ["{Shift}", "-", "-", "‹`›", "‹´›", " ", "-"]
     );
 }
 
@@ -259,19 +256,17 @@ fn only_jis_takes_the_yen_and_the_extra_backslash() {
                 .iter()
                 .any(|k| found.legend(&k.id) == Some(&text(value)));
             assert_eq!(placed, jis, "{} {value}", preset.name());
-            assert_eq!(
-                out.contains(&text(value)),
-                !jis,
-                "{} {value}",
-                preset.name()
-            );
         }
+        assert_eq!(out.contains(&text("¥")), !jis, "{}", preset.name());
+        // En los pequeños, `\` está en la capa de signos.
+        let classic = matches!(preset, Preset::Ansi | Preset::Iso);
+        assert_eq!(out.contains(&text("\\")), classic, "{}", preset.name());
     }
     for (preset, shift) in [(Preset::Ansi, "B11"), (Preset::Iso, "B11")] {
         let (found, _) = built(preset, Letters::Japanese);
         assert_eq!(
             worn(&found, &format!("E13 {shift}")),
-            ["[Backspace]", "[Shift]"]
+            ["[Backspace]", "{Shift}"]
         );
     }
 }

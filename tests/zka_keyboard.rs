@@ -2,7 +2,7 @@
 
 mod zka_common;
 use zka_common::{assert_english, stderr, Dir};
-use zka_core::keyboard::{Finger, Keyboard, Legend};
+use zka_core::keyboard::{Finger, Function, Keyboard, Legend};
 
 fn board(dir: &Dir, name: &str) -> Keyboard {
     Keyboard::from_json(&std::fs::read(dir.path(name)).unwrap()).unwrap()
@@ -111,8 +111,8 @@ fn a_keyboard_file_is_made_from_a_preset() {
     ]);
     let warned = stderr(&done);
     assert_eq!(warned.lines().count(), 1, "{warned}");
-    contains(&warned, &["º", "‹`›"]);
-    assert_english(&warned.replace(['º', '¡', 'ç', '´'], ""));
+    contains(&warned, &["‹` dead›", "‹^ dead›", "‹~ dead›"]);
+    assert_english(&warned);
     dir.ok(&[
         "keyboard",
         "new",
@@ -177,7 +177,7 @@ fn a_keyboard_is_shown_as_a_diagram_and_a_table() {
         ],
     );
     // El esquema, por filas y de izquierda a derecha.
-    contains(&shown, &["‹Caps› a s d f g h j k l ñ ‹´› ç ‹Enter›"]);
+    contains(&shown, &["‹Caps› a s d f g h j k l ñ ‹´ muerta› ç ‹Enter›"]);
     let lines = cells(&shown);
     for row in [
         "tecla|letra|dedo|reposo|x|y",
@@ -367,10 +367,8 @@ fn swapping_two_keys_moves_only_what_they_wear() {
     contains(&done, &["D01", "C13"]);
     let found = board(&dir, "k.json");
     assert_eq!(found.legend("C13"), Some(&text("q")));
-    assert_eq!(
-        found.legend("D01"),
-        Some(&Legend::Label("Enter".to_owned()))
-    );
+    let enter = Legend::Function(Function::Enter);
+    assert_eq!(found.legend("D01"), Some(&enter));
     assert_eq!(found.finger("C13"), Some(Finger::Rp));
     assert_eq!(found.finger("D01"), Some(Finger::Lp));
     dir.fails(3, &["keyboard", "swap", "k.json", "q", "Z99"]);
@@ -474,7 +472,7 @@ fn a_kle_file_is_imported_saying_what_it_holds_and_what_is_missing() {
             "rótulos: 1",
             "adornos: 1",
             "fantasmas: 1",
-            "no conservadas: 1",
+            "no conservadas: 0",
         ],
     );
     let warned = stderr(&output);

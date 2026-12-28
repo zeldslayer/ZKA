@@ -470,7 +470,7 @@ fn legend(keyboard: &Keyboard, id: &str, layer: Option<&str>) -> String {
         return face(explicit(Level::Plain).cloned());
     }
     // La mayúscula implícita de `shift` hace falta para formar la pareja.
-    let mut parts = order.map(|level| match level {
+    let parts = order.map(|level| match level {
         Level::Shift => face(keyboard.effective(id, slot(level))),
         level => face(explicit(level).cloned()),
     });
