@@ -2,7 +2,7 @@
 
 Cada criterio de `norma/ACCEPTANCE.md` que toca a V1, con su prueba y su estado. Q38: una prueba obligatoria fallida, sin ejecutar o sin evidencia impide cerrar V1. La aceptación es del propietario (Q41).
 
-**Resultado: V1 no se puede cerrar todavía.** Quedan dos comprobaciones del propietario: los porcentajes corregidos en su Excel (Q78) y abrir en otro equipo un proyecto movido. T-101.1 se cierra por excepción (Q79), no como prueba superada.
+**Resultado: V1 no se puede cerrar todavía.** Queda abrir en otro equipo un proyecto movido. T-101.1 se cierra por excepción (Q79), no como prueba superada.
 
 Estados: **pasa** (prueba automática en Ubuntu y Windows, en cada subida), **comprobado** (hecho una vez, con la evidencia que se cita), **pendiente** y **excepción** (no hecho entero; el propietario lo acepta así).
 
@@ -59,7 +59,7 @@ T-103, T-106 y T-108 comprueban la especificación, no el programa, y no entran 
 | Sin telemetría ni cuentas | `zka.exe` no nombra ninguna biblioteca de red de Windows; lo exige `ejecutable.yml` | comprobado |
 | Python `csv` | 148 filas leídas; `U7.md` | comprobado |
 | LibreOffice Calc | Las dos tablas de `excel\`: 148 filas, 6 columnas, suma 42, ninguna fórmula | comprobado |
-| Excel | Prueba del propietario, 2026-12-28: columnas, patrones, acentos y emoji bien, sin fórmulas ni fechas; porcentajes mal. Corregido, sin confirmar en su Excel. Ver «Excel» | **pendiente** |
+| Excel | Prueba del propietario, 2026-12-28: columnas, patrones, acentos y emoji bien, sin fórmulas ni fechas; porcentajes mal. Corregido (Q78) y confirmado por el propietario el mismo día. Ver «Excel» | comprobado |
 | Mediciones con hardware y corpus reales (Q39) | `U8-U9.md`, «Mediciones»: 100.000 líneas del propietario | comprobado |
 
 ## Excel
@@ -69,7 +69,7 @@ El Excel del propietario separa columnas con `;` y usa el punto como decimal y l
 - `punto-decimal.csv` (`,` y punto): todo queda en la columna A.
 - `coma-decimal.csv` (`;` y coma): cada dato va a su columna, pero `19,04761905` se lee como 1.904.761.905. Excel no avisa.
 
-Faltaba la combinación `;` con punto. Desde Q78 se pide con `--delimiter semicolon --decimal-separator point` (`zka_export::a_semicolon_file_can_use_decimal_points`), y el paquete lleva `punto-y-coma-punto-decimal.csv` para comprobarlo. La guía recomendaba la coma decimal como lo normal en español: ahora enseña a mirar los separadores del equipo y a comprobar un porcentaje.
+Faltaba la combinación `;` con punto. Desde Q78 se pide con `--delimiter semicolon --decimal-separator point` (`zka_export::a_semicolon_file_can_use_decimal_points`), y el paquete lleva `punto-y-coma-punto-decimal.csv` para comprobarlo. En el Excel del propietario cada dato va a su columna y los porcentajes son correctos: 19,05 %, 9,52 %, 4,76 % y 2,38 % en `n1`. La guía recomendaba la coma decimal como lo normal en español: ahora enseña a mirar los separadores del equipo y a comprobar un porcentaje.
 
 ## Windows limpio (T-101.1)
 
