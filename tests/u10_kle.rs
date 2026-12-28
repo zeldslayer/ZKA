@@ -67,7 +67,7 @@ fn widths_are_for_one_key_and_offsets_add_up() {
 fn the_raw_data_of_the_web_is_read_with_its_second_rectangle() {
     let raw = "[\"Q\",\"W\"],\n[{x:0.25,w:1.25,h:2,w2:1.5,h2:1,x2:-0.25},\"Enter\"]";
     let found = import(raw).keyboard;
-    assert_eq!(worn(&found), ["q", "w", "[Enter]"]);
+    assert_eq!(worn(&found), ["q", "w", "{Enter}"]);
     let enter = &found.keys()[2];
     close(enter, 0.875, 2.0);
     assert_eq!(enter.extra, Some([-0.25, 0.0, 1.5, 1.0]));
@@ -96,9 +96,9 @@ fn the_legend_of_a_key_is_chosen_by_where_the_editor_shows_it() {
     // centro y 10 abajo al centro.
     for (written, alignment, expected, lost) in [
         // Superior e inferior, a la izquierda o al centro: vale la inferior.
-        ("!\n1", 4, "1", 1),
-        ("\n\n\n\n\n\n\n\n+\n\n*", 4, "*", 1),
-        ("!\n1\n\"", 4, "1", 2),
+        ("!\n1", 4, "1", 0),
+        ("\n\n\n\n\n\n\n\n+\n\n*", 4, "*", 0),
+        ("!\n1\n\"", 4, "1", 0),
         // Una sola, esté donde esté.
         ("\n\n\nX", 4, "x", 0),
         ("Ñ", 7, "ñ", 0),

@@ -5,7 +5,10 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::file::{number, quoted};
 use super::json::{self, invalid, Value};
-use super::{is_text, Geometry, Key, Keyboard, KeyboardError, Legend, ReadError, ReadProblem};
+use super::{
+    capital, is_text, Function, Geometry, Key, Keyboard, KeyboardError, Legend, Level, ReadError,
+    ReadProblem, Slot,
+};
 
 /// Lo leído de un archivo de KLE.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +21,8 @@ pub struct Imported {
     pub ghosts: usize,
     /// Leyendas que no quedan, o que quedan recortadas.
     pub lost: usize,
+    /// Rótulos que pasan a función.
+    pub functions: usize,
     /// El nombre de los metadatos se tuvo que cambiar para usarlo.
     pub renamed: bool,
 }
@@ -240,8 +245,40 @@ fn written_by_a_key(text: &str) -> bool {
     is_text(text) && !text.chars().any(symbol)
 }
 
-/// Lo que se ve en la tecla y cuántas de sus leyendas no quedan.
-fn legend(written: &str, alignment: usize) -> (Option<Legend>, usize) {
+/// Los rótulos que son una función, en minúsculas.
+const FUNCTIONS: [(&str, Function); 9] = [
+    ("shift", Function::Shift),
+    ("enter", Function::Enter),
+    ("return", Function::Enter),
+    ("intro", Function::Enter),
+    ("altgr", Function::AltGr),
+    ("alt gr", Function::AltGr),
+    ("caps", Function::Caps),
+    ("caps lock", Function::Caps),
+    ("bloq mayús", Function::Caps),
+];
+
+/// Lo decodificado, sin controles, que no caben en una leyenda, y en NFC.
+fn clean(chosen: &str) -> String {
+    let chars = chosen.chars();
+    chars
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .nfc()
+        .collect()
+}
+
+/// Una letra o un rótulo; dice si el rótulo se ha recortado.
+fn worded(chosen: String, one: bool) -> (Legend, bool) {
+    if one && written_by_a_key(&chosen) {
+        return (Legend::Text(chosen), false);
+    }
+    let short: String = chosen.chars().take(40).collect();
+    let cut = short != chosen;
+    (Legend::Label(short), cut)
+}
+
+/// Lo que se ve en cada nivel de la tecla y cuántas de sus leyendas no quedan.
+fn legends(written: &str, alignment: usize) -> (Vec<(Level, Legend)>, usize) {
     // Por posición; la de delante no se conserva.
     let mut face: [Option<&str>; 9] = [None; 9];
     let mut all = 0;
@@ -261,38 +298,73 @@ fn legend(written: &str, alignment: usize) -> (Option<Legend>, usize) {
         }
     }
     let shown: Vec<&str> = face.into_iter().flatten().collect();
+    // La pareja, a la izquierda o centrada: arriba y abajo.
     let pair = [(0, 6), (1, 7)]
         .into_iter()
-        .find_map(|(upper, lower)| face[upper].and(face[lower]));
+        .find_map(|(upper, lower)| face[upper].zip(face[lower]));
     let (chosen, mut kept) = match pair {
-        Some(lower) => (decoded(lower), 1),
+        Some((_, lower)) => (decoded(lower), 1),
         None => {
             let parts: Vec<String> = shown.iter().map(|part| decoded(part)).collect();
             (parts.join(" "), parts.len())
         }
     };
-    // Los controles, como tabuladores, no caben en una leyenda.
-    let chosen: String = chosen
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .nfc()
-        .collect();
-    let found = if chosen.is_empty() {
-        None
-    } else if (pair.is_some() || kept == 1) && written_by_a_key(&chosen) {
-        let lower: String = chosen.to_lowercase().nfc().collect();
-        let single = lower.chars().count() == 1 && is_text(&lower);
-        let lowered = if single { lower } else { chosen };
-        Some(Legend::Text(lowered))
-    } else {
-        let short: String = chosen.chars().take(40).collect();
+    let chosen = clean(&chosen);
+    let mut found = Vec::new();
+    if !chosen.is_empty() {
+        let (mut plain, cut) = worded(chosen, pair.is_some() || kept == 1);
         // Una recortada tampoco se conserva.
-        if short != chosen {
-            kept -= 1;
+        kept -= usize::from(cut);
+        if let Legend::Text(text) = &mut plain {
+            let lower: String = text.to_lowercase().nfc().collect();
+            if lower.chars().count() == 1 && is_text(&lower) {
+                *text = lower;
+            }
         }
-        Some(Legend::Label(short))
-    };
+        found.push((Level::Plain, plain));
+    }
+    if let Some((upper, _)) = pair {
+        let others = [
+            (Level::Shift, Some(upper)),
+            (Level::AltGr, face[8]),
+            (Level::ShiftAltGr, face[2]),
+        ];
+        for (level, part) in others {
+            let Some(chosen) = part.map(|part| clean(&decoded(part))) else {
+                continue;
+            };
+            let (legend, cut) = worded(chosen, true);
+            kept += usize::from(!cut);
+            let implied = level == Level::Shift
+                && matches!((found.first(), &legend),
+                    (Some((_, Legend::Text(low))), Legend::Text(up)) if capital(low).as_ref() == Some(up));
+            if !implied {
+                found.push((level, legend));
+            }
+        }
+    }
     (found, all - kept)
+}
+
+/// El rótulo de `plain` que nombra una función pasa a serlo; las que ocupan la
+/// tecla, solo si no lleva nada más. Dice cuántas.
+fn functions(levels: &mut [(Level, Legend)]) -> usize {
+    let alone = levels.len() == 1;
+    let Some((Level::Plain, legend)) = levels.first_mut() else {
+        return 0;
+    };
+    let Legend::Label(label) = legend else {
+        return 0;
+    };
+    let label = label.to_lowercase();
+    let found = FUNCTIONS.into_iter().find(|function| function.0 == label);
+    match found {
+        Some((_, function)) if alone || !function.holds() => {
+            *legend = Legend::Function(function);
+            1
+        }
+        _ => 0,
+    }
 }
 
 /// Lee un archivo de KLE de 4 MiB y 1000 teclas como mucho: JSON o los datos
@@ -303,8 +375,8 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
     let (own, rows) = rows(json::text(bytes)?)?;
     let mut state = State::new();
     let mut keys = Vec::new();
-    let mut legends = Vec::new();
-    let (mut decals, mut ghosts, mut lost) = (0, 0, 0);
+    let mut worn = Vec::new();
+    let (mut decals, mut ghosts, mut lost, mut turned) = (0, 0, 0, 0);
     for (row, items) in rows.into_iter().enumerate() {
         let place = format!("[{row}]");
         for (at, item) in items.list(&place)?.into_iter().enumerate() {
@@ -325,11 +397,11 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
                         ghosts += 1;
                     } else {
                         let id = format!("K{:03}", keys.len() + 1);
-                        let (legend, dropped) = legend(&written, state.alignment);
+                        let (mut levels, dropped) = self::legends(&written, state.alignment);
                         lost += dropped;
-                        if let Some(legend) = legend {
-                            legends.push((id.clone(), legend));
-                        }
+                        turned += functions(&mut levels);
+                        let levels = levels.into_iter();
+                        worn.extend(levels.map(|(level, legend)| (id.clone(), level, legend)));
                         keys.push(state.key(id));
                         // Uno de más basta para rechazarlo.
                         if keys.len() > super::MOST_KEYS {
@@ -363,14 +435,17 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
         keys,
     };
     let mut keyboard = Keyboard::new(name.as_deref().unwrap_or("KLE"), geometry).map_err(model)?;
-    for (id, legend) in legends {
-        keyboard.set_legend(&id, Some(legend)).map_err(model)?;
+    for (id, level, legend) in worn {
+        keyboard
+            .set_slot(&id, Slot::base(level), Some(legend))
+            .map_err(model)?;
     }
     Ok(Imported {
         keyboard,
         decals,
         ghosts,
         lost,
+        functions: turned,
         renamed,
     })
 }
