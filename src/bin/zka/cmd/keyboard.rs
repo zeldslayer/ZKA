@@ -352,9 +352,15 @@ fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<String, Fail
     }
     let text = Legend::Text(typed(written, lang)?);
     let ids = keyboard.keys().iter().map(|key| &key.id);
-    let found: Vec<&String> = ids
+    // Primero en `base`/`plain` y, si ninguna, en el resto.
+    let mut found: Vec<&String> = ids
+        .clone()
         .filter(|id| keyboard.legend(id) == Some(&text))
         .collect();
+    if found.is_empty() {
+        let anywhere = |id: &&String| keyboard.slots(id).iter().any(|(_, one)| *one == text);
+        found = ids.filter(anywhere).collect();
+    }
     match found.as_slice() {
         [only] => Ok((*only).clone()),
         [] => {

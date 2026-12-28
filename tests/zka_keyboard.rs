@@ -318,8 +318,8 @@ fn a_key_that_cannot_be_told_or_set_is_refused_and_the_file_stays() {
     let message = dir.fails(3, &["keyboard", "set", "k.json", "Z99", "a"]);
     contains(&message, &["Z99"]);
     contains(
-        &dir.fails(3, &["keyboard", "set", "k.json", "€", "a"]),
-        &["€"],
+        &dir.fails(3, &["keyboard", "set", "k.json", "ß", "a"]),
+        &["ß"],
     );
     for (arguments, expected) in [
         (&["C10"][..], &["--label", "--clear"][..]),
@@ -796,8 +796,8 @@ fn a_key_is_also_named_by_the_code_point_it_writes() {
     assert_eq!(board(&dir, "k.json").legend("D01"), Some(&text("w")));
     contains(&finger(&dir, &["U+0020", "LT"]), &["A03"]);
     contains(
-        &dir.fails(3, &["keyboard", "set", "k.json", "U+20AC", "a"]),
-        &["U+20AC"],
+        &dir.fails(3, &["keyboard", "set", "k.json", "U+00DF", "a"]),
+        &["U+00DF"],
     );
     contains(
         &dir.fails(2, &["keyboard", "set", "k.json", "U+D800", "a"]),
