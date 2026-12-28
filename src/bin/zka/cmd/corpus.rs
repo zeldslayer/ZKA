@@ -12,7 +12,7 @@ use crate::fail::{Failure, CONFLICT};
 use crate::project::Project;
 use crate::settings;
 use crate::table;
-use crate::target::Target;
+use crate::target::{check_new_name, Target};
 use crate::text::{self, Lang};
 use crate::{confirm, note};
 
@@ -29,6 +29,7 @@ pub fn name_is_free(used: bool, name: &str, args: &Args, lang: Lang) -> Result<(
 }
 
 fn check_name(project: &Project, name: &str, args: &Args, lang: Lang) -> Result<(), Failure> {
+    check_new_name(name, lang)?;
     let normalized: String = name.nfc().collect();
     let used = project.corpora()?.iter().any(|e| e.corpus == normalized);
     name_is_free(used, name, args, lang)
@@ -125,7 +126,8 @@ pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
     Ok(table::aligned(&mut std::io::stdout().lock(), &rows)?)
 }
 
-pub fn rename(project: &Project, name: &str, new: &str) -> Result<(), Failure> {
+pub fn rename(project: &Project, name: &str, new: &str, lang: Lang) -> Result<(), Failure> {
+    check_new_name(new, lang)?;
     Ok(project.open()?.rename(name, new)?)
 }
 

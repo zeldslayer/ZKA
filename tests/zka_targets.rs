@@ -70,3 +70,38 @@ fn an_invalid_name_publishes_nothing_and_leaves_no_project() {
     dir.fails(2, &["corpus", "text", " a", "x"]);
     assert!(!dir.path("proyecto de prueba.zka").exists());
 }
+
+/// Un nombre que se leería como otra cosa no se puede crear ni poner.
+#[test]
+fn names_that_read_as_targets_are_rejected() {
+    let dir = Dir::new("nombres ambiguos");
+    dir.write("a.txt", "x");
+    for name in ["a@2", "a@b@007", "@1", "compose:a", "corpus:a"] {
+        for arguments in [
+            &["corpus", "text", name, "x"][..],
+            &["corpus", "import", name, "a.txt"],
+        ] {
+            let message = dir.fails(2, arguments);
+            assert!(message.contains(name), "{message}");
+            assert!(message.contains("compose:"), "{message}");
+        }
+    }
+    assert!(!dir.path("proyecto de prueba.zka").exists());
+    dir.ok(&["corpus", "text", "a", "x"]);
+    dir.ok(&["compose", "sum", "s", "a"]);
+    for arguments in [
+        &["compose", "mix", "m@1", "a=1"][..],
+        &["compose", "sum", "compose:m", "a"],
+        &["corpus", "rename", "a", "b@3"],
+        &["compose", "rename", "s", "corpus:t"],
+    ] {
+        dir.fails(2, arguments);
+        let english = [&["--lang", "en"][..], arguments].concat();
+        let message = dir.fails(2, &english);
+        assert_english(&message);
+    }
+    // Lo que no se confunde sigue valiendo.
+    for name in ["a@", "a@1b", "a:b", "mi corpus:x", "Corpus:x"] {
+        dir.ok(&["corpus", "text", name, "x"]);
+    }
+}

@@ -10,7 +10,7 @@ use crate::fail::Failure;
 use crate::note;
 use crate::project::Project;
 use crate::table;
-use crate::target::Target;
+use crate::target::{check_new_name, Target};
 use crate::text::{self, Lang};
 
 pub fn mix(
@@ -69,6 +69,7 @@ fn weight(written: &str, lang: Lang) -> Result<(&str, f64), Failure> {
 }
 
 fn check_name(project: &Project, name: &str, args: &Args, lang: Lang) -> Result<(), Failure> {
+    check_new_name(name, lang)?;
     let normalized: String = name.nfc().collect();
     let composites = project.open()?.list_composites()?;
     let used = composites.iter().any(|c| c.name == normalized);
@@ -138,7 +139,8 @@ pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
     Ok(table::aligned(&mut std::io::stdout().lock(), &rows)?)
 }
 
-pub fn rename(project: &Project, name: &str, new: &str) -> Result<(), Failure> {
+pub fn rename(project: &Project, name: &str, new: &str, lang: Lang) -> Result<(), Failure> {
+    check_new_name(new, lang)?;
     Ok(project.open()?.rename_composite(name, new)?)
 }
 

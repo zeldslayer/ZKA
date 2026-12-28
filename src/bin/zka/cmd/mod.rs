@@ -80,7 +80,7 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         ("corpus", "rename", [name, new]) => {
             let (name, new) = (unicode(name, lang)?, unicode(new, lang)?);
             args.allow(&[], lang)?;
-            corpus::rename(&project, name, new)
+            corpus::rename(&project, name, new, lang)
         }
         ("corpus", "delete", [target]) => {
             let target = unicode(target, lang)?;
@@ -103,7 +103,8 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         }
         ("compose", "rename", [name, new]) => {
             args.allow(&[], lang)?;
-            compose::rename(&project, unicode(name, lang)?, unicode(new, lang)?)
+            let (name, new) = (unicode(name, lang)?, unicode(new, lang)?);
+            compose::rename(&project, name, new, lang)
         }
         ("compose", "delete", [target]) => {
             args.allow(&["--yes"], lang)?;
