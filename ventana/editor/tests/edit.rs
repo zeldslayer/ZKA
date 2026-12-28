@@ -1,0 +1,162 @@
+//! Cambiar el teclado, deshacer y rehacer.
+
+mod common;
+
+use common::{iso, key, session};
+use zka_editor::{Edit, LegendKind, Level, ProblemKind};
+
+fn swap(one: &str, other: &str, only: Option<Level>) -> Edit {
+    Edit::Swap {
+        one: one.to_owned(),
+        other: other.to_owned(),
+        layer: None,
+        only,
+    }
+}
+
+fn text(key: &str, level: Level, text: &str) -> Edit {
+    Edit::SetText {
+        key: key.to_owned(),
+        layer: None,
+        level,
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn a_swap_can_be_undone_and_redone() {
+    let (mut session, _home) = session("deshacer");
+    session.open(iso()).unwrap();
+    let before = session.view(None, Level::Plain);
+    session.edit(swap("C01", "D01", None)).unwrap();
+    let after = session.view(None, Level::Plain);
+    assert_eq!((key(&after, "C01").label.as_str(), key(&after, "D01").label.as_str()), ("q", "a"));
+    assert!(after.dirty && after.can_undo && !after.can_redo);
+
+    assert!(session.undo());
+    let undone = session.view(None, Level::Plain);
+    assert_eq!(undone.keys, before.keys);
+    // Deshacer hasta lo abierto deja de marcarse como cambiado.
+    assert!(!undone.dirty && !undone.can_undo && undone.can_redo);
+    assert!(!session.undo());
+
+    assert!(session.redo());
+    assert_eq!(session.view(None, Level::Plain).keys, after.keys);
+    assert!(!session.redo());
+}
+
+#[test]
+fn only_the_level_in_view_is_swapped_when_asked() {
+    let (mut session, _home) = session("nivel");
+    session.open(iso()).unwrap();
+    session.edit(swap("E01", "E02", Some(Level::Shift))).unwrap();
+    let shift = session.view(None, Level::Shift);
+    assert_eq!((key(&shift, "E01").label.as_str(), key(&shift, "E02").label.as_str()), ("\"", "!"));
+    let plain = session.view(None, Level::Plain);
+    assert_eq!((key(&plain, "E01").label.as_str(), key(&plain, "E02").label.as_str()), ("1", "2"));
+}
+
+#[test]
+fn a_change_the_model_rejects_leaves_no_trace_and_says_why() {
+    let (mut session, _home) = session("rechazo");
+    session.open(iso()).unwrap();
+    let before = session.view(None, Level::Plain);
+    // `zka keyboard set f.json C01 ab`: «zka: una tecla escribe un solo
+    // carácter, sin controles: C01».
+    let problem = session.edit(text("C01", Level::Plain, "ab")).unwrap_err();
+    assert_eq!(problem.kind, ProblemKind::Refused);
+    assert_eq!(problem.message, "una tecla escribe un solo carácter, sin controles: C01");
+    // `zka keyboard swap f.json C01 Z99` de una tecla que no hay.
+    let problem = session.edit(swap("C01", "Z99", None)).unwrap_err();
+    assert_eq!(problem.message, "no hay ninguna tecla: Z99");
+    let missing = Edit::Swap {
+        one: "C01".into(),
+        other: "C02".into(),
+        layer: Some("nada".into()),
+        only: None,
+    };
+    let problem = session.edit(missing).unwrap_err();
+    assert_eq!(problem.message, "no hay ninguna capa: nada");
+    assert_eq!(session.view(None, Level::Plain), before);
+}
+
+#[test]
+fn a_change_that_changes_nothing_is_not_history() {
+    let (mut session, _home) = session("nada");
+    session.open(iso()).unwrap();
+    session.edit(text("C01", Level::Plain, "a")).unwrap();
+    session.edit(swap("C01", "C01", None)).unwrap();
+    assert!(!session.view(None, Level::Plain).can_undo);
+}
+
+#[test]
+fn levels_fingers_functions_and_layers_are_edited() {
+    let (mut session, _home) = session("editar");
+    session.open(iso()).unwrap();
+    // NFC, como hace `zka keyboard set`: «á» descompuesta.
+    session.edit(text("C01", Level::AltGr, "a\u{301}")).unwrap();
+    assert_eq!(key(&session.view(None, Level::AltGr), "C01").label, "á");
+
+    // Vaciar un nivel Shift que tenía mayúscula implícita lo anula.
+    let clear = Edit::Clear {
+        key: "C01".into(),
+        layer: None,
+        level: Level::Shift,
+    };
+    session.edit(clear).unwrap();
+    assert_eq!(key(&session.view(None, Level::Shift), "C01").kind, LegendKind::Empty);
+
+    let dead = Edit::SetDead {
+        key: "C10".into(),
+        layer: None,
+        level: Level::Plain,
+        mark: "^".into(),
+    };
+    session.edit(dead).unwrap();
+    assert_eq!(key(&session.view(None, Level::Plain), "C10").kind, LegendKind::Dead);
+
+    let label = Edit::SetLabel {
+        key: "A00".into(),
+        layer: None,
+        level: Level::Plain,
+        label: "Fn".into(),
+    };
+    session.edit(label).unwrap();
+    assert_eq!(key(&session.view(None, Level::Plain), "A00").label, "Fn");
+
+    let layer = Edit::SetFunction {
+        key: "A00".into(),
+        layer: None,
+        level: Level::Plain,
+        function: zka_editor::Function::Layer("nav".into()),
+    };
+    session.edit(layer).unwrap();
+    session
+        .edit(Edit::SetText {
+            key: "C01".into(),
+            layer: Some("nav".into()),
+            level: Level::Plain,
+            text: "1".into(),
+        })
+        .unwrap();
+    let nav = session.view(Some("nav"), Level::Plain);
+    assert_eq!(nav.layers, ["nav"]);
+    assert_eq!(key(&nav, "C01").label, "1");
+    assert_eq!(key(&nav, "A00").label, "nav");
+
+    let finger = |finger, rest, shared| Edit::SetFinger {
+        key: "A03".into(),
+        finger,
+        rest,
+        shared,
+    };
+    session.edit(finger(Some(zka_editor::Finger::Lt), true, false)).unwrap();
+    let view = session.view(None, Level::Plain);
+    assert_eq!(key(&view, "A03").finger.as_ref().unwrap().code, "LT");
+    let problem = session
+        .edit(finger(Some(zka_editor::Finger::Li), false, true))
+        .unwrap_err();
+    assert_eq!(problem.kind, ProblemKind::Refused);
+    session.edit(finger(None, false, false)).unwrap();
+    assert!(key(&session.view(None, Level::Plain), "A03").finger.is_none());
+}
