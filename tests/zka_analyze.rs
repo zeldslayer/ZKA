@@ -106,3 +106,59 @@ fn the_options_choose_scope_thumbs_shift_caps_and_keys() {
     let output = analyze(&dir, &["--decimals", "0"]);
     assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|5 de 5|100 %");
 }
+
+#[test]
+fn the_three_ways_of_shift_are_compared() {
+    let dir = ready("shift", "Ab Aa");
+    let output = analyze(&dir, &[]);
+    let at = output.find("Modos de Shift").expect("la tabla");
+    let table = &output[at..];
+    assert_eq!(row(table, "Medida"), "Medida|contraria|izquierdo|derecho");
+    // `A` está en el meñique izquierdo: con Shift izquierdo no puede ser.
+    assert_eq!(
+        row(table, "Veces sin el Shift preferido"),
+        "Veces sin el Shift preferido|0|2|0"
+    );
+    assert_eq!(
+        row(table, "Pulsaciones por carácter"),
+        "Pulsaciones por carácter|1,40|1,40|1,40"
+    );
+    for measure in ["SFB", "ALT", "Meñique izquierdo", "Meñique derecho"] {
+        assert_eq!(row(table, measure).split('|').count(), 4, "{measure}");
+    }
+}
+
+#[test]
+fn capitals_the_other_thumb_and_warnings_are_told() {
+    let dir = ready("avisos", "AB C d");
+    let output = analyze(&dir, &[]);
+    let title = "Mayúsculas seguidas\n";
+    let capitals = &output[output.find(title).expect("la sección") + title.len()..];
+    assert_eq!(row(capitals, "Mayúsculas"), "Mayúsculas|3");
+    assert_eq!(row(&output, "En rachas de dos o más"), "En rachas de dos o más|2");
+    assert_eq!(row(&output, "Rachas"), "Rachas|1");
+    // La barra la comparten los pulgares.
+    let at = output.find("Con el pulgar contrario").expect("el escenario");
+    let other = &output[at..];
+    assert_eq!(
+        row(other, "Mano izquierda, con pulgar").split('|').count(),
+        3
+    );
+    assert!(output.contains("comparten los pulgares"), "{output}");
+    assert!(output.contains("no hay saltos de línea"), "{output}");
+    let output = analyze(&dir, &["--thumbs", "exclude"]);
+    assert!(!output.contains("pulgar contrario"), "{output}");
+}
+
+#[test]
+fn a_grapheme_that_starts_most_lines_is_reported() {
+    let dir = Dir::new("inicios");
+    dir.ok(&["keyboard", "new", "k.json", "--preset", "iso"]);
+    dir.write("t.txt", format!("x{}", "\n-a".repeat(120)));
+    dir.ok(&["corpus", "import", "c", "t.txt"]);
+    let output = analyze(&dir, &[]);
+    assert!(
+        output.contains("«-» empieza el 100,00 % de las líneas"),
+        "{output}"
+    );
+}

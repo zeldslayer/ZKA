@@ -6,7 +6,7 @@ use std::path::Path;
 
 use zka_core::evaluation::{
     analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Metric, Options, Scope,
-    ShiftHand, Thumbs,
+    ShiftHand, Starts, Thumbs,
 };
 use zka_core::keyboard::{is_text, Finger, Hand, Keyboard};
 use zka_core::statistics::Family;
@@ -170,7 +170,12 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
         missing(writer, &found),
         loads(writer, &found),
         metrics(writer, &found),
+        shifts(writer, &board, &frequencies, &options, lang)?,
+        capitals(writer, &found),
     ];
+    let mut sections = sections;
+    sections.extend(other_thumb(writer, &found));
+    sections.push(warnings(writer, &board, &source, &found));
     let mut out = io::BufWriter::new(io::stdout().lock());
     print(&mut out, &sections)?;
     Ok(())
@@ -215,7 +220,7 @@ fn options(args: &Args, lang: Lang) -> Result<Options, Failure> {
         // El carácter puede ser `=`; el id de una tecla, no.
         let (character, key) = written.rsplit_once('=').ok_or_else(invalid)?;
         let character = keyboard::typed(character, lang)?;
-        if !is_text(&character) && character != "\n" || key.is_empty() {
+        if (!is_text(&character) && character != "\n") || key.is_empty() {
             return Err(invalid());
         }
         let key = key.to_ascii_uppercase();
@@ -593,6 +598,208 @@ fn metrics(writer: Writer, found: &Analysis) -> Section {
             &writer.percent(fraction),
             &writer.per_mille(per),
         ]);
+    }
+    section
+}
+
+/// Lo mismo con cada Shift preferido.
+fn shifts(
+    writer: Writer,
+    board: &Keyboard,
+    frequencies: &Frequencies,
+    options: &Options,
+    lang: Lang,
+) -> Result<Section, Failure> {
+    let title = writer.pick("Modos de Shift", "Ways to use Shift");
+    let mut section = Section::new(title);
+    let modes = [ShiftHand::Opposite, ShiftHand::Left, ShiftHand::Right];
+    let measures = [
+        "SFB",
+        "ALT",
+        writer.pick("Meñique izquierdo", "Left pinky"),
+        writer.pick("Meñique derecho", "Right pinky"),
+        writer.pick("Pulsaciones por carácter", "Key presses per character"),
+        writer.pick("Veces sin el Shift preferido", "Times without the preferred Shift"),
+    ];
+    let mut columns = Vec::new();
+    for shift in modes {
+        let options = Options {
+            shift,
+            ..options.clone()
+        };
+        let found = analyzed(board, frequencies, &options, lang)?;
+        columns.push([
+            writer.percent(found.metric(Metric::Sfb)),
+            writer.percent(found.metric(Metric::Alternation)),
+            writer.percent(found.finger(Finger::Lp)),
+            writer.percent(found.finger(Finger::Rp)),
+            writer.plain_quotient(found.keys_per_grapheme()),
+            writer.amount(found.fallbacks()),
+        ]);
+    }
+    section.row([
+        writer.pick("Medida", "Measure"),
+        writer.pick("contraria", "opposite"),
+        writer.pick("izquierdo", "left"),
+        writer.pick("derecho", "right"),
+    ]);
+    for (at, measure) in measures.into_iter().enumerate() {
+        section.row([measure, &columns[0][at], &columns[1][at], &columns[2][at]]);
+    }
+    Ok(section)
+}
+
+fn capitals(writer: Writer, found: &Analysis) -> Section {
+    let mut section = Section::new(writer.pick("Mayúsculas seguidas", "Capitals in a row"));
+    let capitals = found.capitals();
+    section.row([writer.pick("Medida", "Measure"), writer.pick("Veces", "Times")]);
+    for (name, amount) in [
+        (writer.pick("Mayúsculas", "Capitals"), capitals.total),
+        (
+            writer.pick("En rachas de dos o más", "In runs of two or more"),
+            capitals.in_runs,
+        ),
+        (writer.pick("Rachas", "Runs"), capitals.runs),
+    ] {
+        section.row([name, &writer.amount(amount)]);
+    }
+    section
+}
+
+/// El escenario con el pulgar contrario, si lo hay.
+fn other_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
+    let other = found.other_thumb()?;
+    let mut section = Section::new(writer.pick("Con el pulgar contrario", "With the other thumb"));
+    if !other.is_comparable() {
+        section.notes.push(
+            writer
+                .pick(
+                    "Con el otro pulgar no se escribe lo mismo: sus cifras no se comparan.",
+                    "The other thumb does not type the same: its figures are not compared.",
+                )
+                .to_owned(),
+        );
+    }
+    section.row([
+        writer.pick("Medida", "Measure"),
+        writer.pick("Dedos asignados", "Assigned fingers"),
+        writer.pick("Pulgar contrario", "Other thumb"),
+    ]);
+    let [both, contrary] = [found, other].map(|found| {
+        let [_, coverage] = writer.covered(found.graphemes(), found.required());
+        [
+            coverage,
+            writer.percent(found.metric(Metric::Alternation)),
+            writer.percent(found.metric(Metric::SameHand)),
+            writer.percent(found.hand(Hand::Left)),
+            writer.percent(found.hand(Hand::Right)),
+            writer.percent(found.metric(Metric::Sfb)),
+            writer.percent(found.metric(Metric::SfsSame(1))),
+            writer.percent(found.metric(Metric::SfsOther(1))),
+        ]
+    });
+    let names = [
+        writer.pick("Cobertura", "Coverage").to_owned(),
+        metric_name(writer, Metric::Alternation),
+        metric_name(writer, Metric::SameHand),
+        writer
+            .pick("Mano izquierda, con pulgar", "Left hand, with thumb")
+            .to_owned(),
+        writer
+            .pick("Mano derecha, con pulgar", "Right hand, with thumb")
+            .to_owned(),
+        metric_name(writer, Metric::Sfb),
+        metric_name(writer, Metric::SfsSame(1)),
+        metric_name(writer, Metric::SfsOther(1)),
+    ];
+    for ((name, one), other) in names.iter().zip(&both).zip(&contrary) {
+        section.row([name, one, other]);
+    }
+    Some(section)
+}
+
+/// Lo que hay que saber antes de fiarse de las cifras.
+fn warnings(writer: Writer, board: &Keyboard, source: &Source, found: &Analysis) -> Section {
+    let mut section = Section::new(writer.pick("Avisos", "Warnings"));
+    let notes = &mut section.notes;
+    if found.other_thumb().is_some() {
+        let shared = board.keys().iter().filter(|key| {
+            key.shared_thumb && found.key(&key.id).is_some_and(|presses| !presses.is_zero())
+        });
+        let shared: Vec<&str> = shared.map(|key| key.id.as_str()).collect();
+        let shared = shared.join(" ");
+        notes.push(writer.pick(
+            format!(
+                "Se pulsan teclas que comparten los pulgares ({shared}): el ritmo de las manos \
+                 depende de con cuál se pulsen."
+            ),
+            format!(
+                "Keys shared by both thumbs are pressed ({shared}): hand rhythm depends on \
+                 which thumb presses them."
+            ),
+        ));
+    }
+    match found.starts() {
+        Starts::Dominant { grapheme, part } => {
+            let grapheme = table::readable(&vec![grapheme.clone()], Family::Unigrams);
+            let part = writer.percent(Some(*part));
+            notes.push(writer.pick(
+                format!(
+                    "«{grapheme}» empieza el {part} de las líneas: puede ser el formato de los \
+                     textos, como viñetas o sangrías, y no lo que se escribe."
+                ),
+                format!(
+                    "\"{grapheme}\" starts {part} of the lines: it may be the layout of the \
+                     texts, such as bullets or indentation, rather than what gets typed."
+                ),
+            ));
+        }
+        Starts::NoLineBreaks => notes.push(
+            writer
+                .pick(
+                    "Inicios de línea: no aplicable, no hay saltos de línea en el texto.",
+                    "Line starts: not applicable, the text has no line breaks.",
+                )
+                .to_owned(),
+        ),
+        Starts::Unavailable => notes.push(
+            writer
+                .pick(
+                    "Inicios de línea: no disponible (faltan los pares, o es una mezcla).",
+                    "Line starts: not available (pairs are missing, or it is a mix).",
+                )
+                .to_owned(),
+        ),
+        Starts::Few | Starts::Spread => {}
+    }
+    let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
+    if mixed {
+        notes.push(
+            writer
+                .pick(
+                    "Una mezcla promedia proporciones: no tiene conteos (—).",
+                    "A mix averages proportions: it has no counts (—).",
+                )
+                .to_owned(),
+        );
+    }
+    if listed(found).iter().any(|m| found.metric(*m).is_none()) {
+        notes.push(
+            writer
+                .pick(
+                    "«no disponible»: faltan n-gramas en el corpus, o hay rachas escritas con \
+                     Bloq Mayús (lo que mira tres pulsaciones), o, con 2 o más en medio, algún \
+                     grafema no se escribe con una sola pulsación o algo interrumpe.",
+                    "\"not available\": the corpus lacks n-grams, or runs are typed with Caps \
+                     Lock (anything looking at three key presses), or, with 2 or more in \
+                     between, some grapheme takes more than one key press or something \
+                     interrupts.",
+                )
+                .to_owned(),
+        );
+    }
+    if notes.is_empty() {
+        notes.push(writer.pick("ninguno", "none").to_owned());
     }
     section
 }
