@@ -29,7 +29,10 @@ fn saving_and_opening_again_gives_the_same_keyboard() {
     let folder = Folder::new("guardar-destino");
     let path = folder.join("mio.json");
     session.open(iso()).unwrap();
-    assert_eq!(session.save(false).unwrap_err().kind, ProblemKind::NeedsPath);
+    assert_eq!(
+        session.save(false).unwrap_err().kind,
+        ProblemKind::NeedsPath
+    );
     swap(&mut session, "C01", "D01");
     session.save_as(path.clone(), false).unwrap();
     let view = session.view(None, Level::Plain);
@@ -62,7 +65,9 @@ fn an_existing_file_is_only_replaced_when_asked() {
     assert_eq!(problem.kind, ProblemKind::Exists);
     assert_eq!(fs::read_to_string(&path).unwrap(), "de otro");
     session.save_as(path.clone(), true).unwrap();
-    assert!(fs::read_to_string(&path).unwrap().starts_with("{\"format\":\"ZKA-KEYBOARD\""));
+    assert!(fs::read_to_string(&path)
+        .unwrap()
+        .starts_with("{\"format\":\"ZKA-KEYBOARD\""));
 }
 
 #[test]
@@ -101,16 +106,25 @@ fn a_kle_file_comes_without_fingers_and_is_never_replaced() {
     let source = folder.join("kle.json");
     fs::write(&source, r#"[["q","w"],["a","Shift"]]"#).unwrap();
     let notices = session.open(Origin::File(source.clone())).unwrap();
-    assert!(notices.iter().any(|n| n.contains("faltan los dedos")), "{notices:?}");
+    assert!(
+        notices.iter().any(|n| n.contains("faltan los dedos")),
+        "{notices:?}"
+    );
     assert!(notices.iter().all(|n| !n.contains("zka ")), "{notices:?}");
     let view = session.view(None, Level::Plain);
     assert_eq!(view.keys.len(), 4);
     assert!(view.keys.iter().all(|key| key.finger.is_none()));
     assert!(view.path.is_none() && !view.dirty);
-    assert_eq!(session.save(false).unwrap_err().kind, ProblemKind::NeedsPath);
+    assert_eq!(
+        session.save(false).unwrap_err().kind,
+        ProblemKind::NeedsPath
+    );
     let problem = session.save_as(source.clone(), true).unwrap_err();
     assert_eq!(problem.kind, ProblemKind::Refused);
-    assert_eq!(fs::read_to_string(&source).unwrap(), r#"[["q","w"],["a","Shift"]]"#);
+    assert_eq!(
+        fs::read_to_string(&source).unwrap(),
+        r#"[["q","w"],["a","Shift"]]"#
+    );
 }
 
 #[test]
@@ -124,7 +138,10 @@ fn a_file_that_is_no_keyboard_says_why_and_leaves_what_was_open() {
     let problem = session.open(Origin::File(path.clone())).unwrap_err();
     assert_eq!(
         problem.message,
-        format!("{}: este programa no admite esta versión de teclado: 9", path.display())
+        format!(
+            "{}: este programa no admite esta versión de teclado: 9",
+            path.display()
+        )
     );
     assert_eq!(session.view(None, Level::Plain).name, "iso");
 }
@@ -134,8 +151,14 @@ fn what_a_preset_has_no_place_for_is_said() {
     let (mut session, _home) = session("sin-sitio");
     // `zka keyboard new f.json --preset corne`: «sin sitio: ‹~ muerta›».
     let notices = session.open(preset(Preset::Corne)).unwrap();
-    assert_eq!(notices, ["este teclado no tiene sitio para: ~ (tecla muerta)"]);
-    assert_eq!(key(&session.view(None, Level::Plain), "LT3").label, "signos");
+    assert_eq!(
+        notices,
+        ["este teclado no tiene sitio para: ~ (tecla muerta)"]
+    );
+    assert_eq!(
+        key(&session.view(None, Level::Plain), "LT3").label,
+        "signos"
+    );
 }
 
 #[test]

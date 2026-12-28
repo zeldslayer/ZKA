@@ -21,7 +21,10 @@ fn a_preset_is_shown_with_its_letters_fingers_and_shape() {
     assert_eq!(a.finger.as_ref().unwrap().name, "Meñique izquierdo (LP)");
     assert_eq!(key(&view, "A03").label, "␠");
     let shift = key(&view, "B99");
-    assert_eq!((shift.label.as_str(), shift.kind), ("Shift", LegendKind::Function));
+    assert_eq!(
+        (shift.label.as_str(), shift.kind),
+        ("Shift", LegendKind::Function)
+    );
     let dead = key(&view, "C11");
     assert_eq!((dead.label.as_str(), dead.kind), ("´", LegendKind::Dead));
     // El Enter de ISO ocupa dos filas: tiene segundo rectángulo.

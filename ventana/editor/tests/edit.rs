@@ -30,7 +30,13 @@ fn a_swap_can_be_undone_and_redone() {
     let before = session.view(None, Level::Plain);
     session.edit(swap("C01", "D01", None)).unwrap();
     let after = session.view(None, Level::Plain);
-    assert_eq!((key(&after, "C01").label.as_str(), key(&after, "D01").label.as_str()), ("q", "a"));
+    assert_eq!(
+        (
+            key(&after, "C01").label.as_str(),
+            key(&after, "D01").label.as_str()
+        ),
+        ("q", "a")
+    );
     assert!(after.dirty && after.can_undo && !after.can_redo);
 
     assert!(session.undo());
@@ -49,11 +55,25 @@ fn a_swap_can_be_undone_and_redone() {
 fn only_the_level_in_view_is_swapped_when_asked() {
     let (mut session, _home) = session("nivel");
     session.open(iso()).unwrap();
-    session.edit(swap("E01", "E02", Some(Level::Shift))).unwrap();
+    session
+        .edit(swap("E01", "E02", Some(Level::Shift)))
+        .unwrap();
     let shift = session.view(None, Level::Shift);
-    assert_eq!((key(&shift, "E01").label.as_str(), key(&shift, "E02").label.as_str()), ("\"", "!"));
+    assert_eq!(
+        (
+            key(&shift, "E01").label.as_str(),
+            key(&shift, "E02").label.as_str()
+        ),
+        ("\"", "!")
+    );
     let plain = session.view(None, Level::Plain);
-    assert_eq!((key(&plain, "E01").label.as_str(), key(&plain, "E02").label.as_str()), ("1", "2"));
+    assert_eq!(
+        (
+            key(&plain, "E01").label.as_str(),
+            key(&plain, "E02").label.as_str()
+        ),
+        ("1", "2")
+    );
 }
 
 #[test]
@@ -65,7 +85,10 @@ fn a_change_the_model_rejects_leaves_no_trace_and_says_why() {
     // carácter, sin controles: C01».
     let problem = session.edit(text("C01", Level::Plain, "ab")).unwrap_err();
     assert_eq!(problem.kind, ProblemKind::Refused);
-    assert_eq!(problem.message, "una tecla escribe un solo carácter, sin controles: C01");
+    assert_eq!(
+        problem.message,
+        "una tecla escribe un solo carácter, sin controles: C01"
+    );
     // `zka keyboard swap f.json C01 Z99` de una tecla que no hay.
     let problem = session.edit(swap("C01", "Z99", None)).unwrap_err();
     assert_eq!(problem.message, "no hay ninguna tecla: Z99");
@@ -104,7 +127,10 @@ fn levels_fingers_functions_and_layers_are_edited() {
         level: Level::Shift,
     };
     session.edit(clear).unwrap();
-    assert_eq!(key(&session.view(None, Level::Shift), "C01").kind, LegendKind::Empty);
+    assert_eq!(
+        key(&session.view(None, Level::Shift), "C01").kind,
+        LegendKind::Empty
+    );
 
     let dead = Edit::SetDead {
         key: "C10".into(),
@@ -113,7 +139,10 @@ fn levels_fingers_functions_and_layers_are_edited() {
         mark: "^".into(),
     };
     session.edit(dead).unwrap();
-    assert_eq!(key(&session.view(None, Level::Plain), "C10").kind, LegendKind::Dead);
+    assert_eq!(
+        key(&session.view(None, Level::Plain), "C10").kind,
+        LegendKind::Dead
+    );
 
     let label = Edit::SetLabel {
         key: "A00".into(),
@@ -150,7 +179,9 @@ fn levels_fingers_functions_and_layers_are_edited() {
         rest,
         shared,
     };
-    session.edit(finger(Some(zka_editor::Finger::Lt), true, false)).unwrap();
+    session
+        .edit(finger(Some(zka_editor::Finger::Lt), true, false))
+        .unwrap();
     let view = session.view(None, Level::Plain);
     assert_eq!(key(&view, "A03").finger.as_ref().unwrap().code, "LT");
     let problem = session
@@ -158,5 +189,7 @@ fn levels_fingers_functions_and_layers_are_edited() {
         .unwrap_err();
     assert_eq!(problem.kind, ProblemKind::Refused);
     session.edit(finger(None, false, false)).unwrap();
-    assert!(key(&session.view(None, Level::Plain), "A03").finger.is_none());
+    assert!(key(&session.view(None, Level::Plain), "A03")
+        .finger
+        .is_none());
 }

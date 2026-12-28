@@ -1,6 +1,7 @@
 //! Lo que la ventana dibuja: ya escrito y medido, sin nada que calcular.
 
 use serde::Serialize;
+use zka_core::evaluation::{Amount, Analysis, Fraction};
 use zka_core::keyboard::{Finger, Function, Key, Keyboard, Legend, Level, Slot};
 use zka_core::presentation::finger_name;
 use zka_core::presentation::foreign::visible;
@@ -69,6 +70,75 @@ pub struct KeyView {
     pub finger: Option<FingerView>,
     /// Lleva algo que está también en otro sitio.
     pub repeated: Option<KeyRepeat>,
+    /// Sus pulsaciones; `None` si no hay cifras.
+    pub load: Option<KeyLoad>,
+}
+
+/// La parte de las pulsaciones que hace una tecla.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct KeyLoad {
+    /// Su porcentaje, escrito.
+    pub text: String,
+    /// Frente a la tecla que más, de 0 a 1.
+    pub ratio: f64,
+    /// Su raíz, que es el paso de la escala de color.
+    pub heat: f64,
+}
+
+/// La carga de cada tecla, en su orden, y los porcentajes de la leyenda.
+pub(crate) struct Loads {
+    pub keys: Vec<Option<KeyLoad>>,
+    pub scale: Vec<String>,
+}
+
+/// Los pasos de la escala de color.
+const STEPS: u128 = 8;
+
+pub(crate) fn loads(keyboard: &Keyboard, analysis: Option<&Analysis>) -> Loads {
+    let shares: Vec<Option<Fraction>> = keyboard
+        .keys()
+        .iter()
+        .map(|key| analysis.and_then(|found| found.key_share(&key.id)))
+        .collect();
+    let share = |fraction: &Fraction| fraction.ratio().unwrap_or(0.0);
+    let most = shares
+        .iter()
+        .flatten()
+        .copied()
+        .max_by(|one, other| share(one).total_cmp(&share(other)))
+        .filter(|most| share(most) > 0.0);
+    // El paso es la raíz de la parte entre la mayor: el `i` es (i/8)² de ella.
+    let scale = most.map_or_else(Vec::new, |most| {
+        (0..=STEPS)
+            .map(|step| {
+                let square = step * step;
+                let part = match most.part {
+                    Amount::Count(count) => Amount::Count(count * square),
+                    Amount::Rate(rate) => Amount::Rate(rate * square as f64),
+                };
+                let whole = match most.whole {
+                    Amount::Count(count) => Amount::Count(count * STEPS * STEPS),
+                    Amount::Rate(rate) => Amount::Rate(rate * (STEPS * STEPS) as f64),
+                };
+                let mut of = most;
+                (of.part, of.whole) = (part, whole);
+                WRITER.percent(Some(of))
+            })
+            .collect()
+    });
+    let keys = shares
+        .iter()
+        .map(|found| {
+            let found = (*found)?;
+            let ratio = most.map_or(0.0, |most| share(&found) / share(&most));
+            Some(KeyLoad {
+                text: WRITER.percent(Some(found)),
+                ratio,
+                heat: ratio.sqrt(),
+            })
+        })
+        .collect();
+    Loads { keys, scale }
 }
 
 /// El teclado como se dibuja en una capa y un nivel.
@@ -96,6 +166,11 @@ pub struct View {
     pub can_redo: bool,
     /// Los grafemas que están en más de un sitio, los nuevos primero.
     pub repeated: Vec<Repeat>,
+    /// La carga de las teclas es la del teclado de ahora.
+    pub load_current: bool,
+    /// Los porcentajes de los nueve pasos de la escala de carga, del 0 al
+    /// máximo; vacía si no hay cifras.
+    pub scale: Vec<String>,
 }
 
 /// Lo que se lee de un [`Legend`].
@@ -140,6 +215,7 @@ pub(crate) fn key_view(keyboard: &Keyboard, key: &Key, slot: Slot) -> KeyView {
         implicit,
         finger: keyboard.finger(&key.id).map(finger_view),
         repeated: None,
+        load: None,
     }
 }
 

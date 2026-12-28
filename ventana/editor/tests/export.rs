@@ -47,7 +47,9 @@ fn the_image_is_the_one_the_window_can_paint_and_png_is_written_as_given() {
     session.export(path.clone(), export, false).unwrap();
     assert_eq!(fs::read_to_string(path).unwrap(), svg);
     let png = folder.join("iso.png");
-    session.export(png.clone(), Export::Png(vec![1, 2, 3]), false).unwrap();
+    session
+        .export(png.clone(), Export::Png(vec![1, 2, 3]), false)
+        .unwrap();
     assert_eq!(fs::read(png).unwrap(), [1, 2, 3]);
 }
 
@@ -67,7 +69,9 @@ fn an_export_never_replaces_the_keyboard_itself_and_needs_a_layer_that_exists() 
     let missing = Export::Kle {
         layer: Some("nada".into()),
     };
-    let problem = session.export(folder.join("a.json"), missing, false).unwrap_err();
+    let problem = session
+        .export(folder.join("a.json"), missing, false)
+        .unwrap_err();
     assert_eq!(problem.message, "no hay ninguna capa: nada");
     let edit = Edit::Clear {
         key: "C01".into(),

@@ -96,7 +96,8 @@ fn a_preset_repeat_becomes_news_only_when_it_grows() {
     let new = |session: &zka_editor::Session| {
         let view = session.view(None, Level::Plain);
         let new = view.repeated.iter().filter(|repeat| repeat.new);
-        new.map(|repeat| repeat.grapheme.clone()).collect::<Vec<_>>()
+        new.map(|repeat| repeat.grapheme.clone())
+            .collect::<Vec<_>>()
     };
     assert!(new(&session).is_empty());
     session.edit(text("C02", Level::Plain, "-")).unwrap();

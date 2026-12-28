@@ -1,0 +1,331 @@
+//! El proyecto y las cifras. Lo esperado sale de `zka_core::evaluation`.
+
+mod common;
+
+use std::fs;
+use std::path::Path;
+
+use common::{iso, key, preset, session, Folder};
+use zka_core::composite::{Component, Composite, Processing, Reference};
+use zka_core::corpus::Profile;
+use zka_core::evaluation::{analyze, Analysis, Frequencies, Metric, Options as Core};
+use zka_core::import::Limits;
+use zka_core::keyboard::{Finger, Fingering, Keyboard, Letters, Preset};
+use zka_core::presentation::number::Format;
+use zka_core::presentation::{Lang, Writer};
+use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
+use zka_core::statistics::Family;
+use zka_core::store::Store;
+use zka_editor::{Edit, Level, Options, Results, Session, State, Target, TargetKind};
+
+const PHRASE: &str = "La OTAN y la ONU firmaron en ESPAÑA.";
+
+fn corpus(text: &str) -> CorpusProfile {
+    let skip = Family::Skipgrams(std::num::NonZeroUsize::MIN);
+    let configuration = Configuration {
+        processing: Profile::default(),
+        families: vec![Family::Unigrams, Family::Bigrams, Family::Trigrams, skip],
+    };
+    let limits = Limits {
+        max_grapheme_bytes: 65_536,
+        max_entries: 20_000_000,
+    };
+    let builder = ProfileBuilder::new(configuration, PartitionCount::default(), limits);
+    builder.add_text(&[text]).unwrap().finish()
+}
+
+/// Un proyecto con `frase@1`, `otra@1` y la mezcla `mitad@1` de las dos.
+fn project(folder: &Folder) -> std::path::PathBuf {
+    let path = folder.join("p.zka");
+    let mut store = Store::create(&path).unwrap();
+    let (phrase, other) = (corpus(PHRASE), corpus("el agua pasa a la casa"));
+    store.publish("frase", &phrase).unwrap();
+    store.publish("otra", &other).unwrap();
+    let component = |name: &str, profile| Component {
+        reference: Reference {
+            corpus: name.to_owned(),
+            version: 1,
+        },
+        profile,
+    };
+    let parts = vec![
+        (component("frase", phrase), 1.0),
+        (component("otra", other), 1.0),
+    ];
+    let mix = Composite::mix(parts, Processing::MustMatch).unwrap();
+    store.publish_composite("mitad", &mix).unwrap();
+    path
+}
+
+fn board() -> Keyboard {
+    let built = Preset::Iso.build(Letters::Spanish, Fingering::Traditional);
+    built.unwrap().0
+}
+
+fn expected(keyboard: &Keyboard) -> Analysis {
+    let profile = corpus(PHRASE);
+    let frequencies = Frequencies::from_counts(profile.counts());
+    analyze(keyboard, &frequencies, &Core::default()).unwrap()
+}
+
+fn writer() -> Writer {
+    Writer {
+        lang: Lang::Es,
+        format: Format {
+            decimals: 2,
+            separator: ',',
+        },
+    }
+}
+
+fn phrase() -> Target {
+    Target::new(TargetKind::Corpus, "frase", 1)
+}
+
+/// Con el ISO y `frase@1`, ya calculado.
+fn ready(name: &str) -> (Session, Folder) {
+    let (mut session, home) = session(name);
+    session.open(iso()).unwrap();
+    session.open_project(project(&home)).unwrap();
+    session.choose(Some(phrase()));
+    session.wait();
+    (session, home)
+}
+
+fn figure<'a>(results: &'a Results, id: &str) -> &'a zka_editor::Figure {
+    results.main.iter().find(|figure| figure.id == id).unwrap()
+}
+
+fn swap(session: &mut Session, one: &str, other: &str) {
+    let edit = Edit::Swap {
+        one: one.to_owned(),
+        other: other.to_owned(),
+        layer: None,
+        only: None,
+    };
+    session.edit(edit).unwrap();
+}
+
+fn stamp(path: &Path) -> (Vec<u8>, std::time::SystemTime) {
+    let modified = fs::metadata(path).unwrap().modified().unwrap();
+    (fs::read(path).unwrap(), modified)
+}
+
+#[test]
+fn a_project_lists_its_texts_and_is_left_exactly_as_it_was() {
+    let (mut session, home) = session("proyecto");
+    session.open(iso()).unwrap();
+    assert_eq!(session.results().state, State::NoProject);
+    let path = project(&home);
+    let before = stamp(&path);
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    let targets = session.open_project(path.clone()).unwrap();
+    let labels: Vec<&str> = targets.iter().map(|t| t.label.as_str()).collect();
+    assert_eq!(labels, ["frase@1", "otra@1", "compose:mitad@1"]);
+    assert_eq!(session.results().state, State::NoText);
+    session.choose(Some(phrase()));
+    session.wait();
+    assert_eq!(session.results().state, State::Current);
+    session.close_project();
+    assert_eq!(session.results().state, State::NoProject);
+    assert!(session.results().main.is_empty());
+    assert_eq!(stamp(&path), before);
+    assert!(!home.files().iter().any(|name| name.starts_with("p.zka-")));
+}
+
+#[test]
+fn a_project_that_is_missing_or_old_is_neither_created_nor_migrated() {
+    let (mut session, home) = session("ajeno");
+    let missing = home.join("no.zka");
+    let problem = session.open_project(missing.clone()).unwrap_err();
+    assert!(problem.message.contains("no existe"), "{}", problem.message);
+    assert!(!missing.exists());
+    // El proyecto de la versión 2 que guardan las pruebas de `zka`.
+    let old = home.join("v2.zka");
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/proyecto-v2.zka");
+    fs::copy(data, &old).unwrap();
+    let before = stamp(&old);
+    let problem = session.open_project(old.clone()).unwrap_err();
+    assert!(problem.message.contains("migrar"), "{}", problem.message);
+    assert_eq!(stamp(&old), before);
+}
+
+#[test]
+fn the_figures_are_those_of_the_analysis() {
+    let (session, _home) = ready("cifras");
+    let results = session.results();
+    let (found, writer) = (expected(&board()), writer());
+    assert_eq!(results.label.as_deref(), Some("frase@1"));
+    for (id, fraction) in [
+        ("coverage", found.coverage()),
+        ("sfb", found.metric(Metric::Sfb)),
+        ("skb", found.metric(Metric::Skb)),
+        ("sfs_same", found.metric(Metric::SfsSame(1))),
+        ("sfs_other", found.metric(Metric::SfsOther(1))),
+        ("alternation", found.metric(Metric::Alternation)),
+        ("redirect", found.metric(Metric::Redirect)),
+    ] {
+        let figure = figure(&results, id);
+        assert_eq!(figure.value, writer.percent(fraction), "{id}");
+        // Frente a lo abierto, sin cambios.
+        assert_eq!(figure.delta.as_deref(), Some("0 pp"), "{id}");
+        assert!(!figure.name.is_empty() && !figure.sentence.is_empty());
+    }
+    assert_eq!(results.fingers.len(), 10);
+    for (load, finger) in results.fingers.iter().zip(Finger::ALL) {
+        assert_eq!(load.figure.value, writer.percent(found.finger(finger)));
+    }
+    assert_eq!(results.hands.len(), 2);
+    let titles: Vec<&str> = results.sections.iter().map(|s| s.title.as_str()).collect();
+    assert!(
+        titles.contains(&"Métricas") && titles.contains(&"Avisos"),
+        "{titles:?}"
+    );
+    // La carga de cada tecla, sobre el teclado.
+    let view = session.view(None, Level::Plain);
+    let load = key(&view, "C01").load.as_ref().unwrap();
+    assert_eq!(load.text, writer.percent(found.key_share("C01")));
+    assert!(view.load_current);
+    assert_eq!(view.scale.len(), 9);
+}
+
+#[test]
+fn the_difference_is_against_what_was_saved_and_only_the_last_change_counts() {
+    let (mut session, home) = ready("diferencia");
+    for (one, other) in [
+        ("C01", "D01"),
+        ("C02", "D02"),
+        ("C03", "B03"),
+        ("C07", "D07"),
+    ] {
+        swap(&mut session, one, other);
+        assert!(matches!(
+            session.results().state,
+            State::Computing | State::Current
+        ));
+    }
+    session.wait();
+    let mut changed = board();
+    for (one, other) in [
+        ("C01", "D01"),
+        ("C02", "D02"),
+        ("C03", "B03"),
+        ("C07", "D07"),
+    ] {
+        changed.swap(one, other).unwrap();
+    }
+    let (before, after) = (expected(&board()), expected(&changed));
+    let results = session.results();
+    for (id, metric) in [("sfb", Metric::Sfb), ("alternation", Metric::Alternation)] {
+        let ratio = |found: &Analysis| found.metric(metric).unwrap().ratio().unwrap();
+        let points = (ratio(&after) - ratio(&before)) * 100.0;
+        let written = if points == 0.0 {
+            "0 pp".to_owned()
+        } else {
+            let sign = if points > 0.0 { "+" } else { "−" };
+            format!("{sign}{:.2} pp", points.abs()).replace('.', ",")
+        };
+        assert_eq!(
+            figure(&results, id).delta.as_deref(),
+            Some(written.as_str()),
+            "{id}"
+        );
+        assert_eq!(
+            figure(&results, id).value,
+            writer().percent(after.metric(metric))
+        );
+    }
+    // Guardar pone la referencia al día.
+    session.save_as(home.join("mio.json"), false).unwrap();
+    session.wait();
+    assert_eq!(
+        figure(&session.results(), "sfb").delta.as_deref(),
+        Some("0 pp")
+    );
+}
+
+#[test]
+fn a_mix_and_other_options_are_computed_and_what_cannot_be_is_said() {
+    let (mut session, _home) = ready("mezcla");
+    session.choose(Some(Target::new(TargetKind::Composite, "mitad", 1)));
+    session.wait();
+    let results = session.results();
+    assert_eq!(results.state, State::Current);
+    assert_eq!(results.label.as_deref(), Some("compose:mitad@1"));
+    assert_eq!(figure(&results, "sfb").delta.as_deref(), Some("0 pp"));
+
+    session.choose(Some(phrase()));
+    let options = Options {
+        caps_lock: true,
+        ..Options::default()
+    };
+    // El ISO de fábrica tiene Caps: con Bloq Mayús lo de tres teclas no está.
+    session.set_options(options);
+    session.wait();
+    let results = session.results();
+    let redirect = figure(&results, "redirect");
+    assert_eq!(
+        (redirect.value.as_str(), redirect.delta.clone()),
+        ("no disponible", None)
+    );
+
+    session.open(preset(Preset::Corne)).unwrap();
+    session.wait();
+    let results = session.results();
+    assert_eq!(results.state, State::Error);
+    let message = results.message.unwrap();
+    assert!(
+        message.contains("Caps") && !message.contains("zka "),
+        "{message}"
+    );
+    assert!(results.main.is_empty());
+
+    session.set_options(Options::default());
+    session.wait();
+    assert_eq!(session.results().state, State::Current);
+    session.choose(None);
+    assert_eq!(session.results().state, State::NoText);
+}
+
+#[test]
+fn which_repeated_key_counts_is_said_only_with_an_analysis() {
+    let (mut session, _home) = ready("en-uso");
+    let edit = Edit::SetText {
+        key: "C10".into(),
+        layer: None,
+        level: Level::Plain,
+        text: "a".into(),
+    };
+    session.edit(edit).unwrap();
+    session.wait();
+    // La ruta del análisis pasa por C01.
+    let view = session.view(None, Level::Plain);
+    assert_eq!(
+        view.repeated[0].sentence,
+        "«a» está en 2 teclas: C01 y C10. Se cuenta la de C01."
+    );
+    assert_eq!(key(&view, "C01").repeated.unwrap().in_use, Some(true));
+    assert_eq!(key(&view, "C10").repeated.unwrap().in_use, Some(false));
+    session.close_project();
+    let view = session.view(None, Level::Plain);
+    assert_eq!(
+        view.repeated[0].sentence,
+        "«a» está en 2 teclas: C01 y C10."
+    );
+    assert!(key(&view, "C01").load.is_none());
+}
+
+#[test]
+fn the_window_is_told_when_the_figures_arrive() {
+    let (mut session, home) = session("aviso");
+    let (sender, told) = std::sync::mpsc::channel();
+    session.set_on_change(Box::new(move || {
+        let _ = sender.send(());
+    }));
+    session.open(iso()).unwrap();
+    session.open_project(project(&home)).unwrap();
+    session.choose(Some(phrase()));
+    told.recv_timeout(std::time::Duration::from_secs(20))
+        .unwrap();
+    assert_eq!(session.results().state, State::Current);
+}

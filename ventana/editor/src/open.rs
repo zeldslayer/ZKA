@@ -2,9 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use zka_core::keyboard::{
-    kle, Fingering, Keyboard, Legend, Letters, Preset, ReadError, MAX_BYTES,
-};
+use zka_core::keyboard::{kle, Fingering, Keyboard, Legend, Letters, Preset, ReadError, MAX_BYTES};
 use zka_core::presentation::{foreign::visible, keyboard_error, read_error};
 
 use crate::files::{read, shown};
@@ -163,8 +161,7 @@ fn imported_words(imported: &kle::Imported) -> Vec<Notice> {
         );
     }
     notices.push(
-        "importado de KLE: faltan los dedos y los reposos; asigna el dedo de cada tecla"
-            .to_owned(),
+        "importado de KLE: faltan los dedos y los reposos; asigna el dedo de cada tecla".to_owned(),
     );
     notices
 }
