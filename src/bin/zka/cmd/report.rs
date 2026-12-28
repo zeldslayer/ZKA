@@ -47,7 +47,9 @@ th:first-child { text-align: left; overflow-wrap: anywhere; }
 thead th { font-size: .8rem; color: var(--muted); vertical-align: bottom; }
 tbody th { font-family: ui-monospace, Consolas, monospace; white-space: pre-wrap; }
 td { white-space: nowrap; }
-.space { font-size: 1.6em; line-height: 1; }
+.space { font-family: system-ui, sans-serif; font-size: .75em; font-style: italic;
+  color: var(--muted); border: 1px solid var(--line); border-radius: .25rem;
+  padding: 0 .2rem; margin: 0 .1rem; }
 .bar { display: block; height: .4rem; margin-top: .15rem; background: var(--track); }
 .bar span { display: block; height: 100%; background: var(--bar); }
 @media (max-width: 30rem) { body { font-size: 14px; } main { padding: .6rem; } }
@@ -70,6 +72,17 @@ fn escape(text: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+}
+
+/// Un texto con patrones: el espacio, que como símbolo no se lee en un móvil,
+/// va escrito con su palabra y en otro estilo. Un `␠` es siempre un espacio,
+/// porque el de verdad se ve `[U+2420]`.
+fn with_spaces(text: &str, lang: Lang) -> String {
+    let word = lang.pick(
+        "<span class=\"space\">espacio</span>",
+        "<span class=\"space\">space</span>",
+    );
+    escape(text).replace('␠', word)
 }
 
 pub fn write(
@@ -100,7 +113,11 @@ pub fn write(
     legend(out, mixed, lang)?;
     writeln!(out, "<p class=\"note\">{}</p>", query.order_sentence(lang))?;
     if let Some(selection) = query.selection_sentence(lang) {
-        writeln!(out, "<p class=\"note\">{}</p>", escape(&selection))?;
+        writeln!(
+            out,
+            "<p class=\"note\">{}</p>",
+            with_spaces(&selection, lang)
+        )?;
     }
     for family in families {
         table_of(out, source, *family, query, lang)?;
@@ -343,7 +360,8 @@ fn legend(out: &mut impl Write, mixed: bool, lang: Lang) -> std::io::Result<()> 
     let sentences = lang.pick(
         [
             "Lo que se ha contado: un grafema (una letra o un signo) o varios en su orden; \
-             ␠ es un espacio y [U+…] un carácter que no se ve. Dos signos que parecen iguales \
+             el espacio se escribe <span class=\"space\">espacio</span>, en otro estilo que el \
+             texto, y [U+…] es un carácter que no se ve. Dos signos que parecen iguales \
              pueden ser de alfabetos distintos.",
             "Cuántas veces aparece en los textos.",
             "Qué parte es de todas las ventanas de su tabla (los sitios donde cabe un \
@@ -353,7 +371,8 @@ fn legend(out: &mut impl Write, mixed: bool, lang: Lang) -> std::io::Result<()> 
         ],
         [
             "What was counted: one grapheme (a letter or a sign) or several in order; \
-             ␠ is a space and [U+…] a character that cannot be seen. Two signs that look alike \
+             a space is written <span class=\"space\">space</span>, in a style other than the \
+             text, and [U+…] is a character that cannot be seen. Two signs that look alike \
              may belong to different alphabets.",
             "How many times it appears in the texts.",
             "Its part of all the windows of its table (the places where such a pattern \
@@ -428,10 +447,7 @@ fn table_of(
             _ => escape(&cell),
         };
         let [count, _, share, per] = figures(&distribution, raw, query.format).map(unknown);
-        // Un `␠` es siempre un espacio (el de verdad se ve `[U+2420]`); a su
-        // tamaño apenas se distingue.
-        let pattern = escape(&table::readable(pattern, family))
-            .replace('␠', "<span class=\"space\">␠</span>");
+        let pattern = with_spaces(&table::readable(pattern, family), lang);
         // La barra repite el número de al lado: no se lee en voz alta.
         let width = distribution.stat(raw).share.approximate() * 100.0;
         writeln!(

@@ -114,9 +114,9 @@ fn texts_and_names_never_become_markup() {
         html.contains("&lt;b&gt;&quot;n&#39;&amp;[U+202E]@1"),
         "{html}"
     );
-    for pattern in ["&lt;", "&gt;", "&amp;", "[U+00A0]", "[U+202E]", "␠"] {
+    for pattern in ["&lt;", "&gt;", "&amp;", "[U+00A0]", "[U+202E]"] {
         let cell = format!("<bdi>{pattern}</bdi>");
-        assert!(pattern == "␠" || html.contains(&cell), "{pattern}: {html}");
+        assert!(html.contains(&cell), "{pattern}: {html}");
     }
 }
 
@@ -283,12 +283,35 @@ fn a_report_explains_what_a_reader_could_not_guess() {
     dir.ok(&["corpus", "text", "c", "a b"]);
     let html = report(&dir, "c", &[]);
     for text in [
-        // El símbolo del espacio, a un tamaño que se lea.
-        "<bdi><span class=\"space\">␠</span></bdi>",
+        "el espacio se escribe <span class=\"space\">espacio</span>",
+        // En cada patrón, la palabra, que no se confunde con el texto.
+        "<bdi><span class=\"space\">espacio</span></bdi>",
+        "<bdi>a<span class=\"space\">espacio</span></bdi>",
         "de alfabetos distintos",
         "en los grafemas sueltos coincide con %",
         "particiones (grupos en que se reparten los textos)",
     ] {
         assert!(html.contains(text), "{text}: {html}");
     }
+}
+
+#[test]
+fn a_space_in_a_pattern_is_a_word_and_not_a_symbol() {
+    let dir = Dir::new("espacio");
+    // El `␠` de verdad y las letras de «espacio» siguen siendo ellos mismos.
+    dir.ok(&["corpus", "text", "c", "a ␠espacio"]);
+    let html = report(&dir, "c", &["--family", "n2", "--contains", " "]);
+    assert!(!html.contains('␠'), "{html}");
+    for text in [
+        "<bdi><span class=\"space\">espacio</span>[U+2420]</bdi>",
+        "Selección: solo patrones que contienen <span class=\"space\">espacio</span>.",
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    let html = report(&dir, "c", &["--lang", "en"]);
+    assert!(
+        html.contains("<bdi><span class=\"space\">space</span></bdi>"),
+        "{html}"
+    );
+    assert!(!html.contains('␠'), "{html}");
 }
