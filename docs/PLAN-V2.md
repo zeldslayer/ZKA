@@ -1,6 +1,6 @@
 # Plan de V2 — evaluador y editor de teclados
 
-Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 y U11 están aceptadas (Q90, Q103) y **U12** autorizada (Q104). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
+Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y U12 están aceptadas (Q90, Q103, Q115) y **U13** autorizada (Q116). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
 
 | Unidad | Contenido | Norma |
 |---|---|---|
@@ -29,7 +29,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 y U11 e
 
 ## U12
 
-**Autorizada (Q104). Decidido: Q106 a Q114** (`APROBACIONES.md`). El propietario prefiere Tauri (Q105), pero se hacen los dos prototipos, Tauri + React y egui; primero, Tauri en Windows 10. Encargo: `ENCARGO-U12.md`. Código en la rama `prototipo/u12`. Elegido Tauri + React (Q113): `U12.md` y `adr/0025-ventana-tauri-react.md`, pendiente de aprobar (Q115).
+**Aceptada (Q115). Decidido: Q106 a Q114** (`APROBACIONES.md`). El propietario prefiere Tauri (Q105), pero se hacen los dos prototipos, Tauri + React y egui; primero, Tauri en Windows 10. Encargo: `ENCARGO-U12.md`. Código en la rama `prototipo/u12`. Elegido Tauri + React (Q113): `U12.md` y `adr/0025-ventana-tauri-react.md`.
 
 **Licencia (Q111):** se decide antes de publicar, como pide TP-013. Mientras tanto, todos los derechos reservados y sin dependencias que obliguen a abrir ZKA (GPL y parecidas).
 
@@ -41,6 +41,10 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 y U11 e
 - Licencias, con `cargo tree` para Windows: ninguna dependencia exige GPL, ni hoy ni con Tauri o egui. Tauri trae cinco bibliotecas MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`), compatibles con un programa cerrado si se dice dónde está su código. `self_cell`, de egui, da a elegir Apache-2.0 o GPL-2.0.
 - Medidas de fábrica: no se ha encontrado licencia en el repositorio de ErgoDox, y los anchos de JIS salen de QMK (GPL). Solo se tomaron medidas, no archivos. Antes de publicar, contrastar JIS con otra fuente.
 - Desde este entorno se compila para Windows en GitHub, pero no se usa la ventana: la comodidad la juzga el propietario.
+
+## U13
+
+**Autorizada (Q116).** En decisiones, desde Q117.
 
 ## Decisiones que esperan a su unidad
 

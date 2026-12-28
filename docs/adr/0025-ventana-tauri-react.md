@@ -1,6 +1,6 @@
 # La ventana se hace con Tauri + React
 
-**Estado:** propuesto, 2026-12-28. Falta la aprobación del propietario (Q115). Cierra TP-008 y TP-015 y confirma lo provisional del ADR 0019. Está fuera de `docs/norma/`, que se conserva como se entregó.
+**Estado:** aprobado por el propietario el 2026-12-28 (Q115). Cierra TP-008 y TP-015 y confirma lo provisional del ADR 0019. Está fuera de `docs/norma/`, que se conserva como se entregó.
 
 La ventana de ZKA se hace con Tauri 2, React y TypeScript, con el teclado en SVG. La descarga principal lleva dentro el motor WebView2 de versión fija, para que funcione al extraer el ZIP, sin instalar nada ni internet. Los dos prototipos cumplían; el propietario encontró Tauri más amigable, y mover teclas y leer bien pesan más que el tamaño (Q106).
 
