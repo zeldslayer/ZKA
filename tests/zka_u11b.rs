@@ -29,7 +29,9 @@ fn what_is_empty_is_two_hyphens_and_a_dot_is_a_character() {
     let shown = dir.ok(&["keyboard", "show", "k.json"]);
     let lines = cells(&shown);
     assert!(
-        lines.iter().any(|line| line.starts_with("C01|·|--|--|--|LP|LP|")),
+        lines
+            .iter()
+            .any(|line| line.starts_with("C01|·|--|--|--|LP|LP|")),
         "{shown}"
     );
     assert!(lines.iter().any(|line| line.starts_with("C13|‹Enter›|--|")));
@@ -67,12 +69,16 @@ fn swapping_one_level_exchanges_what_each_key_does_there() {
     assert!(row("E01").starts_with("E01|1|A|"), "{}", row("E01"));
     assert!(row("C01").starts_with("C01|a|!|"), "{}", row("C01"));
     // En `plain`, la mayúscula implícita va con su letra.
-    dir.ok(&["keyboard", "swap", "k.json", "C02", "C03", "--level", "plain"]);
+    dir.ok(&[
+        "keyboard", "swap", "k.json", "C02", "C03", "--level", "plain",
+    ]);
     assert!(row("C02").starts_with("C02|d|D|"), "{}", row("C02"));
     assert!(row("C03").starts_with("C03|s|S|"), "{}", row("C03"));
     // Vacío por vacío no cambia nada, y se dice.
     let before = std::fs::read_to_string(dir.path("k.json")).unwrap();
-    let done = dir.ok(&["keyboard", "swap", "k.json", "B99", "B11", "--level", "altgr"]);
+    let done = dir.ok(&[
+        "keyboard", "swap", "k.json", "B99", "B11", "--level", "altgr",
+    ]);
     assert!(done.contains("no cambia nada"), "{done}");
     let english = dir.ok(&[
         "--lang", "en", "keyboard", "swap", "k.json", "B99", "B11", "--level", "altgr",
@@ -85,15 +91,22 @@ fn swapping_one_level_exchanges_what_each_key_does_there() {
 fn a_layer_that_does_not_exist_is_said_with_those_that_do() {
     let dir = with("corne", "capa");
     for arguments in [
-        &["keyboard", "swap", "k.json", "D01", "D02", "--layer", "nada"][..],
+        &[
+            "keyboard", "swap", "k.json", "D01", "D02", "--layer", "nada",
+        ][..],
         &["keyboard", "export", "k.json", "o.svg", "--layer", "nada"],
     ] {
         let message = dir.fails(3, arguments);
-        assert!(message.contains("nada") && message.contains("signos"), "{message}");
+        assert!(
+            message.contains("nada") && message.contains("signos"),
+            "{message}"
+        );
     }
     let message = dir.fails(
         3,
-        &["--lang", "en", "keyboard", "swap", "k.json", "D01", "D02", "--layer", "x"],
+        &[
+            "--lang", "en", "keyboard", "swap", "k.json", "D01", "D02", "--layer", "x",
+        ],
     );
     assert_english(&message.replace("signos", ""));
     // Sin ninguna capa, se dice.
@@ -102,4 +115,58 @@ fn a_layer_that_does_not_exist_is_said_with_those_that_do() {
     assert!(message.contains("no tiene capas"), "{message}");
     // `set` la sigue creando.
     dir.ok(&["keyboard", "set", "k.json", "D01", "1", "--layer", "nada"]);
+}
+
+/// Un teclado de la versión 1: dos rótulos que nombran funciones y una tecla.
+const OLD: &str = r#"{"format":"ZKA-KEYBOARD","version":1,"name":"viejo",
+ "geometry":{"stagger":null,"split":null,"hands":{"left":0,"right":0},
+  "keys":[
+   {"id":"K001","x":0.5,"y":0.5,"w":1,"h":1,"angle":0},
+   {"id":"K002","x":1.5,"y":0.5,"w":1,"h":1,"angle":0},
+   {"id":"K003","x":2.5,"y":0.5,"w":1,"h":1,"angle":0}]},
+ "fingering":{"fingers":{"K003":"LP"},"rest":{}},
+ "letters":{"K001":{"label":"Shift"},"K002":{"label":"caps"},"K003":{"text":"a"}}}
+"#;
+
+#[test]
+fn rewriting_version_one_is_told_once_and_idle_function_labels_always() {
+    let dir = Dir::new("version");
+    let warned = |arguments: &[&str]| {
+        let output = dir.run(arguments);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        stderr(&output)
+    };
+    for arguments in [
+        &["keyboard", "set", "v.json", "K003", "b"][..],
+        &["keyboard", "swap", "v.json", "K003", "K001"],
+        &["keyboard", "finger", "v.json", "K003", "LR"],
+    ] {
+        dir.write("v.json", OLD);
+        let first = warned(arguments);
+        assert!(
+            first.contains("versión 1") && first.contains("anterior"),
+            "{first}"
+        );
+        assert!(!warned(arguments).contains("anterior"), "{arguments:?}");
+    }
+    dir.write("v.json", OLD);
+    let english = warned(&["--lang", "en", "keyboard", "set", "v.json", "K003", "b"]);
+    assert_english(&english);
+    // Ya en la versión 2, los rótulos se siguen avisando.
+    let shown = warned(&["keyboard", "show", "v.json"]);
+    assert!(
+        shown.contains("K001 K002") && shown.contains("--function"),
+        "{shown}"
+    );
+    assert!(!shown.contains("versión 1"), "{shown}");
+    dir.ok(&["corpus", "text", "c", "bbb"]);
+    let analysed = dir.ok(&["keyboard", "analyze", "v.json", "c"]);
+    assert!(analysed.contains("K001 K002"), "{analysed}");
+    // Con una tecla que ya hace de Shift, ese rótulo no se avisa.
+    dir.ok(&["keyboard", "set", "v.json", "K001", "--function", "shift"]);
+    let shown = warned(&["keyboard", "show", "v.json"]);
+    assert!(
+        shown.contains("K002") && !shown.contains("K001 K002"),
+        "{shown}"
+    );
 }

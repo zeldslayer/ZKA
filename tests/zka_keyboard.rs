@@ -192,7 +192,10 @@ fn a_keyboard_is_shown_as_a_diagram_and_a_table() {
         &english,
         &["name: iso", "keys: 62", "stagger: row", "split: no", "key"],
     );
-    contains(&cells(&english).join("\n"), &["C01|a|A|--|--|LP|LP|2.25|2.5"]);
+    contains(
+        &cells(&english).join("\n"),
+        &["C01|a|A|--|--|LP|LP|2.25|2.5"],
+    );
     assert_english(&english.replace(['ñ', 'ç', '´', 'º', '¡', 'Ñ', 'Ç', '¿'], ""));
 }
 

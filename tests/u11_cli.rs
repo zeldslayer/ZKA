@@ -246,7 +246,9 @@ fn show_has_a_column_per_level_and_a_table_per_layer() {
     );
     // La mayúscula implícita se ve.
     assert!(
-        lines.iter().any(|line| line.starts_with("C01|a|A|--|--|LP|")),
+        lines
+            .iter()
+            .any(|line| line.starts_with("C01|a|A|--|--|LP|")),
         "{lines:#?}"
     );
     assert!(
@@ -305,10 +307,11 @@ fn show_warns_of_a_layer_nothing_activates_and_of_old_function_labels() {
     );
     let english = stderr(&dir.run(&["--lang", "en", "keyboard", "show", "v.json"]));
     assert_english(&english);
-    // En la 2, esos rótulos son solo rótulos.
+    // En la 2 se siguen avisando, sin hablar de versiones.
     dir.ok(&["keyboard", "set", "v.json", "K003", "--label", "Tab"]);
     let warned = stderr(&dir.run(&["keyboard", "show", "v.json"]));
-    assert!(!warned.contains("--function"), "{warned}");
+    assert!(warned.contains("--function"), "{warned}");
+    assert!(!warned.contains("versión 1"), "{warned}");
 }
 
 #[test]

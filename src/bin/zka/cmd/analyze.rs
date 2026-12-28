@@ -988,6 +988,9 @@ fn warnings(writer: Writer, board: &Keyboard, source: &Source, found: &Analysis)
             ),
         ));
     }
+    if let Some(labels) = keyboard::idle_labels(board, writer.lang) {
+        notes.push(labels);
+    }
     match found.starts() {
         Starts::Dominant { grapheme, part } => {
             let grapheme = table::readable(&vec![grapheme.clone()], Family::Unigrams);

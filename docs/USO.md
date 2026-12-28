@@ -363,7 +363,7 @@ El `.svg` se abre con el navegador: en el centro, lo que la tecla escribe sola; 
 
 Al volver de KLE se pierde algo: una tecla muerta vuelve como letra, y la tecla de una capa, como rótulo; una mayúscula sola pasa a minúscula. Además, los niveles solo se reconocen si la tecla lleva algo en su sitio normal y en Shift. Un rótulo `Shift`, `Enter`, `Intro`, `Return`, `AltGr`, `Caps`, `Caps Lock` o `Bloq Mayús` pasa a función.
 
-Un teclado guardado con la versión anterior se sigue abriendo; al cambiarlo se guarda con el formato nuevo. Sus rótulos `Shift`, `Enter`, `AltGr` y `Caps` no hacen nada hasta ponerlos como función con `--function`, y `show` lo avisa.
+Un teclado guardado con la versión anterior se sigue abriendo; al cambiarlo se guarda con el formato nuevo, y se avisa de que un `zka` anterior ya no lo abrirá. Un rótulo `Shift`, `Enter`, `AltGr` o `Caps` no hace nada: si ninguna tecla tiene esa función, `show` y `analyze` lo avisan, y se pone con `set --function`.
 
 ## Analizar un teclado
 

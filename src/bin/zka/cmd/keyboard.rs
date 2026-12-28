@@ -304,7 +304,7 @@ fn finger(
             "--shared-thumb is only for LT or RT",
         )));
     }
-    let mut keyboard = load(file)?;
+    let (mut keyboard, version) = load_versioned(file)?;
     let id = key_of(&keyboard, key, lang)?;
     // Dónde reposaba el dedo, si el reposo se va a otra tecla.
     let left = chosen
@@ -313,7 +313,7 @@ fn finger(
         .filter(|(_, from)| *from != id);
     let withdrawn =
         give(&mut keyboard, &id, chosen, rest, shared).map_err(|error| refused(error, lang))?;
-    rewrite(&keyboard, file, keep, lang)?;
+    rewrite(&keyboard, file, keep, version, lang)?;
     let what = lang.pick("cambiado", "changed");
     let now = chosen.map_or(EMPTY, Finger::code);
     confirm(&format!("{what}: {id} {now}"), lang);
@@ -373,7 +373,7 @@ fn swap(
 ) -> Result<(), Failure> {
     let layer = layer_of(args, lang)?;
     let level = level_of(args, lang)?;
-    let mut keyboard = load(file)?;
+    let (mut keyboard, version) = load_versioned(file)?;
     let one = key_of(&keyboard, one, lang)?;
     let other = key_of(&keyboard, other, lang)?;
     let before = keyboard.clone();
@@ -386,7 +386,7 @@ fn swap(
     existing(&before, layer, lang)?;
     let unchanged = keyboard == before;
     if !unchanged {
-        rewrite(&keyboard, file, keep, lang)?;
+        rewrite(&keyboard, file, keep, version, lang)?;
     }
     let what = match unchanged {
         true => lang.pick("no cambia nada", "nothing changes"),
@@ -396,9 +396,7 @@ fn swap(
         layer,
         level: level.unwrap_or(Level::Plain),
     };
-    let worn = |id: &str| {
-        format!("{} {}", placed(id, slot), held(&keyboard, id, slot, lang))
-    };
+    let worn = |id: &str| format!("{} {}", placed(id, slot), held(&keyboard, id, slot, lang));
     confirm(&format!("{what}: {}, {}", worn(&one), worn(&other)), lang);
     Ok(())
 }
@@ -456,11 +454,26 @@ fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<String, Fail
 
 /// Vuelve a escribir el archivo leído, con sus permisos; a través de un enlace,
 /// el archivo al que lleva.
-fn rewrite(keyboard: &Keyboard, file: &Path, keep: &Path, lang: Lang) -> Result<(), Failure> {
+fn rewrite(
+    keyboard: &Keyboard,
+    file: &Path,
+    keep: &Path,
+    version: u32,
+    lang: Lang,
+) -> Result<(), Failure> {
     let followed = file
         .canonicalize()
         .map_err(|error| Failure::read(file, error))?;
-    save(keyboard, &followed, true, keep, lang)
+    save(keyboard, &followed, true, keep, lang)?;
+    if version == 1 {
+        note(lang.pick(
+            "aviso: el archivo era de la versión 1 y ahora es de la 2: un zka anterior no lo \
+             abrirá",
+            "warning: the file was version 1 and is now version 2: an earlier zka will not \
+             open it",
+        ));
+    }
+    Ok(())
 }
 
 /// Lo que se escribe como `TEXTO`: tal cual, o un punto de código `U+00F1`.
@@ -508,14 +521,13 @@ fn level_of(args: &Args, lang: Lang) -> Result<Option<Level>, Failure> {
 
 /// Lo que `set` pone: `None` es `--clear`.
 fn asked(text: Option<&str>, args: &Args, lang: Lang) -> Result<Option<Legend>, Failure> {
-    let function = |name: &str| match name {
-        "shift" => Some(Function::Shift),
-        "altgr" => Some(Function::AltGr),
-        "caps" => Some(Function::Caps),
-        "enter" => Some(Function::Enter),
-        _ => None,
-    };
-    let function = choice(args, "--function", function, "shift|altgr|caps|enter", lang)?;
+    let function = choice(
+        args,
+        "--function",
+        Function::from_name,
+        "shift|altgr|caps|enter",
+        lang,
+    )?;
     let dead = args.text("--dead", lang)?;
     let dead = dead
         .map(|written| {
@@ -574,7 +586,7 @@ fn set(
         layer: layer_of(args, lang)?,
         level: level_of(args, lang)?.unwrap_or(Level::Plain),
     };
-    let mut keyboard = load(file)?;
+    let (mut keyboard, version) = load_versioned(file)?;
     let id = key_of(&keyboard, key, lang)?;
     let layers: Vec<String> = keyboard.layers().into_iter().map(str::to_owned).collect();
     match legend {
@@ -582,7 +594,7 @@ fn set(
         None => keyboard.clear(&id, slot),
     }
     .map_err(|error| refused(error, lang))?;
-    rewrite(&keyboard, file, keep, lang)?;
+    rewrite(&keyboard, file, keep, version, lang)?;
     let what = lang.pick("cambiado", "changed");
     let place = placed(&id, slot);
     let now = held(&keyboard, &id, slot, lang);
@@ -969,32 +981,26 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
         table::aligned(out, rows.into_iter())?;
     }
     warnings(&keyboard, lang);
-    if version == 1 {
-        old_labels(&keyboard, lang);
+    if let Some(found) = idle_labels(&keyboard, lang) {
+        let old = match version {
+            1 => lang.pick("archivo de la versión 1: ", "version 1 file: "),
+            _ => "",
+        };
+        note(&format!("{}: {old}{found}", lang.pick("aviso", "warning")));
     }
     Ok(())
 }
 
-/// En un archivo de la versión 1 las funciones eran rótulos, que no hacen nada.
-fn old_labels(keyboard: &Keyboard, lang: Lang) {
-    let function = |label: &str| {
-        let names = ["Shift", "Enter", "AltGr", "Caps"];
-        names.iter().any(|name| name.eq_ignore_ascii_case(label))
-    };
-    let keys = keyboard.keys().iter().map(|key| key.id.as_str());
-    let found: Vec<&str> = keys
-        .filter(|id| matches!(keyboard.legend(id), Some(Legend::Label(l)) if function(l)))
-        .collect();
-    if found.is_empty() {
-        return;
-    }
+/// Lo que hay que decir de los rótulos que nombran una función sin hacerla.
+pub(super) fn idle_labels(keyboard: &Keyboard, lang: Lang) -> Option<String> {
+    let found = keyboard.idle_function_labels();
     let what = lang.pick(
-        "aviso: archivo de la versión 1: para analizarlo hay que poner como función (set \
-         --function) los rótulos Shift, Enter, AltGr y Caps de",
-        "warning: version 1 file: to analyse it, make functions (set --function) of the \
-         Shift, Enter, AltGr and Caps labels on",
+        "hay rótulos Shift, Enter, AltGr o Caps que no hacen nada y ninguna tecla con esa \
+         función; para analizarlo, ponlos como función (set --function) en",
+        "there are Shift, Enter, AltGr or Caps labels that do nothing and no key with that \
+         function; to analyse it, make them functions (set --function) on",
     );
-    note(&format!("{what}: {}", found.join(" ")));
+    (!found.is_empty()).then(|| format!("{what}: {}", found.join(" ")))
 }
 
 /// Lo que le falta al teclado, un aviso por asunto.

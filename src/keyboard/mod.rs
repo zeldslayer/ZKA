@@ -193,6 +193,13 @@ impl Function {
         }
     }
 
+    /// La función que no es de capa con ese nombre, en minúsculas.
+    pub fn from_name(name: &str) -> Option<Self> {
+        let all = [Self::Enter, Self::Shift, Self::AltGr, Self::Caps];
+        all.into_iter()
+            .find(|function| function.name().to_ascii_lowercase() == name)
+    }
+
     /// Ocupa la tecla entera: solo va en `base`/`plain` y sin nada más.
     pub fn holds(&self) -> bool {
         *self != Self::Enter
@@ -518,6 +525,23 @@ impl Keyboard {
         base.chain(layers)
             .filter_map(|slot| Some((slot, self.effective(id, slot)?)))
             .collect()
+    }
+
+    /// Las teclas cuyo rótulo nombra una función que no hace ninguna tecla:
+    /// en la versión 1 del archivo las funciones eran rótulos.
+    pub fn idle_function_labels(&self) -> Vec<&str> {
+        let ids = self.geometry.keys.iter().map(|key| key.id.as_str());
+        let done = |function: &Function| {
+            let wanted = Legend::Function(function.clone());
+            let mut ids = ids.clone();
+            ids.any(|id| self.slots(id).iter().any(|(_, found)| *found == wanted))
+        };
+        let idle = |id: &&str| match self.legend(id) {
+            Some(Legend::Label(label)) => Function::from_name(&label.to_ascii_lowercase())
+                .is_some_and(|function| !done(&function)),
+            _ => false,
+        };
+        ids.clone().filter(idle).collect()
     }
 
     /// Pone o quita lo que lleva una tecla en `base`/`plain`.
