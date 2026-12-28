@@ -2,7 +2,8 @@
 
 mod u11_eval_common;
 use u11_eval_common::{board, evaluate, exact, metric, shift, text};
-use zka_core::evaluation::{Metric, Options};
+use zka_core::evaluation::{Metric, Options, Scope};
+use zka_core::keyboard::{Fingering, Keyboard, Letters, Preset};
 use zka_core::keyboard::Finger::{Li, Lp, Lr, Rp};
 use zka_core::keyboard::Hand;
 
@@ -55,4 +56,38 @@ fn fingers_hands_and_keys_share_the_presses() {
     assert_eq!(exact(found.hand(Hand::Right)), (1, 4));
     assert_eq!(found.key("C04").unwrap().count(), Some(2));
     assert_eq!(found.key("C01").unwrap().count(), Some(1));
+}
+
+fn alphabetic() -> Options {
+    Options {
+        scope: Scope::Alphabetic,
+        ..Options::default()
+    }
+}
+
+fn qwerty() -> Keyboard {
+    Preset::Iso
+        .build(Letters::Spanish, Fingering::Traditional)
+        .unwrap()
+        .0
+}
+
+/// T-098.1 a T-098.3.
+#[test]
+fn the_alphabetic_scope_leaves_the_rest_as_a_boundary() {
+    let found = evaluate(&qwerty(), "a1b", &Options::default());
+    assert_eq!(metric(&found, Metric::SameHand).1, 2);
+    let found = evaluate(&qwerty(), "a1b", &alphabetic());
+    assert_eq!(metric(&found, Metric::SameHand), (0, 0));
+    assert_eq!(metric(&found, Metric::OneHand), (0, 0));
+    assert_eq!(found.required().unwrap().count(), Some(2));
+    assert_eq!(found.missing().unwrap().len(), 0);
+    assert_eq!(found.route("1"), None);
+    let direct = board(&[("C10", Rp, text("ñ")), ("C01", Lp, text("á"))]);
+    let found = evaluate(&direct, "ñá", &alphabetic());
+    assert_eq!(metric(&found, Metric::Alternation), (1, 1));
+    let found = evaluate(&qwerty(), "A", &alphabetic());
+    assert_eq!(found.route("A"), Some(vec!["B11", "C01"]));
+    assert_eq!(found.activations().unwrap().count(), Some(2));
+    assert_eq!(found.unicode_version(), char::UNICODE_VERSION);
 }

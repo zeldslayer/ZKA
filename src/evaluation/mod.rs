@@ -16,6 +16,23 @@ use routes::{hand_of, Route, Router};
 pub use windows::Metric;
 use windows::Windows;
 
+/// Qué grafemas cuentan (METRICS §3.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Scope {
+    /// Todo lo que se escribe.
+    #[default]
+    Text,
+    /// Solo los que empiezan por un carácter alfabético; los demás
+    /// interrumpen.
+    Alphabetic,
+}
+
+impl Scope {
+    fn takes(self, grapheme: &str) -> bool {
+        self == Self::Text || grapheme.starts_with(char::is_alphabetic)
+    }
+}
+
 /// Qué Shift se prefiere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ShiftHand {
@@ -31,6 +48,8 @@ pub enum ShiftHand {
 /// Cómo se analiza.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Options {
+    /// Qué grafemas cuentan.
+    pub scope: Scope,
     /// Qué Shift se prefiere. Si ninguno de esa mano sirve, se usa otro y se
     /// cuenta.
     pub shift: ShiftHand,
@@ -95,6 +114,11 @@ impl Analysis {
     /// Las pulsaciones de Shift en que no sirvió la mano preferida.
     pub fn fallbacks(&self) -> Option<Amount> {
         Some(self.fallbacks)
+    }
+
+    /// La versión de Unicode que decide qué es alfabético.
+    pub fn unicode_version(&self) -> (u8, u8, u8) {
+        char::UNICODE_VERSION
     }
 
     /// Los grafemas que pide el texto.
@@ -170,6 +194,9 @@ pub fn analyze(
     let mut presses = vec![zero; keyboard.keys().len()];
     let unigrams = counts.family(Family::Unigrams);
     for (pattern, count) in unigrams.into_iter().flat_map(|family| family.patterns()) {
+        if !options.scope.takes(&pattern[0]) {
+            continue;
+        }
         let count = Amount::Count((*count).into());
         required.add(count);
         distinct += 1;
