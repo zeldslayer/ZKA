@@ -39,6 +39,7 @@ h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
 dt { font-weight: 600; margin-top: .5rem; }
 dd { margin: 0; overflow-wrap: anywhere; }
 .note { color: var(--muted); font-size: .9rem; }
+summary { font-weight: 600; font-size: 1.1rem; margin: 2rem 0 .5rem; cursor: pointer; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: .35rem .25rem; border-bottom: 1px solid var(--line);
@@ -354,8 +355,8 @@ fn composite_uncertainty(found: Uncertainty, lang: Lang) -> &'static str {
 
 /// Una frase por columna.
 fn legend(out: &mut impl Write, mixed: bool, lang: Lang) -> std::io::Result<()> {
-    heading(out, "Cómo leer las tablas", "How to read the tables", lang)?;
-    writeln!(out, "<dl>")?;
+    let title = lang.pick("Cómo leer las tablas", "How to read the tables");
+    writeln!(out, "<details>\n<summary>{title}</summary>\n<dl>")?;
     let [pattern, count, share, per] = columns(lang);
     let sentences = lang.pick(
         [
@@ -392,7 +393,7 @@ fn legend(out: &mut impl Write, mixed: bool, lang: Lang) -> std::io::Result<()> 
         };
         writeln!(out, "<dt>{name}</dt><dd>{sentence}{note}</dd>")?;
     }
-    writeln!(out, "</dl>")
+    writeln!(out, "</dl>\n</details>")
 }
 
 fn columns(lang: Lang) -> [&'static str; 4] {

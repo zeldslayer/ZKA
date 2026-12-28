@@ -315,3 +315,18 @@ fn a_space_in_a_pattern_is_a_word_and_not_a_symbol() {
     );
     assert!(!html.contains('␠'), "{html}");
 }
+
+#[test]
+fn how_to_read_the_tables_is_folded_away() {
+    let dir = Dir::new("plegado");
+    dir.ok(&["corpus", "text", "c", "banana"]);
+    for (lang, title) in [
+        ("es", "Cómo leer las tablas"),
+        ("en", "How to read the tables"),
+    ] {
+        let html = report(&dir, "c", &["--lang", lang]);
+        let opening = format!("<details>\n<summary>{title}</summary>\n<dl>");
+        assert!(html.contains(&opening), "{html}");
+        assert_eq!(html.matches("</details>").count(), 1);
+    }
+}
