@@ -50,11 +50,12 @@ jobs:
           $texto = [IO.File]::ReadAllText("$PWD\tests\data\concordancia\orgullo.txt")
           $lineas = 1..12 | ForEach-Object { $vuelta = $_; $texto -split "`n" | ForEach-Object { "$_ $vuelta" } }
           [IO.File]::WriteAllLines("$destino\mi corpus é.txt", [string[]]$lineas)
+          New-Item "$env:RUNNER_TEMP\vacio.txt" | Out-Null
           foreach ($caso in "sin", "con") {
             # Así lo lanza el Explorador al soltar un archivo encima.
             $archivo = if ($caso -eq "con") { " `"$destino\mi corpus é.txt`"" }
             Remove-Item "$destino\resultado.txt" -ErrorAction SilentlyContinue
-            Start-Process cmd -Wait -NoNewWindow -RedirectStandardInput NUL -RedirectStandardOutput "$env:RUNNER_TEMP\pantalla.txt" -ArgumentList "/c `"`"$destino\comprobar.cmd`"$archivo`""
+            Start-Process cmd -Wait -NoNewWindow -RedirectStandardInput "$env:RUNNER_TEMP\vacio.txt" -RedirectStandardOutput "$env:RUNNER_TEMP\pantalla.txt" -ArgumentList "/c `"`"$destino\comprobar.cmd`"$archivo`""
             Get-Content "$env:RUNNER_TEMP\pantalla.txt" -Tail 3 -Encoding utf8
             $salida = Get-Content "$destino\resultado.txt" -Raw -Encoding utf8
             $salida
