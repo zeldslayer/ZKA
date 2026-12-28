@@ -186,3 +186,19 @@ pub fn family(family: Family) -> String {
         _ => format!("n{}", family.pattern_length()),
     }
 }
+
+pub fn needs_version(written: &str, lang: Lang) -> Failure {
+    let what = lang.pick(
+        "hay que indicar la versión, como NOMBRE@1",
+        "the version is required, as in NAME@1",
+    );
+    Failure::usage(format!("{what}: {written}"))
+}
+
+/// Un borrado sin `--yes`: dice qué se borraría.
+pub fn unconfirmed(reference: &str, content: &str, lang: Lang) -> Failure {
+    Failure::usage(lang.pick(
+        format!("se borraría {reference} ({content}); para borrarlo, añade --yes"),
+        format!("this would delete {reference} ({content}); to delete it, add --yes"),
+    ))
+}

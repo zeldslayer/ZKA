@@ -8,11 +8,14 @@ use zka_core::import::Limits;
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::representativeness::Thresholds;
 use zka_core::statistics::Family;
+use zka_core::store::StoreError;
 
 use crate::args::Args;
 use crate::fail::{Failure, CONFLICT};
 use crate::note;
 use crate::project::Project;
+use crate::table;
+use crate::target::Target;
 use crate::text::{self, Lang};
 
 const LIMITS: Limits = Limits {
@@ -102,4 +105,49 @@ pub fn summary(
         what[0],
         what[1]
     )?)
+}
+
+pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
+    let entries = project.open()?.list()?;
+    let header = lang.pick(
+        ["nombre", "versión", "documentos", "grafemas"],
+        ["name", "version", "documents", "graphemes"],
+    );
+    let mut rows = vec![header.map(str::to_owned).to_vec()];
+    rows.extend(entries.into_iter().map(|entry| {
+        vec![
+            entry.corpus,
+            entry.version.to_string(),
+            entry.documents.to_string(),
+            entry.graphemes.to_string(),
+        ]
+    }));
+    Ok(table::aligned(&mut std::io::stdout().lock(), &rows)?)
+}
+
+pub fn rename(project: &Project, name: &str, new: &str) -> Result<(), Failure> {
+    Ok(project.open()?.rename(name, new)?)
+}
+
+pub fn delete(project: &Project, written: &str, args: &Args, lang: Lang) -> Result<(), Failure> {
+    let wanted = Target::parse(written);
+    let version = wanted
+        .version
+        .ok_or_else(|| text::needs_version(written, lang))?;
+    let mut store = project.open()?;
+    let entries = store.list()?;
+    let found = wanted.pick(&entries, |e| (&e.corpus, e.version));
+    let entry = found.ok_or(StoreError::UnknownProfile)?;
+    if !args.flag("--yes") {
+        let (documents, graphemes) = (entry.documents, entry.graphemes);
+        return Err(text::unconfirmed(
+            &format!("{}@{version}", entry.corpus),
+            &lang.pick(
+                format!("documentos: {documents}, grafemas: {graphemes}"),
+                format!("documents: {documents}, graphemes: {graphemes}"),
+            ),
+            lang,
+        ));
+    }
+    Ok(store.delete(&entry.corpus, version)?)
 }

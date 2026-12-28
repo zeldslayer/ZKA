@@ -42,6 +42,18 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             args.allow(&["--new-version"], lang)?;
             corpus::text(&project, name, text, &args, lang)
         }
+        ["corpus", "list"] => {
+            args.allow(&[], lang)?;
+            corpus::list(&project, lang)
+        }
+        ["corpus", "rename", name, new] => {
+            args.allow(&[], lang)?;
+            corpus::rename(&project, name, new)
+        }
+        ["corpus", "delete", target] => {
+            args.allow(&["--yes"], lang)?;
+            corpus::delete(&project, target, &args, lang)
+        }
         ["stats", "show", target] => {
             args.allow(query::OPTIONS, lang)?;
             stats::show(&project, target, &args, lang)
