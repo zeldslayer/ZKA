@@ -1,6 +1,16 @@
 //! Teclados (U10): forma, dedos, reposos y letras. Su contrato está en
 //! `docs/ENCARGO-U10.md`.
 //!
+//! Desde U11 (`docs/ENCARGO-U11.md`) cada tecla tiene sitios ([`Slot`]): una
+//! capa (la base o una con nombre) y un nivel ([`Level`]). En cada sitio hay un
+//! [`Legend`] o nada. Para saber qué hace un teclado:
+//! [`Keyboard::slots`] da todo lo de una tecla, con la mayúscula implícita, en
+//! el orden base y luego capas por nombre, y en cada una `plain`, `shift`,
+//! `altgr`, `shift-altgr`; [`Keyboard::effective`], un solo sitio;
+//! [`Keyboard::layers`], las capas que existen; y [`DEAD_KEYS`], qué combina
+//! cada tecla muerta. Las funciones `Shift`, `AltGr`, `Caps` y de capa solo
+//! están en `base`/`plain`, en una tecla que no lleva nada más.
+//!
 //! La unidad es `u`, una tecla normal; `y` crece hacia abajo y los ángulos, en
 //! grados, son positivos en el sentido del reloj. Un [`Keyboard`] solo se
 //! obtiene comprobado, y sus cambios no rompen sus invariantes.

@@ -472,7 +472,7 @@ fn typed(written: &str, lang: Lang) -> Result<String, Failure> {
 }
 
 /// La capa de `--layer`; `None` es la base.
-fn layer_of<'a>(args: &'a Args, lang: Lang) -> Result<Option<&'a str>, Failure> {
+fn layer_of(args: &Args, lang: Lang) -> Result<Option<&str>, Failure> {
     Ok(args.text("--layer", lang)?.filter(|name| *name != "base"))
 }
 
