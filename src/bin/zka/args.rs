@@ -6,7 +6,12 @@ use crate::fail::Failure;
 use crate::text::Lang;
 
 /// Opciones conocidas y si llevan valor.
-const OPTIONS: [(&str, bool); 2] = [("--family", true), ("--plain", false)];
+const OPTIONS: [(&str, bool); 4] = [
+    ("--family", true),
+    ("--help", false),
+    ("--plain", false),
+    ("--version", false),
+];
 
 #[derive(Debug, Default)]
 pub struct Args {
@@ -19,6 +24,10 @@ impl Args {
         let mut args = Self::default();
         let mut rest = arguments.into_iter();
         while let Some(argument) = rest.next() {
+            if argument == "-h" {
+                args.options.push(("--help", OsString::new()));
+                continue;
+            }
             let Some(name) = argument.to_str().filter(|a| a.starts_with("--")) else {
                 args.positionals.push(argument);
                 continue;
@@ -42,6 +51,14 @@ impl Args {
 
     pub fn positionals(&self) -> &[OsString] {
         &self.positionals
+    }
+
+    /// Se pide la ayuda: sin argumentos, con la opción o con `help` en el lugar
+    /// del grupo o de la orden.
+    pub fn wants_help(&self) -> bool {
+        let word = self.positionals.iter().take(2).any(|word| word == "help");
+        let nothing = self.positionals.is_empty() && self.options.is_empty();
+        nothing || word || self.flag("--help")
     }
 
     pub fn flag(&self, name: &str) -> bool {

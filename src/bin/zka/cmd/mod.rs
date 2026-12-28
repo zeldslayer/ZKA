@@ -1,15 +1,24 @@
 //! Las órdenes.
 
+use std::io::Write;
 use std::path::PathBuf;
 
 use crate::args::Args;
 use crate::fail::Failure;
+use crate::help;
 use crate::text::Lang;
 
 mod corpus;
 mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
+    if args.wants_help() {
+        return Ok(write!(std::io::stdout(), "{}", help::ES)?);
+    }
+    if args.flag("--version") {
+        let version = env!("CARGO_PKG_VERSION");
+        return Ok(writeln!(std::io::stdout(), "zka {version}")?);
+    }
     let words: Vec<&str> = args
         .positionals()
         .iter()

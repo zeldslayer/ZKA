@@ -7,6 +7,7 @@ use std::process::ExitCode;
 mod args;
 mod cmd;
 mod fail;
+mod help;
 mod text;
 
 use args::Args;
