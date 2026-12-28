@@ -19,7 +19,8 @@ pub struct Destination<'a> {
     pub path: &'a Path,
     /// Un archivo que ya exista se reemplaza.
     pub overwrite: bool,
-    /// El proyecto abierto, que no puede ser el destino con ningún nombre.
+    /// El proyecto abierto, que no puede ser el destino con ningún nombre, ni
+    /// tampoco sus diarios.
     pub keep: Option<&'a Path>,
 }
 
@@ -34,11 +35,20 @@ pub struct Draft<'a> {
 impl<'a> Draft<'a> {
     pub fn beside(destination: Destination<'a>, lang: Lang) -> Result<Self, Failure> {
         let path = destination.path;
-        if destination.keep.is_some_and(|kept| same_file(path, kept)) {
-            let what = lang.pick(
-                "el destino es el proyecto",
-                "the destination is the project",
-            );
+        let kept = destination.keep;
+        let project = kept.is_some_and(|kept| same_file(path, kept));
+        if project || kept.is_some_and(|kept| journal_of(path, kept)) {
+            let what = if project {
+                lang.pick(
+                    "el destino es el proyecto",
+                    "the destination is the project",
+                )
+            } else {
+                lang.pick(
+                    "el destino es un diario del proyecto",
+                    "the destination is a journal of the project",
+                )
+            };
             return Err(Failure::new(
                 CONFLICT,
                 format!("{what}: {}", path.display()),
@@ -104,6 +114,37 @@ impl Drop for Draft<'_> {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.folder);
     }
+}
+
+/// El destino es donde SQLite pondría un diario del proyecto, escrito como
+/// esté o seguidos sus enlaces. No hace falta que exista.
+fn journal_of(destination: &Path, project: &Path) -> bool {
+    // Windows y macOS no distinguen mayúsculas en los nombres.
+    let name = |path: &Path| {
+        let name = path.file_name().unwrap_or_default().to_owned();
+        match cfg!(any(windows, target_os = "macos")) {
+            true => name.to_ascii_lowercase(),
+            false => name,
+        }
+    };
+    let folder = |path: &Path| {
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty());
+        parent.unwrap_or(Path::new(".")).canonicalize().ok()
+    };
+    let followed = project.canonicalize().ok();
+    let projects = std::iter::once(project).chain(followed.as_deref());
+    let mut journals = projects.flat_map(|project| {
+        SIDECARS.iter().map(move |suffix| {
+            let mut journal = project.as_os_str().to_owned();
+            journal.push(suffix);
+            PathBuf::from(journal)
+        })
+    });
+    journals.any(|journal| {
+        name(destination) == name(&journal) && folder(destination) == folder(&journal)
+    })
 }
 
 /// Los dos nombres llevan al mismo archivo: la misma ruta escrita de otra

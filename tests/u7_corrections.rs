@@ -242,3 +242,46 @@ fn a_total_is_only_for_one_family() {
     let one = ["--total", "9", "--family", "n1"];
     assert_eq!(imported(&dir, "b.csv", content, "una", &one).len(), 1);
 }
+
+#[test]
+fn nothing_is_exported_over_the_journals_of_the_project() {
+    let dir = Dir::new("diarios");
+    dir.ok(&["corpus", "text", "c", "banana"]);
+    let project = dir.path("proyecto de prueba.zka");
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let name = format!("proyecto de prueba.zka{suffix}");
+        let absolute = format!("{}{suffix}", project.display());
+        let written = format!("./{name}");
+        for destination in [&name, &absolute, &written] {
+            for arguments in [
+                &["profile", "export", "c", destination][..],
+                &["stats", "export", "c", destination, "--format", "csv"],
+                &["project", "export", destination],
+            ] {
+                dir.fails(6, arguments);
+                dir.fails(6, &[arguments, &["--overwrite"]].concat());
+                assert!(!dir.path(&name).exists(), "{arguments:?}");
+            }
+        }
+    }
+    // El mismo nombre en otra carpeta no es un diario del proyecto.
+    std::fs::create_dir(dir.path("otra")).unwrap();
+    dir.ok(&[
+        "profile",
+        "export",
+        "c",
+        "otra/proyecto de prueba.zka-journal",
+    ]);
+}
+
+#[cfg(unix)]
+#[test]
+fn nor_over_the_journals_of_the_file_a_linked_project_points_to() {
+    let dir = Dir::new("diarios por enlace");
+    dir.ok(&["--project", "real.zka", "corpus", "text", "c", "banana"]);
+    std::os::unix::fs::symlink("real.zka", dir.path("enlace.zka")).unwrap();
+    for destination in ["real.zka-journal", "enlace.zka-journal"] {
+        let arguments = ["--project", "enlace.zka", "profile", "export", "c"];
+        dir.fails(6, &[&arguments[..], &[destination]].concat());
+    }
+}
