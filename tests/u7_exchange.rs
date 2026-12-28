@@ -232,3 +232,40 @@ fn only_the_fields_of_the_contract_are_read() {
         );
     }
 }
+
+#[test]
+fn another_format_or_version_is_not_reinterpreted() {
+    for (field, from, to) in [
+        ("format", "ZKA-EXCHANGE", "ZKA-OTHER"),
+        (
+            "version",
+            r#""version":1,"program""#,
+            r#""version":2,"program""#,
+        ),
+        ("unicode", "18.0.0", "17.0.0"),
+        ("fingerprint_scheme", "KLS-FP/1", "KLS-FP/2"),
+    ] {
+        let error = refused(field, from, to);
+        assert!(
+            matches!(&error, ExchangeError::Unsupported { field: found, .. } if *found == field),
+            "{field}: {error:?}"
+        );
+    }
+    // Otra versión puede traer otros campos: se dice que es otra versión.
+    let newer = BANANA.replacen(
+        r#""version":1,"program""#,
+        r#""version":2,"new":0,"program""#,
+        1,
+    );
+    let error = Document::read(newer.as_bytes(), &ReadLimits::default()).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            ExchangeError::Unsupported {
+                field: "version",
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}

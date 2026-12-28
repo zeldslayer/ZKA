@@ -50,6 +50,13 @@ pub enum ExchangeError {
         /// Qué no cuadra.
         reason: String,
     },
+    /// Otro formato, versión, Unicode o esquema de huella: no se reinterpreta.
+    Unsupported {
+        /// El campo de cabecera.
+        field: &'static str,
+        /// Lo que dice.
+        found: String,
+    },
     /// El JSON tiene su forma, pero lo que dice no se sostiene.
     Invalid {
         /// Dónde, como `corpora[0].partitions[22]`.
@@ -69,6 +76,9 @@ impl fmt::Display for ExchangeError {
                 column,
                 reason,
             } => write!(f, "línea {line}, columna {column}: {reason}"),
+            Self::Unsupported { field, found } => {
+                write!(f, "{field} que este programa no admite: {found:?}")
+            }
             Self::Invalid { place, reason } => write!(f, "{place}: {reason}"),
             Self::Io(error) => write!(f, "no se pudo leer: {error}"),
         }

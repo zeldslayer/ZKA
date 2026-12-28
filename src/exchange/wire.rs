@@ -1,5 +1,6 @@
 //! La forma del JSON: sus campos, en el orden en que se escriben.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{self, BufReader, Read, Write};
 use std::marker::PhantomData;
@@ -26,10 +27,14 @@ const VERSION: u32 = 1;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File<C> {
+    #[serde(deserialize_with = "own_format")]
     format: String,
+    #[serde(deserialize_with = "own_version")]
     version: u32,
     program: String,
+    #[serde(deserialize_with = "own_unicode")]
     unicode: String,
+    #[serde(deserialize_with = "own_scheme")]
     fingerprint_scheme: String,
     corpora: C,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -141,6 +146,49 @@ struct Partition {
 struct Block {
     windows: Count,
     patterns: Patterns,
+}
+
+thread_local! {
+    /// Por qué se detuvo la lectura en curso, si no fue por la forma del JSON:
+    /// serde solo deja pasar un texto.
+    static REFUSAL: Cell<Option<ExchangeError>> = const { Cell::new(None) };
+}
+
+/// Detiene la lectura con ese motivo.
+fn refuse<E: de::Error>(reason: ExchangeError) -> E {
+    REFUSAL.set(Some(reason));
+    E::custom("refused")
+}
+
+/// Un campo de cabecera que solo admite un valor. Se mira al leerlo: un archivo
+/// de otra versión puede traer después campos que aquí no se conocen.
+fn own<'de, D, T>(deserializer: D, field: &'static str, expected: T) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + PartialEq + std::fmt::Display,
+{
+    let found = T::deserialize(deserializer)?;
+    if found != expected {
+        let found = found.to_string();
+        return Err(refuse(ExchangeError::Unsupported { field, found }));
+    }
+    Ok(found)
+}
+
+fn own_format<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    own(deserializer, "format", FORMAT.to_owned())
+}
+
+fn own_version<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    own(deserializer, "version", VERSION)
+}
+
+fn own_unicode<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    own(deserializer, "unicode", unicode())
+}
+
+fn own_scheme<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    own(deserializer, "fingerprint_scheme", SCHEME.to_owned())
 }
 
 /// Un objeto escrito como objeto: serde admitiría también una lista con sus
@@ -484,7 +532,9 @@ type ReadCorpus = Corpus<Vec<Object<Print>>, Vec<Object<Partition>>>;
 type ReadFile = Object<File<Vec<Object<ReadCorpus>>>>;
 
 pub(super) fn read(source: impl Read, _limits: &ReadLimits) -> Result<Document, ExchangeError> {
-    let file: ReadFile = serde_json::from_reader(BufReader::new(source)).map_err(syntax)?;
+    REFUSAL.set(None);
+    let file: ReadFile = serde_json::from_reader(BufReader::new(source))
+        .map_err(|error| REFUSAL.take().unwrap_or_else(|| syntax(error)))?;
     let corpora = file.0.corpora.into_iter().enumerate();
     let corpora = corpora.map(|(at, corpus)| restore(corpus.0, &format!("corpora[{at}]")));
     Ok(Document {
