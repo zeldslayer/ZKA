@@ -184,7 +184,7 @@ pub(crate) fn unify_line_endings(chars: impl Iterator<Item = char>) -> impl Iter
 }
 
 /// Normaliza y divide en grafemas extendidos.
-fn graphemes(text: &str) -> Run {
+pub(crate) fn graphemes(text: &str) -> Run {
     let base: String = base_chars(text.chars()).collect();
     base.graphemes(true).map(str::to_owned).collect()
 }

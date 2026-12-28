@@ -12,6 +12,10 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::statistics::{Family, Pattern};
 
+mod read;
+
+pub use read::{read, Kind, Problem, ReadError, ReadOptions};
+
 /// Decimales que admite un porcentaje.
 const DECIMALS: u32 = 18;
 /// Un 1 % en unidades de 10⁻¹⁸.
