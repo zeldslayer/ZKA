@@ -37,7 +37,7 @@ Se mueve de la consola, sin reescribir: `Lang`, `number.rs`, `Writer`, `Section`
 - Barra: abrir, guardar, guardar como, exportar, deshacer, rehacer, capa, nivel, «solo este nivel», colores, zoom.
 - Teclado en el centro; tecla elegida debajo, con cuatro niveles, dedo y función; métricas al lado (Q126): cobertura, SFB, SKB, SFS a 1, alternancia, redirects, carga por dedo y por mano, y «Ver todas». Opciones en un menú: ámbito, pulgares, Shift y Bloq Mayús.
 - **Repetidos, señal clara:** marco a rayas y etiqueta `2×` en cada tecla, la que cuenta marcada «en uso», y una frase encima del teclado. No depende del color.
-- **Colores:** por dedo y por carga, los que elija el propietario (Q129), todos en un solo archivo y con nombre, para poder ofrecer más después. La letra tiene contraste de 4,5 o más.
+- **Colores:** por dedo y por carga, los elegidos (Q129, valores al final), todos en un solo archivo y con nombre, para poder ofrecer más después. La letra tiene contraste de 4,5 o más.
 - Arrastrar con Escape para cancelar; elegir una tecla y luego otra; todo se puede hacer con el teclado.
 - Textos de la ventana en un solo archivo por idioma (Q123).
 - El motor, limitado como en `prototipo/u12` (`OPCIONES`), y los permisos de su carpeta puestos al arrancar.
@@ -48,3 +48,24 @@ Se mueve de la consola, sin reescribir: `Lang`, `number.rs`, `Writer`, `Section`
 - En GitHub, para los dos paquetes: usuario sin privilegios y sin internet, cero conexiones en un minuto. El completo, además, sin el motor del sistema.
 - **Valores esperados:** los da `zka keyboard analyze` de `main` con el mismo teclado, texto y opciones; tras una serie al azar de cambios, el JSON que guarda la ventana y las mismas órdenes de `zka keyboard` dan el mismo teclado.
 - Rendimiento: con el corpus de 1,9 millones de tríos distintos, arrastrar no espera al cálculo.
+
+## Colores elegidos (Q129)
+
+**Por dedo, «Pastel».** Letra `#16181d` en claro y `#ffffff` en oscuro. Una tecla sin dedo es neutra: `#f1f2f4` y `#2a2d35`.
+
+| Dedo | Claro | Oscuro |
+|---|---|---|
+| Meñiques | `#f8a49d` | `#8a5167` |
+| Anulares | `#f1c781` | `#655333` |
+| Corazones | `#c7f0ac` | `#56753d` |
+| Índice izquierdo | `#79daf7` | `#21527e` |
+| Índice derecho | `#caf1fe` | `#486e92` |
+| Pulgares | `#bdbdc5` | `#3d3c43` |
+
+**Por carga, «Azul».** Nueve pasos de 0 al máximo, interpolados; el paso es la raíz de la parte entre la mayor, para que el espacio no aplaste a los demás. La leyenda lleva sus porcentajes.
+
+- Claro: `#f2f7fd` `#d9ebfe` `#bfdefe` `#a6d0fd` `#8cc3fc` `#6ba8eb` `#4b8dda` `#2c71c9` `#0555b7`
+- Oscuro: `#252c35` `#283a50` `#2b486b` `#2d5688` `#2e64a6` `#437fbe` `#5a9bd5` `#72b7ed` `#95d3ff`
+- Letra: la que más contraste tenga entre `#000000` y `#ffffff`. Con esas dos siempre se llega a 4,5.
+
+Con daltonismo rojo-verde, los dedos vecinos se distinguen con diferencia OKLab de 6 o más, por debajo de los 8 deseables: por eso la leyenda y el dedo de la tecla elegida van siempre escritos.

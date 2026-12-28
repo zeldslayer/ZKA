@@ -44,17 +44,9 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 ## U13
 
-**Autorizada (Q116). Decidido: Q117 a Q123** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas; U13-B, estadística e importar textos.
+**Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`ENCARGO-U13A.md`), en marcha; U13-B, estadística e importar textos.
 
-**Segunda ronda, de U13-A, preguntada y sin respuesta, con lo recomendado:**
-
-- **Q124.** Permiso para llevar a una parte común el código aceptado de la consola que nombra métricas, da formato a las cifras y redacta avisos (`number.rs`, `text.rs`, `source.rs` y las secciones de `cmd/analyze.rs`), sin cambiar nada de lo que escribe `zka`: se compara byte a byte antes y después.
-- **Q125.** Un solo ZIP con la ventana y la consola, y otro ligero sin motor. La ventana se llama `ZKA Ventana.exe`: Windows no distingue `ZKA.exe` de `zka.exe`.
-- **Q126.** A la vista: cobertura, SFB, SKB, SFS a 1, alternancia, redirects, carga por dedo y por mano. El resto, en «Ver todas». Ámbito, pulgares, Shift y Bloq Mayús, en un menú.
-- **Q127.** La tecla elegida se edita en un panel: un campo por nivel, el dedo y la función. Un carácter repetido se permite y se avisa.
-- **Q128.** Al abrir ofrece lo último usado. Las rutas quedan en la carpeta del programa y se pueden olvidar.
-
-**Lo decide el encargo, salvo que el propietario diga otra cosa:** deshacer sin límite mientras esté abierta; el proyecto no se modifica en U13-A; si otro programa cambia el teclado abierto, se avisa antes de pisarlo; PNG a partir del mismo dibujo que el SVG; colores por dedo o por carga; aviso de lo que pierde KLE.
+**Pedido para más adelante:** elegir el esquema de colores desde la ventana.
 
 **A tener en cuenta:** con 1,9 millones de tríos distintos, un análisis tarda 1,5 s (`U11.md`). Las métricas se calculan aparte y no frenan el arrastre.
 
