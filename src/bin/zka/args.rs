@@ -1,6 +1,6 @@
 //! La línea de órdenes separada en posicionales y opciones.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 
 use crate::fail::Failure;
 use crate::text::{self, Lang};
@@ -42,6 +42,64 @@ const OPTIONS: [(&str, bool); 27] = [
     ("--yes", false),
 ];
 
+/// Lo escrito como opción y el valor que lleve pegado, como en `--limit=5`.
+/// `None` si es un posicional.
+fn written(argument: &OsStr) -> Option<(String, Option<OsString>)> {
+    if argument == "-h" {
+        return Some(("--help".to_owned(), None));
+    }
+    let joined = split(argument).filter(|(name, _)| name.starts_with("--"));
+    if let Some((name, value)) = joined {
+        return Some((name, Some(value)));
+    }
+    let dashed = argument.to_str()?;
+    (dashed.len() > 1 && dashed.starts_with('-')).then(|| (dashed.to_owned(), None))
+}
+
+/// Las dos partes de un argumento con `=`; el valor puede no ser Unicode.
+#[cfg(unix)]
+fn split(argument: &OsStr) -> Option<(String, OsString)> {
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = argument.as_bytes();
+    let at = bytes.iter().position(|byte| *byte == b'=')?;
+    let name = String::from_utf8(bytes[..at].to_vec()).ok()?;
+    Some((name, OsStr::from_bytes(&bytes[at + 1..]).to_owned()))
+}
+
+#[cfg(windows)]
+fn split(argument: &OsStr) -> Option<(String, OsString)> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    let units: Vec<u16> = argument.encode_wide().collect();
+    let at = units.iter().position(|unit| *unit == u16::from(b'='))?;
+    let name = String::from_utf16(&units[..at]).ok()?;
+    Some((name, OsString::from_wide(&units[at + 1..])))
+}
+
+/// El nombre de la opción y si lleva valor.
+fn known(name: &str) -> Option<(&'static str, bool)> {
+    OPTIONS.iter().find(|option| option.0 == name).copied()
+}
+
+/// El valor de `--lang`, con las opciones leídas como en [`Args::parse`].
+pub fn language(arguments: &[OsString]) -> Option<OsString> {
+    let mut rest = arguments.iter();
+    while let Some(argument) = rest.next() {
+        if argument == "--" {
+            break;
+        }
+        let Some((name, joined)) = written(argument) else {
+            continue;
+        };
+        if let Some((name, true)) = known(&name) {
+            let value = joined.or_else(|| rest.next().cloned());
+            if name == "--lang" {
+                return value;
+            }
+        }
+    }
+    None
+}
+
 #[derive(Debug, Default)]
 pub struct Args {
     positionals: Vec<OsString>,
@@ -60,26 +118,25 @@ impl Args {
                 args.positionals.extend(rest.by_ref());
                 continue;
             }
-            if argument == "-h" {
-                args.options.push(("--help", OsString::new()));
-                continue;
-            }
-            let dashed = |a: &&str| a.len() > 1 && a.starts_with('-');
-            let Some(name) = argument.to_str().filter(dashed) else {
+            let Some((name, joined)) = written(&argument) else {
                 args.positionals.push(argument);
                 continue;
             };
-            let Some(&(name, valued)) = OPTIONS.iter().find(|option| option.0 == name) else {
+            let Some((name, valued)) = known(&name) else {
                 let what = lang.pick("opción desconocida", "unknown option");
                 return Err(Failure::usage(format!("{what}: {name}")));
             };
-            let value = if valued {
-                rest.next().ok_or_else(|| {
+            let value = match (valued, joined) {
+                (true, Some(value)) => value,
+                (true, None) => rest.next().ok_or_else(|| {
                     let what = lang.pick("falta el valor de", "missing value for");
                     Failure::usage(format!("{what} {name}"))
-                })?
-            } else {
-                OsString::new()
+                })?,
+                (false, None) => OsString::new(),
+                (false, Some(_)) => {
+                    let what = lang.pick("opción que no lleva valor", "option takes no value");
+                    return Err(Failure::usage(format!("{what}: {name}")));
+                }
             };
             if args.flag(name) && !REPEATABLE.contains(&name) {
                 let what = lang.pick("opción repetida", "repeated option");

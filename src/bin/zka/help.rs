@@ -14,6 +14,7 @@ Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
 OBJETIVO: NOMBRE, NOMBRE@3, corpus:NOMBRE o compose:NOMBRE.
 
 Generales:   --project ARCHIVO  --lang es|en  --help  -h  --version  -- (fin de opciones)
+             Un valor se escribe detrás (--limit 5) o pegado (--limit=5).
 Nombres:     --new-version (import, text, mix, sum)    --yes (delete)
 Archivos:    --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
              --replace-invalid  (import, add)
@@ -40,6 +41,7 @@ Usage: zka [--project FILE] [--lang es|en] GROUP COMMAND ...
 TARGET: NAME, NAME@3, corpus:NAME or compose:NAME.
 
 General:     --project FILE  --lang es|en  --help  -h  --version  -- (end of options)
+             A value follows its option (--limit 5) or is joined to it (--limit=5).
 Names:       --new-version (import, text, mix, sum)    --yes (delete)
 Files:       --lines  --encoding auto|utf-8|utf-16le|utf-16be|windows-1252
              --replace-invalid  (import, add)

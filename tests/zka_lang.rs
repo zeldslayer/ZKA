@@ -67,3 +67,56 @@ fn a_single_dash_word_is_an_unknown_option() {
     dir.ok(&["corpus", "text", "c", "-"]);
     dir.ok(&["corpus", "text", "d", "--", "-x"]);
 }
+
+#[test]
+fn an_option_value_can_be_written_after_an_equals_sign() {
+    let dir = Dir::new("igual");
+    dir.ok(&["--project=otro.zka", "corpus", "text", "c", "a-a--x"]);
+    assert!(dir.path("otro.zka").is_file());
+    let show = |options: &[&str]| {
+        let base = ["--project=otro.zka", "stats", "show", "c", "--plain"];
+        dir.ok(&[&base[..], options].concat())
+    };
+    for (joined, split) in [
+        ("--limit=1", ["--limit", "1"]),
+        ("--pattern=-", ["--pattern", "-"]),
+        ("--contains=-", ["--contains", "-"]),
+        ("--family=n2", ["--family", "n2"]),
+    ] {
+        assert_eq!(show(&[joined]), show(&split), "{joined}");
+    }
+    assert!(show(&["--pattern=-"]).contains("\t-\t3\t"));
+    // El valor es todo lo que sigue al primer `=`.
+    dir.ok(&["corpus", "text", "d", "a=b", "--remove==", "--families=n1"]);
+    let table = dir.ok(&["stats", "show", "d", "--plain"]);
+    assert_eq!(table.lines().count(), 3, "{table}");
+    for arguments in [
+        &["corpus", "text", "e", "x", "--no-fingerprints=1"][..],
+        &["corpus", "list", "--help=x"],
+        &["corpus", "list", "--lang="],
+        &["corpus", "list", "--limit="],
+        &["corpus", "list", "--nada=1"],
+        &["--lang=es", "--lang", "en", "corpus", "list"],
+    ] {
+        dir.fails(2, arguments);
+    }
+}
+
+#[test]
+fn the_language_is_found_where_the_options_are() {
+    let dir = Dir::new("idioma entre valores");
+    dir.ok(&["corpus", "text", "c", "x"]);
+    for arguments in [
+        &["stats", "show", "c", "--lang=en"][..],
+        // `--` es aquí el valor de `--pattern`, no el fin de las opciones.
+        &["stats", "show", "c", "--pattern", "--", "--lang", "en"],
+        &["--lang=en", "nothing"],
+    ] {
+        let output = dir.run(arguments);
+        let all = String::from_utf8_lossy(&output.stdout).into_owned() + &stderr(&output);
+        assert_english(&all);
+    }
+    // Y `--lang` como valor de otra opción no elige idioma.
+    let message = dir.fails(2, &["stats", "show", "c", "--sort", "--lang"]);
+    assert!(message.contains("valor no válido"), "{message}");
+}

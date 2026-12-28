@@ -99,3 +99,15 @@ fn a_confirmation_that_cannot_be_written_does_not_undo_success() {
         assert_eq!(code, Some(1), "{arguments:?}: {notes}");
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_path_that_is_not_unicode_can_follow_an_equals_sign() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let dir = Dir::new("bytes pegados");
+    let option = OsStr::from_bytes(b"--project=p\xff.zka");
+    let output = dir.command().arg(option).args(["project", "init"]).output();
+    assert_eq!(output.unwrap().status.code(), Some(0));
+    assert!(dir.0.join(OsStr::from_bytes(b"p\xff.zka")).is_file());
+}
