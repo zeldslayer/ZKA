@@ -45,11 +45,24 @@ pub enum ShiftHand {
     Right,
 }
 
+/// Qué se hace con los pulgares en el ritmo de las manos (METRICS §3.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Thumbs {
+    /// Cuentan como cualquier dedo.
+    #[default]
+    Include,
+    /// Las ventanas con pulgar no cuentan en alternación, misma mano, ritmo,
+    /// rolls ni redirects.
+    Exclude,
+}
+
 /// Cómo se analiza.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Options {
     /// Qué grafemas cuentan.
     pub scope: Scope,
+    /// Si los pulgares cuentan en el ritmo de las manos.
+    pub thumbs: Thumbs,
     /// Qué Shift se prefiere. Si ninguno de esa mano sirve, se usa otro y se
     /// cuenta.
     pub shift: ShiftHand,
@@ -156,6 +169,18 @@ impl Analysis {
         Some(Fraction::new(part, self.activations))
     }
 
+    /// La parte de las pulsaciones sin pulgares que hace una mano.
+    pub fn non_thumb_hand(&self, hand: Hand) -> Option<Fraction> {
+        let whole = self.load(|own| !own.is_thumb())?.part;
+        let part = self.load(|own| !own.is_thumb() && hand_of(own) == hand)?;
+        Some(Fraction::new(part.part, whole))
+    }
+
+    /// La parte de las pulsaciones que hacen los dos pulgares.
+    pub fn thumbs(&self) -> Option<Fraction> {
+        self.load(Finger::is_thumb)
+    }
+
     /// Las pulsaciones de una tecla.
     pub fn key(&self, id: &str) -> Option<Amount> {
         let at = self.ids.iter().position(|own| own == id)?;
@@ -185,7 +210,7 @@ pub fn analyze(
     let zero = Amount::Count(0);
     let (mut graphemes, mut activations) = (zero, zero);
     let mut fallbacks = zero;
-    let mut windows = Windows::new(zero);
+    let mut windows = Windows::new(zero, options.thumbs == Thumbs::Exclude);
     let fingers: Vec<Option<Finger>> = router.fingers();
 
     let mut routes = BTreeMap::new();

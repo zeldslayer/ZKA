@@ -111,6 +111,10 @@ const COUNTED: usize = 23;
 
 #[derive(Debug, Clone)]
 pub(super) struct Windows {
+    /// Las ventanas con pulgar no cuentan en el ritmo de las manos.
+    without_thumbs: bool,
+    /// Las ventanas de dos y de tres sin ningún pulgar.
+    hands: [Amount; 2],
     two: Amount,
     three: Amount,
     /// Por métrica.
@@ -118,8 +122,10 @@ pub(super) struct Windows {
 }
 
 impl Windows {
-    pub fn new(zero: Amount) -> Self {
+    pub fn new(zero: Amount, without_thumbs: bool) -> Self {
         Self {
+            without_thumbs,
+            hands: [zero; 2],
             two: zero,
             three: zero,
             events: [zero; COUNTED],
@@ -140,6 +146,10 @@ impl Windows {
         } else if one == other {
             self.found(Metric::Sfb, times);
         }
+        if self.without_thumbs && (one.is_thumb() || other.is_thumb()) {
+            return;
+        }
+        self.hands[0].add(times);
         if left(one) != left(other) {
             self.found(Metric::Alternation, times);
             return;
@@ -173,8 +183,12 @@ impl Windows {
             };
             self.found(sfs, times);
         }
-        let hands = [one, middle, other].map(left);
         let fingers = [one, middle, other];
+        if self.without_thumbs && fingers.iter().any(|finger| finger.is_thumb()) {
+            return;
+        }
+        self.hands[1].add(times);
+        let hands = fingers.map(left);
         match (hands[0] == hands[1], hands[1] == hands[2]) {
             (false, false) => self.found(Metric::FullAlternation, times),
             (true, false) => {
@@ -221,10 +235,10 @@ impl Windows {
     }
 
     pub fn fraction(&self, metric: Metric) -> Option<Fraction> {
-        let whole = if metric.of_three() {
-            self.three
-        } else {
-            self.two
+        let whole = match metric {
+            Metric::Sfb | Metric::Skb => self.two,
+            Metric::SfsSame(_) | Metric::SfsOther(_) => self.three,
+            _ => self.hands[usize::from(metric.of_three())],
         };
         // Los skipgrams a más distancia no se miran en estas ventanas.
         if let Metric::SfsSame(d) | Metric::SfsOther(d) = metric {
