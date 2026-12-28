@@ -19,12 +19,19 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; hoy solo la
 
 **Por decidir, con el propietario, antes de escribir el encargo:**
 
-1. **Q85, «otros formatos»:** si son archivos de otros programas, otras formas de teclado, o ambos; y cuáles.
-2. Si los teclados se guardan en el proyecto `.zka` (formato de almacén 4, con migración) o en archivos aparte.
-3. El formato propio de ZKA para un teclado con su digitación: KLE no guarda dedos ni reposo.
-4. Nombres de las órdenes nuevas de `zka`.
+1. **Q86, qué formas se añaden.** Q85 aclaró que «otros formatos» son otras formas de teclado, no archivos de otros programas.
+2. **Q87.** Si los teclados se guardan en el proyecto `.zka` (formato de almacén 4, con migración) o en archivos aparte.
+3. **Q88.** El formato propio de ZKA para un teclado con su digitación: KLE no guarda dedos ni reposo.
+4. **Q89.** Nombres de las órdenes nuevas de `zka`.
 
-**Por averiguar:** licencia y especificación de cada formato, y medidas de Corne y Sofle desde sus archivos originales, no de memoria.
+**Averiguado el 2026-12-28:**
+
+- Las geometrías de QMK (GPL) consultadas no guardan el giro de las teclas: Corne, Sofle, Lily58, 34 teclas, Voyager y Alice salen sin él. No sirven como única fuente.
+- ZMK (MIT, commit 603bc3c, `app/dts/layouts`) sí lo guarda. Trae Corne de 5 y 6 columnas, Sofle, Lily58, Ferris, ANSI, ISO y cuadrículas de 4x10, 4x12 y 5x12. No se ha encontrado ahí JIS ni Alice.
+- Sofle figura con 60 posiciones: 58 teclas y 2 mandos giratorios. Los mandos no son teclas.
+- `kle-serial` es MIT.
+
+**Por averiguar:** contrastar las medidas de ZMK con los archivos de diseño de Corne y Sofle, y una fuente para JIS.
 
 ## Decisiones que esperan a su unidad
 
