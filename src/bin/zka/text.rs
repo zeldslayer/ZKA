@@ -2,6 +2,11 @@
 
 use std::ffi::OsString;
 
+use zka_core::composite::Reference;
+use zka_core::import::ImportError;
+use zka_core::representativeness::Warning;
+use zka_core::store::StoreError;
+
 use crate::fail::Failure;
 
 /// Idioma de la ayuda, los encabezados, los avisos y los errores.
@@ -34,5 +39,137 @@ impl Lang {
             Self::Es => es,
             Self::En => en,
         }
+    }
+}
+
+/// `nombre@versión`, como se escribe en las órdenes.
+pub fn reference(reference: &Reference) -> String {
+    format!("{}@{}", reference.corpus, reference.version)
+}
+
+pub fn store_error(error: &StoreError, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match error {
+        StoreError::AlreadyExists => fixed("el archivo ya existe", "the file already exists"),
+        StoreError::NotFound => fixed("el proyecto no existe", "the project does not exist"),
+        StoreError::NotAStore => fixed(
+            "el archivo no es un proyecto de ZKA",
+            "the file is not a ZKA project",
+        ),
+        StoreError::Incompatible { what, found } => {
+            let what = match *what {
+                "esquema" => lang.pick("esquema", "schema"),
+                "huella" => lang.pick("huella", "fingerprint"),
+                "códec" => lang.pick("códec", "codec"),
+                other => other,
+            };
+            let text = lang.pick(
+                "este programa no admite esa versión de",
+                "this program does not support that version of",
+            );
+            format!("{text} {what}: {found:?}")
+        }
+        StoreError::UnknownProfile => fixed(
+            "no existe ese nombre o esa versión",
+            "no such name or version",
+        ),
+        StoreError::ComponentMismatch(component) => {
+            let text = lang.pick(
+                "el corpus guardado ya no es el que se compuso",
+                "the stored corpus is no longer the one that was composed",
+            );
+            format!("{text}: {}", reference(component))
+        }
+        StoreError::InUse => fixed(
+            "algún compuesto usa esa versión",
+            "a composite uses that version",
+        ),
+        StoreError::NameTaken => fixed("ese nombre ya está en uso", "that name is already in use"),
+        StoreError::InvalidName => fixed(
+            "nombre no válido: de 1 a 200 caracteres, sin controles ni espacios en los extremos",
+            "invalid name: 1 to 200 characters, without controls or surrounding spaces",
+        ),
+        StoreError::Corrupt { reason } => {
+            let text = lang.pick("el proyecto está dañado", "the project is damaged");
+            format!("{text}: {reason}")
+        }
+        StoreError::Busy => fixed("el proyecto está ocupado", "the project is busy"),
+        StoreError::Storage(error) => {
+            let text = lang.pick("no se pudo leer o escribir", "could not read or write");
+            format!("{text}: {error}")
+        }
+        _ => fixed("falló el proyecto", "the project failed"),
+    }
+}
+
+pub fn import_error(error: &ImportError, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match error {
+        ImportError::Read(error) => {
+            let text = lang.pick("no se pudo leer", "could not read");
+            format!("{text}: {error}")
+        }
+        ImportError::SourceChanged => fixed(
+            "el archivo cambió mientras se leía",
+            "the file changed while it was being read",
+        ),
+        ImportError::Invalid { encoding, offset } => {
+            let text = lang.pick("secuencia no válida en", "invalid sequence in");
+            format!("{text} {encoding} (byte {offset})")
+        }
+        ImportError::Truncated { encoding, offset } => {
+            let text = lang.pick(
+                "carácter incompleto al final en",
+                "incomplete character at the end in",
+            );
+            format!("{text} {encoding} (byte {offset})")
+        }
+        ImportError::NoSegments => fixed("falta el texto", "there is no text"),
+        ImportError::UnsupportedUtf32 => fixed("UTF-32 no se admite", "UTF-32 is not supported"),
+        ImportError::AmbiguousMark => fixed(
+            "la marca inicial puede ser UTF-32 o UTF-16 LE; indica --encoding",
+            "the initial mark may be UTF-32 or UTF-16 LE; use --encoding",
+        ),
+        ImportError::ContradictoryMark { chosen, marked } => lang.pick(
+            format!("se eligió {chosen}, pero la marca inicial indica {marked}"),
+            format!("{chosen} was chosen, but the initial mark says {marked}"),
+        ),
+        ImportError::TooLarge { max_text_bytes } => lang.pick(
+            format!("el texto supera el límite de {max_text_bytes} bytes"),
+            format!("the text exceeds the limit of {max_text_bytes} bytes"),
+        ),
+        ImportError::TooManyEntries { max_entries } => lang.pick(
+            format!("hay más de {max_entries} patrones distintos (--max-patterns)"),
+            format!("there are more than {max_entries} distinct patterns (--max-patterns)"),
+        ),
+        ImportError::CountOverflow => fixed(
+            "un conteo supera el máximo de 64 bits",
+            "a count exceeds the 64-bit maximum",
+        ),
+        ImportError::NoFingerprints => fixed(
+            "el corpus no conserva las huellas de sus documentos y no admite más",
+            "the corpus keeps no document fingerprints and accepts no more documents",
+        ),
+        ImportError::GraphemeTooLong { max_grapheme_bytes } => lang.pick(
+            format!("un grafema supera el límite de {max_grapheme_bytes} bytes"),
+            format!("a grapheme exceeds the limit of {max_grapheme_bytes} bytes"),
+        ),
+    }
+}
+
+pub fn warning(warning: &Warning, lang: Lang) -> String {
+    match *warning {
+        Warning::SmallSample { graphemes } => lang.pick(
+            format!("muestra pequeña: {graphemes} grafemas"),
+            format!("small sample: {graphemes} graphemes"),
+        ),
+        Warning::HighConcentration { largest, graphemes } => lang.pick(
+            format!("una partición reúne {largest} de {graphemes} grafemas"),
+            format!("one partition holds {largest} of {graphemes} graphemes"),
+        ),
+        Warning::RepeatedDocuments { documents, unique } => lang.pick(
+            format!("documentos repetidos: {documents}, distintos {unique}"),
+            format!("repeated documents: {documents}, distinct {unique}"),
+        ),
     }
 }

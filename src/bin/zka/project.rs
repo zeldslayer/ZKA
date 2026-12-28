@@ -1,0 +1,74 @@
+//! El archivo del proyecto: cuál es, abrirlo y publicar en él.
+
+use std::path::PathBuf;
+
+use zka_core::store::{Entry, Store, StoreError};
+
+use crate::args::Args;
+use crate::fail::Failure;
+use crate::note;
+use crate::text::Lang;
+
+const DEFAULT_NAME: &str = "zka-project.zka";
+
+pub struct Project {
+    pub path: PathBuf,
+}
+
+impl Project {
+    /// `--project`, `ZKA_PROJECT` o el archivo junto al ejecutable.
+    pub fn locate(args: &Args) -> Result<Self, Failure> {
+        let chosen = args
+            .value("--project")
+            .cloned()
+            .or_else(|| std::env::var_os("ZKA_PROJECT").filter(|path| !path.is_empty()));
+        let path = match chosen {
+            Some(path) => path.into(),
+            None => std::env::current_exe()?.with_file_name(DEFAULT_NAME),
+        };
+        Ok(Self { path })
+    }
+
+    pub fn open(&self) -> Result<Store, Failure> {
+        Ok(Store::open(&self.path)?)
+    }
+
+    /// Las versiones de corpus; ninguna si el proyecto aún no existe.
+    pub fn corpora(&self) -> Result<Vec<Entry>, Failure> {
+        match Store::open(&self.path) {
+            Ok(store) => Ok(store.list()?),
+            Err(StoreError::NotFound) => Ok(Vec::new()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Hace `publication`, creando antes el proyecto si no existe. Si falla, el
+    /// proyecto que se creó se retira: un fallo no publica nada.
+    pub fn publish<T>(
+        &self,
+        lang: Lang,
+        publication: impl FnOnce(&mut Store) -> Result<T, StoreError>,
+    ) -> Result<T, Failure> {
+        let (mut store, created) = match Store::open(&self.path) {
+            Ok(store) => (store, false),
+            Err(StoreError::NotFound) => (Store::create(&self.path)?, true),
+            Err(error) => return Err(error.into()),
+        };
+        match publication(&mut store) {
+            Ok(published) => {
+                if created {
+                    let what = lang.pick("proyecto creado", "project created");
+                    note(&format!("{what}: {}", self.path.display()));
+                }
+                Ok(published)
+            }
+            Err(error) => {
+                drop(store);
+                if created {
+                    let _ = std::fs::remove_file(&self.path);
+                }
+                Err(error.into())
+            }
+        }
+    }
+}

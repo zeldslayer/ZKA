@@ -6,10 +6,12 @@ use crate::fail::Failure;
 use crate::text::Lang;
 
 /// Las que valen para cualquier orden.
-const GLOBAL: [&str; 3] = ["--help", "--lang", "--version"];
+const GLOBAL: [&str; 4] = ["--help", "--lang", "--project", "--version"];
 
 /// Opciones conocidas y si llevan valor.
-const OPTIONS: [(&str, bool); 7] = [
+const OPTIONS: [(&str, bool); 9] = [
+    ("--new-version", false),
+    ("--project", true),
     ("--decimal-separator", true),
     ("--decimals", true),
     ("--family", true),

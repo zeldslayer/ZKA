@@ -1,15 +1,17 @@
 //! `stats`: patrones de un objetivo.
 
 use std::io::Write;
-use std::path::Path;
 
 use zka_core::statistics::Family;
-use zka_core::store::Store;
+
+use zka_core::store::StoreError;
 
 use crate::args::Args;
 use crate::fail::Failure;
 use crate::number::{Format, Value};
+use crate::project::Project;
 use crate::table;
+use crate::target::Target;
 use crate::text::Lang;
 
 fn format(args: &Args, lang: Lang) -> Result<Format, Failure> {
@@ -37,7 +39,7 @@ fn format(args: &Args, lang: Lang) -> Result<Format, Failure> {
     })
 }
 
-pub fn show(project: &Path, target: &str, args: &Args, lang: Lang) -> Result<(), Failure> {
+pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<(), Failure> {
     let mut format = format(args, lang)?;
     let name = args
         .value("--family")
@@ -48,7 +50,13 @@ pub fn show(project: &Path, target: &str, args: &Args, lang: Lang) -> Result<(),
         "s1" => Family::Skipgrams(std::num::NonZeroUsize::MIN),
         _ => Family::Unigrams,
     };
-    let profile = Store::open(project)?.load(target, 1)?;
+    let store = project.open()?;
+    let wanted = Target::parse(target.strip_prefix("corpus:").unwrap_or(target));
+    let entries = store.list()?;
+    let found = wanted.pick(&entries, |e| (&e.corpus, e.version));
+    let entry = found.ok_or(StoreError::UnknownProfile)?;
+    let profile = store.load(&entry.corpus, entry.version)?;
+    let target = format!("{}@{}", entry.corpus, entry.version);
     let counts = profile.counts();
     let counted = counts.family(family).expect("se contó");
     let mut patterns: Vec<_> = counted.patterns().iter().collect();
@@ -97,8 +105,8 @@ pub fn show(project: &Path, target: &str, args: &Args, lang: Lang) -> Result<(),
     } else {
         let distinct = patterns.len();
         let title = lang.pick(
-            format!("{target}@1 · {name} · ventanas {windows} · patrones distintos {distinct}"),
-            format!("{target}@1 · {name} · windows {windows} · distinct patterns {distinct}"),
+            format!("{target} · {name} · ventanas {windows} · patrones distintos {distinct}"),
+            format!("{target} · {name} · windows {windows} · distinct patterns {distinct}"),
         );
         writeln!(out, "{title}")?;
         table::aligned(&mut out, &rows)?;

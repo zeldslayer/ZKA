@@ -1,42 +1,104 @@
-//! Por qué no se hizo una orden y con qué código termina.
+//! Por qué no se hizo una orden: su código de salida y su texto en cada idioma.
 
-use zka_core::import::AnalysisError;
+use zka_core::import::{AnalysisError, ImportError};
+use zka_core::statistics::CountOverflow;
 use zka_core::store::StoreError;
 
-/// Orden mal escrita.
+use crate::text::{self, Lang};
+
+pub const SYSTEM: u8 = 1;
 pub const USAGE: u8 = 2;
+pub const MISSING: u8 = 3;
+pub const INVALID: u8 = 4;
+pub const DAMAGED: u8 = 5;
+pub const CONFLICT: u8 = 6;
 
 #[derive(Debug)]
-pub struct Failure {
-    pub code: u8,
-    pub message: String,
+pub enum Failure {
+    /// Un motivo propio del programa, ya en el idioma elegido.
+    Message(u8, String),
+    Store(StoreError),
+    Import(AnalysisError),
+    Io(std::io::Error),
 }
 
 impl Failure {
     pub fn new(code: u8, message: impl Into<String>) -> Self {
-        let message = message.into();
-        Self { code, message }
+        Self::Message(code, message.into())
     }
 
     pub fn usage(message: impl Into<String>) -> Self {
         Self::new(USAGE, message)
     }
+
+    pub fn code(&self) -> u8 {
+        match self {
+            Self::Message(code, _) => *code,
+            Self::Store(error) => store_code(error),
+            Self::Import(error) => import_code(&error.cause),
+            Self::Io(_) => SYSTEM,
+        }
+    }
+
+    pub fn message(&self, lang: Lang) -> String {
+        match self {
+            Self::Message(_, message) => message.clone(),
+            Self::Store(error) => text::store_error(error, lang),
+            Self::Import(error) => text::import_error(&error.cause, lang),
+            Self::Io(error) => {
+                let what = lang.pick("no se pudo leer o escribir", "could not read or write");
+                format!("{what}: {error}")
+            }
+        }
+    }
+}
+
+fn store_code(error: &StoreError) -> u8 {
+    match error {
+        StoreError::NotFound | StoreError::UnknownProfile => MISSING,
+        StoreError::NotAStore | StoreError::Incompatible { .. } | StoreError::Corrupt { .. } => {
+            DAMAGED
+        }
+        StoreError::AlreadyExists
+        | StoreError::InUse
+        | StoreError::NameTaken
+        | StoreError::ComponentMismatch(_)
+        | StoreError::Busy => CONFLICT,
+        StoreError::InvalidName => USAGE,
+        _ => SYSTEM,
+    }
+}
+
+fn import_code(error: &ImportError) -> u8 {
+    match error {
+        ImportError::Read(_) | ImportError::SourceChanged => SYSTEM,
+        _ => INVALID,
+    }
 }
 
 impl From<StoreError> for Failure {
     fn from(error: StoreError) -> Self {
-        Self::new(1, error.to_string())
+        Self::Store(error)
     }
 }
 
 impl From<AnalysisError> for Failure {
     fn from(error: AnalysisError) -> Self {
-        Self::new(4, error.to_string())
+        Self::Import(error)
+    }
+}
+
+impl From<CountOverflow> for Failure {
+    fn from(_: CountOverflow) -> Self {
+        Self::Import(AnalysisError {
+            document: 0,
+            cause: ImportError::CountOverflow,
+        })
     }
 }
 
 impl From<std::io::Error> for Failure {
     fn from(error: std::io::Error) -> Self {
-        Self::new(1, error.to_string())
+        Self::Io(error)
     }
 }

@@ -1,11 +1,11 @@
 //! Las órdenes.
 
 use std::io::Write;
-use std::path::PathBuf;
 
 use crate::args::Args;
 use crate::fail::Failure;
 use crate::help;
+use crate::project::Project;
 use crate::text::Lang;
 
 mod corpus;
@@ -37,11 +37,11 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             })
         })
         .collect::<Result<_, _>>()?;
-    let project = PathBuf::from(std::env::var_os("ZKA_PROJECT").unwrap_or_default());
+    let project = Project::locate(&args)?;
     match words.as_slice() {
         ["corpus", "text", name, text] => {
-            args.allow(&[], lang)?;
-            corpus::text(&project, name, text)
+            args.allow(&["--new-version"], lang)?;
+            corpus::text(&project, name, text, &args, lang)
         }
         ["stats", "show", target] => {
             args.allow(STATS, lang)?;

@@ -9,25 +9,33 @@ mod cmd;
 mod fail;
 mod help;
 mod number;
+mod project;
 mod table;
+mod target;
 mod text;
 
 use args::Args;
-use fail::Failure;
 use text::Lang;
 
 fn main() -> ExitCode {
-    match run() {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let (lang, result) = match Lang::detect(&arguments) {
+        Ok(lang) => (
+            lang,
+            Args::parse(arguments, lang).and_then(|args| cmd::run(args, lang)),
+        ),
+        Err(failure) => (Lang::Es, Err(failure)),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
-            let _ = writeln!(std::io::stderr(), "zka: {}", failure.message);
-            ExitCode::from(failure.code)
+            note(&format!("zka: {}", failure.message(lang)));
+            ExitCode::from(failure.code())
         }
     }
 }
 
-fn run() -> Result<(), Failure> {
-    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    let lang = Lang::detect(&arguments)?;
-    cmd::run(Args::parse(arguments, lang)?, lang)
+/// Todo lo que no son datos. Si el canal de errores está cerrado, se pierde.
+pub fn note(text: &str) {
+    let _ = writeln!(std::io::stderr(), "{text}");
 }
