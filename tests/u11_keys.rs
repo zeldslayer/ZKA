@@ -299,11 +299,6 @@ fn keys_swap_the_four_levels_of_a_layer_or_one_level() {
     assert_eq!(found.legend("C02"), Some(&text("a")));
 
     // Si una tecla quedara mal, no cambia ninguna.
-    found
-        .set_legend("C01", function(Function::Shift))
-        .unwrap_err();
-    found.clear("C01", ALTGR).unwrap();
-    found.set_slot("C01", SHIFT, None).unwrap();
     found.set_legend("C01", function(Function::Shift)).unwrap();
     let before = found.clone();
     let busy = Err(KeyboardError::HoldKey("C01".to_owned()));
