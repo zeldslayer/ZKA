@@ -628,7 +628,7 @@ fn bytes(path: &Path) -> Result<Vec<u8>, Failure> {
 }
 
 /// El teclado de un archivo propio.
-fn load(path: &Path) -> Result<Keyboard, Failure> {
+pub(super) fn load(path: &Path) -> Result<Keyboard, Failure> {
     load_versioned(path).map(|read| read.0)
 }
 
@@ -686,7 +686,7 @@ fn presets(lang: Lang) -> Result<(), Failure> {
 }
 
 /// El valor de una opción que es uno de unos nombres.
-fn choice<T>(
+pub(super) fn choice<T>(
     args: &Args,
     name: &str,
     read: impl Fn(&str) -> Option<T>,

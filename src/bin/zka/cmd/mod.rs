@@ -12,6 +12,7 @@ use crate::query;
 use crate::settings;
 use crate::text::Lang;
 
+mod analyze;
 mod archive;
 mod compare;
 mod compose;
@@ -51,6 +52,9 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
     }
     // Los teclados son archivos sueltos: no necesitan proyecto.
     if args.positionals()[0] == "keyboard" {
+        if args.positionals().get(1).is_some_and(|word| word == "analyze") {
+            return analyze::run(&args, lang);
+        }
         return keyboard::run(&args, lang);
     }
     let project = Project::locate(&args, lang)?;

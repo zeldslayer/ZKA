@@ -1,0 +1,513 @@
+//! `keyboard analyze`: presenta el análisis de `zka_core::evaluation`. No
+//! calcula métricas: pide, da formato y escribe.
+
+use std::io::{self, Write};
+use std::path::Path;
+
+use zka_core::evaluation::{
+    analyze, Amount, Analysis, Fraction, Frequencies, Metric, Options, Scope,
+};
+use zka_core::keyboard::{Finger, Hand, Keyboard};
+use zka_core::statistics::Family;
+
+use crate::args::Args;
+use crate::cmd::keyboard;
+use crate::cmd::unicode;
+use crate::fail::{Failure, INVALID};
+use crate::number::{Format, Value};
+use crate::project::Project;
+use crate::source::{Data, Source};
+use crate::table;
+use crate::text::Lang;
+
+/// Los que se dan de lo que no se puede escribir.
+const MOST_MISSING: usize = 10;
+
+/// Una parte de lo que se dice: un título, unas frases y una tabla.
+struct Section {
+    title: String,
+    notes: Vec<String>,
+    /// La primera fila es la cabecera.
+    rows: Vec<Vec<String>>,
+}
+
+impl Section {
+    fn new(title: &str) -> Self {
+        Self {
+            title: title.to_owned(),
+            notes: Vec::new(),
+            rows: Vec::new(),
+        }
+    }
+
+    fn row<const N: usize>(&mut self, cells: [&str; N]) {
+        self.rows.push(cells.map(str::to_owned).to_vec());
+    }
+}
+
+/// Cómo se escriben las cifras.
+#[derive(Clone, Copy)]
+struct Writer {
+    lang: Lang,
+    format: Format,
+}
+
+impl Writer {
+    fn pick<T>(self, es: T, en: T) -> T {
+        self.lang.pick(es, en)
+    }
+
+    fn unavailable(self) -> String {
+        self.pick("no disponible", "not available").to_owned()
+    }
+
+    fn undefined(self) -> String {
+        self.pick("indefinido", "undefined").to_owned()
+    }
+
+    /// El cociente por `times`, con las cifras pedidas; `%` o no.
+    fn quotient(self, found: Option<Fraction>, times: u128, hundred: u128) -> Option<String> {
+        let found = match found {
+            None => return Some(self.unavailable()),
+            Some(found) => found,
+        };
+        let value = match (found.part, found.whole) {
+            _ if found.whole.is_zero() => return Some(self.undefined()),
+            (Amount::Count(part), Amount::Count(whole)) => {
+                Value::Exact(part * times, whole * hundred)
+            }
+            (part, whole) => {
+                Value::Float(part.value() * times as f64 / (whole.value() * hundred as f64))
+            }
+        };
+        Some(self.format.percent(value))
+    }
+
+    fn percent(self, found: Option<Fraction>) -> String {
+        let defined = found.is_some_and(|found| !found.whole.is_zero());
+        let mut text = self.quotient(found, 1, 1).unwrap_or_default();
+        if defined {
+            text.push_str(self.pick(" %", "%"));
+        }
+        text
+    }
+
+    /// Por cada mil del total.
+    fn per_mille(self, found: Option<Fraction>) -> String {
+        // `percent` multiplica por 100.
+        self.quotient(found, 10, 1).unwrap_or_default()
+    }
+
+    /// La parte entre el total, sin multiplicar.
+    fn plain_quotient(self, found: Option<Fraction>) -> String {
+        self.quotient(found, 1, 100).unwrap_or_default()
+    }
+
+    /// Un conteo; una mezcla no los tiene.
+    fn amount(self, amount: Option<Amount>) -> String {
+        match amount {
+            None => self.unavailable(),
+            Some(Amount::Count(count)) => count.to_string(),
+            Some(Amount::Rate(_)) => "—".to_owned(),
+        }
+    }
+
+    /// `12 de 14` y su porcentaje.
+    fn covered(self, produced: Option<Amount>, required: Option<Amount>) -> [String; 2] {
+        let both = produced.zip(required);
+        let of = self.pick("de", "of");
+        let counted = match both {
+            None => self.unavailable(),
+            Some((Amount::Count(produced), Amount::Count(required))) => {
+                format!("{produced} {of} {required}")
+            }
+            Some(_) => "—".to_owned(),
+        };
+        let part = both.map(|(part, whole)| Fraction { part, whole });
+        [counted, self.percent(part)]
+    }
+}
+
+pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
+    let words = args.positionals();
+    let [_, _, file, target] = words else {
+        return Err(crate::cmd::unknown(lang));
+    };
+    args.allow(&["--decimals", "--scope"], lang)?;
+    let project = Project::locate(args, lang)?;
+    let writer = Writer {
+        lang,
+        format: Format {
+            decimals: decimals(args, lang)?,
+            separator: lang.pick(',', '.'),
+        },
+    };
+    let file = Path::new(file);
+    let board = keyboard::load(file)?;
+    let source = Source::load(&project, unicode(target, lang)?)?;
+    let options = options(args, lang)?;
+    let frequencies = frequencies(&source, lang)?;
+    let found = analyzed(&board, &frequencies, &options, lang)?;
+    let sections = vec![
+        subject(writer, &board, file, &source, &options, &found),
+        coverage(writer, &source, &found),
+        missing(writer, &found),
+        loads(writer, &found),
+        metrics(writer, &found),
+    ];
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    print(&mut out, &sections)?;
+    Ok(())
+}
+
+fn decimals(args: &Args, lang: Lang) -> Result<usize, Failure> {
+    let Some(written) = args.text("--decimals", lang)? else {
+        return Ok(2);
+    };
+    let found = written.parse().ok().filter(|decimals| *decimals <= 8);
+    found.ok_or_else(|| crate::text::invalid("--decimals", lang))
+}
+
+fn options(args: &Args, lang: Lang) -> Result<Options, Failure> {
+    let mut options = Options::default();
+    let scope = |name: &str| match name {
+        "text" => Some(Scope::Text),
+        "alphabetic" => Some(Scope::Alphabetic),
+        _ => None,
+    };
+    let scope = keyboard::choice(args, "--scope", scope, "text|alphabetic", lang)?;
+    options.scope = scope.unwrap_or_default();
+    Ok(options)
+}
+
+fn frequencies<'a>(source: &'a Source, lang: Lang) -> Result<Frequencies<'a>, Failure> {
+    match &source.data {
+        Data::Corpus(profile) => Ok(Frequencies::from_counts(profile.counts())),
+        Data::Composite(composite) => Ok(Frequencies::from_composite(composite)),
+        Data::External(_) => Err(external(lang)),
+    }
+}
+
+fn external(lang: Lang) -> Failure {
+    Failure::new(
+        INVALID,
+        lang.pick(
+            "analizar con estadística externa llega en otra unidad",
+            "analysing with external statistics comes in a later unit",
+        ),
+    )
+}
+
+fn analyzed(
+    board: &Keyboard,
+    frequencies: &Frequencies,
+    options: &Options,
+    _lang: Lang,
+) -> Result<Analysis, Failure> {
+    analyze(board, frequencies, options)
+        .map_err(|error| Failure::new(INVALID, error.to_string()))
+}
+
+/// De qué es el análisis.
+fn subject(
+    writer: Writer,
+    board: &Keyboard,
+    file: &Path,
+    source: &Source,
+    options: &Options,
+    found: &Analysis,
+) -> Section {
+    let mut section = Section::new(writer.pick("Análisis de teclado", "Keyboard analysis"));
+    let name = table::visible(board.name());
+    let file = table::visible(&file.display().to_string());
+    let scope = match options.scope {
+        Scope::Text => writer.pick("todo lo escrito", "everything written"),
+        Scope::Alphabetic => writer.pick("solo lo alfabético", "alphabetic only"),
+    };
+    let (major, minor, patch) = found.unicode_version();
+    section.row([writer.pick("Teclado", "Keyboard"), &format!("{name} ({file})")]);
+    section.row([writer.pick("Texto", "Text"), &source.label]);
+    section.row([writer.pick("Ámbito", "Scope"), scope]);
+    section.row(["Unicode", &format!("{major}.{minor}.{patch}")]);
+    section
+}
+
+/// Cuánto del texto se puede escribir.
+fn coverage(writer: Writer, source: &Source, found: &Analysis) -> Section {
+    let mut section = Section::new(writer.pick("Cobertura", "Coverage"));
+    section.row([
+        writer.pick("Medida", "Measure"),
+        writer.pick("Cuántos", "How many"),
+        "%",
+    ]);
+    let [counted, percent] = writer.covered(found.graphemes(), found.required());
+    let what = writer.pick("Grafemas escritos", "Graphemes typed");
+    section.row([what, &counted, &percent]);
+    let unique = found.unique().map(|(produced, required)| {
+        (
+            Amount::Count(produced.into()),
+            Amount::Count(required.into()),
+        )
+    });
+    let [counted, percent] = writer.covered(unique.map(|u| u.0), unique.map(|u| u.1));
+    let what = writer.pick("Grafemas distintos", "Distinct graphemes");
+    section.row([what, &counted, &percent]);
+    // El corpus original: fuera del ámbito también cuenta aquí.
+    let all = match &source.data {
+        Data::Corpus(profile) => Some(Amount::Count(profile.counts().graphemes().into())),
+        Data::Composite(composite) => Some(
+            composite
+                .counts()
+                .map_or(Amount::Rate(1.0), |counts| {
+                    Amount::Count(counts.graphemes().into())
+                }),
+        ),
+        Data::External(_) => None,
+    };
+    let [counted, percent] = writer.covered(found.graphemes(), all);
+    let what = writer.pick("Del texto entero", "Of the whole text");
+    section.row([what, &counted, &percent]);
+    section
+}
+
+/// Lo que no se puede escribir, lo más frecuente primero.
+fn missing(writer: Writer, found: &Analysis) -> Section {
+    let title = writer.pick(
+        "Lo que no se puede escribir (los diez más frecuentes)",
+        "What cannot be typed (the ten most frequent)",
+    );
+    let mut section = Section::new(title);
+    let mut missing: Vec<(&String, Amount)> = match found.missing() {
+        Some(missing) => missing.iter().map(|(g, n)| (g, *n)).collect(),
+        None => {
+            section.notes.push(writer.unavailable());
+            return section;
+        }
+    };
+    if missing.is_empty() {
+        section
+            .notes
+            .push(writer.pick("nada", "nothing").to_owned());
+        return section;
+    }
+    missing.sort_by(|one, other| other.1.value().total_cmp(&one.1.value()));
+    section.row([
+        writer.pick("Grafema", "Grapheme"),
+        writer.pick("Veces", "Times"),
+    ]);
+    for (grapheme, times) in missing.into_iter().take(MOST_MISSING) {
+        let shown = table::readable(&vec![grapheme.clone()], Family::Unigrams);
+        section.row([&shown, &writer.amount(Some(times))]);
+    }
+    section
+}
+
+fn finger_name(writer: Writer, finger: Finger) -> String {
+    let name = match finger {
+        Finger::Lp => writer.pick("Meñique izquierdo", "Left pinky"),
+        Finger::Lr => writer.pick("Anular izquierdo", "Left ring"),
+        Finger::Lm => writer.pick("Corazón izquierdo", "Left middle"),
+        Finger::Li => writer.pick("Índice izquierdo", "Left index"),
+        Finger::Lt => writer.pick("Pulgar izquierdo", "Left thumb"),
+        Finger::Rt => writer.pick("Pulgar derecho", "Right thumb"),
+        Finger::Ri => writer.pick("Índice derecho", "Right index"),
+        Finger::Rm => writer.pick("Corazón derecho", "Right middle"),
+        Finger::Rr => writer.pick("Anular derecho", "Right ring"),
+        Finger::Rp => writer.pick("Meñique derecho", "Right pinky"),
+    };
+    format!("{name} ({})", finger.code())
+}
+
+/// La carga de cada dedo y de cada mano.
+fn loads(writer: Writer, found: &Analysis) -> Section {
+    let mut section = Section::new(writer.pick("Carga por dedo y mano", "Load by finger and hand"));
+    section.row([
+        writer.pick("Dedo o mano", "Finger or hand"),
+        writer.pick("Pulsaciones", "Key presses"),
+        "%",
+    ]);
+    let mut row = |name: &str, load: Option<Fraction>| {
+        let presses = writer.amount(load.map(|load| load.part));
+        section.row([name, &presses, &writer.percent(load)]);
+    };
+    for finger in Finger::ALL {
+        row(&finger_name(writer, finger), found.finger(finger));
+    }
+    row(
+        writer.pick("Mano izquierda, con pulgar", "Left hand, with thumb"),
+        found.hand(Hand::Left),
+    );
+    row(
+        writer.pick("Mano derecha, con pulgar", "Right hand, with thumb"),
+        found.hand(Hand::Right),
+    );
+    row(
+        writer.pick("Mano izquierda, sin pulgares", "Left hand, without thumbs"),
+        found.non_thumb_hand(Hand::Left),
+    );
+    row(
+        writer.pick("Mano derecha, sin pulgares", "Right hand, without thumbs"),
+        found.non_thumb_hand(Hand::Right),
+    );
+    row(
+        writer.pick("Los dos pulgares", "Both thumbs"),
+        found.thumbs(),
+    );
+    let total = found
+        .activations()
+        .map(|all| Fraction { part: all, whole: all });
+    row("Total", total);
+    let per = writer.pick("Pulsaciones por carácter", "Key presses per character");
+    let found = writer.plain_quotient(found.keys_per_grapheme());
+    section.row([per, &found]);
+    section
+}
+
+/// El nombre en claro de una métrica.
+fn metric_name(writer: Writer, metric: Metric) -> String {
+    use Metric::*;
+    let name = match metric {
+        Sfb => writer.pick(
+            "SFB: mismo dedo, otra tecla, seguidas",
+            "SFB: same finger, other key, in a row",
+        ),
+        Skb => writer.pick(
+            "SKB: la misma tecla dos veces seguidas",
+            "SKB: the same key twice in a row",
+        ),
+        SfsSame(between) => {
+            return writer.pick(
+                format!("SFS a {between}: mismo dedo y tecla, con {between} en medio"),
+                format!("SFS at {between}: same finger and key, {between} in between"),
+            )
+        }
+        SfsOther(between) => {
+            return writer.pick(
+                format!("SFS a {between}: mismo dedo, otra tecla, con {between} en medio"),
+                format!("SFS at {between}: same finger, other key, {between} in between"),
+            )
+        }
+        Alternation => writer.pick("ALT: cambio de mano", "ALT: hands alternate"),
+        SameHand => writer.pick("Misma mano dos veces", "Same hand twice"),
+        Inward2 => writer.pick("Roll de dos hacia dentro", "Two-key inward roll"),
+        Outward2 => writer.pick("Roll de dos hacia fuera", "Two-key outward roll"),
+        InwardThumb2 => writer.pick(
+            "Roll de dos hacia dentro, con pulgar",
+            "Two-key inward roll, with a thumb",
+        ),
+        OutwardThumb2 => writer.pick(
+            "Roll de dos hacia fuera, con pulgar",
+            "Two-key outward roll, with a thumb",
+        ),
+        Inward3 => writer.pick("Roll de tres hacia dentro", "Three-key inward roll"),
+        Outward3 => writer.pick("Roll de tres hacia fuera", "Three-key outward roll"),
+        InwardThumb3 => writer.pick(
+            "Roll de tres hacia dentro, con pulgar",
+            "Three-key inward roll, with a thumb",
+        ),
+        OutwardThumb3 => writer.pick(
+            "Roll de tres hacia fuera, con pulgar",
+            "Three-key outward roll, with a thumb",
+        ),
+        Redirect => writer.pick(
+            "Redirect: una mano cambia de sentido",
+            "Redirect: one hand turns back",
+        ),
+        RedirectThumb => writer.pick("Redirect con pulgar", "Redirect with a thumb"),
+        WeakRedirect => writer.pick(
+            "Redirect débil: sin índice ni pulgar",
+            "Weak redirect: no index or thumb",
+        ),
+        FullAlternation => writer.pick("Alternación completa", "Full alternation"),
+        TwoThenSwitch => writer.pick("Dos y cambio", "Two, then switch"),
+        SwitchThenTwo => writer.pick("Cambio y dos", "Switch, then two"),
+        OneHand => writer.pick("Tres con una mano", "Three with one hand"),
+        CommunityRollIn => "community.roll_in",
+        CommunityRollOut => "community.roll_out",
+        CommunityOnehandIn => "community.onehand_in",
+        CommunityOnehandOut => "community.onehand_out",
+        CommunityAlternate => "community.alternate",
+        CommunityRedirect => "community.redirect",
+        CommunityBadRedirect => "community.bad_redirect",
+        _ => "?",
+    };
+    name.to_owned()
+}
+
+/// Las métricas, en el orden en que se enseñan.
+fn listed(found: &Analysis) -> Vec<Metric> {
+    use Metric::*;
+    let mut listed = vec![Sfb, Skb];
+    // La distancia 1 se enseña aunque no esté disponible.
+    let mut distances = found.skip_distances();
+    if !distances.contains(&1) {
+        distances.insert(0, 1);
+    }
+    listed.extend(distances.into_iter().flat_map(|d| [SfsSame(d), SfsOther(d)]));
+    listed.extend([
+        Alternation,
+        SameHand,
+        Inward2,
+        Outward2,
+        InwardThumb2,
+        OutwardThumb2,
+        Inward3,
+        Outward3,
+        InwardThumb3,
+        OutwardThumb3,
+        Redirect,
+        RedirectThumb,
+        WeakRedirect,
+        FullAlternation,
+        TwoThenSwitch,
+        SwitchThenTwo,
+        OneHand,
+        CommunityRollIn,
+        CommunityRollOut,
+        CommunityOnehandIn,
+        CommunityOnehandOut,
+        CommunityAlternate,
+        CommunityRedirect,
+        CommunityBadRedirect,
+    ]);
+    listed
+}
+
+fn metrics(writer: Writer, found: &Analysis) -> Section {
+    let mut section = Section::new(writer.pick("Métricas", "Metrics"));
+    section.row([
+        writer.pick("Métrica", "Metric"),
+        writer.pick("Veces", "Times"),
+        "%",
+        writer.pick("Por 1000 grafemas", "Per 1000 graphemes"),
+    ]);
+    for metric in listed(found) {
+        let fraction = found.metric(metric);
+        let per = fraction.zip(found.graphemes()).map(|(fraction, graphemes)| Fraction {
+            part: fraction.part,
+            whole: graphemes,
+        });
+        section.row([
+            &metric_name(writer, metric),
+            &writer.amount(fraction.map(|f| f.part)),
+            &writer.percent(fraction),
+            &writer.per_mille(per),
+        ]);
+    }
+    section
+}
+
+/// En la consola: el título, las frases y la tabla alineada.
+fn print(out: &mut impl Write, sections: &[Section]) -> io::Result<()> {
+    for (at, section) in sections.iter().enumerate() {
+        if at > 0 {
+            writeln!(out)?;
+        }
+        writeln!(out, "{}", section.title)?;
+        for note in &section.notes {
+            writeln!(out, "{note}")?;
+        }
+        table::aligned(out, section.rows.iter().cloned())?;
+    }
+    out.flush()
+}

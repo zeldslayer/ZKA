@@ -12,7 +12,7 @@ const GLOBAL: [&str; 4] = ["--help", "--lang", "--project", "--version"];
 const REPEATABLE: [&str; 3] = ["--boundary", "--help", "--remove"];
 
 /// Opciones conocidas y si llevan valor.
-const OPTIONS: [(&str, bool); 54] = [
+const OPTIONS: [(&str, bool); 55] = [
     ("--add", false),
     ("--allow-different-rules", false),
     ("--ascending", false),
@@ -57,6 +57,7 @@ const OPTIONS: [(&str, bool); 54] = [
     ("--remove", true),
     ("--replace-invalid", false),
     ("--rest", false),
+    ("--scope", true),
     ("--shared-thumb", false),
     ("--sort", true),
     ("--source", true),
