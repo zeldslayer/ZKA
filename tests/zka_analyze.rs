@@ -405,3 +405,10 @@ fn the_help_names_the_order_and_its_options() {
         }
     }
 }
+
+#[test]
+fn a_chosen_space_can_be_seen() {
+    let dir = ready("elegido", "a b");
+    let output = analyze(&dir, &["--key", "U+0020=A03"]);
+    assert_eq!(row(&output, "Teclas elegidas"), "Teclas elegidas|␠=A03");
+}

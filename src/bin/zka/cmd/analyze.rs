@@ -398,10 +398,10 @@ fn subject(
     };
     section.row([writer.pick("Bloq Mayús", "Caps Lock"), caps]);
     if !options.chosen.is_empty() {
-        let chosen = options
-            .chosen
-            .iter()
-            .map(|(character, key)| format!("{}={key}", table::visible(character)));
+        let chosen = options.chosen.iter().map(|(character, key)| {
+            let character = table::readable(&vec![character.clone()], Family::Unigrams);
+            format!("{character}={key}")
+        });
         let chosen = chosen.collect::<Vec<_>>().join(" ");
         section.row([writer.pick("Teclas elegidas", "Chosen keys"), &chosen]);
     }
