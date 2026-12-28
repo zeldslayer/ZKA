@@ -496,9 +496,15 @@ impl Keyboard {
     /// Todo lo que hace la tecla, contada la mayúscula implícita, en el orden
     /// de los sitios.
     pub fn slots(&self, id: &str) -> Vec<(Slot<'_>, Legend)> {
-        let base = Level::ALL.into_iter().map(Slot::base);
+        let base = Level::ALL
+            .into_iter()
+            .map(|level| Slot { layer: None, level });
         let layers = self.layers.keys();
-        let layers = layers.flat_map(|name| Level::ALL.map(|level| Slot::on(name, level)));
+        let layers = layers.flat_map(|name| {
+            Level::ALL
+                .into_iter()
+                .map(move |level| Slot::on(name, level))
+        });
         base.chain(layers)
             .filter_map(|slot| Some((slot, self.effective(id, slot)?)))
             .collect()
