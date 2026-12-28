@@ -23,3 +23,6 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q65 | 2026-12-27 | «Si» | U4 aceptada en el commit 7f9a0c9 con los límites de `U4.md`. Incluye en `analyze` el posible cambio de motivo cuando un archivo tiene varios fallos y que los grafemas distintos cuenten para `max_entries` |
 | Q66 | 2026-12-27 | «Si, como opcion desactivada por defecto y dentro de U5.» | Perfiles sin huellas, como opción desactivada por defecto. Autoriza el cambio de interfaz de U3 que exige |
 | Q67 | 2026-12-27 | «Si» | Autoriza U5: composición de corpus y advertencias de representatividad (Q24–Q29, TP-025) |
+| Q68 | 2026-12-27 | «Si» | U5 aceptada en el commit 87f1d9d con los límites de `U5.md`, incluida la versión 2 del formato del almacén |
+| Q69 | 2026-12-27 | «Si» | Autoriza U6: programa de consola con las reglas Q31, Q33, Q34 y Q36 |
+| Q70 | 2026-12-27 | «Que practico seria el .exe?» | Pregunta, no decisión. El ejecutable para Windows sigue sin autorizar |
