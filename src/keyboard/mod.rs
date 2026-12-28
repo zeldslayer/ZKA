@@ -593,11 +593,54 @@ impl Keyboard {
         }
     }
 
-    /// Intercambia lo que llevan dos teclas.
+    /// Intercambia los cuatro niveles de la base de dos teclas.
     pub fn swap(&mut self, one: &str, other: &str) -> Result<(), KeyboardError> {
+        self.swap_layer(one, other, None)
+    }
+
+    /// Intercambia los cuatro niveles de una capa.
+    pub fn swap_layer(
+        &mut self,
+        one: &str,
+        other: &str,
+        layer: Option<&str>,
+    ) -> Result<(), KeyboardError> {
+        self.exchange(one, other, layer, &Level::ALL)
+    }
+
+    /// Intercambia un solo nivel.
+    pub fn swap_slot(&mut self, one: &str, other: &str, slot: Slot) -> Result<(), KeyboardError> {
+        self.exchange(one, other, slot.layer, &[slot.level])
+    }
+
+    fn exchange(
+        &mut self,
+        one: &str,
+        other: &str,
+        layer: Option<&str>,
+        levels: &[Level],
+    ) -> Result<(), KeyboardError> {
         let (one, other) = (self.place(one)?, self.place(other)?);
-        self.worn.swap(one, other);
-        Ok(())
+        if let Some(name) = layer {
+            check_layer(name)?;
+        }
+        let mut changed = [
+            (one, self.worn[one].clone()),
+            (other, self.worn[other].clone()),
+        ];
+        for level in levels {
+            let slot = Slot {
+                layer,
+                level: *level,
+            };
+            let cell = |at: usize| self.worn[at].levels(layer)[*level as usize].clone();
+            changed[0].1.put(slot, cell(other));
+            changed[1].1.put(slot, cell(one));
+        }
+        if one == other {
+            return Ok(());
+        }
+        self.commit(&changed)
     }
 
     /// Un punto visto desde una mano: desde el reposo de su índice y con su

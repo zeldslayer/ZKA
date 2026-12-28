@@ -270,3 +270,48 @@ fn a_layer_key_holds_nothing_in_any_layer() {
         .set_slot("C01", on, function(Function::Enter))
         .unwrap();
 }
+
+#[test]
+fn keys_swap_the_four_levels_of_a_layer_or_one_level() {
+    let mut found = two();
+    let on = Slot::on("signos", Level::Plain);
+    found.set_legend("C01", Some(text("a"))).unwrap();
+    found.silence("C01", SHIFT).unwrap();
+    found.set_slot("C01", on, Some(text("1"))).unwrap();
+    found.set_legend("C02", Some(text("b"))).unwrap();
+    found.set_slot("C02", ALTGR, Some(text("x"))).unwrap();
+
+    // Solo la base: lo de las capas no se mueve.
+    found.swap("C01", "C02").unwrap();
+    assert_eq!(found.legend("C01"), Some(&text("b")));
+    assert_eq!(found.effective("C01", SHIFT), Some(text("B")));
+    assert_eq!(found.explicit("C01", ALTGR), Some(&text("x")));
+    assert!(found.is_silenced("C02", SHIFT));
+    assert_eq!(found.explicit("C01", on), Some(&text("1")));
+
+    found.swap_layer("C01", "C02", Some("signos")).unwrap();
+    assert_eq!(found.explicit("C02", on), Some(&text("1")));
+    assert_eq!(found.explicit("C01", on), None);
+    assert_eq!(found.legend("C01"), Some(&text("b")));
+
+    found.swap_slot("C01", "C02", ALTGR).unwrap();
+    assert_eq!(found.explicit("C02", ALTGR), Some(&text("x")));
+    assert_eq!(found.legend("C02"), Some(&text("a")));
+
+    // Si una tecla quedara mal, no cambia ninguna.
+    found
+        .set_legend("C01", function(Function::Shift))
+        .unwrap_err();
+    found.clear("C01", ALTGR).unwrap();
+    found.set_slot("C01", SHIFT, None).unwrap();
+    found.set_legend("C01", function(Function::Shift)).unwrap();
+    let before = found.clone();
+    let busy = Err(KeyboardError::HoldKey("C01".to_owned()));
+    assert_eq!(found.swap_layer("C02", "C01", Some("signos")), busy);
+    assert_eq!(found.swap_slot("C01", "C02", ALTGR), busy);
+    assert_eq!(found, before);
+    let unknown = Err(KeyboardError::UnknownKey("Z9".to_owned()));
+    assert_eq!(found.swap_slot("C01", "Z9", ALTGR), unknown);
+    let name = Err(KeyboardError::LayerName("base".to_owned()));
+    assert_eq!(found.swap_layer("C01", "C02", Some("base")), name);
+}
