@@ -195,12 +195,19 @@ impl Session {
         self.recompute();
     }
 
-    /// Llama a `told`, desde otro hilo, cuando llegan cifras.
+    /// Si la ventana tiene abierto «Ver todas»: solo entonces se calculan las
+    /// secciones, después de las cifras.
+    pub fn show_all(&mut self, show_all: bool) {
+        self.computer.show_all(show_all);
+    }
+
+    /// Llama a `told`, desde otro hilo, cuando llegan cifras y, si se han
+    /// pedido, otra vez cuando llegan las secciones.
     pub fn set_on_change(&mut self, told: Box<dyn Fn() + Send>) {
         self.computer.on_change(told);
     }
 
-    /// Espera a que termine el cálculo en curso.
+    /// Espera a que termine todo lo pedido.
     pub fn wait(&self) {
         self.computer.wait();
     }
@@ -258,7 +265,10 @@ impl Session {
             results.main = figures.main.clone();
             results.fingers = figures.fingers.clone();
             results.hands = figures.hands.clone();
-            results.sections = figures.sections.clone();
+        }
+        if let Some(sections) = found.sections {
+            results.sections = sections.to_vec();
+            results.sections_current = found.sections_current;
         }
         results
     }

@@ -115,19 +115,35 @@ pub fn sections(
     analyzed: &Analyzed,
     found: &Analysis,
 ) -> Result<Vec<Section>, AnalysisError> {
+    let given = sections_while(writer, analyzed, found, &|| true)?;
+    Ok(given.unwrap_or_default())
+}
+
+/// Como [`sections`], preguntando a `proceed` antes de cada análisis que hace;
+/// `None` si dice que no.
+pub fn sections_while(
+    writer: Writer,
+    analyzed: &Analyzed,
+    found: &Analysis,
+    proceed: &dyn Fn() -> bool,
+) -> Result<Option<Vec<Section>>, AnalysisError> {
     let Analyzed { board, options, .. } = *analyzed;
+    let frequencies = analyzed.text.frequencies();
+    let Some(shifts) = shifts(writer, board, &frequencies, options, proceed)? else {
+        return Ok(None);
+    };
     let mut sections = vec![
         subject(writer, analyzed, found),
         coverage(writer, found),
         missing(writer, found),
         loads(writer, found, options.thumbs),
         metrics(writer, found),
-        shifts(writer, board, &analyzed.text.frequencies(), options)?,
+        shifts,
         capitals(writer, found),
     ];
     sections.extend(other_thumb(writer, found));
     sections.push(warnings(writer, analyzed, found));
-    Ok(sections)
+    Ok(Some(sections))
 }
 
 /// De qué es el análisis.
@@ -403,7 +419,8 @@ fn shifts(
     board: &Keyboard,
     frequencies: &Frequencies,
     options: &Options,
-) -> Result<Section, AnalysisError> {
+    proceed: &dyn Fn() -> bool,
+) -> Result<Option<Section>, AnalysisError> {
     let title = writer.pick("Modos de Shift", "Ways to use Shift");
     let mut section = Section::new(title);
     let modes = [ShiftHand::Opposite, ShiftHand::Left, ShiftHand::Right];
@@ -420,6 +437,9 @@ fn shifts(
     ];
     let mut columns = Vec::new();
     for shift in modes {
+        if !proceed() {
+            return Ok(None);
+        }
         let options = Options {
             shift,
             ..options.clone()
@@ -454,7 +474,7 @@ fn shifts(
              the other is, and it is counted.",
         ),
     );
-    Ok(section)
+    Ok(Some(section))
 }
 
 fn capitals(writer: Writer, found: &Analysis) -> Section {

@@ -11,7 +11,7 @@ use zka_core::import::Limits;
 use zka_core::keyboard::{Finger, Fingering, Keyboard, Letters, Preset};
 use zka_core::presentation::number::Format;
 use zka_core::presentation::{
-    finger_name, named, reason, sections, warnings, Analyzed, Lang, Text, Writer,
+    finger_name, named, reason, sections, sections_while, warnings, Analyzed, Lang, Text, Writer,
 };
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::{count, Counts, Family};
@@ -138,4 +138,36 @@ fn an_analysis_gives_its_warnings_and_sections() {
             "Inicios de línea: no aplicable, no hay saltos de línea en el texto.",
         ]
     );
+}
+
+/// Entre un análisis y el siguiente de «Modos de Shift» se puede dejar.
+#[test]
+fn the_sections_can_be_given_up_between_one_analysis_and_the_next() {
+    let (board, counts) = (board(), counts());
+    let options = Options::default();
+    let found = analyze(&board, &Frequencies::from_counts(&counts), &options).unwrap();
+    let profile = profile();
+    let analyzed = Analyzed {
+        board: &board,
+        file: "iso.json",
+        label: "frase@1",
+        text: Text::Corpus(&profile),
+        options: &options,
+    };
+    for stop_at in 1..=3 {
+        let asked = std::cell::Cell::new(0);
+        let proceed = || {
+            asked.set(asked.get() + 1);
+            asked.get() < stop_at
+        };
+        let given = sections_while(writer(Lang::Es), &analyzed, &found, &proceed).unwrap();
+        assert!(given.is_none());
+        assert_eq!(asked.get(), stop_at);
+    }
+    let whole = sections_while(writer(Lang::Es), &analyzed, &found, &|| true).unwrap();
+    let titles = |all: &[zka_core::presentation::Section]| {
+        all.iter().map(|s| s.title.clone()).collect::<Vec<_>>()
+    };
+    let usual = sections(writer(Lang::Es), &analyzed, &found).unwrap();
+    assert_eq!(titles(&whole.unwrap()), titles(&usual));
 }

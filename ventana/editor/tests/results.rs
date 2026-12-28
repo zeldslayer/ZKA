@@ -88,6 +88,7 @@ fn ready(name: &str) -> (Session, Folder) {
     session.open(iso()).unwrap();
     session.open_project(project(&home)).unwrap();
     session.choose(Some(phrase()));
+    session.show_all(true);
     session.wait();
     (session, home)
 }
@@ -364,4 +365,123 @@ fn the_full_view_quotes_no_console_command() {
         "{notes:?}"
     );
     assert!(notes.iter().all(|n| !n.contains("--")), "{notes:?}");
+}
+
+/// Una sesión cuyo cálculo se para en cada aviso hasta que se le deja seguir.
+struct Stepped {
+    session: Session,
+    told: std::sync::mpsc::Receiver<()>,
+    go: std::sync::mpsc::Sender<()>,
+    _home: Folder,
+}
+
+impl Stepped {
+    fn new(name: &str, show_all: bool) -> Self {
+        let (mut session, home) = session(name);
+        let (tell, told) = std::sync::mpsc::channel();
+        let (go, gate) = std::sync::mpsc::channel::<()>();
+        session.set_on_change(Box::new(move || {
+            let _ = tell.send(());
+            let _ = gate.recv();
+        }));
+        session.open(iso()).unwrap();
+        session.open_project(project(&home)).unwrap();
+        session.show_all(show_all);
+        session.choose(Some(phrase()));
+        Self {
+            session,
+            told,
+            go,
+            _home: home,
+        }
+    }
+
+    /// Espera el siguiente aviso; el hilo queda parado en él.
+    fn next(&self) -> Results {
+        let wait = std::time::Duration::from_secs(20);
+        self.told.recv_timeout(wait).unwrap();
+        self.session.results()
+    }
+
+    fn resume(&self) {
+        self.go.send(()).unwrap();
+    }
+}
+
+#[test]
+fn the_figures_arrive_before_the_full_view() {
+    let stepped = Stepped::new("etapas", true);
+    let first = stepped.next();
+    assert_eq!(first.state, State::Current);
+    assert_eq!(first.main.len(), 7);
+    assert!(first.sections.is_empty() && !first.sections_current);
+    let view = stepped.session.view(None, Level::Plain);
+    assert!(view.load_current && key(&view, "C01").load.is_some());
+    stepped.resume();
+    let second = stepped.next();
+    assert!(second.sections_current && !second.sections.is_empty());
+    assert_eq!((second.main, second.fingers), (first.main, first.fingers));
+    stepped.resume();
+}
+
+#[test]
+fn what_a_newer_change_leaves_behind_is_not_computed() {
+    let mut stepped = Stepped::new("abandono", true);
+    stepped.next();
+    swap(&mut stepped.session, "C01", "D01");
+    stepped.resume();
+    // Lo siguiente son ya las cifras del cambio, sin las secciones de antes.
+    let next = stepped.next();
+    assert_eq!(next.state, State::Current);
+    assert!(next.sections.is_empty() && !next.sections_current);
+    stepped.resume();
+    assert!(stepped.next().sections_current);
+    stepped.resume();
+}
+
+#[test]
+fn the_full_view_is_computed_only_when_asked_for() {
+    let mut stepped = Stepped::new("pedida", false);
+    let first = stepped.next();
+    stepped.resume();
+    stepped.session.wait();
+    assert!(stepped.session.results().sections.is_empty());
+    // Pedirla no vuelve a calcular las cifras.
+    stepped.session.show_all(true);
+    assert_eq!(stepped.session.results().state, State::Current);
+    let full = stepped.next();
+    assert!(full.sections_current);
+    assert_eq!(full.main, first.main);
+    stepped.resume();
+    // Cerrada, las que hay se quedan y se dice que son de antes.
+    stepped.session.show_all(false);
+    swap(&mut stepped.session, "C01", "C07");
+    let changed = stepped.next();
+    stepped.resume();
+    assert_eq!(changed.sections, full.sections);
+    assert!(!changed.sections_current);
+    assert_ne!(changed.fingers, full.fingers);
+}
+
+/// Las frases de las cifras son las que `presentation` da en «Ver todas».
+#[test]
+fn the_figures_explain_themselves_as_the_full_view_does() {
+    let (session, _home) = ready("frases");
+    let results = session.results();
+    let explained: Vec<&str> = results
+        .sections
+        .iter()
+        .flat_map(|section| &section.explained)
+        .map(|(_, sentence)| sentence.as_str())
+        .collect();
+    for figure in &results.main {
+        assert!(
+            explained.contains(&figure.sentence.as_str()),
+            "{}",
+            figure.id
+        );
+    }
+    for load in results.fingers.iter().chain(&results.hands) {
+        assert!(explained.contains(&load.figure.sentence.as_str()));
+    }
 }

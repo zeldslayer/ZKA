@@ -7,7 +7,7 @@ use zka_core::evaluation::{
 };
 use zka_core::keyboard::{Finger, Hand, Keyboard};
 use zka_core::presentation::number::Value;
-use zka_core::presentation::{idle_labels, sections, Analyzed, Section};
+use zka_core::presentation::{finger_name, idle_labels, named, sections_while, Analyzed};
 
 use crate::open::idle_words;
 use crate::project::Loaded;
@@ -139,8 +139,10 @@ pub struct Results {
     pub fingers: Vec<Load>,
     /// Las dos manos, con o sin pulgares según la opción.
     pub hands: Vec<Load>,
-    /// Todo lo demás.
+    /// Todo lo demás, si se ha pedido con `show_all`.
     pub sections: Vec<SectionView>,
+    /// Las secciones son las de ahora; si no, son de antes o no las hay.
+    pub sections_current: bool,
 }
 
 /// Lo calculado de un teclado.
@@ -150,8 +152,12 @@ pub(crate) struct Figures {
     pub main: Vec<Figure>,
     pub fingers: Vec<Load>,
     pub hands: Vec<Load>,
-    pub sections: Vec<SectionView>,
 }
+
+/// Las frases que `presentation` da con estas cifras en «Ver todas».
+const COVERAGE: &str =
+    "De las apariciones de grafemas del ámbito, las que el teclado puede escribir.";
+const LOAD: &str = "Su parte de las pulsaciones; sin pulgares, de las que no son de un pulgar.";
 
 /// Por qué no se analiza, sin órdenes de consola.
 pub(crate) fn refused(error: &AnalysisError) -> String {
@@ -198,13 +204,6 @@ fn delta(now: Option<Fraction>, saved: Option<Fraction>) -> Option<String> {
     Some(format!("{sign}{} pp", WRITER.format.percent(value)))
 }
 
-/// La frase que `presentation` da con una medida, en la parte que la explica.
-fn sentence(sections: &[Section], name: &str) -> String {
-    let mut explained = sections.iter().flat_map(|section| &section.explained);
-    let found = explained.find(|(explained, _)| explained == name);
-    found.map_or_else(String::new, |(_, sentence)| sentence.clone())
-}
-
 fn loads(mut found: Vec<(Figure, Option<Fraction>)>) -> Vec<Load> {
     let share = |fraction: &Option<Fraction>| fraction.and_then(Fraction::ratio).unwrap_or(0.0);
     let most = found.iter().map(|(_, f)| share(f)).fold(0.0, f64::max);
@@ -228,41 +227,25 @@ fn loads(mut found: Vec<(Figure, Option<Fraction>)>) -> Vec<Load> {
 /// Escribe las cifras de `found` frente a las de `saved`, que es `None` si lo
 /// guardado no se puede analizar.
 pub(crate) fn figures(
-    board: &Keyboard,
-    file: &str,
     label: &str,
-    text: &Loaded,
     options: Options,
     found: &Analysis,
     saved: Option<&Analysis>,
-) -> Result<Figures, AnalysisError> {
-    let core = options.core();
-    let analyzed = Analyzed {
-        board,
-        file,
-        label,
-        text: text.text(),
-        options: &core,
-    };
-    let all = sections(WRITER, &analyzed, found)?;
-    let figure =
-        |id, name: String, sentence: String, of: &dyn Fn(&Analysis) -> Option<Fraction>| {
-            let now = of(found);
-            let figure = Figure {
-                id,
-                name,
-                sentence,
-                value: WRITER.percent(now),
-                delta: delta(now, saved.and_then(of)),
-            };
-            (figure, now)
+) -> Figures {
+    let figure = |id, name: String, sentence: &str, of: &dyn Fn(&Analysis) -> Option<Fraction>| {
+        let now = of(found);
+        let figure = Figure {
+            id,
+            name,
+            sentence: sentence.to_owned(),
+            value: WRITER.percent(now),
+            delta: delta(now, saved.and_then(of)),
         };
-    let coverage = figure(
-        "coverage",
-        "Cobertura".to_owned(),
-        sentence(&all, "Grafemas escritos"),
-        &|found| found.coverage(),
-    );
+        (figure, now)
+    };
+    let coverage = figure("coverage", "Cobertura".to_owned(), COVERAGE, &|found| {
+        found.coverage()
+    });
     let mut main = vec![coverage.0];
     for (id, metric) in [
         ("sfb", Metric::Sfb),
@@ -272,15 +255,12 @@ pub(crate) fn figures(
         ("alternation", Metric::Alternation),
         ("redirect", Metric::Redirect),
     ] {
-        let (name, sentence) = zka_core::presentation::named(WRITER, metric);
-        main.push(figure(id, name, sentence, &|found| found.metric(metric)).0);
+        let (name, sentence) = named(WRITER, metric);
+        main.push(figure(id, name, &sentence, &|found| found.metric(metric)).0);
     }
-    let load = sentence(&all, "Carga de un dedo o una mano");
     let fingers = Finger::ALL.map(|finger| {
-        let name = zka_core::presentation::finger_name(WRITER, finger);
-        figure(finger.code(), name, load.clone(), &|found| {
-            found.finger(finger)
-        })
+        let name = finger_name(WRITER, finger);
+        figure(finger.code(), name, LOAD, &|found| found.finger(finger))
     });
     // Las manos que corresponden a la política de pulgares (D-108).
     let hands = [
@@ -288,39 +268,57 @@ pub(crate) fn figures(
         ("right", "Mano derecha", Hand::Right),
     ]
     .map(|(id, name, hand)| {
-        figure(
-            id,
-            name.to_owned(),
-            load.clone(),
-            &|found| match options.thumbs {
-                Thumbs::Include => found.hand(hand),
-                Thumbs::Exclude => found.non_thumb_hand(hand),
-            },
-        )
-    });
-    let idle = idle_labels(board, LANG);
-    let sections = all
-        .into_iter()
-        .map(|section| SectionView {
-            title: section.title,
-            notes: section
-                .notes
-                .into_iter()
-                .map(|note| match Some(&note) == idle.as_ref() {
-                    true => idle_words(&board.idle_function_labels()),
-                    false => note,
-                })
-                .collect(),
-            rows: section.rows,
-            headed: section.headed,
-            explained: section.explained,
+        figure(id, name.to_owned(), LOAD, &|found| match options.thumbs {
+            Thumbs::Include => found.hand(hand),
+            Thumbs::Exclude => found.non_thumb_hand(hand),
         })
-        .collect();
-    Ok(Figures {
+    });
+    Figures {
         label: label.to_owned(),
         main,
         fingers: loads(fingers.into()),
         hands: loads(hands.into()),
-        sections,
-    })
+    }
+}
+
+/// Todas las secciones de un análisis; `None` si `proceed` dice que se dejen.
+pub(crate) fn full_view(
+    board: &Keyboard,
+    file: &str,
+    label: &str,
+    text: &Loaded,
+    options: Options,
+    found: &Analysis,
+    proceed: &dyn Fn() -> bool,
+) -> Result<Option<Vec<SectionView>>, AnalysisError> {
+    let core = options.core();
+    let analyzed = Analyzed {
+        board,
+        file,
+        label,
+        text: text.text(),
+        options: &core,
+    };
+    let Some(all) = sections_while(WRITER, &analyzed, found, proceed)? else {
+        return Ok(None);
+    };
+    let idle = idle_labels(board, LANG);
+    Ok(Some(
+        all.into_iter()
+            .map(|section| SectionView {
+                title: section.title,
+                notes: section
+                    .notes
+                    .into_iter()
+                    .map(|note| match Some(&note) == idle.as_ref() {
+                        true => idle_words(&board.idle_function_labels()),
+                        false => note,
+                    })
+                    .collect(),
+                rows: section.rows,
+                headed: section.headed,
+                explained: section.explained,
+            })
+            .collect(),
+    ))
 }

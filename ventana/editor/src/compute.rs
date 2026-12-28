@@ -1,4 +1,7 @@
-//! El cálculo, en un hilo propio que atiende solo el último pedido.
+//! El cálculo, en un hilo propio que atiende solo el último pedido, en dos
+//! etapas: las cifras, que salen de un análisis, y después, si se han pedido,
+//! las secciones de «Ver todas», que hacen tres más. Entre un análisis y el
+//! siguiente se deja lo que ya no es lo último.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -9,7 +12,7 @@ use zka_core::evaluation::{analyze, Analysis};
 use zka_core::keyboard::Keyboard;
 
 use crate::project::{self, Loaded, Target};
-use crate::results::{figures, refused, Figures, Options};
+use crate::results::{figures, full_view, refused, Figures, Options, SectionView};
 
 /// Qué calcular.
 pub(crate) struct Request {
@@ -26,16 +29,40 @@ pub(crate) struct Request {
 
 #[derive(Default)]
 struct Inner {
-    pending: Option<(u64, Request)>,
+    /// Lo último pedido; `None` si no hay nada que calcular.
+    request: Option<Arc<Request>>,
     /// El número del último pedido o anulación.
     latest: u64,
-    /// Falta el resultado del último pedido.
-    waiting: bool,
+    /// El último pedido cuyas cifras, o su error, ya están.
+    figured: u64,
+    /// El último pedido cuyas secciones ya están.
+    sectioned: u64,
+    /// Se quieren las secciones.
+    show_all: bool,
     /// Las últimas cifras que salieron, con su análisis.
     figures: Option<(Arc<Figures>, Arc<Analysis>)>,
+    /// Las últimas secciones que salieron y el pedido del que son.
+    sections: Option<(u64, Arc<Vec<SectionView>>)>,
     /// Por qué no salió el último.
     error: Option<String>,
     closed: bool,
+}
+
+/// Lo que falta por hacer.
+enum Stage {
+    Figures,
+    Sections,
+}
+
+impl Inner {
+    fn missing(&self) -> Option<Stage> {
+        self.request.as_ref()?;
+        if self.figured != self.latest {
+            return Some(Stage::Figures);
+        }
+        let wanted = self.show_all && self.error.is_none() && self.sectioned != self.latest;
+        wanted.then_some(Stage::Sections)
+    }
 }
 
 type Told = Arc<Mutex<Option<Box<dyn Fn() + Send>>>>;
@@ -53,6 +80,12 @@ impl Shared {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    fn sleep<'a>(&self, inner: MutexGuard<'a, Inner>) -> MutexGuard<'a, Inner> {
+        self.changed
+            .wait(inner)
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// Ha llegado un pedido posterior.
     fn superseded(&self, number: u64) -> bool {
         let inner = self.lock();
@@ -62,8 +95,11 @@ impl Shared {
 
 /// Lo que hay calculado.
 pub(crate) struct Snapshot {
+    /// Faltan las cifras del último pedido.
     pub waiting: bool,
     pub figures: Option<(Arc<Figures>, Arc<Analysis>)>,
+    pub sections: Option<Arc<Vec<SectionView>>>,
+    pub sections_current: bool,
     pub error: Option<String>,
 }
 
@@ -96,9 +132,13 @@ impl Computer {
     pub fn ask(&self, request: Request) {
         let mut inner = self.shared.lock();
         inner.latest += 1;
-        inner.pending = Some((inner.latest, request));
-        inner.waiting = true;
+        inner.request = Some(Arc::new(request));
         inner.error = None;
+        self.shared.changed.notify_all();
+    }
+
+    pub fn show_all(&self, show_all: bool) {
+        self.shared.lock().show_all = show_all;
         self.shared.changed.notify_all();
     }
 
@@ -106,35 +146,37 @@ impl Computer {
     pub fn stop(&self) {
         let mut inner = self.shared.lock();
         inner.latest += 1;
-        inner.pending = None;
-        inner.waiting = false;
+        inner.request = None;
         inner.error = None;
         inner.figures = None;
+        inner.sections = None;
         self.shared.changed.notify_all();
     }
 
     /// Olvida las cifras: son de otro teclado o de otro proyecto.
     pub fn forget(&self) {
-        self.shared.lock().figures = None;
+        let mut inner = self.shared.lock();
+        inner.figures = None;
+        inner.sections = None;
     }
 
     pub fn snapshot(&self) -> Snapshot {
         let inner = self.shared.lock();
+        let current = |number: u64| inner.request.is_some() && number == inner.latest;
         Snapshot {
-            waiting: inner.waiting,
+            waiting: inner.request.is_some() && !current(inner.figured),
             figures: inner.figures.clone(),
+            sections: inner.sections.as_ref().map(|(_, found)| found.clone()),
+            sections_current: inner.sections.as_ref().is_some_and(|it| current(it.0)),
             error: inner.error.clone(),
         }
     }
 
+    /// Espera a todo lo pedido.
     pub fn wait(&self) {
         let mut inner = self.shared.lock();
-        while inner.waiting {
-            inner = self
-                .shared
-                .changed
-                .wait(inner)
-                .unwrap_or_else(|it| it.into_inner());
+        while inner.missing().is_some() {
+            inner = self.shared.sleep(inner);
         }
     }
 }
@@ -155,30 +197,37 @@ struct Cache {
     saved: Option<(Keyboard, Options, Option<Arc<Analysis>>)>,
 }
 
+/// Lo que sale de una etapa.
+enum Done {
+    Figures(Figures, Arc<Analysis>),
+    Sections(Vec<SectionView>),
+    Failed(String),
+}
+
 fn run(shared: &Shared, told: &Told) {
     let mut cache = Cache::default();
     loop {
-        let (number, request) = {
+        let (number, request, stage, analysis) = {
             let mut inner = shared.lock();
             loop {
                 if inner.closed {
                     return;
                 }
-                if let Some(found) = inner.pending.take() {
-                    break found;
+                if let (Some(stage), Some(request)) = (inner.missing(), &inner.request) {
+                    let analysis = inner.figures.as_ref().map(|(_, found)| found.clone());
+                    break (inner.latest, request.clone(), stage, analysis);
                 }
-                inner = shared
-                    .changed
-                    .wait(inner)
-                    .unwrap_or_else(|it| it.into_inner());
+                inner = shared.sleep(inner);
             }
         };
-        let computed = catch_unwind(AssertUnwindSafe(|| {
-            compute(shared, number, &request, &mut cache)
+        let computed = catch_unwind(AssertUnwindSafe(|| match stage {
+            Stage::Figures => compute(shared, number, &request, &mut cache),
+            // Las cifras de este pedido ya están, y con ellas su análisis.
+            Stage::Sections => sections(shared, number, &request, &cache, analysis.as_deref()?),
         }));
         let computed = computed.unwrap_or_else(|_| {
             cache = Cache::default();
-            Some(Err("el cálculo ha fallado".to_owned()))
+            Some(Done::Failed("el cálculo ha fallado".to_owned()))
         });
         let Some(computed) = computed else {
             continue;
@@ -190,13 +239,21 @@ fn run(shared: &Shared, told: &Told) {
                 continue;
             }
             match computed {
-                Ok((figures, analysis)) => inner.figures = Some((Arc::new(figures), analysis)),
-                Err(error) => {
+                Done::Figures(figures, analysis) => {
+                    inner.figures = Some((Arc::new(figures), analysis));
+                    inner.figured = number;
+                }
+                Done::Sections(found) => {
+                    inner.sections = Some((number, Arc::new(found)));
+                    inner.sectioned = number;
+                }
+                Done::Failed(error) => {
                     inner.figures = None;
+                    inner.sections = None;
                     inner.error = Some(error);
+                    inner.figured = number;
                 }
             }
-            inner.waiting = false;
             shared.changed.notify_all();
         }
         if let Some(told) = told.lock().unwrap_or_else(|it| it.into_inner()).as_ref() {
@@ -205,10 +262,8 @@ fn run(shared: &Shared, told: &Told) {
     }
 }
 
-type Computed = Result<(Figures, Arc<Analysis>), String>;
-
-/// `None` si por el camino ha llegado otro pedido.
-fn compute(shared: &Shared, number: u64, request: &Request, cache: &mut Cache) -> Option<Computed> {
+/// Las cifras. `None` si por el camino ha llegado otro pedido.
+fn compute(shared: &Shared, number: u64, request: &Request, cache: &mut Cache) -> Option<Done> {
     let cached = cache
         .text
         .as_ref()
@@ -218,8 +273,11 @@ fn compute(shared: &Shared, number: u64, request: &Request, cache: &mut Cache) -
         cache.text = None;
         match project::load(&request.project, &request.target) {
             Ok(loaded) => cache.text = Some((request.opened, request.target.clone(), loaded)),
-            Err(problem) => return Some(Err(problem.message)),
+            Err(problem) => return Some(Done::Failed(problem.message)),
         }
+    }
+    if shared.superseded(number) {
+        return None;
     }
     let (_, target, loaded) = cache.text.as_ref()?;
     let options = request.options.core();
@@ -228,7 +286,7 @@ fn compute(shared: &Shared, number: u64, request: &Request, cache: &mut Cache) -
     };
     let found = match analyzed(&request.keyboard) {
         Ok(found) => found,
-        Err(error) => return Some(Err(refused(&error))),
+        Err(error) => return Some(Done::Failed(refused(&error))),
     };
     if shared.superseded(number) {
         return None;
@@ -252,17 +310,30 @@ fn compute(shared: &Shared, number: u64, request: &Request, cache: &mut Cache) -
         .saved
         .as_ref()
         .and_then(|(_, _, saved)| saved.as_deref());
-    let written = figures(
+    let written = figures(&target.label, request.options, &found, saved);
+    Some(Done::Figures(written, found))
+}
+
+/// Las secciones, con el texto y el análisis de las cifras.
+fn sections(
+    shared: &Shared,
+    number: u64,
+    request: &Request,
+    cache: &Cache,
+    found: &Analysis,
+) -> Option<Done> {
+    let (_, target, loaded) = cache.text.as_ref()?;
+    let written = full_view(
         &request.keyboard,
         &request.file,
         &target.label,
         loaded,
         request.options,
-        &found,
-        saved,
+        found,
+        &|| !shared.superseded(number),
     );
-    Some(match written {
-        Ok(figures) => Ok((figures, found)),
-        Err(error) => Err(refused(&error)),
-    })
+    match written {
+        Ok(found) => found.map(Done::Sections),
+        Err(error) => Some(Done::Failed(refused(&error))),
+    }
 }

@@ -11,7 +11,7 @@ pub mod rules;
 mod warnings;
 mod writer;
 
-pub use analysis::{sections, Analyzed, Section, Text};
+pub use analysis::{sections, sections_while, Analyzed, Section, Text};
 pub use errors::{keyboard_error, read_error};
 pub use lang::Lang;
 pub use names::{finger_name, named, reason};

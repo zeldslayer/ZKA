@@ -3,7 +3,8 @@
 //!
 //! `cargo run --example serie -- [CARPETA] < ordenes.jsonl`
 //!
-//! `results`, `view` y `key` esperan antes a que termine el cálculo.
+//! `results`, `view` y `key` esperan antes a que termine todo lo pedido; las
+//! secciones solo se piden con `{"show_all":true}`.
 
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -24,6 +25,7 @@ enum Order {
     CloseProject,
     Choose(Option<Target>),
     Options(Options),
+    ShowAll(bool),
     Results,
     View {
         #[serde(default)]
@@ -87,6 +89,10 @@ fn run(session: &mut Session, order: Order) -> Result<Result<Value, Problem>, St
         }
         Order::Options(options) => {
             session.set_options(options);
+            Ok(Value::Null)
+        }
+        Order::ShowAll(show_all) => {
+            session.show_all(show_all);
             Ok(Value::Null)
         }
         Order::Results => {
