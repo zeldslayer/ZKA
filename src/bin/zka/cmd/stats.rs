@@ -6,6 +6,7 @@ use zka_core::statistics::Pattern;
 
 use crate::args::Args;
 use crate::fail::Failure;
+use crate::number::Format;
 use crate::project::Project;
 use crate::query::Query;
 use crate::source::{Distribution, Raw, Source, Stat};
@@ -30,18 +31,11 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
             "share_percent",
             "per_100_graphemes",
         ];
-        let windows = number(distribution.windows, "");
         let header = header.map(str::to_owned).to_vec();
         let lines = shown.iter().map(|&(pattern, raw)| {
-            let stat = distribution.stat(raw);
-            vec![
-                family.clone(),
-                table::plain(pattern),
-                number(stat.count, ""),
-                windows.clone(),
-                query.format.percent(stat.share),
-                query.format.percent(stat.per_grapheme),
-            ]
+            let mut line = vec![family.clone(), table::plain(pattern)];
+            line.extend(figures(&distribution, raw, query.format));
+            line
         });
         table::tabbed(&mut out, std::iter::once(header).chain(lines))?;
         return Ok(());
@@ -72,8 +66,20 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
     Ok(())
 }
 
+/// Las cuatro cifras de una fila para otro programa: conteo, ventanas, % de la
+/// familia y por 100 grafemas. Lo que no hay va vacío.
+pub fn figures(distribution: &Distribution, raw: Raw, format: Format) -> [String; 4] {
+    let stat = distribution.stat(raw);
+    [
+        number(stat.count, ""),
+        number(distribution.windows, ""),
+        format.percent(stat.share),
+        format.percent(stat.per_grapheme),
+    ]
+}
+
 /// Los patrones que cumplen los filtros, en orden.
-fn matching<'a>(query: &'a Query, distribution: &'a Distribution) -> Vec<(&'a Pattern, Raw)> {
+pub fn matching<'a>(query: &'a Query, distribution: &'a Distribution) -> Vec<(&'a Pattern, Raw)> {
     let mut rows: Vec<(&Pattern, Raw)> = Vec::new();
     match &query.pattern {
         // Uno solo, observado o no; sin ventanas, ninguno.

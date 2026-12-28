@@ -17,9 +17,11 @@ mod compare;
 mod compose;
 mod corpus;
 mod exchange;
+mod export;
 mod import;
 mod profile;
 mod project;
+mod report;
 mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
@@ -151,6 +153,11 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             args.allow(query::OPTIONS, lang)?;
             let targets = (unicode(a, lang)?, unicode(b, lang)?);
             compare::compare(&project, targets, &args, lang)
+        }
+        ("stats", "export", [target, file]) => {
+            let target = unicode(target, lang)?;
+            args.allow(&export::options(), lang)?;
+            export::export(&project, target, Path::new(file), &args, lang)
         }
         ("stats", "show", [target]) => {
             let target = unicode(target, lang)?;

@@ -15,6 +15,7 @@ mod progress;
 mod project;
 mod query;
 mod rules;
+mod safe_write;
 mod settings;
 mod source;
 mod table;
