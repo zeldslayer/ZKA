@@ -7,6 +7,7 @@ use zka_core::composite::CompositeError;
 use zka_core::exchange::ExchangeError;
 use zka_core::external::{Problem, ReadError};
 use zka_core::import::{AnalysisError, ImportError};
+use zka_core::keyboard;
 use zka_core::statistics::CountOverflow;
 use zka_core::store::StoreError;
 
@@ -62,6 +63,11 @@ pub enum Failure {
         cause: ImportError,
     },
     Composite(CompositeError),
+    /// Un teclado, propio o de KLE, que no se pudo interpretar.
+    Keyboard {
+        path: PathBuf,
+        error: keyboard::ReadError,
+    },
     /// Un archivo de intercambio que no se pudo leer.
     Exchange {
         path: PathBuf,
@@ -101,7 +107,7 @@ impl Failure {
             Self::Missing { .. } => MISSING,
             Self::Import(error) => import_code(&error.cause),
             Self::Reading { cause, .. } => import_code(cause),
-            Self::Composite(_) => INVALID,
+            Self::Composite(_) | Self::Keyboard { .. } => INVALID,
             Self::Table { error, .. } => match error.problem {
                 Problem::ValuesUnknown
                 | Problem::TotalWithPercentages
@@ -176,6 +182,10 @@ impl Failure {
                 format!("{}{line}: {cause}", path.display())
             }
             Self::Composite(error) => text::composite_error(error, lang),
+            Self::Keyboard { path, error } => {
+                let cause = text::read_error(error, lang);
+                format!("{}: {cause}", path.display())
+            }
             Self::Exchange { path, error } => {
                 let cause = text::exchange_error(error, lang);
                 format!("{}: {cause}", path.display())

@@ -235,6 +235,13 @@ impl Keyboard {
         &self.name
     }
 
+    /// Cambia el nombre.
+    pub fn rename(&mut self, name: &str) -> Result<(), KeyboardError> {
+        check_name(name)?;
+        self.name = name.to_owned();
+        Ok(())
+    }
+
     /// La forma.
     pub fn geometry(&self) -> &Geometry {
         &self.geometry

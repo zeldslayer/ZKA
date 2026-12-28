@@ -20,6 +20,7 @@ mod exchange;
 mod export;
 mod external;
 mod import;
+mod keyboard;
 mod profile;
 mod project;
 mod report;
@@ -47,6 +48,10 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
     if args.positionals().is_empty() {
         args.allow(&[], lang)?;
         return Ok(write!(std::io::stdout(), "{help}")?);
+    }
+    // Los teclados son archivos sueltos: no necesitan proyecto.
+    if args.positionals()[0] == "keyboard" {
+        return keyboard::run(&args, lang);
     }
     let project = Project::locate(&args, lang)?;
     let words = args.positionals();
@@ -185,11 +190,15 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             args.allow(query::OPTIONS, lang)?;
             stats::show(&project, target, &args, lang)
         }
-        _ => Err(Failure::usage(lang.pick(
-            "orden desconocida o incompleta; consulta zka --help",
-            "unknown or incomplete command; see zka --help",
-        ))),
+        _ => Err(unknown(lang)),
     }
+}
+
+fn unknown(lang: Lang) -> Failure {
+    Failure::usage(lang.pick(
+        "orden desconocida o incompleta; consulta zka --help",
+        "unknown or incomplete command; see zka --help",
+    ))
 }
 
 /// Un argumento que no es una ruta.
