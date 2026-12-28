@@ -718,8 +718,14 @@ fn save(
     lang: Lang,
 ) -> Result<(), Failure> {
     protect(file, keep, lang)?;
-    // Con los límites del modelo, siempre se puede volver a leer.
     let written = keyboard.to_json();
+    // Con muchas capas, los límites del modelo no bastan para poder releerlo.
+    if written.len() > MAX_BYTES {
+        return Err(Failure::usage(lang.pick(
+            "el teclado pasaría de 4 MiB y no se podría volver a leer",
+            "the keyboard would exceed 4 MiB and could not be read again",
+        )));
+    }
     let destination = Destination {
         path: file,
         overwrite,

@@ -1,6 +1,8 @@
 //! U11-A: la consola con niveles, capas y funciones.
 
+mod u10_common;
 mod zka_common;
+use u10_common::{geometry, key};
 use zka_common::{assert_english, stderr, Dir};
 use zka_core::keyboard::{Function, Keyboard, Legend, Level, Slot};
 
@@ -306,4 +308,54 @@ fn show_warns_of_a_layer_nothing_activates_and_of_old_function_labels() {
     dir.ok(&["keyboard", "set", "v.json", "K003", "--label", "Tab"]);
     let warned = stderr(&dir.run(&["keyboard", "show", "v.json"]));
     assert!(!warned.contains("--function"), "{warned}");
+}
+
+#[test]
+fn a_keyboard_that_could_not_be_read_again_is_not_written() {
+    let dir = Dir::new("demasiado grande");
+    let keys = (0..1000).map(|at| key(&format!("K{at:04}"), 0.0, 0.0));
+    let mut found = Keyboard::new("n", geometry(keys.collect())).unwrap();
+    let label = Legend::Label("😀".repeat(40));
+    // Cuatro niveles de la base y de ocho capas.
+    let layers = ["a", "b", "c", "d", "e", "f", "g", "h"].map(Some);
+    let layers = std::iter::once(None).chain(layers);
+    let mut free = layers.flat_map(|layer| {
+        Level::ALL.into_iter().flat_map(move |level| {
+            (0..1000).map(move |at| (format!("K{at:04}"), Slot { layer, level }))
+        })
+    });
+    let limit = 4 << 20;
+    let mut fill = |found: &mut Keyboard, count: usize| {
+        for (id, slot) in free.by_ref().take(count) {
+            found.set_slot(&id, slot, Some(label.clone())).unwrap();
+        }
+    };
+    fill(&mut found, 20_000);
+    while found.to_json().len() + 200 < limit {
+        let count = (limit - found.to_json().len()) / 210;
+        fill(&mut found, count.max(1));
+    }
+    let written = found.to_json();
+    assert!(written.len() <= limit);
+    dir.write("k.json", &written);
+    let long = "😀".repeat(40);
+    let arguments = [
+        "keyboard",
+        "set",
+        "k.json",
+        "K0999",
+        "--label",
+        &long,
+        "--layer",
+        "h",
+        "--level",
+        "shift-altgr",
+    ];
+    let message = dir.fails(2, &arguments);
+    assert!(message.contains("4 MiB"), "{message}");
+    assert_english(&dir.fails(2, &[&["--lang", "en"][..], &arguments].concat()));
+    assert_eq!(
+        std::fs::read_to_string(dir.path("k.json")).unwrap(),
+        written
+    );
 }
