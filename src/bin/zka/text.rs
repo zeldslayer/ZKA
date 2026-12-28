@@ -10,6 +10,7 @@ use zka_core::statistics::Family;
 use zka_core::store::StoreError;
 
 use crate::fail::Failure;
+use crate::table;
 
 /// Idioma de la ayuda, los encabezados, los avisos y los errores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +47,7 @@ impl Lang {
 
 /// `nombre@versión`, como se escribe en las órdenes.
 pub fn reference(reference: &Reference) -> String {
-    format!("{}@{}", reference.corpus, reference.version)
+    table::visible(&format!("{}@{}", reference.corpus, reference.version))
 }
 
 pub fn store_error(error: &StoreError, lang: Lang) -> String {

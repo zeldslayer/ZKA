@@ -46,7 +46,7 @@ fn main() -> ExitCode {
 /// La confirmación de una orden ya hecha: si no se puede escribir, la orden
 /// sigue hecha y se avisa. Que quien lee se haya ido no es motivo de aviso.
 pub fn confirm(text: &str, lang: Lang) {
-    match writeln!(std::io::stdout(), "{text}") {
+    match writeln!(std::io::stdout(), "{}", table::visible(text)) {
         Err(error) if error.kind() != ErrorKind::BrokenPipe => {
             let what = lang.pick(
                 "aviso: la orden se hizo, pero no se pudo escribir la confirmación",
@@ -60,5 +60,5 @@ pub fn confirm(text: &str, lang: Lang) {
 
 /// Todo lo que no son datos. Si el canal de errores está cerrado, se pierde.
 pub fn note(text: &str) {
-    let _ = writeln!(std::io::stderr(), "{text}");
+    let _ = writeln!(std::io::stderr(), "{}", table::visible(text));
 }

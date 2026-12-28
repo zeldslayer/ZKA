@@ -9,6 +9,7 @@ use zka_core::store::Store;
 use crate::confirm;
 use crate::fail::Failure;
 use crate::project::Project;
+use crate::table;
 use crate::text::Lang;
 
 pub fn init(project: &Project, lang: Lang) -> Result<(), Failure> {
@@ -26,7 +27,8 @@ pub fn info(project: &Project, lang: Lang) -> Result<(), Failure> {
     let names: BTreeSet<&str> = composites.iter().map(|c| c.name.as_str()).collect();
     let mut out = std::io::stdout().lock();
     let path = lang.pick("proyecto", "project");
-    writeln!(out, "{path}: {}", project.path.display())?;
+    let location = table::visible(&project.path.display().to_string());
+    writeln!(out, "{path}: {location}")?;
     writeln!(out, "corpus: {}", corpora.len())?;
     let versioned = lang.pick("versiones de corpus", "corpus versions");
     writeln!(out, "{versioned}: {}", versions.len())?;

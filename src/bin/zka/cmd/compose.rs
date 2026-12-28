@@ -129,7 +129,7 @@ pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
             .collect();
         let components = components.join(", ");
         rows.push(vec![
-            entry.name,
+            table::visible(&entry.name),
             entry.version.to_string(),
             mode.to_owned(),
             components,

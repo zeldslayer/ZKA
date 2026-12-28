@@ -84,11 +84,11 @@ fn processing(args: &Args, lang: Lang) -> Result<Profile, Failure> {
         Failure::usage(match error {
             ProfileError::NotASingleGrapheme(key) => {
                 let what = lang.pick("la regla no es un solo grafema", "not a single grapheme");
-                format!("{what}: {key:?}")
+                format!("{what}: \"{key}\"")
             }
             ProfileError::ConflictingRules(key) => {
                 let what = lang.pick("reglas contradictorias para", "conflicting rules for");
-                format!("{what}: {key:?}")
+                format!("{what}: \"{key}\"")
             }
         })
     })

@@ -23,12 +23,26 @@ pub fn plain(pattern: &Pattern) -> String {
     graphemes.join(" ")
 }
 
+/// Un carácter como se lee: lo que no se ve, como `[U+00A0]`, y también el `␠`
+/// de verdad, que así no se confunde con un espacio.
+fn shown(c: char) -> String {
+    match c {
+        c if hidden(c) || c == '␠' => format!("[U+{:04X}]", u32::from(c)),
+        c => c.to_string(),
+    }
+}
+
+/// Un texto ajeno (nombre, ruta, argumento o detalle del almacén), en una sola
+/// línea y sin nada oculto. Aplicarlo dos veces no cambia nada.
+pub fn visible(text: &str) -> String {
+    text.chars().map(shown).collect()
+}
+
 /// En la de leer: `␠`, `[U+00A0]` y, en los skipgrams, `a … b`.
 pub fn readable(pattern: &Pattern, family: Family) -> String {
     let show = |c: char| match c {
         ' ' => "␠".to_owned(),
-        c if hidden(c) => format!("[U+{:04X}]", u32::from(c)),
-        c => c.to_string(),
+        c => shown(c),
     };
     let grapheme = |grapheme: &String| grapheme.chars().map(show).collect();
     let graphemes: Vec<String> = pattern.iter().map(grapheme).collect();

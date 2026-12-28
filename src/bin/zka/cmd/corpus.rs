@@ -116,7 +116,7 @@ pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {
     let mut rows = vec![header.map(str::to_owned).to_vec()];
     rows.extend(entries.into_iter().map(|entry| {
         vec![
-            entry.corpus,
+            table::visible(&entry.corpus),
             entry.version.to_string(),
             entry.documents.to_string(),
             entry.graphemes.to_string(),

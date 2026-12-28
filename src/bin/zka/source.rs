@@ -10,6 +10,7 @@ use zka_core::statistics::{Family, FamilyCounts, Pattern};
 use crate::fail::{Failure, MISSING};
 use crate::number::Value;
 use crate::project::Project;
+use crate::table;
 use crate::text::{self, Lang};
 
 /// Un corpus o un compuesto cargado.
@@ -46,14 +47,14 @@ impl Source {
         if written.starts_with("compose:") {
             let (store, entry) = project.composite(written)?;
             return Ok(Self {
-                label: format!("compose:{}@{}", entry.name, entry.version),
+                label: table::visible(&format!("compose:{}@{}", entry.name, entry.version)),
                 data: Data::Composite(store.load_composite(&entry.name, entry.version)?),
             });
         }
         let (store, entry) = project.corpus(written)?;
         let profile = store.load(&entry.corpus, entry.version)?;
         Ok(Self {
-            label: format!("{}@{}", entry.corpus, entry.version),
+            label: table::visible(&format!("{}@{}", entry.corpus, entry.version)),
             data: Data::Corpus(Box::new(profile)),
         })
     }
