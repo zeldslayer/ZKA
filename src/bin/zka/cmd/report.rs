@@ -222,7 +222,7 @@ fn measured(
 }
 
 /// Las reglas de todos si son las mismas; si no, las de cada componente.
-fn component_rules(composite: &Composite, lang: Lang) -> String {
+pub(super) fn component_rules(composite: &Composite, lang: Lang) -> String {
     let members = composite.members();
     let processing = |member: &Member| {
         member

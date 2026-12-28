@@ -4,6 +4,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use zka_core::corpus::{Action, Profile};
 use zka_core::evaluation::{
     analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Metric, Options, Scope,
     ShiftHand, Starts, Thumbs,
@@ -12,8 +13,8 @@ use zka_core::keyboard::{is_text, Finger, Hand, Keyboard};
 use zka_core::statistics::Family;
 
 use crate::args::Args;
-use crate::cmd::keyboard;
 use crate::cmd::unicode;
+use crate::cmd::{keyboard, report};
 use crate::fail::{Failure, CONFLICT, INVALID, MISSING};
 use crate::note;
 use crate::number::{Format, Value};
@@ -378,6 +379,27 @@ fn subject(
         &format!("{name} ({file})"),
     ]);
     section.row([writer.pick("Texto", "Text"), &source.label]);
+    let rules = match &source.data {
+        Data::Composite(composite) => report::component_rules(composite, writer.lang),
+        _ => source.rules().first().map_or_else(String::new, |rules| {
+            crate::rules::describe(rules, writer.lang)
+        }),
+    };
+    section.row([writer.pick("Reglas", "Rules"), &rules]);
+    let removes = |rules: &&Profile| {
+        let mut actions = rules.rules().map(|(_, action)| action);
+        actions.any(|action| !matches!(action, Action::Preserve))
+    };
+    if source.rules().iter().any(removes) {
+        section.notes.push(
+            writer
+                .pick(
+                    "Lo que las reglas quitan del texto no está en ninguna cifra.",
+                    "What the rules take out of the text is in none of the figures.",
+                )
+                .to_owned(),
+        );
+    }
     section.row([writer.pick("Ámbito", "Scope"), scope]);
     let thumbs = match options.thumbs {
         Thumbs::Include => writer.pick("incluidos", "included"),
@@ -429,7 +451,7 @@ fn coverage(writer: Writer, source: &Source, found: &Analysis) -> Section {
     let [counted, percent] = writer.covered(unique.map(|u| u.0), unique.map(|u| u.1));
     let what = writer.pick("Grafemas distintos", "Distinct graphemes");
     section.row([what, &counted, &percent]);
-    // El corpus original: fuera del ámbito también cuenta aquí.
+    // Fuera del ámbito también cuenta aquí.
     let all = match &source.data {
         Data::Corpus(profile) => Some(Amount::Count(profile.counts().graphemes().into())),
         Data::Composite(composite) => {
@@ -440,7 +462,7 @@ fn coverage(writer: Writer, source: &Source, found: &Analysis) -> Section {
         Data::External(_) => None,
     };
     let [counted, percent] = writer.covered(found.graphemes(), all);
-    let what = writer.pick("Del texto entero", "Of the whole text");
+    let what = writer.pick("De todo lo contado", "Of everything counted");
     section.row([what, &counted, &percent]);
     section.explain(
         writer.pick("Grafemas escritos", "Graphemes typed"),
@@ -457,10 +479,10 @@ fn coverage(writer: Writer, source: &Source, found: &Analysis) -> Section {
         ),
     );
     section.explain(
-        writer.pick("Del texto entero", "Of the whole text"),
+        writer.pick("De todo lo contado", "Of everything counted"),
         writer.pick(
-            "Lo escrito sobre todo el texto, también lo que queda fuera del ámbito.",
-            "What is typed over the whole text, including what is out of scope.",
+            "Lo escrito sobre todo lo contado, también lo que queda fuera del ámbito.",
+            "What is typed over everything counted, including what is out of scope.",
         ),
     );
     section

@@ -170,3 +170,44 @@ fn rewriting_version_one_is_told_once_and_idle_function_labels_always() {
         "{shown}"
     );
 }
+
+#[test]
+fn an_analysis_says_how_its_target_was_counted() {
+    let dir = with("iso", "reglas");
+    dir.ok(&["corpus", "text", "c", "a-b c", "--remove", "-"]);
+    dir.ok(&["corpus", "text", "d", "abc"]);
+    let analyze = |target: &str| {
+        let report = format!("{}.html", target.replace(':', "-"));
+        let said = dir.ok(&["keyboard", "analyze", "k.json", target, "--report", &report]);
+        let written = std::fs::read_to_string(dir.path(&report)).unwrap();
+        (said, written)
+    };
+    let (said, written) = analyze("c");
+    for output in [&said, &written] {
+        assert!(output.contains("eliminar U+002D"), "{output}");
+        assert!(output.contains("no está en ninguna cifra"), "{output}");
+        assert!(output.contains("De todo lo contado"), "{output}");
+        assert!(!output.contains("Del texto entero"), "{output}");
+    }
+    let (said, _) = analyze("d");
+    assert!(said
+        .lines()
+        .any(|line| line.starts_with("Reglas") && line.ends_with("ninguna")));
+    assert!(!said.contains("no está en ninguna cifra"), "{said}");
+    // Un compuesto, las de sus componentes.
+    dir.ok(&[
+        "compose",
+        "mix",
+        "m",
+        "c=1",
+        "d=1",
+        "--allow-different-rules",
+    ]);
+    let (said, _) = analyze("compose:m");
+    assert!(
+        said.contains("distintas") && said.contains("c@1: eliminar U+002D"),
+        "{said}"
+    );
+    let english = dir.ok(&["--lang", "en", "keyboard", "analyze", "k.json", "c"]);
+    assert!(english.contains("remove U+002D") && english.contains("Of everything counted"));
+}

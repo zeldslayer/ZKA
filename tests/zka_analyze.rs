@@ -85,8 +85,8 @@ fn what_is_missing_is_listed_most_frequent_first() {
         "Grafemas escritos|2 de 2|100,00 %"
     );
     assert_eq!(
-        row(&output, "Del texto entero"),
-        "Del texto entero|2 de 8|25,00 %"
+        row(&output, "De todo lo contado"),
+        "De todo lo contado|2 de 8|25,00 %"
     );
 }
 
