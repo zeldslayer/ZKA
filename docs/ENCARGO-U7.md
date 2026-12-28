@@ -123,3 +123,12 @@ Objetivo `external:NOMBRE` en `stats show`, `compare`, `export`, `profile show` 
 | `a` 60; `b` 50 | error |
 | `é` precompuesta y descompuesta en dos filas | error en la segunda |
 | tabla de ZKA exportada de `banana` y reimportada (`count`) | mismos conteos; ventanas → `total` |
+
+## D. Después de unir A y B
+
+1. **Una sola escritura de archivos.** `output.rs` y `safe_write.rs` hacen lo mismo: queda `output.rs`, con `write` sobre un `BufWriter`. El destino no puede ser el proyecto abierto por ninguna orden, tampoco con otro nombre de la misma ruta o un enlace: código 6, también con `--overwrite`.
+2. **Informe HTML.** 2 decimales por defecto (`--decimals` manda); los pesos, en %. En los patrones, el espacio se escribe con la palabra «espacio» («space») en un estilo distinto del texto literal, porque `␠` no se lee en el móvil; la explicación lo dice. «Cómo leer las tablas» va en un `<details>` cerrado. `--limit 0` con más de 10.000 filas en total avisa de que quizá no se abra en un móvil.
+3. **`profile import --max-patterns N`**, 20.000.000 por defecto.
+4. **Detalle de un intercambio inválido** en los dos idiomas, salvo el texto propio de `serde_json`, que se cita.
+5. **Memoria:** exportar sin huellas no copia el perfil.
+6. **Documentos:** `U7-TABLAS.md` se integra en `U7.md`. `USO.md` gana una sección breve «Exportar e importar» con ejemplos que se puedan ejecutar en PowerShell tras los anteriores: informe HTML, CSV para Excel (coma y punto y coma), JSON a otro proyecto, respaldo ZIP y restauración, e importar una tabla externa creada en el propio ejemplo.
