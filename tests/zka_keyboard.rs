@@ -435,3 +435,129 @@ fn only_the_thumbs_share_a_key() {
     dir.fails(3, &["keyboard", "finger", "k.json", "Z99", "LP"]);
     assert_eq!(std::fs::read(dir.path("k.json")).unwrap(), before);
 }
+
+#[test]
+fn a_kle_file_is_imported_saying_what_it_holds_and_what_is_missing() {
+    let dir = Dir::new("importar");
+    dir.write(
+        "k.kle",
+        r#"[{"name":"De KLE"},["Q",{"w":2},"Tab","!\n1",{"d":true},"x",{"g":true},"y"]]"#,
+    );
+    let output = dir.run(&["keyboard", "import", "k.kle", "k.json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let done = String::from_utf8_lossy(&output.stdout).into_owned();
+    contains(
+        &done,
+        &[
+            "teclas: 3",
+            "letras: 2",
+            "rótulos: 1",
+            "adornos: 1",
+            "fantasmas: 1",
+            "no conservadas: 1",
+        ],
+    );
+    let warned = stderr(&output);
+    assert_eq!(warned.lines().count(), 1, "{warned}");
+    contains(&warned, &["dedos"]);
+    let found = board(&dir, "k.json");
+    assert_eq!(found.name(), "De KLE");
+    assert_eq!(found.legend("K001"), Some(&text("q")));
+
+    dir.fails(6, &["keyboard", "import", "k.kle", "k.json"]);
+    let output = dir.run(&[
+        "--lang",
+        "en",
+        "keyboard",
+        "import",
+        "k.kle",
+        "k.json",
+        "--overwrite",
+        "--name",
+        "Other",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_english(&stderr(&output));
+    assert_english(&String::from_utf8_lossy(&output.stdout));
+    assert_eq!(board(&dir, "k.json").name(), "Other");
+
+    dir.fails(2, &["keyboard", "import", "k.kle", "z.json", "--name", ""]);
+    dir.fails(1, &["keyboard", "import", "no.kle", "z.json"]);
+    for (content, expected) in [
+        ("[[", "JSON"),
+        (r#"[["a",{"r":1},"b"]]"#, "[0][1]"),
+        ("[]", "1000"),
+        (r#"[[{"x":1e999},"a"]]"#, "grande"),
+    ] {
+        dir.write("mal.kle", content);
+        let message = dir.fails(4, &["keyboard", "import", "mal.kle", "z.json"]);
+        contains(&message, &["mal.kle", expected]);
+        assert_english(&dir.fails(
+            4,
+            &["--lang", "en", "keyboard", "import", "mal.kle", "z.json"],
+        ));
+    }
+    assert!(!dir.path("z.json").exists());
+}
+
+#[test]
+fn a_keyboard_is_exported_to_kle_or_drawn() {
+    let dir = iso("exportar");
+    let read = |name: &str| std::fs::read_to_string(dir.path(name)).unwrap();
+    let output = dir.run(&["keyboard", "export", "k.json", "kle.json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let warned = stderr(&output);
+    assert_eq!(warned.lines().count(), 1, "{warned}");
+    contains(&warned, &["dedos", "reposos", "pulgar compartido"]);
+    assert!(read("kle.json").starts_with("[{\"name\":\"iso\"},"));
+    dir.ok(&["keyboard", "import", "kle.json", "vuelta.json"]);
+    assert_eq!(board(&dir, "vuelta.json").keys().len(), 62);
+
+    assert_eq!(
+        dir.run(&["keyboard", "export", "k.json", "d.SVG"]).stderr,
+        b""
+    );
+    assert!(read("d.SVG").starts_with("<svg"));
+    assert!(!read("d.SVG").contains(">LP<"));
+    dir.ok(&[
+        "keyboard",
+        "export",
+        "k.json",
+        "dedos",
+        "--format",
+        "svg",
+        "--with-fingers",
+    ]);
+    assert!(read("dedos").contains(">LP<"));
+
+    dir.fails(6, &["keyboard", "export", "k.json", "d.SVG"]);
+    dir.ok(&["keyboard", "export", "k.json", "d.SVG", "--overwrite"]);
+    let before = read("k.json");
+    std::fs::hard_link(dir.path("k.json"), dir.path("otro.json")).unwrap();
+    for destination in ["k.json", "./k.json", "otro.json"] {
+        for more in [&[][..], &["--overwrite"]] {
+            let arguments = [&["keyboard", "export", "k.json", destination][..], more].concat();
+            contains(&dir.fails(6, &arguments), &["teclado", destination]);
+            let english = [&["--lang", "en"][..], &arguments].concat();
+            assert_english(&dir.fails(6, &english));
+        }
+    }
+    assert_eq!(read("k.json"), before);
+    for arguments in [
+        &["x.png"][..],
+        &["x"],
+        &["x.svg", "--format", "png"],
+        &["x.json", "--with-fingers"],
+        &["x.svg", "--format", "kle", "--with-fingers"],
+    ] {
+        let arguments = [&["keyboard", "export", "k.json"][..], arguments].concat();
+        let message = dir.fails(2, &arguments);
+        assert!(
+            message.contains("--format") || message.contains("--with-fingers"),
+            "{message}"
+        );
+        assert_english(&dir.fails(2, &[&["--lang", "en"][..], &arguments].concat()));
+    }
+    dir.fails(1, &["keyboard", "export", "no.json", "x.svg"]);
+    dir.fails(1, &["keyboard", "export", "k.json", "no existe/x.svg"]);
+}

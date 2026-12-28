@@ -7,12 +7,13 @@ use std::path::Path;
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::keyboard::{
-    Finger, Fingering, Key, Keyboard, KeyboardError, Legend, Letters, Preset, Stagger, MAX_BYTES,
+    kle, svg, Finger, Fingering, Key, Keyboard, KeyboardError, Legend, Letters, Preset, Stagger,
+    MAX_BYTES,
 };
 
 use crate::args::Args;
 use crate::cmd::{unicode, unknown};
-use crate::fail::{Failure, MISSING, USAGE};
+use crate::fail::{Failure, CONFLICT, MISSING, USAGE};
 use crate::output::{self, Destination};
 use crate::table;
 use crate::text::{self, Lang};
@@ -58,8 +59,149 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             let code = code.first().map(|code| unicode(code, lang)).transpose()?;
             finger(Path::new(file), unicode(key, lang)?, code, args, lang)
         }
+        ("import", [source, file]) => {
+            args.allow(&["--name", "--overwrite"], lang)?;
+            import(Path::new(source), Path::new(file), args, lang)
+        }
+        ("export", [file, destination]) => {
+            args.allow(&["--format", "--overwrite", "--with-fingers"], lang)?;
+            export(Path::new(file), Path::new(destination), args, lang)
+        }
         _ => Err(unknown(lang)),
     }
+}
+
+fn import(source: &Path, file: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
+    let name = args.text("--name", lang)?;
+    let read = kle::import(&bytes(source)?, None).map_err(|error| Failure::Keyboard {
+        path: source.to_owned(),
+        error,
+    })?;
+    let mut keyboard = read.keyboard;
+    if let Some(name) = name {
+        keyboard
+            .rename(name)
+            .map_err(|error| refused(error, lang))?;
+    }
+    save(&keyboard, file, args.flag("--overwrite"), lang)?;
+    let worn = |text: bool| {
+        let legends = keyboard.keys().iter().map(|key| keyboard.legend(&key.id));
+        legends
+            .flatten()
+            .filter(|legend| matches!(legend, Legend::Text(_)) == text)
+            .count()
+    };
+    let [what, keys, letters, labels, decals, ghosts, lost] = lang.pick(
+        [
+            "importado",
+            "teclas",
+            "letras",
+            "rótulos",
+            "adornos",
+            "fantasmas",
+            "leyendas no conservadas",
+        ],
+        [
+            "imported",
+            "keys",
+            "letters",
+            "labels",
+            "decals",
+            "ghost keys",
+            "legends not kept",
+        ],
+    );
+    confirm(
+        &format!(
+            "{what}: {} ({keys}: {}, {letters}: {}, {labels}: {}, {decals}: {}, {ghosts}: {}, \
+             {lost}: {})",
+            file.display(),
+            keyboard.keys().len(),
+            worn(true),
+            worn(false),
+            read.decals,
+            read.ghosts,
+            read.lost
+        ),
+        lang,
+    );
+    note(lang.pick(
+        "aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger",
+        "warning: fingers and rests are missing; assign them with zka keyboard finger",
+    ));
+    Ok(())
+}
+
+/// Qué se escribe al exportar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Kle,
+    Svg,
+}
+
+impl Kind {
+    /// El de `--format` o, si no se da, el de la extensión.
+    fn read(destination: &Path, args: &Args, lang: Lang) -> Result<Self, Failure> {
+        let given = args.text("--format", lang)?;
+        let found = match given {
+            Some("kle") => Some(Self::Kle),
+            Some("svg") => Some(Self::Svg),
+            Some(_) => None,
+            None => {
+                let extension = destination.extension().and_then(|e| e.to_str());
+                match extension.map(str::to_ascii_lowercase).as_deref() {
+                    Some("json") => Some(Self::Kle),
+                    Some("svg") => Some(Self::Svg),
+                    _ => None,
+                }
+            }
+        };
+        found.ok_or_else(|| {
+            Failure::usage(lang.pick(
+                "el formato es kle (.json) o svg (.svg): --format kle|svg",
+                "the format is kle (.json) or svg (.svg): --format kle|svg",
+            ))
+        })
+    }
+}
+
+fn export(file: &Path, destination: &Path, args: &Args, lang: Lang) -> Result<(), Failure> {
+    let kind = Kind::read(destination, args, lang)?;
+    let with_fingers = args.flag("--with-fingers");
+    if with_fingers && kind != Kind::Svg {
+        return Err(Failure::usage(lang.pick(
+            "--with-fingers solo vale para SVG",
+            "--with-fingers is only for SVG",
+        )));
+    }
+    let keyboard = load(file)?;
+    // El teclado propio no se pierde, ni pidiendo reemplazar.
+    output::not_the_project(destination, file, lang).map_err(|_| {
+        let what = lang.pick(
+            "el destino es el propio teclado",
+            "the destination is the keyboard itself",
+        );
+        Failure::new(CONFLICT, format!("{what}: {}", destination.display()))
+    })?;
+    let written = match kind {
+        Kind::Kle => kle::export(&keyboard),
+        Kind::Svg => svg::draw(&keyboard, with_fingers),
+    };
+    let target = Destination {
+        path: destination,
+        overwrite: args.flag("--overwrite"),
+        keep: None,
+    };
+    output::write(target, lang, |out| Ok(out.write_all(written.as_bytes())?))?;
+    let what = lang.pick("exportado", "exported");
+    confirm(&format!("{what}: {}", destination.display()), lang);
+    if kind == Kind::Kle {
+        note(lang.pick(
+            "aviso: KLE no guarda los dedos, los reposos ni el pulgar compartido",
+            "warning: KLE does not keep fingers, rests or the shared thumb",
+        ));
+    }
+    Ok(())
 }
 
 fn finger(
