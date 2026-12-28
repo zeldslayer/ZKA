@@ -3,62 +3,96 @@ name: Prototipos
 on: { push: { branches: ["prototipo/u12"] } }
 permissions: { contents: read }
 jobs:
-  tauri:
+  ventana:
+    strategy: { fail-fast: false, matrix: { cual: [tauri, egui] } }
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults: { run: { shell: pwsh } }
-    env: { RUSTFLAGS: -C target-feature=+crt-static }
+    env: { RUSTFLAGS: -C target-feature=+crt-static, CUAL: "${{ matrix.cual }}" }
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
-      - name: Ventana
+      - name: React
+        if: matrix.cual == 'tauri'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           npm ci
           npm run build
         working-directory: prototipos/tauri/ventana
-      - run: cargo build --release --locked
-        working-directory: prototipos/tauri
+      - name: Compilar
+        run: |
+          $ErrorActionPreference = "Stop"; $PSNativeCommandUseErrorActionPreference = $true
+          cargo fetch --locked
+          $t = Measure-Command { cargo build --release --locked --offline 2>&1 | Out-Default }
+          "MEDIDA compilación: {0:N0} s" -f $t.TotalSeconds
+        working-directory: prototipos/${{ matrix.cual }}
       - name: Motor oficial de Microsoft
+        if: matrix.cual == 'tauri'
         run: |
           $ErrorActionPreference = "Stop"
           $pagina = (Invoke-WebRequest "https://developer.microsoft.com/en-us/microsoft-edge/webview2/").Content
           $pagina = [regex]::Unescape([Net.WebUtility]::HtmlDecode($pagina))
           $enlaces = [regex]::Matches($pagina, 'https://[^"\s\\]+FixedVersionRuntime[^"\s\\]+x64\.cab') | ForEach-Object Value | Sort-Object -Unique
-          "Enlaces:"; $enlaces
-          if (-not $enlaces) { [regex]::Matches($pagina, '.{80}FixedVersion.{120}') | Select-Object -First 10 | ForEach-Object Value; throw "sin enlace" }
           $enlace = $enlaces | Sort-Object { [version]([regex]::Match($_, 'Runtime\.([\d.]+)\.x64').Groups[1].Value) } | Select-Object -Last 1
           Invoke-WebRequest $enlace -OutFile motor.cab
           $firma = Get-AuthenticodeSignature motor.cab
-          "Firma: $($firma.Status) $($firma.SignerCertificate.Subject)"
-          New-Item -ItemType Directory extraido, zka-tauri | Out-Null
-          expand motor.cab -F:* extraido | Select-Object -Last 2
+          if ($firma.Status -ne "Valid" -or $firma.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "firma no válida" }
+          New-Item -ItemType Directory extraido, "zka-tauri" | Out-Null
+          expand motor.cab -F:* extraido | Out-Null
           Move-Item (Get-ChildItem extraido -Recurse -Filter msedgewebview2.exe | Select-Object -First 1).Directory.FullName zka-tauri\motor
-          Copy-Item prototipos\tauri\target\release\prototipo-tauri.exe "zka-tauri\ZKA prototipo Tauri.exe"
-          Get-ChildItem zka-tauri\motor | Select-Object Name, Length | Format-Table
-          Compress-Archive zka-tauri tauri.zip
-          "Extraído: {0:N0} MB; ZIP: {1:N0} MB" -f ((Get-ChildItem zka-tauri -Recurse | Measure-Object Length -Sum).Sum / 1MB), ((Get-Item tauri.zip).Length / 1MB)
+      - name: Paquete
+        run: |
+          $ErrorActionPreference = "Stop"
+          $d = "zka-$env:CUAL"; New-Item -ItemType Directory $d -Force | Out-Null
+          Copy-Item "prototipos\$env:CUAL\target\release\prototipo-$env:CUAL.exe" "$d\ZKA prototipo.exe"
+          Copy-Item prototipos\LEEME.txt $d
+          tar -a -cf prueba.zip $d
+          "MEDIDA programa: {0:N1} MB; extraído: {1:N1} MB; ZIP: {2:N1} MB" -f ((Get-Item "$d\ZKA prototipo.exe").Length / 1MB), ((Get-ChildItem $d -Recurse | Measure-Object Length -Sum).Sum / 1MB), ((Get-Item prueba.zip).Length / 1MB)
+      - uses: actions/upload-artifact@v4
+        with: { name: "zka-prototipo-${{ matrix.cual }}", path: "zka-${{ matrix.cual }}", retention-days: 30, if-no-files-found: error }
       - name: Quitar el motor del sistema
         run: |
           $ErrorActionPreference = "Stop"
-          (Get-CimInstance Win32_OperatingSystem).Caption
           Get-Process msedge*, *webview* -ErrorAction SilentlyContinue | Stop-Process -Force
           foreach ($raiz in ${env:ProgramFiles(x86)}, $env:ProgramFiles) {
             foreach ($carpeta in "EdgeWebView", "Edge", "EdgeCore") {
               $ruta = "$raiz\Microsoft\$carpeta"
-              if (Test-Path $ruta) { "Retiro $ruta"; Rename-Item $ruta "$carpeta-retirado" }
+              if (Test-Path $ruta) { Rename-Item $ruta "$carpeta-retirado" }
             }
           }
-      - name: Como administrador
+      - name: Arranques
         run: |
           $ErrorActionPreference = "Stop"
-          $destino = "C:\prueba ñ (1)"; Expand-Archive tauri.zip $destino
-          $p = Start-Process "$destino\zka-tauri\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\admin.json" -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill($true); throw "no terminó" }
-          "Salida $($p.ExitCode)"; Get-Content C:\admin.json
-          icacls "$destino\zka-tauri\motor"
-      - name: Usuario estándar, sin internet
+          $destino = "C:\prueba ñ (1)"; New-Item -ItemType Directory $destino | Out-Null
+          tar -xf prueba.zip -C $destino
+          foreach ($n in 1..4) {
+            $p = Start-Process "$destino\zka-$env:CUAL\ZKA prototipo.exe" -ArgumentList "--probar C:\r$n.json" -PassThru
+            if (-not $p.WaitForExit(90000)) { $p.Kill($true); throw "no terminó" }
+            if ($p.ExitCode) { throw "salida $($p.ExitCode)" }
+            $r = Get-Content "C:\r$n.json" -Raw | ConvertFrom-Json
+            "MEDIDA arranque ${n}: $($r.milisegundos) ms; $($r.megas) MB; $($r.procesos.Count) procesos"
+          }
+      - name: Conexiones por su cuenta en un minuto
+        continue-on-error: true
+        run: |
+          Clear-DnsClientCache; $antes = (Get-DnsClientCache).Entry
+          $p = Start-Process "C:\prueba ñ (1)\zka-$env:CUAL\ZKA prototipo.exe" -PassThru
+          $vistas = @{}
+          foreach ($n in 1..60) {
+            $suyos = (Get-Process msedgewebview2, "ZKA prototipo" -ErrorAction SilentlyContinue).Id
+            Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -in $suyos -and $_.RemoteAddress -notin "127.0.0.1", "::1", "0.0.0.0", "::" } | ForEach-Object { $vistas["$($_.RemoteAddress):$($_.RemotePort)"] = 1 }
+            Start-Sleep 1
+          }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = [Drawing.Bitmap]::new($b.Width, $b.Height)
+          [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("$PWD\pantalla.png")
+          "MEDIDA conexiones: $($vistas.Count) -- $($vistas.Keys -join ', ')"
+          "Nombres consultados en el equipo: $(((Get-DnsClientCache).Entry | Where-Object { $_ -notin $antes } | Sort-Object -Unique) -join ', ')"
+          $p.Kill($true)
+      - uses: actions/upload-artifact@v4
         if: always()
+        with: { name: "pantalla-${{ matrix.cual }}", path: pantalla.png, retention-days: 30 }
+      - name: Usuario estándar, sin internet
         run: |
           $ErrorActionPreference = "Stop"
           $clave = ConvertTo-SecureString ("Aa1!" + [guid]::NewGuid()) -AsPlainText -Force
@@ -67,25 +101,24 @@ jobs:
           New-NetFirewallRule -DisplayName zkaprueba -Direction Outbound -Action Block -LocalUser "D:(A;;CC;;;$($usuario.SID))" | Out-Null
           New-Item -ItemType Directory C:\estandar | Out-Null
           icacls C:\estandar /grant "zkaprueba:(OI)(CI)M" | Out-Null
-          Copy-Item tauri.zip C:\estandar
+          Copy-Item prueba.zip C:\estandar
           $guion = @'
-          Expand-Archive C:\estandar\tauri.zip C:\estandar\zka
-          "administrador: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) > C:\estandar\notas.txt
+          Set-Location C:\estandar
+          tar -xf prueba.zip
+          "administrador: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
           $red = try { Invoke-WebRequest https://github.com -UseBasicParsing -TimeoutSec 10 | Out-Null; "con internet" } catch { "sin internet" }
-          $red | Out-File -Append C:\estandar\notas.txt
-          $p = Start-Process "C:\estandar\zka\zka-tauri\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\estandar\r.json" -PassThru
+          $red
+          $p = Start-Process (Get-Item "C:\estandar\zka-*\ZKA prototipo.exe").FullName -ArgumentList "--probar C:\estandar\r.json" -PassThru
           $bien = $p.WaitForExit(90000)
-          "termina: $bien; salida: $($p.ExitCode)" | Out-File -Append C:\estandar\notas.txt
+          "termina: $bien; salida: $($p.ExitCode)"
           if (-not $bien) { $p.Kill() }
-          icacls C:\estandar\zka\zka-tauri\motor | Out-File -Append C:\estandar\notas.txt
           '@
           Set-Content C:\estandar\g.ps1 $guion -Encoding utf8BOM
           $credencial = [pscredential]::new("$env:COMPUTERNAME\zkaprueba", $clave)
           Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory C:\estandar -Wait -UseNewEnvironment -RedirectStandardOutput C:\salida.txt -RedirectStandardError C:\errores.txt -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File C:\estandar\g.ps1"
           Get-Content C:\salida.txt, C:\errores.txt
-          Get-ChildItem C:\estandar
-          Get-Content C:\estandar\notas.txt
-          Get-Content C:\estandar\r.json
           $r = Get-Content C:\estandar\r.json -Raw | ConvertFrom-Json
-          $web = $r.procesos.ruta | Where-Object { $_ -match "msedgewebview2" }
-          if (-not $web -or ($web | Where-Object { $_ -notlike "C:\estandar\*" })) { throw "no usa el motor incluido" }
+          "MEDIDA usuario estándar: $($r.milisegundos) ms; $($r.megas) MB"
+          $fuera = $r.procesos.ruta | Where-Object { $_ -notlike "C:\estandar\*" }
+          if ($fuera) { throw "usa algo de fuera: $fuera" }
+          if ((Get-Content C:\salida.txt -Raw) -notmatch "administrador: False\s+sin internet") { throw "no era la prueba pedida" }

@@ -1,0 +1,18 @@
+ZKA - prototipo de ventana (U12)
+
+Es una prueba desechable: los datos son inventados y no toca tus proyectos.
+
+1. Extrae el ZIP completo en una carpeta de tu disco, no en una de red.
+2. Abre el programa "ZKA prototipo".
+3. Prueba estas ocho cosas:
+   - arrastra una tecla sobre otra y deshaz;
+   - cambia una tecla eligiendo primero una y luego la otra;
+   - cambia a ErgoDox, gira las mitades y arrastra otra vez;
+   - amplía con Ctrl + rueda y mueve el fondo;
+   - cambia de nivel y de capa;
+   - busca en la tabla, ordena por otra columna y baja deprisa;
+   - inicia la tarea larga y, mientras corre, arrastra teclas; luego cancela;
+   - mira si las letras se ven nítidas.
+4. Pulsa "Copiar medidas" y pega el texto en el chat. No lleva rutas ni nombres.
+
+Para borrarlo, borra la carpeta.
