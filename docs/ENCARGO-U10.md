@@ -15,7 +15,7 @@ Base: F07, F08, F09 (solo asignación directa), F18, D-001, D-007, D-008, D-012,
 
 ### Teclados de fábrica
 
-Los nueve TSV de `src/keyboard/presets/` se incrustan sin cambiarlos. Traen forma, digitación tradicional, reposos y `shared`. Teclas: ansi 61, iso 62, jis 65, corne 42, sofle 58, ferris 34, ergodox 76, ortho4x12 48. `stagger`/`split`: los tres clásicos `row`/no; ortho4x12 `none`/no; el resto `column`/sí. En los clásicos, el pulgar izquierdo también reposa en la barra (`shared`).
+Los ocho TSV de `src/keyboard/presets/` se incrustan sin cambiarlos. Traen forma, digitación tradicional, reposos y `shared`. Teclas: ansi 61, iso 62, jis 65, corne 42, sofle 58, ferris 34, ergodox 76, ortho4x12 48. `stagger`/`split`: los tres clásicos `row`/no; ortho4x12 `none`/no; el resto `column`/sí. En los clásicos, el pulgar izquierdo también reposa en la barra (`shared`).
 
 `--fingering symmetric`, solo ansi, iso y jis: B01→LR, B02→LM, B03→LI; lo demás igual.
 

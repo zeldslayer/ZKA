@@ -72,7 +72,7 @@ f=[]
 for k,r in enumerate('EDCB'):
     f.append((r,[(6+i,*sorted([p for p in c if abs(p[0]-x)<.2 and p[2]==0],key=lambda p:p[1])[k][:2]) for i,x in enumerate(X)]))
 t=[cerca(c,*p) for p in((177.5,123.7),(158.5,121.2),(139.5,123.8),(117.6,128.4),(96.7,133.41))]
-partido('sofle',19.,X,f,[(p[0],p[1],-p[2] if p[2]<90 else -(p[2]-270),1,1.5 if i==4 else 1) for i,p in enumerate(t)],5,4)
+partido('sofle',19.,X,f,[(p[0],p[1],-p[2] if p[2]<90 else -(p[2]-270),1,1.5 if i==4 else 1) for i,p in enumerate(t)],5,5)
 # --- Ferris 0.2 high (pierrechevalier83 abc96ad), 19 mm; sin columna exterior
 c=huellas('ferris','^switches:MX'); X=[148.1,167.1,186.1,205.1,224.1]
 f=[(r,[(6+i,*sorted([p for p in c if abs(p[0]-x)<.05 and p[2]==0],key=lambda p:p[1])[k][:2]) for i,x in enumerate(X)]) for k,r in enumerate('DCB')]
