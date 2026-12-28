@@ -339,6 +339,15 @@ fn nombre_de_funcion(funcion: &Function) -> String {
     }
 }
 
+/// Los rótulos del preajuste que vienen en inglés.
+fn en_espanol(rotulo: String) -> String {
+    match rotulo.as_str() {
+        "Backspace" => "Retroceso".to_owned(),
+        "Menu" => "Menú".to_owned(),
+        _ => rotulo,
+    }
+}
+
 /// Lo que se enseña en una tecla. Los rótulos y las funciones que ocupan la
 /// tecla se ven en todas las capas y niveles.
 fn rotulo(teclado: &Keyboard, id: &str, sitio: Slot) -> Option<(String, Clase)> {
@@ -352,7 +361,7 @@ fn rotulo(teclado: &Keyboard, id: &str, sitio: Slot) -> Option<(String, Clase)> 
         Legend::Text(t) => (t, Clase::Letra),
         Legend::Dead(marca) => (marca.to_string(), Clase::Muerta),
         Legend::Function(f) => (nombre_de_funcion(&f), Clase::Funcion),
-        Legend::Label(r) => (r, Clase::Rotulo),
+        Legend::Label(r) => (en_espanol(r), Clase::Rotulo),
     })
 }
 

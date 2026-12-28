@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light dark;
+  --fondo: #f4f4f1; --panel: #ffffff; --texto: #1c1d1f; --suave: #53565c; --linea: #c9cac5; --acento: #0b57b0;
+  --dedo-P: #f2c9d4; --dedo-R: #f6dcb0; --dedo-M: #cfe8b4; --dedo-I: #bcdcf2; --dedo-T: #dccdf0; --sin: #e4e4e0;
+  --carga-0: #ececea; --carga-1: #f0a044;
+  font: 13px/1.35 system-ui, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #17181a; --panel: #212326; --texto: #ececec; --suave: #b3b6bc; --linea: #45484e; --acento: #8cc0ff;
+    --dedo-P: #6b3444; --dedo-R: #6a4a1c; --dedo-M: #3d5a26; --dedo-I: #1f4e6d; --dedo-T: #4b3a6b; --sin: #33353a;
+    --carga-0: #2d2f33; --carga-1: #9a5200;
+  }
+}
+* { box-sizing: border-box; }
+html, body, #raiz { margin: 0; height: 100%; overflow: hidden; }
+body { background: var(--fondo); color: var(--texto); }
+main {
+  height: 100%; display: grid; gap: 6px; padding: 6px;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  grid-template-rows: auto minmax(0, 1.5fr) minmax(0, 1fr) auto auto;
+  grid-template-areas: "barra barra" "lienzo cifras" "tabla cifras" "tarea tarea" "pie pie";
+}
+header, .lienzo, aside, .tabla, .tarea, footer { background: var(--panel); border: 1px solid var(--linea); border-radius: 6px; }
+header { grid-area: barra; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; }
+label { display: flex; align-items: center; gap: 4px; }
+button, select, input { font: inherit; color: inherit; }
+button, select, input[type="search"] { padding: 2px 6px; background: var(--fondo); border: 1px solid var(--suave); border-radius: 4px; }
+button:disabled { opacity: 0.45; }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+input[type="range"] { width: 70px; accent-color: var(--acento); }
+output { min-width: 3.1em; }
+.botones { display: flex; gap: 6px; margin-left: auto; }
+
+.lienzo { grid-area: lienzo; position: relative; min-height: 0; overflow: hidden; }
+.teclado { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: move; }
+.tecla { cursor: grab; }
+.tecla .borde { fill: var(--suave); }
+.tecla .cara { fill: var(--sin); }
+.por-dedo .dedo-P .cara { fill: var(--dedo-P); }
+.por-dedo .dedo-R .cara { fill: var(--dedo-R); }
+.por-dedo .dedo-M .cara { fill: var(--dedo-M); }
+.por-dedo .dedo-I .cara { fill: var(--dedo-I); }
+.por-dedo .dedo-T .cara { fill: var(--dedo-T); }
+.por-carga .cara { fill: color-mix(in oklab, var(--carga-1) var(--carga), var(--carga-0)); }
+.tecla.elegida .borde { fill: var(--acento); }
+.tecla.destino .borde { fill: var(--texto); }
+.tecla.destino .cara { fill: var(--acento); }
+.tecla.destino text { fill: var(--panel); }
+.teclado text { fill: var(--texto); text-anchor: middle; pointer-events: none; }
+.llevada { pointer-events: none; }
+.llevada rect { fill: var(--panel); stroke: var(--acento); stroke-width: 0.07; }
+.llevada text { font-size: 0.36px; }
+.error { position: absolute; left: 8px; bottom: 4px; margin: 0; padding: 2px 8px; background: var(--panel); border: 2px solid var(--acento); border-radius: 4px; }
+
+aside { grid-area: cifras; overflow: auto; padding: 4px 8px; }
+aside table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+aside th { text-align: left; font-weight: normal; }
+aside thead th { font-weight: 600; padding-top: 8px; border-bottom: 1px solid var(--linea); }
+aside td, aside thead th:last-child { text-align: right; padding: 2px 0 2px 6px; white-space: nowrap; }
+.igual, aside p { color: var(--suave); }
+.cambia { font-weight: 600; }
+
+.tabla { grid-area: tabla; display: flex; flex-direction: column; min-height: 0; font-variant-numeric: tabular-nums; }
+.buscar { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; }
+.fila { display: grid; grid-template-columns: 1fr 1fr 1fr 1.6fr; height: 24px; align-items: center; padding: 0 8px; white-space: nowrap; }
+.cabecera { border-block: 1px solid var(--linea); scrollbar-gutter: stable; overflow: hidden; }
+.cabecera button { border: 0; background: none; text-align: left; padding: 0; font-weight: 600; }
+.filas { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+.filas > div { position: relative; }
+.filas .fila { position: absolute; width: 100%; border-bottom: 1px solid var(--linea); }
+
+.tarea { grid-area: tarea; display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
+.tarea progress { flex: 1; accent-color: var(--acento); }
+.tarea span { min-width: 9.5em; }
+footer { grid-area: pie; display: flex; align-items: center; gap: 14px; padding: 4px 8px; white-space: nowrap; position: relative; }
+footer .ruta { overflow: hidden; text-overflow: ellipsis; color: var(--suave); min-width: 0; }
+footer [role="status"] { margin-left: auto; }
+footer textarea { position: absolute; right: 0; bottom: 100%; width: 260px; height: 130px; }
