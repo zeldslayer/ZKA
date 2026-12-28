@@ -74,3 +74,10 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q114 | 2026-12-28 | «No era con internet, las medidas sin internet cuando se mueven las teclas rapidamente sube hasta 116 mb (el total es decir la suma de todos los subprocesos)» | Lo de Q112 se midió con internet. Sin internet, Tauri abre, deja mover teclas y llega a 116 MB sumando subprocesos. Interpretación: es el equipo de Windows 10, como se pedía; no lo dice, y se confirma en Q115 |
 | Q115 | 2026-12-28 | «Si» | La prueba sin internet fue en su Windows 10. ADR 0025 aprobado y U12 aceptada con los límites de `U12.md`. Autoriza pasar sus documentos a `main`; el código de los prototipos no se fusiona |
 | Q116 | 2026-12-28 | «Si» | Autoriza U13: editor visual y explorador de estadística, en Tauri + React. Primero, las preguntas; nada de código hasta cerrarlas |
+| Q117 | 2026-12-28 | «Si» | U13 en dos entregas, cada una con su `.exe`: U13-A, editor con métricas; U13-B, explorador de estadística |
+| Q118 | 2026-12-28 | «Si» | La ventana abre un proyecto `.zka` y se elige un corpus o mezcla. Importar textos, en U13-B. Sin proyecto se edita, sin métricas |
+| Q119 | 2026-12-28 | «Si» | Teclado en el centro, métricas al lado con la diferencia frente a lo último guardado, y la tecla elegida debajo. El cálculo no frena la edición; mientras, las cifras viejas salen atenuadas |
+| Q120 | 2026-12-28 | «Si» | Arrastrar intercambia los cuatro niveles de la capa a la vista; un interruptor lo limita al nivel visible |
+| Q121 | 2026-12-28 | «Sí» | Se guarda al pedirlo, con aviso de cambios sin guardar y copia de recuperación |
+| Q122 | 2026-12-28 | «Si» | Excepción a F07 y D-056: U13 no edita la forma física. Se elige un teclado de fábrica o se importa de KLE. Queda pendiente, sin fecha |
+| Q123 | 2026-12-28 | «Si» | Ventana solo en español, con los textos aparte para añadir el inglés antes de publicar (D-071) |
