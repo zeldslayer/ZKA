@@ -40,11 +40,12 @@ fn scaled_float(value: f64, places: usize) -> String {
 pub enum Value {
     /// Cociente de enteros, con denominador positivo.
     Exact(u128, u128),
-    #[allow(dead_code)]
+    /// La proporción de una mezcla, que no tiene conteos.
     Float(f64),
 }
 
 impl Value {
+    /// El cociente como `f64`, sin redondear a los decimales que se escriben.
     pub fn approximate(self) -> f64 {
         match self {
             Self::Exact(numerator, denominator) => numerator as f64 / denominator as f64,
@@ -56,7 +57,9 @@ impl Value {
 /// Cómo se escriben los porcentajes.
 #[derive(Debug, Clone, Copy)]
 pub struct Format {
+    /// Cuántos decimales se escriben.
     pub decimals: usize,
+    /// Lo que separa los decimales.
     pub separator: char,
 }
 

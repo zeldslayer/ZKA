@@ -17,12 +17,13 @@ use crate::cmd::unicode;
 use crate::cmd::{keyboard, report};
 use crate::fail::{Failure, CONFLICT, INVALID, MISSING};
 use crate::note;
-use crate::number::{self, Format, Value};
+use crate::number::Format;
 use crate::output::{self, Destination};
 use crate::project::Project;
 use crate::source::{Data, Source};
 use crate::table;
 use crate::text::Lang;
+use zka_core::presentation::Writer;
 
 #[path = "analyze_html.rs"]
 mod html;
@@ -61,90 +62,6 @@ impl Section {
 
     fn row<const N: usize>(&mut self, cells: [&str; N]) {
         self.rows.push(cells.map(str::to_owned).to_vec());
-    }
-}
-
-/// Cómo se escriben las cifras.
-#[derive(Clone, Copy)]
-struct Writer {
-    lang: Lang,
-    format: Format,
-}
-
-impl Writer {
-    fn pick<T>(self, es: T, en: T) -> T {
-        self.lang.pick(es, en)
-    }
-
-    fn unavailable(self) -> String {
-        self.pick("no disponible", "not available").to_owned()
-    }
-
-    fn undefined(self) -> String {
-        self.pick("indefinido", "undefined").to_owned()
-    }
-
-    /// La parte entre `hundred` veces el total, escrita como porcentaje y sin
-    /// el signo.
-    fn quotient(self, found: Option<Fraction>, hundred: u128) -> String {
-        let Some(found) = found else {
-            return self.unavailable();
-        };
-        let value = match (found.part, found.whole) {
-            _ if found.whole.is_zero() => return self.undefined(),
-            (Amount::Count(part), Amount::Count(whole)) => Value::Exact(part, whole * hundred),
-            (part, whole) => Value::Float(part.value() / (whole.value() * hundred as f64)),
-        };
-        self.format.percent(value)
-    }
-
-    fn percent(self, found: Option<Fraction>) -> String {
-        let defined = found.is_some_and(|found| !found.whole.is_zero());
-        let mut text = self.quotient(found, 1);
-        // Lo que no llega al total no se escribe como el total.
-        let short = found.is_some_and(|found| match (found.part, found.whole) {
-            (Amount::Count(part), Amount::Count(whole)) => part < whole,
-            (part, whole) => number::significant(part.value() / whole.value()) < 1.0,
-        });
-        if defined && short && text == self.format.percent(Value::Exact(1, 1)) {
-            // La mayor cantidad por debajo de 100 que se puede escribir.
-            let nines = "9".repeat(self.format.decimals);
-            text = match self.format.decimals {
-                0 => ">99".to_owned(),
-                _ => format!(">99{}{nines}", self.format.separator),
-            };
-        }
-        if defined {
-            text.push_str(self.pick(" %", "%"));
-        }
-        text
-    }
-
-    /// La parte entre el total, sin multiplicar.
-    fn plain_quotient(self, found: Option<Fraction>) -> String {
-        self.quotient(found, 100)
-    }
-
-    /// Un conteo; una mezcla no los tiene.
-    fn amount(self, amount: Option<Amount>) -> String {
-        match amount {
-            None => self.unavailable(),
-            Some(Amount::Count(count)) => count.to_string(),
-            Some(Amount::Rate(_)) => "—".to_owned(),
-        }
-    }
-
-    /// `12 de 14` y su porcentaje.
-    fn covered(self, found: Option<Fraction>) -> [String; 2] {
-        let of = self.pick("de", "of");
-        let counted = match found.map(|found| (found.part, found.whole)) {
-            None => self.unavailable(),
-            Some((Amount::Count(produced), Amount::Count(required))) => {
-                format!("{produced} {of} {required}")
-            }
-            Some(_) => "—".to_owned(),
-        };
-        [counted, self.percent(found)]
     }
 }
 

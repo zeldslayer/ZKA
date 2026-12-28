@@ -13,37 +13,23 @@ use zka_core::representativeness::{CompositeWarning, Warning};
 use zka_core::statistics::Family;
 use zka_core::store::StoreError;
 
+pub use zka_core::presentation::Lang;
+
 use crate::args;
 use crate::fail::Failure;
 use crate::table;
 
-/// Idioma de la ayuda, los encabezados, los avisos y los errores.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Lang {
-    Es,
-    En,
-}
-
-impl Lang {
-    /// El de `--lang`; si no, el de `ZKA_LANG`; si no, español. Se busca antes
-    /// de leer las órdenes para que sus errores salgan ya en ese idioma.
-    pub fn detect(arguments: &[OsString]) -> Result<Self, Failure> {
-        let chosen = args::language(arguments)
-            .or_else(|| std::env::var_os("ZKA_LANG").filter(|value| !value.is_empty()));
-        match chosen.as_ref().map(|chosen| chosen.to_str()) {
-            None | Some(Some("es")) => Ok(Self::Es),
-            Some(Some("en")) => Ok(Self::En),
-            Some(_) => Err(Failure::usage(
-                "idioma no admitido / unsupported language: es, en",
-            )),
-        }
-    }
-
-    pub fn pick<T>(self, es: T, en: T) -> T {
-        match self {
-            Self::Es => es,
-            Self::En => en,
-        }
+/// El de `--lang`; si no, el de `ZKA_LANG`; si no, español. Se busca antes
+/// de leer las órdenes para que sus errores salgan ya en ese idioma.
+pub fn detect_language(arguments: &[OsString]) -> Result<Lang, Failure> {
+    let chosen = args::language(arguments)
+        .or_else(|| std::env::var_os("ZKA_LANG").filter(|value| !value.is_empty()));
+    match chosen.as_ref().map(|chosen| chosen.to_str()) {
+        None | Some(Some("es")) => Ok(Lang::Es),
+        Some(Some("en")) => Ok(Lang::En),
+        Some(_) => Err(Failure::usage(
+            "idioma no admitido / unsupported language: es, en",
+        )),
     }
 }
 
