@@ -3,6 +3,7 @@
 //! `docs/ENCARGO-U11.md`, partes B y C.
 
 use std::collections::{BTreeMap, HashMap};
+use std::num::NonZeroUsize;
 
 use crate::keyboard::{Finger, Hand, Keyboard};
 use crate::statistics::{Counts, Family};
@@ -56,6 +57,9 @@ pub enum Thumbs {
     Exclude,
 }
 
+/// La mayor separación de skipgrams que se busca: `Counts` no dice cuáles trae.
+const FARTHEST_SKIP: usize = 1000;
+
 /// Cómo se analiza.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Options {
@@ -94,6 +98,14 @@ pub struct Analysis {
     /// El id de cada tecla.
     ids: Vec<String>,
     fingers: Vec<Option<Finger>>,
+    /// Están los grafemas sueltos: sin ellos no hay pulsaciones ni cobertura.
+    counted: bool,
+    /// Hay las familias que dan las ventanas de dos y de tres pulsaciones.
+    two: bool,
+    three: bool,
+    /// Por separación de 2 o más: los sucesos con la misma tecla y con otra, y
+    /// las ventanas; `None` si no se pueden saber.
+    far: BTreeMap<usize, Option<[Amount; 3]>>,
     routes: BTreeMap<String, Route>,
     required: Amount,
     /// Grafemas distintos requeridos.
@@ -116,17 +128,17 @@ impl Analysis {
 
     /// A: las pulsaciones.
     pub fn activations(&self) -> Option<Amount> {
-        Some(self.activations)
+        self.counted.then_some(self.activations)
     }
 
     /// G: los grafemas que se producen.
     pub fn graphemes(&self) -> Option<Amount> {
-        Some(self.graphemes)
+        self.counted.then_some(self.graphemes)
     }
 
     /// Las pulsaciones de Shift en que no sirvió la mano preferida.
     pub fn fallbacks(&self) -> Option<Amount> {
-        Some(self.fallbacks)
+        self.counted.then_some(self.fallbacks)
     }
 
     /// La versión de Unicode que decide qué es alfabético.
@@ -136,17 +148,18 @@ impl Analysis {
 
     /// Los grafemas que pide el texto.
     pub fn required(&self) -> Option<Amount> {
-        Some(self.required)
+        self.counted.then_some(self.required)
     }
 
     /// Lo que no se puede escribir, con sus veces.
     pub fn missing(&self) -> Option<&BTreeMap<String, Amount>> {
-        Some(&self.missing)
+        self.counted.then_some(&self.missing)
     }
 
     /// Los grafemas distintos que se escriben y los que se piden.
     pub fn unique(&self) -> Option<(u64, u64)> {
-        Some((self.routes.len() as u64, self.distinct))
+        let unique = (self.routes.len() as u64, self.distinct);
+        self.counted.then_some(unique)
     }
 
     /// La parte de las pulsaciones que hace un dedo.
@@ -166,7 +179,8 @@ impl Analysis {
                 part.add(*presses);
             }
         }
-        Some(Fraction::new(part, self.activations))
+        self.counted
+            .then(|| Fraction::new(part, self.activations))
     }
 
     /// La parte de las pulsaciones sin pulgares que hace una mano.
@@ -184,18 +198,42 @@ impl Analysis {
     /// Las pulsaciones de una tecla.
     pub fn key(&self, id: &str) -> Option<Amount> {
         let at = self.ids.iter().position(|own| own == id)?;
-        Some(self.presses[at])
+        self.counted.then_some(self.presses[at])
     }
 
     /// KPG: A/G.
     pub fn keys_per_grapheme(&self) -> Option<Fraction> {
-        Some(Fraction::new(self.activations, self.graphemes))
+        let found = Fraction::new(self.activations, self.graphemes);
+        self.counted.then_some(found)
     }
 
     /// Los sucesos de una métrica y las ventanas en que se buscan; `None` si
     /// no está disponible.
     pub fn metric(&self, metric: Metric) -> Option<Fraction> {
-        self.windows.fraction(metric)
+        match metric {
+            Metric::SfsSame(d @ 2..) => self.farther(d, 0),
+            Metric::SfsOther(d @ 2..) => self.farther(d, 1),
+            _ => {
+                let known = if metric.of_three() {
+                    self.three
+                } else {
+                    self.two
+                };
+                known.then(|| self.windows.fraction(metric)).flatten()
+            }
+        }
+    }
+
+    fn farther(&self, distance: usize, which: usize) -> Option<Fraction> {
+        let found = self.far.get(&distance)?.as_ref()?;
+        Some(Fraction::new(found[which], found[2]))
+    }
+
+    /// Las separaciones de las que se habla en SFS: la 1 si hay sus familias y
+    /// cada una mayor que traiga el texto.
+    pub fn skip_distances(&self) -> Vec<usize> {
+        let one = self.three.then_some(1);
+        one.into_iter().chain(self.far.keys().copied()).collect()
     }
 }
 
@@ -237,6 +275,9 @@ pub fn analyze(
         fallbacks.add(count.times(route.fallbacks));
         routes.insert(pattern[0].clone(), route);
     }
+    let counted = unigrams.is_some();
+    let two = counted && counts.family(Family::Bigrams).is_some();
+    let three = two && counts.family(Family::Trigrams).is_some();
     let found: HashMap<&str, &Route> = routes.iter().map(|(g, r)| (g.as_str(), r)).collect();
     for (grapheme, route) in &found {
         let count = counts.pattern(Family::Unigrams, &[grapheme]);
@@ -275,7 +316,41 @@ pub fn analyze(
             windows.three(&fingers, [last(one), key, other.keys[0]], count);
         }
     }
+    // A más distancia solo se sabe si cada grafema es una pulsación y nada
+    // interrumpe: entonces los skipgrams de pulsaciones son los del texto.
+    let plain = counted
+        && unigrams.is_some_and(|family| {
+            let single = |route: &Route| route.keys.len() == 1;
+            family
+                .patterns()
+                .keys()
+                .all(|pattern| found.get(pattern[0].as_str()).is_some_and(|r| single(r)))
+        });
+    let far = (2..=FARTHEST_SKIP).filter_map(|distance| {
+        let family = counts.family(Family::Skipgrams(NonZeroUsize::new(distance)?))?;
+        let found = plain.then(|| {
+            let windows = Amount::Count(family.windows().into());
+            let mut events = [zero, zero, windows];
+            for (pattern, count) in family.patterns() {
+                let keys = [0, 1].map(|at| Some(found.get(pattern[at].as_str())?.keys[0]));
+                let [Some(one), Some(other)] = keys else {
+                    continue;
+                };
+                if fingers[one] == fingers[other] {
+                    let which = usize::from(one != other);
+                    events[which].add(Amount::Count((*count).into()));
+                }
+            }
+            events
+        });
+        Some((distance, found))
+    });
+    let far = far.collect();
     Ok(Analysis {
+        counted,
+        two,
+        three,
+        far,
         ids: keyboard.keys().iter().map(|key| key.id.clone()).collect(),
         fingers,
         routes,

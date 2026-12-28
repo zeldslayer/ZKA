@@ -101,7 +101,7 @@ impl Metric {
     }
 
     /// Se busca en ventanas de tres pulsaciones.
-    fn of_three(self) -> bool {
+    pub(super) fn of_three(self) -> bool {
         self.counted() >= 8
     }
 }
