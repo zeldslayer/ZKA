@@ -16,6 +16,7 @@ mod codec;
 mod composite;
 mod error;
 mod exchange;
+mod external;
 mod record;
 mod rows;
 mod schema;
@@ -24,6 +25,7 @@ pub use composite::CompositeEntry;
 pub use error::StoreError;
 use error::{corrupt, storage, Sql};
 pub use exchange::{Arrival, Imported, Published, Selection};
+pub use external::{ExternalEntry, TableSummary};
 pub(crate) use record::unicode;
 use record::Record;
 
@@ -248,6 +250,7 @@ impl Store {
         schema::check(&snapshot)?;
         let mut incompatible = Ok(());
         check_content(&snapshot, &mut incompatible)?;
+        external::verify(&snapshot, &mut incompatible)?;
         incompatible
     }
 

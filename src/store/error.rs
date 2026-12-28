@@ -6,6 +6,7 @@ use std::fmt;
 use rusqlite::{ffi, ErrorCode};
 
 use crate::composite::Reference;
+use crate::statistics::Family;
 
 /// Motivo por el que una operación del almacén no se hizo.
 #[derive(Debug)]
@@ -34,6 +35,8 @@ pub enum StoreError {
     /// Un componente del compuesto no existe en el almacén, no tiene ese
     /// contenido o es el mismo corpus que otro.
     ComponentMismatch(Reference),
+    /// La estadística externa ya tiene una tabla de esa familia.
+    FamilyPresent(Family),
     /// Algún compuesto usa esa versión de corpus.
     InUse,
     /// Otro corpus, u otro compuesto, ya tiene ese nombre.
@@ -77,6 +80,7 @@ impl fmt::Display for StoreError {
             Self::ComponentMismatch(reference) => {
                 write!(f, "{reference} no es el corpus guardado en el almacén")
             }
+            Self::FamilyPresent(_) => f.write_str("ya tiene una tabla de esa familia"),
             Self::InUse => f.write_str("algún compuesto usa esa versión"),
             Self::NameTaken => f.write_str("ese nombre ya está en uso"),
             Self::ImportConflict { name, .. } => {

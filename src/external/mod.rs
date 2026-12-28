@@ -207,10 +207,13 @@ impl Table {
 
     /// El porcentaje de una fila, en su forma canónica.
     pub fn percent_of(units: u128) -> Percent {
-        Percent {
-            units,
-            written: DECIMALS,
+        // Los decimales de la forma canónica: de ellos sale el redondeo.
+        let (mut written, mut rest) = (DECIMALS, units % ONE_PERCENT);
+        while written > 0 && rest % 10 == 0 {
+            written -= 1;
+            rest /= 10;
         }
+        Percent { units, written }
     }
 
     /// Entre qué se divide el valor de una fila; `None` si es cero.
@@ -250,8 +253,8 @@ pub struct TableBuilder {
     values: Values,
     rows: BTreeMap<Pattern, u128>,
     sum: u128,
-    /// Los decimales de la fila que más tiene.
-    decimals: u32,
+    /// Suma, por fila, de la unidad de su último decimal.
+    slack: u128,
 }
 
 impl TableBuilder {
@@ -262,7 +265,7 @@ impl TableBuilder {
             values,
             rows: BTreeMap::new(),
             sum: 0,
-            decimals: 0,
+            slack: 0,
         }
     }
 
@@ -292,7 +295,8 @@ impl TableBuilder {
         self.check(&pattern)?;
         // Cada valor es como mucho 10²⁰: no desborda con las filas que caben.
         self.sum = self.sum.saturating_add(percent.units);
-        self.decimals = self.decimals.max(percent.written);
+        let unit = 10u128.pow(DECIMALS - percent.written);
+        self.slack = self.slack.saturating_add(unit);
         self.rows.insert(pattern, percent.units);
         Ok(())
     }
@@ -332,9 +336,7 @@ impl TableBuilder {
             Values::Percentages => {
                 // Media unidad del último decimal por fila; todo por dos, para
                 // que quede en enteros también con 18 decimales.
-                let unit = 10u128.pow(DECIMALS - self.decimals);
-                let slack = unit.saturating_mul(self.rows.len() as u128);
-                if self.sum.saturating_mul(2) > (2 * WHOLE).saturating_add(slack) {
+                if self.sum.saturating_mul(2) > (2 * WHOLE).saturating_add(self.slack) {
                     return Err(TableError::SumOver100);
                 }
             }

@@ -352,7 +352,7 @@ fn encoding(code: i64) -> Result<Encoding, StoreError> {
     }
 }
 
-fn family_code(family: Family) -> (i64, u64) {
+pub(super) fn family_code(family: Family) -> (i64, u64) {
     match family {
         Family::Unigrams => (0, 0),
         Family::Bigrams => (1, 0),
@@ -361,7 +361,7 @@ fn family_code(family: Family) -> (i64, u64) {
     }
 }
 
-fn family(kind: i64, between: u64) -> Result<Family, StoreError> {
+pub(super) fn family(kind: i64, between: u64) -> Result<Family, StoreError> {
     let skip = || {
         let between = usize::try_from(between).ok()?;
         NonZeroUsize::new(between).map(Family::Skipgrams)

@@ -91,6 +91,13 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
             );
             format!("{text}: {}", reference(component))
         }
+        StoreError::FamilyPresent(found) => {
+            let what = lang.pick(
+                "ya tiene una tabla de la familia",
+                "it already has a table for the family",
+            );
+            format!("{what} {}", family(*found))
+        }
         StoreError::InUse => fixed(
             "algún compuesto usa esa versión",
             "a composite uses that version",

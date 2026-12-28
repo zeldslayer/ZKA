@@ -82,8 +82,11 @@ fn a_sum_of_percentages_may_exceed_100_only_by_its_rounding() {
     let over = [("a", "60"), ("b", "50")];
     assert_eq!(percentages(&over, false), Err(TableError::SumOver100));
     // Tres filas de un decimal admiten hasta 100,15.
-    let edge = [("a", "33.3"), ("b", "33.3"), ("c", "33.55")];
+    let edge = [("a", "33.3"), ("b", "33.3"), ("c", "33.6")];
     assert_eq!(percentages(&edge, false), Err(TableError::SumOver100));
+    // Cada fila pone media unidad de su último decimal: 0,005 + 0,05 + 0,05.
+    let uneven = [("a", "33.30"), ("b", "33.3"), ("c", "33.5")];
+    assert!(percentages(&uneven, false).is_ok());
 }
 
 #[test]

@@ -200,6 +200,7 @@ fn store_code(error: &StoreError) -> u8 {
             DAMAGED
         }
         StoreError::AlreadyExists
+        | StoreError::FamilyPresent(_)
         | StoreError::InUse
         | StoreError::NameTaken
         | StoreError::ImportConflict { .. }
