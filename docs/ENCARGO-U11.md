@@ -136,3 +136,9 @@ T-094.1, .3, .4, .5, .6 y .7; T-097.1 a .3; T-098.1 a .3; T-099.1 y .2; T-107.3,
 ## Terminado
 
 Pasa la comprobación de `CLAUDE.md`. Las 448 pruebas siguen; solo cambian las de U10 que fijan lo que A cambia, y se listan. Cada caso y error tiene prueba. `USO.md` y la ayuda, con salidas reales.
+
+## Añadidos tras la parte A
+
+- El `—` de AltGr en E05 es hueco. El orden de las capas es por nombre. Las demás lecturas de la parte A quedan aceptadas.
+- En `show`, lo vacío se escribe `--`, porque `·` es un carácter que algunas teclas escriben.
+- `examples/evaluar.rs`: `evaluar TECLADO.json TEXTO.txt [scope=…] [thumbs=…] [shift=…] [caps]`, un documento por archivo, con las familias n1, n2, n3 y s1 a s3. Escribe un JSON con los sucesos y denominadores enteros, `null` si no está disponible: `sfb`, `skb`, `sfs1_same`, `sfs1_other`, `alt`, `same_hand`, `in2`, `out2`, `in2_thumb`, `out2_thumb`, `in3`, `out3`, `in3_thumb`, `out3_thumb`, `redirect`, `redirect_thumb`, `weak_redirect`, `alternate3`, `two_one`, `one_two`, `one_hand`, `community_in`, `community_out` como `[sucesos, denominador]`; `sfs2`, `sfs3` como `[misma tecla, distinta, denominador]`; `fingers`, `keys`, `missing` como objetos; `activations`, `graphemes`, `required`, `fallbacks`; `unique` como `[producidos, requeridos]`; `capitals` como `[mayúsculas, en rachas, rachas]`; y `other_thumb`, con las métricas del escenario contrario, o `null`. No es del producto: sirve al oráculo.
