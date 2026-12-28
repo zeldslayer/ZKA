@@ -1,7 +1,11 @@
 //! KLE: se lee como el editor y se escribe para que lo abra.
 
+mod u10_common;
+use u10_common::{geometry, key};
 use zka_core::keyboard::kle::{self, Imported};
-use zka_core::keyboard::{Key, Keyboard, KeyboardError, Legend, ReadError, ReadProblem};
+use zka_core::keyboard::{
+    Fingering, Key, Keyboard, KeyboardError, Legend, Preset, ReadError, ReadProblem,
+};
 
 fn import(text: &str) -> Imported {
     kle::import(text.as_bytes(), None).unwrap()
@@ -202,4 +206,84 @@ fn what_the_editor_would_not_read_is_said_where() {
     ));
     let large = " ".repeat((4 << 20) + 1);
     assert_eq!(refused(&large), ReadError::TooLarge { max_bytes: 4 << 20 });
+}
+
+#[test]
+fn a_keyboard_is_written_as_the_editor_opens_it() {
+    let mut wide = key("C02", 2.0, 0.5);
+    wide.w = 2.0;
+    let mut turned = key("LT1", 5.0, 3.0);
+    turned.angle = 15.0;
+    // El orden de las teclas no importa: se escriben por filas.
+    let keys = vec![turned, wide, key("C01", 0.5, 0.5), key("B01", 1.25, 1.5)];
+    let mut found = Keyboard::new("Mi \"KLE\"", geometry(keys)).unwrap();
+    found
+        .set_legend("C01", Some(Legend::Text("q".into())))
+        .unwrap();
+    found
+        .set_legend("C02", Some(Legend::Label("Tab".into())))
+        .unwrap();
+    let expected = r#"[{"name":"Mi \"KLE\""},
+["q",{"w":2},"Tab"],
+[{"x":0.75},""],
+[{"r":15,"rx":5,"ry":3,"y":-0.5,"x":-0.5},""]]
+"#;
+    assert_eq!(kle::export(&found), expected);
+}
+
+/// Cada tecla de `one` está en `other`, en el mismo sitio y con lo mismo.
+fn same_keys(one: &Keyboard, other: &Keyboard) {
+    assert_eq!(one.keys().len(), other.keys().len());
+    // Al releer, un rótulo de un solo grafema es lo mismo que una letra.
+    let shown = |keyboard: &Keyboard, id: &str| match keyboard.legend(id) {
+        Some(Legend::Text(text) | Legend::Label(text)) => text.clone(),
+        None => String::new(),
+    };
+    for key in one.keys() {
+        let near = |a: f64, b: f64| (a - b).abs() <= 1e-6;
+        let found = other.keys().iter().find(|found| {
+            near(found.x, key.x) && near(found.y, key.y) && near(found.angle, key.angle)
+        });
+        let found = found.unwrap_or_else(|| panic!("{key:?}"));
+        assert!(
+            near(found.w, key.w) && near(found.h, key.h),
+            "{key:?} {found:?}"
+        );
+        assert_eq!(found.extra, key.extra, "{}", key.id);
+        assert_eq!(shown(other, &found.id), shown(one, &key.id), "{}", key.id);
+    }
+}
+
+#[test]
+fn what_is_exported_is_imported_in_the_same_places() {
+    for preset in Preset::ALL {
+        let (built, _) = preset
+            .build(preset.letters(), Fingering::Traditional)
+            .unwrap();
+        let read = import(&kle::export(&built));
+        assert_eq!(read.lost, 0);
+        assert_eq!(read.keyboard.name(), preset.name());
+        same_keys(&built, &read.keyboard);
+    }
+    // Medidas que no son redondas, muchas seguidas.
+    let keys = (0..900).map(|at| {
+        let (column, row) = (f64::from(at % 30), f64::from(at / 30));
+        let mut made = key(
+            &format!("K{at:03}"),
+            column * 1.3333333333 - 7.1,
+            row * 1.0000007,
+        );
+        made.w = 1.0 + f64::from(at % 7) / 7.0;
+        if at % 5 == 0 {
+            made.angle = f64::from(at % 70) - 33.3;
+        }
+        made
+    });
+    let odd = Keyboard::new("raro", geometry(keys.collect())).unwrap();
+    let read = import(&kle::export(&odd)).keyboard;
+    for key in odd.keys() {
+        let near =
+            |found: &&Key| (found.x - key.x).abs() <= 1e-6 && (found.y - key.y).abs() <= 1e-6;
+        assert!(read.keys().iter().any(|found| near(&found)), "{key:?}");
+    }
 }

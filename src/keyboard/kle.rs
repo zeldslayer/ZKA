@@ -3,6 +3,7 @@
 
 use unicode_normalization::UnicodeNormalization;
 
+use super::file::{number, quoted};
 use super::json::{self, invalid, Value};
 use super::{is_text, Geometry, Key, Keyboard, KeyboardError, Legend, ReadError, ReadProblem};
 
@@ -301,4 +302,77 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
         ghosts,
         lost,
     })
+}
+
+/// El texto de una tecla y lo que le precede.
+fn item(keyboard: &Keyboard, key: &Key, mut properties: Vec<(&str, f64)>) -> Vec<String> {
+    for (name, size) in [("w", key.w), ("h", key.h)] {
+        if size != 1.0 {
+            properties.push((name, size));
+        }
+    }
+    if let Some(extra) = key.extra {
+        properties.extend(["x2", "y2", "w2", "h2"].into_iter().zip(extra));
+    }
+    let properties: Vec<String> = properties
+        .into_iter()
+        .map(|(name, value)| format!("\"{name}\":{}", number(value)))
+        .collect();
+    let legend = match keyboard.legend(&key.id) {
+        Some(Legend::Text(text) | Legend::Label(text)) => text,
+        None => "",
+    };
+    let mut items = Vec::new();
+    if !properties.is_empty() {
+        items.push(format!("{{{}}}", properties.join(",")));
+    }
+    // Sin alineación, el primer trozo va arriba a la izquierda.
+    items.push(quoted(legend));
+    items
+}
+
+/// El teclado como lo abre KLE, con su nombre en los metadatos. Primero las
+/// teclas sin girar, por filas; cada tecla girada va en su fila, con el origen
+/// del giro en su centro. No lleva dedos, reposos ni pulgar compartido.
+pub fn export(keyboard: &Keyboard) -> String {
+    let (mut straight, turned): (Vec<&Key>, Vec<&Key>) =
+        keyboard.keys().iter().partition(|key| key.angle == 0.0);
+    let top = |key: &Key| rounded(key.y - key.h / 2.0);
+    let left = |key: &Key| key.x - key.w / 2.0;
+    straight.sort_by(|a, b| top(a).total_cmp(&top(b)).then(left(a).total_cmp(&left(b))));
+    let mut lines = vec![format!("{{\"name\":{}}}", quoted(keyboard.name()))];
+    // Se lleva la cuenta como el lector, para que el redondeo no se acumule.
+    let mut y = 0.0;
+    for row in straight.chunk_by(|a, b| top(a) == top(b)) {
+        let down = rounded(top(row[0]) - y);
+        y += down;
+        let mut x = 0.0;
+        let mut items = Vec::new();
+        for (at, key) in row.iter().enumerate() {
+            let right = rounded(left(key) - x);
+            x += right;
+            x += key.w;
+            let mut properties = Vec::new();
+            if at == 0 && down != 0.0 {
+                properties.push(("y", down));
+            }
+            if right != 0.0 {
+                properties.push(("x", right));
+            }
+            items.extend(item(keyboard, key, properties));
+        }
+        lines.push(format!("[{}]", items.join(",")));
+        y += 1.0;
+    }
+    for key in turned {
+        let properties = vec![
+            ("r", key.angle),
+            ("rx", key.x),
+            ("ry", key.y),
+            ("y", -key.h / 2.0),
+            ("x", -key.w / 2.0),
+        ];
+        lines.push(format!("[{}]", item(keyboard, key, properties).join(",")));
+    }
+    format!("[{}]\n", lines.join(",\n"))
 }
