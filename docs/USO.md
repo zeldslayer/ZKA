@@ -274,9 +274,9 @@ partido: no
 ‹Shift› < z x c v b n m , . - ‹Shift›
 ‹Ctrl› ‹Win› ‹Alt› ␠ ‹AltGr› ‹Win› ‹Menu› ‹Ctrl›
 
-tecla        letra  dedo  reposo       x    y
-E00              º    LP       ·     0,5  0,5
-E01              1    LP       ·     1,5  0,5
+tecla        letra   dedo  reposo       x    y
+E00              º     LP       ·     0,5  0,5
+E01              1     LP       ·     1,5  0,5
 ```
 
 (Aquí se han dejado solo las dos primeras filas de la tabla.) Entre `‹ ›` van los rótulos, que no escriben nada; `␠` es el espacio. Las teclas muertas son, de momento, rótulos.
@@ -292,9 +292,10 @@ zka keyboard finger mio.json a LR --rest
 intercambiado: D01 w, D02 q
 cambiado: C01 LR
 aviso: C01 deja de ser el reposo de: LP
+aviso: C02 deja de ser el reposo de: LR
 ```
 
-`zka keyboard set mio.json C10 U+00F1` pone una letra; con `--label Fn`, un rótulo, y con `--clear` la deja vacía. Los dedos son `LP LR LM LI LT RT RI RM RR RP` (izquierda `L`, derecha `R`; del meñique `P` al pulgar `T`).
+`zka keyboard set mio.json C10 U+00F1` pone una letra; con `--label Fn`, un rótulo, y con `--clear` la deja vacía. En PowerShell, los signos van entre comillas (`"<"`) o como código (`U+003C`). La barra espaciadora es `A03` o `" "`. En la tabla, `RT+LT` indica que los dos pulgares comparten la tecla. Los dedos son `LP LR LM LI LT RT RI RM RR RP` (izquierda `L`, derecha `R`; del meñique `P` al pulgar `T`).
 
 En los teclados pequeños no cabe todo, y se dice:
 
@@ -315,7 +316,7 @@ importado: vuelta.json (teclas: 62, letras: 49, rótulos: 13, adornos: 0, fantas
 aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger
 ```
 
-El `.svg` se abre con el navegador. El `.json` exportado se pega o se sube en keyboard-layout-editor.com, y de ahí también se importa (el archivo descargado o los datos de «Raw data»). Al importar, una mayúscula sola pasa a minúscula, y un rótulo de un solo carácter pasa a ser una letra que se escribe.
+El `.svg` se abre con el navegador. El `.json` exportado se sube como archivo en keyboard-layout-editor.com (no se pega). De ahí se importa el archivo descargado o los datos de «Raw data». Al importar, una mayúscula sola pasa a minúscula, y los rótulos de un solo carácter, como `´` y `` ` `` exportados como rótulo, vuelven como letra.
 
 ## Ayuda
 
