@@ -1,6 +1,8 @@
 //! Los teclados de fábrica: forma, digitación y letras.
 
-use zka_core::keyboard::{Finger, Fingering, Keyboard, KeyboardError, Letters, Preset, Stagger};
+use zka_core::keyboard::{
+    Finger, Fingering, Keyboard, KeyboardError, Legend, Letters, Preset, Stagger,
+};
 
 fn plain(preset: Preset) -> Keyboard {
     preset
@@ -86,5 +88,154 @@ fn symmetric_fingering_moves_three_keys_of_the_classic_keyboards_only() {
             assert_eq!(symmetric.finger(&key.id), expected, "{}", key.id);
         }
         assert_eq!(traditional.finger("B01"), Some(Finger::Lp));
+    }
+}
+
+fn built(preset: Preset, letters: Letters) -> (Keyboard, Vec<Legend>) {
+    preset.build(letters, Fingering::Traditional).unwrap()
+}
+
+/// Lo que llevan esas teclas, con los rótulos entre corchetes y `-` si nada.
+fn worn(keyboard: &Keyboard, ids: &str) -> Vec<String> {
+    ids.split(' ')
+        .map(|id| match keyboard.legend(id) {
+            Some(Legend::Text(text)) => text.clone(),
+            Some(Legend::Label(label)) => format!("[{label}]"),
+            None => "-".to_owned(),
+        })
+        .collect()
+}
+
+/// Lo que se queda sin sitio, ordenado.
+fn unplaced(preset: Preset, letters: Letters) -> Vec<String> {
+    let mut found: Vec<String> = built(preset, letters)
+        .1
+        .into_iter()
+        .map(|legend| match legend {
+            Legend::Text(text) => text,
+            Legend::Label(label) => format!("[{label}]"),
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+fn sorted(list: &str) -> Vec<String> {
+    let mut found: Vec<String> = list.split_whitespace().map(str::to_owned).collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn iso_takes_the_spanish_letters_and_function_labels() {
+    let (iso, out) = built(Preset::Iso, Letters::Spanish);
+    assert_eq!(out, []);
+    assert_eq!(
+        worn(&iso, "E00 E01 E09 E10 E11 E12 E13"),
+        ["º", "1", "9", "0", "'", "¡", "[Backspace]"]
+    );
+    assert_eq!(
+        worn(&iso, "D00 D01 D10 D11 D12"),
+        ["[Tab]", "q", "p", "[`]", "+"]
+    );
+    assert_eq!(
+        worn(&iso, "C00 C01 C10 C11 C12 C13"),
+        ["[Caps]", "a", "ñ", "[´]", "ç", "[Enter]"]
+    );
+    assert_eq!(
+        worn(&iso, "B99 B00 B01 B07 B08 B09 B10 B11"),
+        ["[Shift]", "<", "z", "m", ",", ".", "-", "[Shift]"]
+    );
+    assert_eq!(
+        worn(&iso, "A00 A01 A02 A03 A04 A05 A06 A07"),
+        ["[Ctrl]", "[Win]", "[Alt]", " ", "[AltGr]", "[Win]", "[Menu]", "[Ctrl]"]
+    );
+}
+
+#[test]
+fn ansi_and_jis_take_their_own_letters_by_default() {
+    assert_eq!(Preset::Ansi.letters(), Letters::Us);
+    assert_eq!(Preset::Jis.letters(), Letters::Japanese);
+    assert_eq!(Preset::Iso.letters(), Letters::Spanish);
+    assert_eq!(Preset::Corne.letters(), Letters::Spanish);
+    let (ansi, out) = built(Preset::Ansi, Letters::Us);
+    assert_eq!(out, []);
+    assert_eq!(
+        worn(&ansi, "E00 E11 E12 D11 D12 D13 C10 C11 B10 B11 B99 C13"),
+        ["`", "-", "=", "[", "]", "\\", ";", "'", "/", "[Shift]", "[Shift]", "[Enter]"]
+    );
+    let (jis, out) = built(Preset::Jis, Letters::Japanese);
+    assert_eq!(out, []);
+    assert_eq!(
+        worn(&jis, "E00 E11 E12 E13 E14 D11 D12 C10 C11 C12 B10 B11 B12"),
+        [
+            "[半角/全角]",
+            "-",
+            "^",
+            "¥",
+            "[Backspace]",
+            "@",
+            "[",
+            ";",
+            ":",
+            "]",
+            "/",
+            "\\",
+            "[Shift]"
+        ]
+    );
+    assert_eq!(
+        worn(&jis, "A00 A01 A02 A03 A04 A05 A06 A07 A08 A09"),
+        [
+            "[Ctrl]",
+            "[Win]",
+            "[Alt]",
+            "[無変換]",
+            " ",
+            "[変換]",
+            "[かな]",
+            "[Win]",
+            "[Menu]",
+            "[Ctrl]"
+        ]
+    );
+}
+
+#[test]
+fn what_does_not_fit_is_returned() {
+    assert_eq!(unplaced(Preset::Ansi, Letters::Spanish), sorted("<"));
+    assert_eq!(
+        unplaced(Preset::Ferris, Letters::Spanish),
+        sorted("º 1 2 3 4 5 6 7 8 9 0 ' ¡ + ç < [`] [´]")
+    );
+    assert_eq!(
+        unplaced(Preset::Corne, Letters::Spanish),
+        sorted("º 1 2 3 4 5 6 7 8 9 0 ' ¡ + ç")
+    );
+    let (corne, _) = built(Preset::Corne, Letters::Spanish);
+    // Sin rótulos de función en los que no son clásicos.
+    assert_eq!(
+        worn(&corne, "B00 D00 C00 D11 C11 RT3 RT1"),
+        ["<", "-", "-", "[`]", "[´]", " ", "-"]
+    );
+}
+
+#[test]
+fn the_space_goes_under_the_right_thumb() {
+    for (preset, id) in [
+        (Preset::Ansi, "A03"),
+        (Preset::Iso, "A03"),
+        (Preset::Jis, "A04"),
+        (Preset::Ortho4x12, "A06"),
+        (Preset::Corne, "RT3"),
+        (Preset::Sofle, "RT5"),
+        (Preset::Ferris, "RT1"),
+        (Preset::Ergodox, "RT1"),
+    ] {
+        let (found, _) = built(preset, preset.letters());
+        assert_eq!(worn(&found, id), [" "], "{}", preset.name());
+        let (empty, out) = built(preset, Letters::None);
+        assert!(empty.keys().iter().all(|k| empty.legend(&k.id).is_none()));
+        assert_eq!(out, []);
     }
 }

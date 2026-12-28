@@ -191,8 +191,156 @@ impl Preset {
                 }
             }
         }
-        let unplaced = Vec::new();
-        let _ = letters;
+        let unplaced = self.write(&mut built, letters)?;
         Ok((built, unplaced))
     }
+
+    /// La tecla de la barra espaciadora.
+    fn space(self) -> &'static str {
+        match self {
+            Self::Ansi | Self::Iso => "A03",
+            Self::Jis => "A04",
+            Self::Ortho4x12 => "A06",
+            Self::Corne => "RT3",
+            Self::Sofle => "RT5",
+            Self::Ferris | Self::Ergodox => "RT1",
+        }
+    }
+
+    /// Pone las letras y, en los clásicos, los rótulos de función. Devuelve lo
+    /// que no tiene tecla.
+    fn write(
+        self,
+        keyboard: &mut Keyboard,
+        letters: Letters,
+    ) -> Result<Vec<Legend>, KeyboardError> {
+        let own = match letters {
+            Letters::Spanish => SPANISH,
+            Letters::Us => US,
+            Letters::Japanese => JAPANESE,
+            Letters::None => return Ok(Vec::new()),
+        };
+        let text = |c: char| Legend::Text(c.to_string());
+        let mut wanted: Vec<(String, Legend)> = Vec::new();
+        for (row, first, written) in ROWS {
+            for (at, c) in written.chars().enumerate() {
+                wanted.push((format!("{row}{:02}", first + at), text(c)));
+            }
+        }
+        wanted.push((self.space().to_owned(), text(' ')));
+        for (ids, legend) in own {
+            let legend = match legend.strip_prefix("label:") {
+                Some(label) => Legend::Label(label.to_owned()),
+                None => Legend::Text((*legend).to_owned()),
+            };
+            wanted.push(((*ids).to_owned(), legend));
+        }
+        let mut unplaced = Vec::new();
+        for (ids, legend) in wanted {
+            // La primera de las alternativas que exista.
+            match ids.split('/').find(|id| keyboard.position(id).is_some()) {
+                Some(id) => keyboard.set_legend(id, Some(legend))?,
+                None => unplaced.push(legend),
+            }
+        }
+        if self.classic() {
+            self.label_functions(keyboard)?;
+        }
+        Ok(unplaced)
+    }
+
+    /// Los rótulos de las teclas que las letras no usan.
+    fn label_functions(self, keyboard: &mut Keyboard) -> Result<(), KeyboardError> {
+        let last = |keyboard: &Keyboard, row: char| {
+            let mut ids = keyboard.keys().iter().rev().map(|key| &key.id);
+            ids.find(|id| id.starts_with(row)).cloned()
+        };
+        let bottom: &[&str] = match self {
+            Self::Jis => &[
+                "Ctrl",
+                "Win",
+                "Alt",
+                "無変換",
+                "",
+                "変換",
+                "かな",
+                "Win",
+                "Menu",
+                "Ctrl",
+            ],
+            _ => &["Ctrl", "Win", "Alt", "", "AltGr", "Win", "Menu", "Ctrl"],
+        };
+        let mut labels = vec![
+            ("D00".to_owned(), "Tab"),
+            ("C00".to_owned(), "Caps"),
+            ("B99".to_owned(), "Shift"),
+            ("C13".to_owned(), "Enter"),
+        ];
+        labels.extend(last(keyboard, 'B').map(|id| (id, "Shift")));
+        labels.extend(last(keyboard, 'E').map(|id| (id, "Backspace")));
+        for (at, label) in bottom.iter().enumerate() {
+            // El hueco es el de la barra.
+            if !label.is_empty() {
+                labels.push((format!("A{at:02}"), label));
+            }
+        }
+        for (id, label) in labels {
+            if keyboard.position(&id).is_some() && keyboard.legend(&id).is_none() {
+                keyboard.set_legend(&id, Some(Legend::Label(label.to_owned())))?;
+            }
+        }
+        Ok(())
+    }
 }
+
+/// Lo común a todos los conjuntos: fila, primera columna y lo que se escribe.
+const ROWS: [(char, usize, &str); 6] = [
+    ('D', 1, "qwertyuiop"),
+    ('C', 1, "asdfghjkl"),
+    ('B', 1, "zxcvbnm"),
+    ('B', 8, ",."),
+    ('E', 1, "123456789"),
+    ('E', 10, "0"),
+];
+
+/// Lo propio de cada uno. `/` separa alternativas y `label:` marca un rótulo.
+type Set = &'static [(&'static str, &'static str)];
+
+const SPANISH: Set = &[
+    ("E00", "º"),
+    ("E11", "'"),
+    ("E12", "¡"),
+    ("D11", "label:`"),
+    ("D12", "+"),
+    ("C10", "ñ"),
+    ("C11", "label:´"),
+    ("C12/D13", "ç"),
+    ("B00", "<"),
+    ("B10", "-"),
+];
+
+const US: Set = &[
+    ("E00", "`"),
+    ("E11", "-"),
+    ("E12", "="),
+    ("D11", "["),
+    ("D12", "]"),
+    ("D13/C12", "\\"),
+    ("C10", ";"),
+    ("C11", "'"),
+    ("B10", "/"),
+];
+
+const JAPANESE: Set = &[
+    ("E00", "label:半角/全角"),
+    ("E11", "-"),
+    ("E12", "^"),
+    ("E13", "¥"),
+    ("D11", "@"),
+    ("D12", "["),
+    ("C10", ";"),
+    ("C11", ":"),
+    ("C12/D13", "]"),
+    ("B10", "/"),
+    ("B11", "\\"),
+];
