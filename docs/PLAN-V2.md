@@ -29,17 +29,15 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 y U11 e
 
 ## U12
 
-**Autorizada (Q104). Decidido: Q106 a Q109** (`APROBACIONES.md`). El propietario prefiere Tauri (Q105), pero se hacen los dos prototipos, Tauri + React y egui; primero, Tauri en Windows 10. Falta el encargo.
+**Autorizada (Q104). Decidido: Q106 a Q111** (`APROBACIONES.md`). El propietario prefiere Tauri (Q105), pero se hacen los dos prototipos, Tauri + React y egui; primero, Tauri en Windows 10. Encargo: `ENCARGO-U12.md`. Código en la rama `prototipo/u12`.
 
-**Preguntado y sin respuesta:**
-
-- **Q111.** Dejar la licencia para antes de publicar, como pide TP-013, con todos los derechos reservados mientras tanto y sin dependencias que obliguen a abrir ZKA (GPL y parecidas). No bloquea los prototipos.
+**Licencia (Q111):** se decide antes de publicar, como pide TP-013. Mientras tanto, todos los derechos reservados y sin dependencias que obliguen a abrir ZKA (GPL y parecidas).
 
 **Averiguado el 2026-12-28:**
 
 - Versiones: eframe 0.38.1, iced 0.14.0, slint 1.19.1 y tauri 2.13.1. Tauri y egui son MIT o Apache-2.0; iced, MIT; Slint, GPL, gratuita con atribución propia o de pago.
 - WebView2 de versión fija: más de 250 MB, según Microsoft. En Windows 10, desde la versión 120 y sin empaquetar como MSIX, hay que dar permisos a su carpeta con `icacls`: el prototipo debe hacerlo solo y sin administrador. No funciona desde una carpeta de red. Fuente: learn.microsoft.com, «Distribute your app and the WebView2 Runtime».
-- WebView2 no es software libre y tiene condiciones propias, que no se han leído: hacerlo antes de repartir nada con él.
+- WebView2 no es software libre. Se puede incluir en el ZIP con obligaciones, y añade 946 MB (436 MB comprimidos): detalle en `ENCARGO-U12.md`.
 - Licencias, con `cargo tree` para Windows: ninguna dependencia exige GPL, ni hoy ni con Tauri o egui. Tauri trae cinco bibliotecas MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`), compatibles con un programa cerrado si se dice dónde está su código. `self_cell`, de egui, da a elegir Apache-2.0 o GPL-2.0.
 - Medidas de fábrica: no se ha encontrado licencia en el repositorio de ErgoDox, y los anchos de JIS salen de QMK (GPL). Solo se tomaron medidas, no archivos. Antes de publicar, contrastar JIS con otra fuente.
 - Desde este entorno se compila para Windows en GitHub, pero no se usa la ventana: la comodidad la juzga el propietario.
