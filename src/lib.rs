@@ -10,12 +10,14 @@
 //! - U7: [`exchange`], intercambio de corpus y compuestos, y [`external`],
 //!   tablas de frecuencias ajenas.
 //! - U10: [`keyboard`], teclados: forma, dedos, letras, KLE y SVG.
-//! - U11: en [`keyboard`], niveles, capas, teclas muertas y funciones.
+//! - U11: en [`keyboard`], niveles, capas, teclas muertas y funciones;
+//!   [`evaluation`], rutas y métricas de un teclado con un texto.
 //!
 //! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
 pub mod composite;
 pub mod corpus;
+pub mod evaluation;
 pub mod exchange;
 pub mod external;
 pub mod identity;
