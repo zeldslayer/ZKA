@@ -12,6 +12,7 @@ mod input;
 mod number;
 mod project;
 mod query;
+mod settings;
 mod source;
 mod table;
 mod target;

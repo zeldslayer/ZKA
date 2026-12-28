@@ -2,13 +2,10 @@
 
 use std::ffi::OsString;
 use std::io::Write;
-use std::num::NonZeroUsize;
 
 use unicode_normalization::UnicodeNormalization;
-use zka_core::import::Limits;
-use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
+use zka_core::profile::CorpusProfile;
 use zka_core::representativeness::Thresholds;
-use zka_core::statistics::Family;
 use zka_core::store::StoreError;
 
 use crate::args::Args;
@@ -16,23 +13,10 @@ use crate::cmd::import;
 use crate::fail::{Failure, CONFLICT};
 use crate::note;
 use crate::project::Project;
+use crate::settings;
 use crate::table;
 use crate::target::Target;
 use crate::text::{self, Lang};
-
-const LIMITS: Limits = Limits {
-    max_grapheme_bytes: 65_536,
-    max_entries: 20_000_000,
-};
-
-fn families() -> Vec<Family> {
-    vec![
-        Family::Unigrams,
-        Family::Bigrams,
-        Family::Trigrams,
-        Family::Skipgrams(NonZeroUsize::MIN),
-    ]
-}
 
 /// Un nombre ya usado exige pedir una versión nueva.
 pub fn name_is_free(used: bool, name: &str, args: &Args, lang: Lang) -> Result<(), Failure> {
@@ -60,17 +44,9 @@ pub fn import(
     lang: Lang,
 ) -> Result<(), Failure> {
     check_name(project, name, args, lang)?;
-    let profile = import::add(builder(), paths, args, lang)?;
-    publish(project, name, &profile, lang)
-}
-
-/// Un corpus nuevo, vacío.
-fn builder() -> ProfileBuilder {
-    let configuration = Configuration {
-        processing: Default::default(),
-        families: families(),
-    };
-    ProfileBuilder::new(configuration, PartitionCount::default(), LIMITS)
+    let builder = settings::builder(args, lang)?;
+    let profile = import::add(builder, paths, args, lang)?;
+    publish(project, name, &created(profile, args), lang)
 }
 
 pub fn text(
@@ -81,8 +57,18 @@ pub fn text(
     lang: Lang,
 ) -> Result<(), Failure> {
     check_name(project, name, args, lang)?;
-    let profile = builder().add_text(&[text])?.finish();
-    publish(project, name, &profile, lang)
+    let builder = settings::builder(args, lang)?;
+    let profile = builder.add_text(&[text])?.finish();
+    publish(project, name, &created(profile, args), lang)
+}
+
+/// El perfil recién contado, sin huellas si se pidió.
+fn created(profile: CorpusProfile, args: &Args) -> CorpusProfile {
+    if args.flag("--no-fingerprints") {
+        profile.without_fingerprints()
+    } else {
+        profile
+    }
 }
 
 /// Publica el perfil y dice qué quedó guardado.

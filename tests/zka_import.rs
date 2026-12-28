@@ -112,3 +112,52 @@ fn a_failure_says_which_path_and_line_and_publishes_nothing() {
     english(&["sorted"], 4, "a.txt", "");
     assert!(!dir.path("proyecto de prueba.zka").exists());
 }
+
+#[test]
+fn rules_and_families_are_chosen_when_the_corpus_is_created() {
+    let dir = Dir::new("reglas");
+    let bigrams = |name| {
+        let table = dir.ok(&["stats", "show", name, "--plain", "--family", "n2"]);
+        rows(&table)
+            .iter()
+            .map(|row| row.split('|').nth(1).unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    dir.ok(&[
+        "corpus", "text", "r", "a b-c", "--remove", " ", "--remove", "-",
+    ]);
+    assert_eq!(bigrams("r"), ["a b", "b c"]);
+    dir.ok(&["corpus", "text", "b", "ab cd", "--boundary", " "]);
+    assert_eq!(bigrams("b"), ["a b", "c d"]);
+    dir.write("a.txt", "a b");
+    dir.ok(&["corpus", "import", "i", "a.txt", "--remove", " "]);
+    assert_eq!(bigrams("i"), ["a b"]);
+    dir.ok(&["corpus", "text", "f", "abcd", "--families", "n1,s2"]);
+    assert_eq!(
+        rows(&dir.ok(&["stats", "show", "f", "--family", "s2", "--plain"])).len(),
+        1
+    );
+    dir.fails(3, &["stats", "show", "f", "--family", "n2"]);
+    for arguments in [
+        &["--remove", "ab"][..],
+        &["--remove", "a", "--boundary", "a"],
+        &["--families", "n4"],
+        &["--families", ""],
+        &["--partitions", "0"],
+        &["--partitions", "65537"],
+        &["--max-patterns", "many"],
+        &["--lines"],
+    ] {
+        let mut all = vec!["corpus", "text", "x", "a"];
+        all.extend(arguments);
+        dir.fails(2, &all);
+    }
+    dir.fails(4, &["corpus", "text", "x", "abc", "--max-patterns", "2"]);
+    dir.write("tres.txt", "a\n\nbcdefgh\n");
+    let arguments = [
+        "--lang", "en", "corpus", "import", "x", "tres.txt", "--lines",
+    ];
+    let message = dir.fails(4, &[&arguments[..], &["--max-patterns", "8"]].concat());
+    assert!(message.contains("tres.txt, line 3:"), "{message}");
+    assert!(message.contains("--max-patterns"), "{message}");
+}

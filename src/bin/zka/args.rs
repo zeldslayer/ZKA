@@ -8,24 +8,33 @@ use crate::text::{self, Lang};
 /// Las que valen para cualquier orden.
 const GLOBAL: [&str; 4] = ["--help", "--lang", "--project", "--version"];
 
+/// Las que se pueden repetir.
+const REPEATABLE: [&str; 3] = ["--boundary", "--help", "--remove"];
+
 /// Opciones conocidas y si llevan valor.
-const OPTIONS: [(&str, bool); 20] = [
+const OPTIONS: [(&str, bool); 26] = [
     ("--ascending", false),
+    ("--boundary", true),
     ("--contains", true),
     ("--decimal-separator", true),
     ("--decimals", true),
     ("--encoding", true),
+    ("--families", true),
     ("--family", true),
     ("--help", false),
     ("--invisible", false),
     ("--lang", true),
     ("--limit", true),
     ("--lines", false),
+    ("--max-patterns", true),
     ("--new-version", false),
+    ("--no-fingerprints", false),
     ("--offset", true),
+    ("--partitions", true),
     ("--pattern", true),
     ("--plain", false),
     ("--project", true),
+    ("--remove", true),
     ("--replace-invalid", false),
     ("--sort", true),
     ("--version", false),
@@ -70,7 +79,7 @@ impl Args {
             } else {
                 OsString::new()
             };
-            if args.flag(name) && name != "--help" {
+            if args.flag(name) && !REPEATABLE.contains(&name) {
                 let what = lang.pick("opción repetida", "repeated option");
                 return Err(Failure::usage(format!("{what}: {name}")));
             }
@@ -118,6 +127,12 @@ impl Args {
     pub fn value(&self, name: &str) -> Option<&OsString> {
         let found = self.options.iter().find(|option| option.0 == name);
         found.map(|option| &option.1)
+    }
+
+    /// Los valores de una opción repetible.
+    pub fn values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a OsString> {
+        let given = self.options.iter().filter(move |option| option.0 == name);
+        given.map(|option| &option.1)
     }
 
     /// El valor de una opción que no es una ruta.

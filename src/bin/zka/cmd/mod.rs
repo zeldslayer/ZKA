@@ -9,6 +9,7 @@ use crate::fail::Failure;
 use crate::help;
 use crate::project::Project;
 use crate::query;
+use crate::settings;
 use crate::text::Lang;
 
 mod corpus;
@@ -50,11 +51,12 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         }
         ("corpus", "text", [name, text]) => {
             let (name, text) = (unicode(name, lang)?, unicode(text, lang)?);
-            args.allow(&["--new-version"], lang)?;
+            args.allow(&[settings::OPTIONS, &["--new-version"]].concat(), lang)?;
             corpus::text(&project, name, text, &args, lang)
         }
         ("corpus", "import", [name, paths @ ..]) if !paths.is_empty() => {
-            args.allow(&[import::FILE_OPTIONS, &["--new-version"]].concat(), lang)?;
+            let options = [import::FILE_OPTIONS, settings::OPTIONS, &["--new-version"]];
+            args.allow(&options.concat(), lang)?;
             corpus::import(&project, unicode(name, lang)?, paths, &args, lang)
         }
         ("corpus", "list", []) => {
