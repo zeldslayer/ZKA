@@ -106,6 +106,25 @@ pub(super) fn document(text: &str) -> Result<Value, ReadError> {
     Ok(value)
 }
 
+/// Los valores de arriba, separados por comas, como en los datos crudos de KLE:
+/// sin el corchete exterior y con nombres sin comillas.
+pub(super) fn sequence(text: &str) -> Result<Vec<Value>, ReadError> {
+    let mut parser = Parser::new(text, Names::Bare);
+    let mut values = Vec::new();
+    loop {
+        // Sin el corchete de fuera, el anidamiento admite uno menos.
+        values.push(parser.value(1)?);
+        if !parser.eat(b',') {
+            break;
+        }
+    }
+    parser.space();
+    if parser.at < text.len() {
+        return Err(parser.error(ReadProblem::Json));
+    }
+    Ok(values)
+}
+
 struct Parser<'a> {
     text: &'a str,
     /// En bytes.

@@ -1,0 +1,202 @@
+//! KLE (keyboard-layout-editor.com): leer lo que guarda y escribir lo que abre.
+//! La semántica es la de su editor (`serial.js`). El modelo no sabe de KLE.
+
+use unicode_normalization::UnicodeNormalization;
+
+use super::json::{self, invalid, Value};
+use super::{is_text, Geometry, Key, Keyboard, Legend, ReadError, ReadProblem};
+
+/// Lo leído de un archivo de KLE.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Imported {
+    /// Sin dedos, reposos, `stagger` ni `split`.
+    pub keyboard: Keyboard,
+}
+
+/// Lo que el editor arrastra de una tecla a otra.
+struct State {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    /// Segundo rectángulo; ancho o alto 0 son los del primero.
+    second: [f64; 4],
+    angle: f64,
+    /// Origen del giro.
+    origin: (f64, f64),
+}
+
+/// A seis decimales y sin cero con signo.
+fn rounded(value: f64) -> f64 {
+    (value * 1e6).round() / 1e6 + 0.0
+}
+
+impl State {
+    fn new() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            second: [0.0; 4],
+            angle: 0.0,
+            origin: (0.0, 0.0),
+        }
+    }
+
+    /// Las propiedades que preceden a una tecla.
+    fn apply(&mut self, fields: &[(String, Value)], place: &str) -> Result<(), ReadError> {
+        let number = |name: &str| {
+            let found = fields.iter().find(|field| field.0 == name);
+            found
+                .map(|field| field.1.number(&format!("{place}.{name}")))
+                .transpose()
+        };
+        if let Some(angle) = number("r")? {
+            self.angle = angle;
+        }
+        // `rx` y `ry` vuelven al origen del grupo.
+        let (rx, ry) = (number("rx")?, number("ry")?);
+        if rx.is_some() || ry.is_some() {
+            self.origin = (rx.unwrap_or(self.origin.0), ry.unwrap_or(self.origin.1));
+            (self.x, self.y) = self.origin;
+        }
+        self.x += number("x")?.unwrap_or(0.0);
+        self.y += number("y")?.unwrap_or(0.0);
+        // Un ancho o un alto de 0 no cambia nada, como en el editor.
+        let given = |name| Ok::<_, ReadError>(number(name)?.filter(|value| *value != 0.0));
+        if let Some(w) = given("w")? {
+            (self.w, self.second[2]) = (w, w);
+        }
+        if let Some(h) = given("h")? {
+            (self.h, self.second[3]) = (h, h);
+        }
+        for (at, name) in ["x2", "y2", "w2", "h2"].into_iter().enumerate() {
+            if let Some(value) = given(name)? {
+                self.second[at] = value;
+            }
+        }
+        Ok(())
+    }
+
+    /// La tecla que sale de lo acumulado.
+    fn key(&self, id: String) -> Key {
+        let (w, h) = (self.w, self.h);
+        let [x2, y2, mut w2, mut h2] = self.second;
+        if w2 == 0.0 {
+            w2 = w;
+        }
+        if h2 == 0.0 {
+            h2 = h;
+        }
+        let (dx, dy) = (
+            self.x + w / 2.0 - self.origin.0,
+            self.y + h / 2.0 - self.origin.1,
+        );
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        let second = [x2, y2, w2, h2].map(rounded);
+        Key {
+            id,
+            x: rounded(self.origin.0 + cos * dx - sin * dy),
+            y: rounded(self.origin.1 + sin * dx + cos * dy),
+            w: rounded(w),
+            h: rounded(h),
+            angle: rounded(self.angle),
+            extra: (second != [0.0, 0.0, rounded(w), rounded(h)]).then_some(second),
+            shared_thumb: false,
+        }
+    }
+
+    /// Tras una tecla, lo que solo valía para ella se olvida.
+    fn advance(&mut self) {
+        self.x += self.w;
+        (self.w, self.h) = (1.0, 1.0);
+        self.second = [0.0; 4];
+    }
+}
+
+/// El nombre y las filas: con el corchete de fuera o sin él.
+fn rows(text: &str) -> Result<(Option<String>, Vec<Value>), ReadError> {
+    let mut values = json::sequence(text)?;
+    let whole = |items: &[Value]| {
+        items.iter().enumerate().all(|(at, item)| {
+            matches!(item, Value::List(_)) || (at == 0 && matches!(item, Value::Object(_)))
+        })
+    };
+    if matches!(values.as_slice(), [Value::List(items)] if whole(items)) {
+        if let Some(Value::List(items)) = values.pop() {
+            values = items;
+        }
+    }
+    let mut name = None;
+    if let Some(Value::Object(fields)) = values.first() {
+        let found = fields.iter().find(|field| field.0 == "name");
+        if let Some((_, Value::Text(text))) = found {
+            name = Some(text.clone());
+        }
+        values.remove(0);
+    }
+    Ok((name, values))
+}
+
+/// Lo que se ve en la tecla.
+fn legend(written: &str) -> Option<Legend> {
+    let parts: Vec<&str> = written.split('\n').collect();
+    let mut chosen = *parts.first()?;
+    if let Some(lower) = parts.get(1).filter(|lower| !lower.is_empty()) {
+        chosen = lower;
+    }
+    if chosen.is_empty() {
+        return None;
+    }
+    let chosen: String = chosen.nfc().collect();
+    if is_text(&chosen) {
+        return Some(Legend::Text(chosen.to_lowercase()));
+    }
+    Some(Legend::Label(chosen))
+}
+
+/// Lee un archivo de KLE de 4 MiB y 1000 teclas como mucho: JSON o los datos
+/// crudos de la web. El nombre es `name`; si no, el de sus metadatos; si no,
+/// `KLE`.
+pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
+    let (own, rows) = rows(json::text(bytes)?)?;
+    let mut state = State::new();
+    let mut keys = Vec::new();
+    let mut legends = Vec::new();
+    for (row, items) in rows.into_iter().enumerate() {
+        let place = format!("[{row}]");
+        for (at, item) in items.list(&place)?.into_iter().enumerate() {
+            let place = format!("{place}[{at}]");
+            match item {
+                Value::Object(fields) => state.apply(&fields, &place)?,
+                item => {
+                    let written = item.text(&place)?;
+                    let id = format!("K{:03}", keys.len() + 1);
+                    if let Some(legend) = legend(&written) {
+                        legends.push((id.clone(), legend));
+                    }
+                    keys.push(state.key(id));
+                    state.advance();
+                }
+            }
+        }
+        state.y += 1.0;
+        state.x = state.origin.0;
+    }
+    let own = own.filter(|own| super::check_name(own).is_ok());
+    let name = name.map(str::to_owned).or(own);
+    let geometry = Geometry {
+        stagger: None,
+        split: None,
+        left_angle: 0.0,
+        right_angle: 0.0,
+        keys,
+    };
+    let model = |error| invalid("", ReadProblem::Model(error));
+    let mut keyboard = Keyboard::new(name.as_deref().unwrap_or("KLE"), geometry).map_err(model)?;
+    for (id, legend) in legends {
+        keyboard.set_legend(&id, Some(legend)).map_err(model)?;
+    }
+    Ok(Imported { keyboard })
+}

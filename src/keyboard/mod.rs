@@ -12,6 +12,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 mod file;
 mod json;
+pub mod kle;
 mod preset;
 
 pub use json::{ReadError, ReadProblem, MAX_BYTES};

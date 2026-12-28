@@ -1,0 +1,77 @@
+//! KLE: se lee como el editor y se escribe para que lo abra.
+
+use zka_core::keyboard::kle::{self, Imported};
+use zka_core::keyboard::{Key, Keyboard, Legend};
+
+fn import(text: &str) -> Imported {
+    kle::import(text.as_bytes(), None).unwrap()
+}
+
+fn close(key: &Key, x: f64, y: f64) {
+    let off = (key.x - x).abs().max((key.y - y).abs());
+    assert!(off < 5e-7, "{}: {} {}", key.id, key.x, key.y);
+}
+
+/// Lo que lleva cada tecla, con los rótulos entre corchetes y `-` si nada.
+fn worn(keyboard: &Keyboard) -> Vec<String> {
+    let keys = keyboard.keys().iter();
+    keys.map(|key| match keyboard.legend(&key.id) {
+        Some(Legend::Text(text)) => text.clone(),
+        Some(Legend::Label(label)) => format!("[{label}]"),
+        None => "-".to_owned(),
+    })
+    .collect()
+}
+
+#[test]
+fn a_rotation_group_starts_again_at_its_origin() {
+    let found = import(r#"[[{"r":30,"rx":6.5,"ry":4.25,"y":-1,"x":1},"",""]]"#).keyboard;
+    let [one, two] = found.keys() else {
+        panic!("dos teclas");
+    };
+    close(one, 8.049038, 4.566987);
+    close(two, 8.915064, 5.066987);
+    assert_eq!((one.angle, two.angle), (30.0, 30.0));
+    assert_eq!((one.id.as_str(), two.id.as_str()), ("K001", "K002"));
+    // Cada fila baja una unidad y vuelve a `rx`, con el mismo giro.
+    let found = import(r#"[[{"r":30,"rx":1,"ry":1},"a"],["b"]]"#).keyboard;
+    close(&found.keys()[1], 0.683013, 2.549038);
+}
+
+#[test]
+fn widths_are_for_one_key_and_offsets_add_up() {
+    let imported = import(r##"[["Q",{"w":2},"!\n1"],[{"x":0.5},"A"]]"##);
+    let found = imported.keyboard;
+    assert_eq!(worn(&found), ["q", "1", "a"]);
+    let places = [(0.5, 0.5, 1.0), (2.0, 0.5, 2.0), (1.0, 1.5, 1.0)];
+    for (key, (x, y, w)) in found.keys().iter().zip(places) {
+        close(key, x, y);
+        assert_eq!((key.w, key.h), (w, 1.0));
+    }
+    assert_eq!(found.name(), "KLE");
+    let geometry = found.geometry();
+    assert_eq!((geometry.stagger, geometry.split), (None, None));
+    assert!(found
+        .keys()
+        .iter()
+        .all(|key| found.finger(&key.id).is_none()));
+}
+
+#[test]
+fn the_raw_data_of_the_web_is_read_with_its_second_rectangle() {
+    let raw = "[\"Q\",\"W\"],\n[{x:0.25,w:1.25,h:2,w2:1.5,h2:1,x2:-0.25},\"Enter\"]";
+    let found = import(raw).keyboard;
+    assert_eq!(worn(&found), ["q", "w", "[Enter]"]);
+    let enter = &found.keys()[2];
+    close(enter, 0.875, 2.0);
+    assert_eq!(enter.extra, Some([-0.25, 0.0, 1.5, 1.0]));
+    // Un segundo rectángulo igual al primero no es nada.
+    let same = import(r#"[[{"w":2,"w2":2,"h2":1},"a"]]"#).keyboard;
+    assert_eq!(same.keys()[0].extra, None);
+    // Una sola fila cruda, y los metadatos.
+    assert_eq!(worn(&import(r#"["a","b"]"#).keyboard), ["a", "b"]);
+    let named = import("{name:\"Mío\",author:\"x\"},\n[\"a\"]").keyboard;
+    assert_eq!(named.name(), "Mío");
+    let given = kle::import(br#"[{"name":"suyo"},["a"]]"#, Some("otro")).unwrap();
+    assert_eq!(given.keyboard.name(), "otro");
+}
