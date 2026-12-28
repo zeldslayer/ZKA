@@ -9,12 +9,10 @@ mod cmd;
 mod fail;
 mod help;
 mod input;
-mod number;
 mod output;
 mod progress;
 mod project;
 mod query;
-mod rules;
 mod settings;
 mod source;
 mod table;
@@ -23,10 +21,11 @@ mod text;
 
 use args::Args;
 use text::Lang;
+use zka_core::presentation::{number, rules};
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    let (lang, result) = match Lang::detect(&arguments) {
+    let (lang, result) = match text::detect_language(&arguments) {
         Ok(lang) => (
             lang,
             Args::parse(arguments, lang).and_then(|args| cmd::run(args, lang)),

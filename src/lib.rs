@@ -12,6 +12,7 @@
 //! - U10: [`keyboard`], teclados: forma, dedos, letras, KLE y SVG.
 //! - U11: en [`keyboard`], niveles, capas, teclas muertas y funciones;
 //!   [`evaluation`], rutas y métricas de un teclado con un texto.
+//! - U13: [`presentation`], cómo se nombra y se escribe cada cifra.
 //!
 //! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
@@ -23,6 +24,7 @@ pub mod external;
 pub mod identity;
 pub mod import;
 pub mod keyboard;
+pub mod presentation;
 pub mod profile;
 pub mod representativeness;
 pub mod statistics;

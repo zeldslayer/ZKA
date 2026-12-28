@@ -1,0 +1,17 @@
+//! Cómo se nombra y se escribe cada cifra, en español e inglés: lo comparten la
+//! consola y la ventana.
+
+mod analysis;
+pub mod foreign;
+mod lang;
+mod names;
+pub mod number;
+pub mod rules;
+mod warnings;
+mod writer;
+
+pub use analysis::{sections, Analyzed, Section, Text};
+pub use lang::Lang;
+pub use names::{finger_name, named, reason};
+pub use warnings::{idle_labels, warnings};
+pub use writer::Writer;

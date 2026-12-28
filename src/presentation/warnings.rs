@@ -1,0 +1,114 @@
+//! Lo que hay que saber antes de fiarse de las cifras.
+
+use super::analysis::{Analyzed, Section, Text};
+use super::foreign::readable;
+use super::{Lang, Writer};
+use crate::evaluation::{Analysis, Starts};
+use crate::keyboard::Keyboard;
+use crate::statistics::Family;
+
+/// Lo que hay que saber antes de fiarse de las cifras.
+pub fn warnings(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Section {
+    let Analyzed { board, text, .. } = *analyzed;
+    let mut section = Section::new(writer.pick("Avisos", "Warnings"));
+    let notes = &mut section.notes;
+    if found.other_thumb().is_some() {
+        let shared = board.keys().iter().filter(|key| {
+            key.shared_thumb && found.key(&key.id).is_some_and(|presses| !presses.is_zero())
+        });
+        let shared: Vec<&str> = shared.map(|key| key.id.as_str()).collect();
+        // Sin pulsaciones que decir no hay teclas que nombrar.
+        let shared = match shared.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", shared.join(" ")),
+        };
+        notes.push(writer.pick(
+            format!(
+                "Se pulsan teclas que comparten los pulgares{shared}: el ritmo de las manos \
+                 depende de con cuál se pulsen."
+            ),
+            format!(
+                "Keys shared by both thumbs are pressed{shared}: hand rhythm depends on \
+                 which thumb presses them."
+            ),
+        ));
+    }
+    if let Some(labels) = idle_labels(board, writer.lang) {
+        notes.push(labels);
+    }
+    match found.starts() {
+        Starts::Dominant { grapheme, part } => {
+            let grapheme = readable(&vec![grapheme.clone()], Family::Unigrams);
+            let part = writer.percent(Some(*part));
+            notes.push(writer.pick(
+                format!(
+                    "«{grapheme}» empieza el {part} de las líneas: puede ser el formato de los \
+                     textos, como viñetas o sangrías, y no lo que se escribe."
+                ),
+                format!(
+                    "\"{grapheme}\" starts {part} of the lines: it may be the layout of the \
+                     texts, such as bullets or indentation, rather than what gets typed."
+                ),
+            ));
+        }
+        Starts::NoLineBreaks => notes.push(
+            writer
+                .pick(
+                    "Inicios de línea: no aplicable, no hay saltos de línea en el texto.",
+                    "Line starts: not applicable, the text has no line breaks.",
+                )
+                .to_owned(),
+        ),
+        Starts::Unavailable => notes.push(
+            writer
+                .pick(
+                    "Inicios de línea: no disponible (faltan los pares, o es una mezcla).",
+                    "Line starts: not available (pairs are missing, or it is a mix).",
+                )
+                .to_owned(),
+        ),
+        Starts::Few | Starts::Spread => {}
+    }
+    let mixed = matches!(text, Text::Composite(c) if c.counts().is_none());
+    if mixed {
+        notes.push(
+            writer
+                .pick(
+                    "Una mezcla promedia proporciones: no tiene conteos (—).",
+                    "A mix averages proportions: it has no counts (—).",
+                )
+                .to_owned(),
+        );
+    }
+    if found.metrics().iter().any(|m| found.metric(*m).is_none()) {
+        notes.push(
+            writer
+                .pick(
+                    "«no disponible»: faltan n-gramas en el corpus, o hay rachas escritas con \
+                     Bloq Mayús (lo que mira tres pulsaciones), o, con 2 o más en medio, algún \
+                     grafema no se escribe con una sola pulsación o algo interrumpe.",
+                    "\"not available\": the corpus lacks n-grams, or runs are typed with Caps \
+                     Lock (anything looking at three key presses), or, with 2 or more in \
+                     between, some grapheme takes more than one key press or something \
+                     interrupts.",
+                )
+                .to_owned(),
+        );
+    }
+    if notes.is_empty() {
+        notes.push(writer.pick("ninguno", "none").to_owned());
+    }
+    section
+}
+
+/// Lo que hay que decir de los rótulos que nombran una función sin hacerla.
+pub fn idle_labels(keyboard: &Keyboard, lang: Lang) -> Option<String> {
+    let found = keyboard.idle_function_labels();
+    let what = lang.pick(
+        "hay rótulos Shift, Enter, AltGr o Caps que no hacen nada y ninguna tecla con esa \
+         función; para analizarlo, ponlos como función (set --function) en",
+        "there are Shift, Enter, AltGr or Caps labels that do nothing and no key with that \
+         function; to analyse it, make them functions (set --function) on",
+    );
+    (!found.is_empty()).then(|| format!("{what}: {}", found.join(" ")))
+}
