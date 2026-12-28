@@ -13,7 +13,11 @@ mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
     if args.wants_help() {
-        return Ok(write!(std::io::stdout(), "{}", help::ES)?);
+        return Ok(write!(
+            std::io::stdout(),
+            "{}",
+            lang.pick(help::ES, help::EN)
+        )?);
     }
     if args.flag("--version") {
         let version = env!("CARGO_PKG_VERSION");
@@ -33,10 +37,17 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         .collect::<Result<_, _>>()?;
     let project = PathBuf::from(std::env::var_os("ZKA_PROJECT").unwrap_or_default());
     match words.as_slice() {
-        ["corpus", "text", name, text] => corpus::text(&project, name, text),
-        ["stats", "show", target] => stats::show(&project, target, &args),
-        _ => Err(Failure::usage(
-            lang.pick("orden desconocida", "unknown command"),
-        )),
+        ["corpus", "text", name, text] => {
+            args.allow(&[], lang)?;
+            corpus::text(&project, name, text)
+        }
+        ["stats", "show", target] => {
+            args.allow(&["--family", "--plain"], lang)?;
+            stats::show(&project, target, &args)
+        }
+        _ => Err(Failure::usage(lang.pick(
+            "orden desconocida o incompleta; consulta zka --help",
+            "unknown or incomplete command; see zka --help",
+        ))),
     }
 }

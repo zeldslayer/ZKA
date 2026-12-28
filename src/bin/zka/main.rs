@@ -15,8 +15,7 @@ use fail::Failure;
 use text::Lang;
 
 fn main() -> ExitCode {
-    let lang = Lang::Es;
-    match run(lang) {
+    match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
             let _ = writeln!(std::io::stderr(), "zka: {}", failure.message);
@@ -25,7 +24,8 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(lang: Lang) -> Result<(), Failure> {
-    let args = Args::parse(std::env::args_os().skip(1).collect(), lang)?;
-    cmd::run(args, lang)
+fn run() -> Result<(), Failure> {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let lang = Lang::detect(&arguments)?;
+    cmd::run(Args::parse(arguments, lang)?, lang)
 }

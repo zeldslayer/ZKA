@@ -82,3 +82,38 @@ pub fn rows(table: &str) -> Vec<String> {
         .map(|line| line.replace('\t', "|"))
         .collect()
 }
+
+/// Ningún texto español: ni tildes ni palabras frecuentes.
+pub fn assert_english(text: &str) {
+    assert!(!text.contains(|c| "áéíóúñÁÉÍÓÚÑ¿¡«»".contains(c)), "{text}");
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphabetic()).collect();
+    for spanish in [
+        "el",
+        "la",
+        "los",
+        "las",
+        "de",
+        "del",
+        "que",
+        "uso",
+        "no",
+        "se",
+        "es",
+        "un",
+        "una",
+        "con",
+        "archivo",
+        "nombre",
+        "falta",
+        "orden",
+        "grafemas",
+        "documentos",
+    ] {
+        // `no` también es inglés.
+        assert!(
+            spanish == "no" || !words.contains(&spanish),
+            "{spanish}: {text}"
+        );
+    }
+}
