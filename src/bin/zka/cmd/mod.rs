@@ -11,6 +11,8 @@ use crate::text::Lang;
 mod corpus;
 mod stats;
 
+const STATS: &[&str] = &["--decimal-separator", "--decimals", "--family", "--plain"];
+
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
     if args.wants_help() {
         return Ok(write!(
@@ -42,8 +44,8 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             corpus::text(&project, name, text)
         }
         ["stats", "show", target] => {
-            args.allow(&["--family", "--plain"], lang)?;
-            stats::show(&project, target, &args)
+            args.allow(STATS, lang)?;
+            stats::show(&project, target, &args, lang)
         }
         _ => Err(Failure::usage(lang.pick(
             "orden desconocida o incompleta; consulta zka --help",

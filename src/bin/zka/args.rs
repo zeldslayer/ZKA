@@ -9,7 +9,9 @@ use crate::text::Lang;
 const GLOBAL: [&str; 3] = ["--help", "--lang", "--version"];
 
 /// Opciones conocidas y si llevan valor.
-const OPTIONS: [(&str, bool); 5] = [
+const OPTIONS: [(&str, bool); 7] = [
+    ("--decimal-separator", true),
+    ("--decimals", true),
     ("--family", true),
     ("--help", false),
     ("--lang", true),

@@ -8,6 +8,8 @@ mod args;
 mod cmd;
 mod fail;
 mod help;
+mod number;
+mod table;
 mod text;
 
 use args::Args;
