@@ -2,7 +2,7 @@
 
 Cada criterio de `norma/ACCEPTANCE.md` que toca a V1, con su prueba y su estado. Q38: una prueba obligatoria fallida, sin ejecutar o sin evidencia impide cerrar V1. La aceptación es del propietario (Q41).
 
-**Resultado: V1 no se puede cerrar todavía.** Queda abrir en otro equipo un proyecto movido. T-101.1 se cierra por excepción (Q79), no como prueba superada.
+**Resultado: V1 aceptada por el propietario (Q81, 2026-12-28)**, con los límites de `U1.md` a `U8-U9.md`. T-101.1 se cierra por excepción (Q79), no como prueba superada.
 
 Estados: **pasa** (prueba automática en Ubuntu y Windows, en cada subida), **comprobado** (hecho una vez, con la evidencia que se cita), **pendiente** y **excepción** (no hecho entero; el propietario lo acepta así).
 
@@ -55,7 +55,7 @@ T-103, T-106 y T-108 comprueban la especificación, no el programa, y no entran 
 | Migración | `u7_migration`; 1.500 interrupciones forzadas (`U7.md`) | pasa |
 | Recuperación e integridad | `u4_store`, `zka_backup` | pasa |
 | Español e inglés | `zka_lang`, `zka_messages` | pasa |
-| Mover el proyecto y volver a abrirlo | Entre carpetas, `paquete/comprobar.ps1`. Entre equipos no se ha hecho; el respaldo ZIP sí se restaura en otro proyecto | **pendiente** |
+| Mover el proyecto y volver a abrirlo | Entre carpetas, `paquete/comprobar.ps1`. Entre equipos, el propietario el 2026-12-28: mismas cifras y sin crear otro proyecto. El respaldo ZIP se restaura en otro proyecto | comprobado |
 | Sin telemetría ni cuentas | `zka.exe` no nombra ninguna biblioteca de red de Windows; lo exige `ejecutable.yml` | comprobado |
 | Python `csv` | 148 filas leídas; `U7.md` | comprobado |
 | LibreOffice Calc | Las dos tablas de `excel\`: 148 filas, 6 columnas, suma 42, ninguna fórmula | comprobado |

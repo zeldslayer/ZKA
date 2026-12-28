@@ -36,3 +36,5 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q77 | 2026-12-28 | «lo probé en otra PC con el cual te envio tus resultado» | Prueba en un Windows 10 Pro real en lugar de Windows Sandbox. Resultado en `ACEPTACION-V1.md` |
 | Q78 | 2026-12-28 | «si eso arregla ese problema» | Autoriza en U7 elegir el decimal del CSV, para combinar `;` con punto, sin cambiar lo que sale por defecto. Condicionada a que Excel lo lea bien |
 | Q79 | 2026-12-28 | «Si» | Excepción a T-101.1: V1 se puede cerrar sin la prueba en un Windows 10 limpio y sin red. No cuenta como superada; hay que hacerla antes de dar ZKA a otras personas |
+| Q80 | 2026-12-28 | «Si» | Confirma TP-001 (K=256), TP-002, TP-003, TP-012 (F=10), TP-016, TP-022 en su parte de V1, TP-026 y TP-028 como registro. Siguen provisionales TP-025 y TP-027 |
+| Q81 | 2026-12-28 | «Si» | V1 aceptada, con U8 y U9, en el commit a7ccceb, con los límites documentados y la excepción de Q79. La condición, abrir el proyecto en un segundo equipo, se cumplió el mismo día |
