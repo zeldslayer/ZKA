@@ -7,7 +7,7 @@ use zka_core::statistics::{Family, Pattern};
 
 use crate::args::Args;
 use crate::cmd::stats::{figures, matching};
-use crate::fail::{Failure, MISSING};
+use crate::fail::{Failure, CONFLICT, MISSING};
 use crate::note;
 use crate::project::Project;
 use crate::query::{self, Query};
@@ -41,6 +41,16 @@ pub fn export(
     }
     // Con `;`, para un Excel de coma decimal.
     query.format.separator = if kind == Kind::Csv(';') { ',' } else { '.' };
+    // El proyecto no se sustituye por una tabla de sí mismo, ni con --overwrite.
+    let same = |one: &Path, other: &Path| matches!((one.canonicalize(), other.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if same(file, &project.path) {
+        let what = lang.pick(
+            "el destino es el proyecto",
+            "the destination is the project",
+        );
+        let message = format!("{what}: {}", file.display());
+        return Err(Failure::new(CONFLICT, message));
+    }
     let source = Source::load(project, target)?;
     let families = families(&source, &query, args, lang)?;
     let literal = args.flag("--literal");

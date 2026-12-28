@@ -271,3 +271,42 @@ fn filters_order_and_pages_work_as_in_stats_show_for_each_family() {
     dir.fails(3, &["stats", "export", "uno", "u.csv", "--pattern", "ab"]);
     assert!(!dir.path("u.csv").exists());
 }
+
+#[test]
+fn composites_are_exported_with_what_they_have() {
+    let dir = banana("compuestos");
+    dir.ok(&["corpus", "text", "abc", "abc"]);
+    dir.ok(&["compose", "mix", "m", "c=1", "abc=1"]);
+    dir.ok(&["compose", "sum", "s", "c", "abc"]);
+    dir.ok(&["stats", "export", "compose:m", "m.csv", "--pattern", "an"]);
+    // Una mezcla no tiene conteos ni ventanas.
+    assert!(read(&dir, "m.csv").contains("\nn2,«a n»,,,22.22222222,16.66666667\r\n"));
+    dir.ok(&["stats", "export", "compose:s", "s.csv", "--pattern", "an"]);
+    assert!(read(&dir, "s.csv").contains("\nn2,«a n»,2,7,28.57142857,22.22222222\r\n"));
+    // Solo las familias que cuentan todos.
+    dir.ok(&["corpus", "text", "uno", "ab", "--families", "n1"]);
+    dir.ok(&["compose", "sum", "poco", "c", "uno"]);
+    dir.ok(&["stats", "export", "compose:poco", "p.csv"]);
+    let families: Vec<String> = read(&dir, "p.csv")
+        .lines()
+        .skip(1)
+        .map(|line| line[..2].to_owned())
+        .collect();
+    assert!(!families.is_empty() && families.iter().all(|f| f == "n1"));
+}
+
+#[test]
+fn the_project_is_never_overwritten_by_a_table() {
+    let dir = banana("proyecto");
+    let project = std::fs::read(dir.path("proyecto de prueba.zka")).unwrap();
+    let absolute = dir.path("proyecto de prueba.zka");
+    for destination in ["./proyecto de prueba.zka", absolute.to_str().unwrap()] {
+        let arguments = ["stats", "export", "c", destination, "--format", "csv"];
+        let message = dir.fails(6, &[&arguments[..], &["--overwrite"]].concat());
+        assert!(message.contains("proyecto"), "{message}");
+    }
+    assert_eq!(
+        std::fs::read(dir.path("proyecto de prueba.zka")).unwrap(),
+        project
+    );
+}
