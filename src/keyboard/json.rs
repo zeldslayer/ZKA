@@ -63,6 +63,8 @@ pub enum ReadProblem {
     Type,
     /// Un valor que no es de los admitidos.
     Value,
+    /// Un giro o su origen que no abre una fila, en KLE.
+    Rotation,
     /// Lo leído no cumple un invariante del teclado.
     Model(KeyboardError),
 }

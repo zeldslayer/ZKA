@@ -1,7 +1,7 @@
 //! KLE: se lee como el editor y se escribe para que lo abra.
 
 use zka_core::keyboard::kle::{self, Imported};
-use zka_core::keyboard::{Key, Keyboard, Legend};
+use zka_core::keyboard::{Key, Keyboard, KeyboardError, Legend, ReadError, ReadProblem};
 
 fn import(text: &str) -> Imported {
     kle::import(text.as_bytes(), None).unwrap()
@@ -134,4 +134,72 @@ fn decals_and_ghosts_are_counted_and_are_not_keys() {
     // Ocupan su sitio.
     close(&found.keyboard.keys()[0], 1.5, 0.5);
     close(&found.keyboard.keys()[1], 1.5, 1.5);
+}
+
+fn refused(text: &str) -> ReadError {
+    kle::import(text.as_bytes(), None).unwrap_err()
+}
+
+fn invalid(place: &str, problem: ReadProblem) -> ReadError {
+    let place = place.to_owned();
+    ReadError::Invalid { place, problem }
+}
+
+#[test]
+fn what_the_editor_would_not_read_is_said_where() {
+    use ReadProblem::{Model, Rotation, Type, Value};
+    for (text, expected) in [
+        (r#"[["a"],"b"]"#, invalid("[1]", Type)),
+        (r#"[["a",1]]"#, invalid("[0][1]", Type)),
+        (r#"[["a",{"r":10},"b"]]"#, invalid("[0][1]", Rotation)),
+        (r#"[["a",{"ry":1},"b"]]"#, invalid("[0][1]", Rotation)),
+        (r#"[[{"w":"2"},"a"]]"#, invalid("[0][0].w", Type)),
+        (r#"[[{"d":1},"a"]]"#, invalid("[0][0].d", Type)),
+        (r#"[[{"a":8},"a"]]"#, invalid("[0][0].a", Value)),
+        (r#"[[{"a":1.5},"a"]]"#, invalid("[0][0].a", Value)),
+        ("[]", invalid("", Model(KeyboardError::KeyCount(0)))),
+        (
+            r#"[[{"d":true},"a"]]"#,
+            invalid("", Model(KeyboardError::KeyCount(0))),
+        ),
+    ] {
+        assert_eq!(refused(text), expected, "{text}");
+    }
+    let number = |field| {
+        let id = "K001".to_owned();
+        invalid("", Model(KeyboardError::Number { id, field }))
+    };
+    for (text, field) in [
+        (r#"[[{"x":1e300},"a"]]"#, "x"),
+        (r#"[[{"w":-1},"a"]]"#, "w"),
+        (r#"[[{"r":1e308},"a"]]"#, "angle"),
+    ] {
+        assert_eq!(refused(text), number(field), "{text}");
+    }
+    let many = format!("[[{}\"a\"]]", "\"a\",".repeat(5000));
+    assert_eq!(
+        refused(&many),
+        invalid("", Model(KeyboardError::KeyCount(1001)))
+    );
+    for text in ["", "[", "[[\"a\",]]", "[{x:}]", "[[\"a\"]] x", "[\"a\"],"] {
+        assert!(matches!(refused(text), ReadError::Syntax { .. }), "{text}");
+    }
+    let deep = "[".repeat(100_000);
+    assert!(matches!(
+        refused(&deep),
+        ReadError::Syntax {
+            problem: ReadProblem::Depth,
+            ..
+        }
+    ));
+    let huge = r#"[[{"x":1e999},"a"]]"#;
+    assert!(matches!(
+        refused(huge),
+        ReadError::Syntax {
+            problem: ReadProblem::Range,
+            ..
+        }
+    ));
+    let large = " ".repeat((4 << 20) + 1);
+    assert_eq!(refused(&large), ReadError::TooLarge { max_bytes: 4 << 20 });
 }

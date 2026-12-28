@@ -4,7 +4,7 @@
 use unicode_normalization::UnicodeNormalization;
 
 use super::json::{self, invalid, Value};
-use super::{is_text, Geometry, Key, Keyboard, Legend, ReadError, ReadProblem};
+use super::{is_text, Geometry, Key, Keyboard, KeyboardError, Legend, ReadError, ReadProblem};
 
 /// Lo leído de un archivo de KLE.
 #[derive(Debug, Clone, PartialEq)]
@@ -145,11 +145,8 @@ impl State {
 /// El nombre y las filas: con el corchete de fuera o sin él.
 fn rows(text: &str) -> Result<(Option<String>, Vec<Value>), ReadError> {
     let mut values = json::sequence(text)?;
-    let whole = |items: &[Value]| {
-        items.iter().enumerate().all(|(at, item)| {
-            matches!(item, Value::List(_)) || (at == 0 && matches!(item, Value::Object(_)))
-        })
-    };
+    // Una fila no lleva listas dentro: si las hay, el corchete es el de fuera.
+    let whole = |items: &[Value]| items.iter().any(|item| matches!(item, Value::List(_)));
     if matches!(values.as_slice(), [Value::List(items)] if whole(items)) {
         if let Some(Value::List(items)) = values.pop() {
             values = items;
@@ -241,6 +238,7 @@ fn legend(written: &str, alignment: usize) -> (Option<Legend>, usize) {
 /// crudos de la web. El nombre es `name`; si no, el de sus metadatos; si no,
 /// `KLE`.
 pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
+    let model = |error| invalid("", ReadProblem::Model(error));
     let (own, rows) = rows(json::text(bytes)?)?;
     let mut state = State::new();
     let mut keys = Vec::new();
@@ -251,7 +249,13 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
         for (at, item) in items.list(&place)?.into_iter().enumerate() {
             let place = format!("{place}[{at}]");
             match item {
-                Value::Object(fields) => state.apply(&fields, &place)?,
+                Value::Object(fields) => {
+                    let turns = |field: &(String, Value)| ["r", "rx", "ry"].contains(&&*field.0);
+                    if at > 0 && fields.iter().any(turns) {
+                        return Err(invalid(&place, ReadProblem::Rotation));
+                    }
+                    state.apply(&fields, &place)?;
+                }
                 item => {
                     let written = item.text(&place)?;
                     if state.decal {
@@ -266,6 +270,10 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
                             legends.push((id.clone(), legend));
                         }
                         keys.push(state.key(id));
+                        // Uno de más basta para rechazarlo.
+                        if keys.len() > super::MOST_KEYS {
+                            return Err(model(KeyboardError::KeyCount(keys.len())));
+                        }
                     }
                     state.advance();
                 }
@@ -283,7 +291,6 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
         right_angle: 0.0,
         keys,
     };
-    let model = |error| invalid("", ReadProblem::Model(error));
     let mut keyboard = Keyboard::new(name.as_deref().unwrap_or("KLE"), geometry).map_err(model)?;
     for (id, legend) in legends {
         keyboard.set_legend(&id, Some(legend)).map_err(model)?;
