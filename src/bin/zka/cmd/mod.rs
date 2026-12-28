@@ -1,6 +1,6 @@
 //! Las órdenes.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::Path;
 
@@ -12,6 +12,7 @@ use crate::query;
 use crate::settings;
 use crate::text::Lang;
 
+mod compose;
 mod corpus;
 mod import;
 mod project;
@@ -82,6 +83,28 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             args.allow(&["--yes"], lang)?;
             corpus::delete(&project, target, &args, lang)
         }
+        ("compose", "mix", [name, weighted @ ..]) if !weighted.is_empty() => {
+            args.allow(&["--allow-different-rules", "--new-version"], lang)?;
+            let weighted = all_unicode(weighted, lang)?;
+            compose::mix(&project, unicode(name, lang)?, &weighted, &args, lang)
+        }
+        ("compose", "sum", [name, corpora @ ..]) if !corpora.is_empty() => {
+            args.allow(&["--new-version"], lang)?;
+            let corpora = all_unicode(corpora, lang)?;
+            compose::sum(&project, unicode(name, lang)?, &corpora, &args, lang)
+        }
+        ("compose", "list", []) => {
+            args.allow(&[], lang)?;
+            compose::list(&project, lang)
+        }
+        ("compose", "rename", [name, new]) => {
+            args.allow(&[], lang)?;
+            compose::rename(&project, unicode(name, lang)?, unicode(new, lang)?)
+        }
+        ("compose", "delete", [target]) => {
+            args.allow(&["--yes"], lang)?;
+            compose::delete(&project, unicode(target, lang)?, &args, lang)
+        }
         ("stats", "show", [target]) => {
             let target = unicode(target, lang)?;
             args.allow(query::OPTIONS, lang)?;
@@ -102,4 +125,8 @@ fn unicode(argument: &OsStr, lang: Lang) -> Result<&str, Failure> {
             "an argument is not valid Unicode",
         ))
     })
+}
+
+fn all_unicode(arguments: &[OsString], lang: Lang) -> Result<Vec<&str>, Failure> {
+    arguments.iter().map(|a| unicode(a, lang)).collect()
 }

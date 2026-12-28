@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use zka_core::composite::CompositeError;
 use zka_core::import::{AnalysisError, ImportError};
 use zka_core::statistics::CountOverflow;
 use zka_core::store::StoreError;
@@ -27,6 +28,7 @@ pub enum Failure {
         line: Option<u64>,
         cause: ImportError,
     },
+    Composite(CompositeError),
     Io(std::io::Error),
 }
 
@@ -54,6 +56,7 @@ impl Failure {
             Self::Store(error) => store_code(error),
             Self::Import(error) => import_code(&error.cause),
             Self::Reading { cause, .. } => import_code(cause),
+            Self::Composite(_) => INVALID,
             Self::Io(_) => SYSTEM,
         }
     }
@@ -70,6 +73,7 @@ impl Failure {
                 let line = line.unwrap_or_default();
                 format!("{}{line}: {cause}", path.display())
             }
+            Self::Composite(error) => text::composite_error(error, lang),
             Self::Io(error) => {
                 let what = lang.pick("no se pudo leer o escribir", "could not read or write");
                 format!("{what}: {error}")
@@ -110,6 +114,12 @@ impl From<StoreError> for Failure {
 impl From<AnalysisError> for Failure {
     fn from(error: AnalysisError) -> Self {
         Self::Import(error)
+    }
+}
+
+impl From<CompositeError> for Failure {
+    fn from(error: CompositeError) -> Self {
+        Self::Composite(error)
     }
 }
 

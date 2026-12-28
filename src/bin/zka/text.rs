@@ -2,10 +2,10 @@
 
 use std::ffi::OsString;
 
-use zka_core::composite::Reference;
+use zka_core::composite::{CompositeError, Reference};
 use zka_core::import::ImportError;
 use zka_core::profile::Observations;
-use zka_core::representativeness::Warning;
+use zka_core::representativeness::{CompositeWarning, Warning};
 use zka_core::statistics::Family;
 use zka_core::store::StoreError;
 
@@ -227,4 +227,91 @@ pub fn observations(observed: &Observations, lang: Lang) -> Vec<String> {
         found.push(format!("{what}: {}", characters.join(", ")));
     }
     found
+}
+
+/// Un peso tal como se escribiría.
+pub fn weight(weight: f64, lang: Lang) -> String {
+    weight.to_string().replace('.', lang.pick(",", "."))
+}
+
+pub fn composite_error(error: &CompositeError, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match error {
+        CompositeError::NoComponents => fixed(
+            "no hay ningún corpus que componer",
+            "there is no corpus to compose",
+        ),
+        CompositeError::Repeated(corpus) => {
+            let what = lang.pick("corpus repetido", "repeated corpus");
+            format!("{what}: {}", reference(corpus))
+        }
+        CompositeError::DifferentProcessing => fixed(
+            "los corpus se procesaron con reglas distintas (mix: --allow-different-rules)",
+            "the corpora were processed with different rules (mix: --allow-different-rules)",
+        ),
+        CompositeError::InvalidWeight(corpus) => {
+            let what = lang.pick("peso no válido", "invalid weight");
+            format!("{what}: {}", reference(corpus))
+        }
+        CompositeError::NoPositiveWeight => {
+            fixed("ningún peso es positivo", "no weight is positive")
+        }
+        CompositeError::EmptyWithWeight(corpus) => {
+            let what = lang.pick(
+                "corpus sin grafemas con peso positivo",
+                "corpus without graphemes and with positive weight",
+            );
+            format!("{what}: {}", reference(corpus))
+        }
+        CompositeError::CountOverflow => fixed(
+            "un conteo supera el máximo de 64 bits",
+            "a count exceeds the 64-bit maximum",
+        ),
+        _ => fixed("no se puede componer", "it cannot be composed"),
+    }
+}
+
+pub fn composite_warning(found: &CompositeWarning, lang: Lang) -> String {
+    match found {
+        CompositeWarning::Component {
+            reference: corpus,
+            warning: found,
+        } => format!("{}: {}", reference(corpus), warning(found, lang)),
+        CompositeWarning::SmallSampleHighWeight {
+            reference: corpus,
+            graphemes,
+            weight,
+        } => {
+            let corpus = reference(corpus);
+            let percent = weight * 100.0;
+            lang.pick(
+                format!("{corpus}: muestra pequeña ({graphemes} grafemas) con mucho peso ({percent:.0} %)"),
+                format!("{corpus}: small sample ({graphemes} graphemes) with high weight ({percent:.0}%)"),
+            )
+        }
+        CompositeWarning::DifferentProcessing => lang
+            .pick(
+                "se mezclan corpus procesados con reglas distintas",
+                "corpora processed with different rules are mixed",
+            )
+            .to_owned(),
+        CompositeWarning::Overlap {
+            one,
+            other,
+            documents,
+        } => {
+            let (one, other) = (reference(one), reference(other));
+            lang.pick(
+                format!("{one} y {other} tienen documentos en común: {documents}"),
+                format!("{one} and {other} have documents in common: {documents}"),
+            )
+        }
+        CompositeWarning::UnverifiableOverlap { reference: corpus } => {
+            let corpus = reference(corpus);
+            lang.pick(
+                format!("{corpus}: sin huellas, no se sabe si comparte documentos"),
+                format!("{corpus}: without fingerprints, shared documents are unknown"),
+            )
+        }
+    }
 }

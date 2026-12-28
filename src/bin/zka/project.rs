@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use zka_core::store::{Entry, Store, StoreError};
+use zka_core::store::{CompositeEntry, Entry, Store, StoreError};
 
 use crate::args::Args;
 use crate::fail::Failure;
@@ -79,6 +79,16 @@ impl Project {
         let wanted = Target::parse(written.strip_prefix("corpus:").unwrap_or(written));
         let mut entries = store.list()?;
         let found = wanted.position(&entries, |e| (&e.corpus, e.version));
+        let entry = entries.swap_remove(found.ok_or(StoreError::UnknownProfile)?);
+        Ok((store, entry))
+    }
+
+    /// El proyecto abierto y la versión de compuesto que pide el objetivo.
+    pub fn composite(&self, written: &str) -> Result<(Store, CompositeEntry), Failure> {
+        let store = self.open()?;
+        let wanted = Target::parse(written.strip_prefix("compose:").unwrap_or(written));
+        let mut entries = store.list_composites()?;
+        let found = wanted.position(&entries, |e| (&e.name, e.version));
         let entry = entries.swap_remove(found.ok_or(StoreError::UnknownProfile)?);
         Ok((store, entry))
     }

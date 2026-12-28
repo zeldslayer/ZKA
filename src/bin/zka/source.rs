@@ -1,19 +1,26 @@
-//! Lo que un objetivo sabe de una familia.
+//! Un objetivo cargado y lo que sabe de una familia.
 
 use std::collections::BTreeMap;
 
-use zka_core::statistics::{Family, Pattern};
+use zka_core::composite::{Composite, FamilyRates};
+use zka_core::profile::CorpusProfile;
+use zka_core::statistics::{Family, FamilyCounts, Pattern};
 
 use crate::fail::{Failure, MISSING};
 use crate::number::Value;
 use crate::project::Project;
 use crate::text::{self, Lang};
 
-/// Un corpus cargado.
+/// Un corpus o un compuesto cargado.
 pub struct Source {
-    /// Nombre y versión.
+    /// Como se escribe en las órdenes, con su versión.
     pub label: String,
-    profile: zka_core::profile::CorpusProfile,
+    pub data: Data,
+}
+
+pub enum Data {
+    Corpus(Box<CorpusProfile>),
+    Composite(Composite),
 }
 
 /// Un patrón en una familia.
@@ -35,33 +42,82 @@ pub struct Distribution {
 
 impl Source {
     pub fn load(project: &Project, written: &str) -> Result<Self, Failure> {
+        if written.starts_with("compose:") {
+            let (store, entry) = project.composite(written)?;
+            return Ok(Self {
+                label: format!("compose:{}@{}", entry.name, entry.version),
+                data: Data::Composite(store.load_composite(&entry.name, entry.version)?),
+            });
+        }
         let (store, entry) = project.corpus(written)?;
+        let profile = store.load(&entry.corpus, entry.version)?;
         Ok(Self {
             label: format!("{}@{}", entry.corpus, entry.version),
-            profile: store.load(&entry.corpus, entry.version)?,
+            data: Data::Corpus(Box::new(profile)),
         })
     }
 
     pub fn distribution(&self, family: Family, lang: Lang) -> Result<Distribution, Failure> {
-        let counts = self.profile.counts();
-        let counted = counts.family(family).ok_or_else(|| {
+        let missing = |lacking: Vec<String>| {
             let what = lang.pick("familia no contada", "family not counted");
-            let message = format!("{what}: {} ({})", text::family(family), self.label);
+            let message = format!("{what}: {} ({})", text::family(family), lacking.join(", "));
             Failure::new(MISSING, message)
-        })?;
-        let windows = counted.windows();
-        let stat = |count: u64| Stat {
-            count: Some(count),
-            share: Value::Exact(count.into(), windows.into()),
-            per_grapheme: Value::Exact(count.into(), counts.graphemes().into()),
         };
-        let patterns = counted.patterns().iter();
-        Ok(Distribution {
-            windows: Some(windows),
-            patterns: patterns
-                .map(|(p, &count)| (p.clone(), stat(count)))
-                .collect(),
-            zero: (windows > 0).then(|| stat(0)),
-        })
+        let counts = match &self.data {
+            Data::Corpus(profile) => profile.counts(),
+            Data::Composite(composite) => {
+                let lacking = composite.lacking(family);
+                if !lacking.is_empty() {
+                    return Err(missing(lacking.into_iter().map(text::reference).collect()));
+                }
+                match composite.counts() {
+                    Some(counts) => counts,
+                    None => {
+                        let rates = composite.family(family);
+                        return rates
+                            .map(mixed)
+                            .map_err(|_| missing(vec![self.label.clone()]));
+                    }
+                }
+            }
+        };
+        let counted = counts.family(family);
+        let counted = counted.ok_or_else(|| missing(vec![self.label.clone()]))?;
+        Ok(exact(counted, counts.graphemes()))
+    }
+}
+
+/// La distribución de unos conteos.
+fn exact(counted: &FamilyCounts, graphemes: u64) -> Distribution {
+    let windows = counted.windows();
+    let stat = |count: u64| Stat {
+        count: Some(count),
+        share: Value::Exact(count.into(), windows.into()),
+        per_grapheme: Value::Exact(count.into(), graphemes.into()),
+    };
+    let patterns = counted.patterns().iter();
+    Distribution {
+        windows: Some(windows),
+        patterns: patterns
+            .map(|(p, &count)| (p.clone(), stat(count)))
+            .collect(),
+        zero: (windows > 0).then(|| stat(0)),
+    }
+}
+
+/// La distribución de una mezcla: tasas sin conteos.
+fn mixed(family: FamilyRates) -> Distribution {
+    let stat = |share, per_grapheme| Stat {
+        count: None,
+        share: Value::Float(share),
+        per_grapheme: Value::Float(per_grapheme),
+    };
+    let patterns = family.patterns.into_iter();
+    Distribution {
+        windows: None,
+        patterns: patterns
+            .map(|(pattern, rates)| (pattern, stat(rates.share, rates.per_grapheme)))
+            .collect(),
+        zero: (family.windows_per_grapheme > 0.0).then(|| stat(0.0, 0.0)),
     }
 }
