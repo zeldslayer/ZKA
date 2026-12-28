@@ -44,7 +44,17 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 ## U13
 
-**Autorizada (Q116).** En decisiones, desde Q117.
+**Autorizada (Q116).** Primera ronda preguntada y sin respuesta, con lo recomendado:
+
+- **Q117.** Dos entregas, cada una con su `.exe`: primero el editor con métricas; después la estadística.
+- **Q118.** La ventana abre un proyecto `.zka` y elige uno de sus corpus o mezclas; en la segunda entrega también importa textos. Sin proyecto se edita, sin métricas.
+- **Q119.** Teclado en el centro, métricas al lado con la diferencia frente a lo último guardado, y la tecla elegida debajo.
+- **Q120.** Arrastrar intercambia los cuatro niveles de la capa a la vista; un interruptor lo limita al nivel que se ve.
+- **Q121.** Se guarda al pedirlo, con aviso de cambios sin guardar y copia de recuperación.
+- **Q122.** No se edita la forma física (mover, girar o cambiar el tamaño de las teclas): se elige un teclado de fábrica o se importa de KLE. La norma lo tenía en V2 (F07, D-056).
+- **Q123.** Solo en español, con los textos aparte para añadir el inglés antes de publicar (D-071).
+
+**A tener en cuenta:** con 1,9 millones de tríos distintos, un análisis tarda 1,5 s (`U11.md`). Las métricas se calculan aparte y no frenan el arrastre.
 
 ## Decisiones que esperan a su unidad
 

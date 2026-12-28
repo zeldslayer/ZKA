@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), en decisiones.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q123 preguntadas.** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -10,7 +10,7 @@ Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Sigue las decisiones de U13 (`PLAN-V2.md`) en la rama `u13`. Nada de código hasta cerrarlas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-La siguiente pregunta libre es la **Q117**.
+La siguiente pregunta libre es la **Q124**.
 
 ## Cómo se trabaja
 
