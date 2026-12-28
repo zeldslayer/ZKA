@@ -453,7 +453,7 @@ fn normalized(name: &str) -> String {
 }
 
 /// El nombre en NFC, si sirve para un corpus.
-fn valid_name(name: &str) -> Result<String, StoreError> {
+pub(crate) fn valid_name(name: &str) -> Result<String, StoreError> {
     let name = normalized(name);
     let fits = (1..=200).contains(&name.chars().take(201).count());
     let clean = !name.chars().any(char::is_control) && name.trim() == name;

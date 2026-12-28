@@ -346,3 +346,246 @@ fn a_fingerprint_is_lowercase_hexadecimal() {
         assert!(error.contains("huella"), "{wrong}: {error}");
     }
 }
+
+/// El motivo y el sitio del error de contenido de `text`.
+fn content_error(change: &str, text: &str) -> (String, String) {
+    let found = Document::read(text.as_bytes(), &ReadLimits::default());
+    match found.expect_err(change) {
+        ExchangeError::Invalid { place, reason } => (place, reason),
+        other => panic!("{change}: {other:?}"),
+    }
+}
+
+#[test]
+fn order_indexes_sums_and_ranges_must_hold() {
+    const N1: &str = r#"[[0,"3"],[1,"1"],[2,"2"]]"#;
+    for (change, from, to, expected) in [
+        (
+            "índice fuera",
+            r#""index":22"#,
+            r#""index":300"#,
+            "fuera de K",
+        ),
+        (
+            "patrones desordenados",
+            N1,
+            r#"[[1,"1"],[0,"3"],[2,"2"]]"#,
+            "orden",
+        ),
+        (
+            "patrón repetido",
+            N1,
+            r#"[[0,"3"],[1,"1"],[1,"1"],[2,"2"]]"#,
+            "orden",
+        ),
+        (
+            "identificador fuera",
+            r#"[2,"2"]]}"#,
+            r#"[3,"2"]]}"#,
+            "diccionario",
+        ),
+        ("conteo cero", N1, r#"[[0,"3"],[1,"0"],[2,"2"]]"#, "cero"),
+        (
+            "longitud de otra familia",
+            N1,
+            r#"[[0,0,"3"],[1,0,"1"],[2,0,"2"]]"#,
+            "grafemas",
+        ),
+        (
+            "longitudes mezcladas",
+            N1,
+            r#"[[0,"3"],[1,0,"1"],[2,"2"]]"#,
+            "grafemas",
+        ),
+        (
+            "ventanas",
+            r#""windows":"6","patterns""#,
+            r#""windows":"7","patterns""#,
+            "suma",
+        ),
+        (
+            "sobra un bloque",
+            r#"[2,2,"1"]]}]}]"#,
+            r#"[2,2,"1"]]},{"windows":"0","patterns":[]}]}]"#,
+            "bloques",
+        ),
+        (
+            "total de grafemas",
+            r#""totals":{"graphemes":"6""#,
+            r#""totals":{"graphemes":"7""#,
+            "totals",
+        ),
+        (
+            "total de ventanas",
+            r#"["6","5","4","4"]"#,
+            r#"["6","5","4","5"]"#,
+            "totals",
+        ),
+        (
+            "falta un total",
+            r#"["6","5","4","4"]"#,
+            r#"["6","5","4"]"#,
+            "totals",
+        ),
+        (
+            "documentos",
+            r#""total":"1""#,
+            r#""total":"2""#,
+            "documentos",
+        ),
+        (
+            "distintos",
+            r#""unique":"1","files""#,
+            r#""unique":"2","files""#,
+            "distintos",
+        ),
+        (
+            "tramos de menos",
+            r#"[[0,21],[23,255]]"#,
+            r#"[[0,21]]"#,
+            "tramos",
+        ),
+        (
+            "tramos solapados",
+            r#"[[0,21],[23,255]]"#,
+            r#"[[0,22],[23,255]]"#,
+            "tramos",
+        ),
+        (
+            "tramo partido",
+            r#"[[0,21],[23,255]]"#,
+            r#"[[0,10],[11,21],[23,255]]"#,
+            "tramos",
+        ),
+        (
+            "tramo enorme",
+            r#"[[0,21],[23,255]]"#,
+            r#"[[0,4294967295]]"#,
+            "tramos",
+        ),
+        (
+            "K",
+            r#""partition_count":256"#,
+            r#""partition_count":65537"#,
+            "particiones",
+        ),
+        (
+            "familias desordenadas",
+            r#"["n1","n2","#,
+            r#"["n2","n1","#,
+            "orden",
+        ),
+        (
+            "diccionario",
+            r#"["a","b","n"]"#,
+            r#"["b","a","n"]"#,
+            "diccionario",
+        ),
+        (
+            "regla sin normalizar",
+            r#""rules":[]"#,
+            r#""rules":[{"grapheme":"e\u0301","action":"remove"}]"#,
+            "reglas",
+        ),
+        (
+            "reglas desordenadas",
+            r#""rules":[]"#,
+            r#""rules":[{"grapheme":"y","action":"remove"},{"grapheme":"x","action":"remove"}]"#,
+            "reglas",
+        ),
+        (
+            "codificación repetida",
+            r#"{"encoding":"utf-8","documents":"1"}"#,
+            r#"{"encoding":"utf-8","documents":"1"},{"encoding":"utf-8","documents":"1"}"#,
+            "orden",
+        ),
+        (
+            "invisibles desordenados",
+            r#""invisible":[]"#,
+            r#""invisible":[{"character":"U+200B","occurrences":"1"},{"character":"U+00A0","occurrences":"1"}]"#,
+            "orden",
+        ),
+        (
+            "huellas vacías",
+            r#""fingerprints":null"#,
+            r#""fingerprints":[]"#,
+            "huellas",
+        ),
+        ("nombre", r#""name":"es""#, r#""name":" es""#, "nombre"),
+        (
+            "versión cero",
+            r#""name":"es","version":1"#,
+            r#""name":"es","version":0"#,
+            "versión",
+        ),
+        (
+            "resumen por el programa",
+            r#""name":"es","version":1,"program":"0.1.0""#,
+            r#""name":"es","version":1,"program":"0.1.1""#,
+            "resumen",
+        ),
+        (
+            "resumen por un grafema",
+            r#"["a","b","n"]"#,
+            r#"["a","b","o"]"#,
+            "resumen",
+        ),
+    ] {
+        assert!(BANANA.contains(from), "{change}");
+        let (place, reason) = content_error(change, &BANANA.replacen(from, to, 1));
+        assert!(place.starts_with("corpora[0]"), "{change}: {place}");
+        let found = format!("{place}: {reason}");
+        assert!(found.contains(expected), "{change}: {found}");
+    }
+}
+
+/// El trozo de `text` desde `from` hasta antes de `to`.
+fn between<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
+    let start = text.find(from).unwrap();
+    &text[start..start + text[start..].find(to).unwrap()]
+}
+
+#[test]
+fn partitions_corpora_and_fingerprints_go_in_order_and_once() {
+    let mut project = Project::new("orden");
+    let profile = builder().add_text(&["banana"]).unwrap();
+    let profile = profile.add_text(&["abc"]).unwrap().finish();
+    project.store().publish("dos", &profile).unwrap();
+    let document = project
+        .store()
+        .export(Selection::Corpus("dos", 1), true)
+        .unwrap();
+    let text = written(&document);
+
+    let partitions = between(&text, r#"{"index":"#, r#"],"empty_partitions""#);
+    let (first, second) = partitions.split_at(partitions[1..].find(r#"{"index":"#).unwrap() + 1);
+    let first = first.trim_end_matches(',');
+    for (change, changed) in [
+        ("particiones cambiadas", format!("{second},{first}")),
+        ("partición repetida", format!("{first},{first},{second}")),
+    ] {
+        let (_, reason) = content_error(change, &text.replace(partitions, &changed));
+        assert!(reason.contains("orden"), "{change}: {reason}");
+    }
+
+    let prints = between(&text, r#"{"sha256":"#, r#"],"totals""#);
+    let (first, second) = prints.split_once("},").unwrap();
+    let swapped = format!("{second},{first}}}");
+    let (_, reason) = content_error("huellas", &text.replace(prints, &swapped));
+    assert!(reason.contains("orden"), "{reason}");
+
+    let corpus = between(&text, r#"{"name":"#, r#"],"composite""#);
+    for (change, changed) in [
+        ("sin corpus", String::new()),
+        (
+            "dos corpus sin compuesto",
+            format!(
+                "{corpus},{}",
+                corpus.replace(r#""name":"dos""#, r#""name":"tres""#)
+            ),
+        ),
+    ] {
+        let (place, _) = content_error(change, &text.replace(corpus, &changed));
+        assert_eq!(place, "corpora", "{change}");
+    }
+}

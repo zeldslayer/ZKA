@@ -18,7 +18,7 @@ use crate::profile::{
     Configuration, CorpusProfile, Observations as Observed, Origins, Part, PartitionCount, Stored,
 };
 use crate::statistics::{Dictionary, Family, Key, Tally};
-use crate::store::{content_digest, unicode};
+use crate::store::{content_digest, unicode, valid_name};
 
 const FORMAT: &str = "ZKA-EXCHANGE";
 const VERSION: u32 = 1;
@@ -307,7 +307,9 @@ impl<'de> de::Visitor<'de> for ReadPatterns {
             entries: Vec::new(),
         };
         while let Some(ReadEntry { key, length, count }) = seq.next_element()? {
-            patterns.length = length;
+            // Cero si no todos tienen la misma: ninguna familia la admite.
+            let mixed = !patterns.entries.is_empty() && patterns.length != length;
+            patterns.length = if mixed { 0 } else { length };
             patterns.entries.push((key, count));
         }
         Ok(patterns)
@@ -579,6 +581,9 @@ pub(super) fn read(source: impl Read, _limits: &ReadLimits) -> Result<Document, 
     REFUSAL.set(None);
     let file: ReadFile = serde_json::from_reader(BufReader::new(source))
         .map_err(|error| REFUSAL.take().unwrap_or_else(|| syntax(error)))?;
+    if file.0.corpora.len() != 1 {
+        return Err(invalid("corpora", "sin compuesto va exactamente un corpus"));
+    }
     let corpora = file.0.corpora.into_iter().enumerate();
     let corpora = corpora.map(|(at, corpus)| restore(corpus.0, &format!("corpora[{at}]")));
     Ok(Document {
@@ -604,54 +609,32 @@ fn invalid(place: &str, reason: impl Into<String>) -> ExchangeError {
     }
 }
 
-/// El corpus que describe el JSON.
+/// El corpus que describe el JSON, si todo lo que dice se sostiene.
 fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> {
-    let mut rules = Vec::new();
-    for rule in &corpus.rules {
-        let action = [Action::Preserve, Action::Remove, Action::Boundary]
-            .into_iter()
-            .find(|action| action_name(*action) == rule.action)
-            .ok_or_else(|| invalid(place, "acción desconocida"))?;
-        rules.push((rule.grapheme.as_str(), action));
+    let wrong = |reason: &str| invalid(place, reason);
+    if valid_name(&corpus.name).ok().as_ref() != Some(&corpus.name) {
+        return Err(wrong("nombre no válido"));
     }
-    let processing = Profile::new(rules).map_err(|error| invalid(place, error.to_string()))?;
+    if corpus.version == 0 {
+        return Err(wrong("la versión 0 no existe"));
+    }
+    let processing = restore_rules(&corpus.rules, place)?;
     let families = corpus.families.iter();
     let families: Vec<Family> = families
-        .map(|name| parse_family(name).ok_or_else(|| invalid(place, "familia no válida")))
+        .map(|name| parse_family(name).ok_or_else(|| wrong("familia no válida")))
         .collect::<Result<_, _>>()?;
-    let mut parts = BTreeMap::new();
-    for Object(partition) in corpus.partitions {
-        let tables = partition.families.into_iter();
-        let tables = tables.map(|block| (block.windows.0, block.patterns.entries));
-        let tally = Tally::restore(partition.graphemes.0, tables.collect())
-            .ok_or_else(|| invalid(place, "un total no es la suma de sus conteos"))?;
-        let part = Part {
-            documents: partition.documents.0,
-            unique_documents: partition.unique.0,
-            tally,
-        };
-        parts.insert(partition.index, part);
-    }
-    let mut manifest = BTreeMap::new();
-    for Object(print) in corpus.fingerprints.into_iter().flatten() {
-        let fingerprint =
-            parse_fingerprint(&print.sha256).ok_or_else(|| invalid(place, "huella no válida"))?;
-        manifest.insert(fingerprint, print.copies.0);
-    }
-    let seen = corpus.observations;
-    let mut encodings = BTreeMap::new();
-    for encoded in seen.encodings {
-        let encoding = parse_encoding(&encoded.encoding)
-            .ok_or_else(|| invalid(place, "codificación desconocida"))?;
-        encodings.insert(encoding, encoded.documents.0);
-    }
-    let mut invisible = BTreeMap::new();
-    for found in seen.invisible {
-        let character = parse_character(&found.character)
-            .filter(|c| character_name(*c) == found.character)
-            .ok_or_else(|| invalid(place, "carácter no válido"))?;
-        invisible.insert(character, found.occurrences.0);
-    }
+    ordered(families.iter(), &format!("{place}.families"))?;
+    let parts = restore_parts(corpus.partitions, &families, corpus.graphemes.len(), place)?;
+    let manifest = match corpus.fingerprints {
+        None => BTreeMap::new(),
+        Some(prints) => {
+            if prints.is_empty() && corpus.documents.total.0 > 0 {
+                return Err(wrong("la lista de huellas está vacía y hay documentos"));
+            }
+            restore_manifest(prints, place)?
+        }
+    };
+    let observations = restore_observations(corpus.observations, place)?;
     let documents = corpus.documents;
     let stored = Stored {
         configuration: Configuration {
@@ -659,21 +642,13 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
             families,
         },
         partition_count: PartitionCount::new(corpus.partition_count)
-            .ok_or_else(|| invalid(place, "número de particiones fuera de rango"))?,
+            .ok_or_else(|| wrong("número de particiones fuera de rango"))?,
         dictionary: Dictionary::restore(corpus.graphemes)
-            .ok_or_else(|| invalid(place, "el diccionario no está en orden"))?,
+            .ok_or_else(|| wrong("el diccionario no está en orden"))?,
         parts,
         documents: documents.total.0,
         manifest,
-        observations: Observed {
-            encodings,
-            byte_order_marks: seen.byte_order_marks.0,
-            line_endings_changed: seen.line_endings_changed.0,
-            composition_changed: seen.composition_changed.0,
-            repaired_documents: seen.repaired_documents.0,
-            replacements: seen.replacements.0,
-            invisible,
-        },
+        observations,
         origins: Origins {
             files: documents.files.0,
             lines: documents.lines.0,
@@ -681,7 +656,16 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
             empty_lines: documents.empty_lines.0,
         },
     };
-    let profile = CorpusProfile::restore(stored).map_err(|reason| invalid(place, reason))?;
+    let profile = CorpusProfile::restore(stored).map_err(wrong)?;
+    if documents.unique.0 != profile.unique_documents() {
+        return Err(wrong(
+            "los documentos distintos no son los de las particiones",
+        ));
+    }
+    check_totals(&profile, &corpus.totals, &corpus.empty_partitions, place)?;
+    if hex(&content_digest(&profile, &corpus.program)) != corpus.sha256 {
+        return Err(wrong("el contenido no coincide con su resumen"));
+    }
     Ok(Exchanged {
         component: Component {
             reference: Reference {
@@ -691,6 +675,158 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
             profile,
         },
         program: corpus.program,
+    })
+}
+
+/// Lo que el archivo dice además y que se calcula del perfil.
+fn check_totals(
+    profile: &CorpusProfile,
+    totals: &Totals,
+    empty: &[(u32, u32)],
+    place: &str,
+) -> Result<(), ExchangeError> {
+    let counts = profile.counts();
+    let families = profile.configuration().families.iter();
+    let windows = families.filter_map(|family| Some(counts.family(*family)?.windows()));
+    let stated = totals.windows.iter().map(|count| count.0);
+    if totals.graphemes.0 != counts.graphemes() || !stated.eq(windows) {
+        return Err(invalid(
+            &format!("{place}.totals"),
+            "no son la suma de las particiones",
+        ));
+    }
+    let count = profile.partition_count().get();
+    if empty != empty_partitions(count, profile.parts().keys().copied()) {
+        return Err(invalid(
+            &format!("{place}.empty_partitions"),
+            "no son los tramos de índices sin documentos",
+        ));
+    }
+    Ok(())
+}
+
+/// Cada uno mayor que el anterior: en orden y sin repetir.
+fn increasing<T: PartialOrd>(found: impl Iterator<Item = T>) -> bool {
+    let mut previous = None;
+    found.into_iter().all(|item| {
+        let follows = previous.as_ref().is_none_or(|previous| *previous < item);
+        previous = Some(item);
+        follows
+    })
+}
+
+fn ordered<T: PartialOrd>(
+    found: impl Iterator<Item = T>,
+    place: &str,
+) -> Result<(), ExchangeError> {
+    increasing(found)
+        .then_some(())
+        .ok_or_else(|| invalid(place, "fuera de orden o repetido"))
+}
+
+fn restore_rules(rules: &[Rule], place: &str) -> Result<Profile, ExchangeError> {
+    let mut found = Vec::new();
+    for rule in rules {
+        let action = [Action::Preserve, Action::Remove, Action::Boundary]
+            .into_iter()
+            .find(|action| action_name(*action) == rule.action)
+            .ok_or_else(|| invalid(place, "acción desconocida"))?;
+        found.push((rule.grapheme.as_str(), action));
+    }
+    let processing =
+        Profile::new(found.iter().copied()).map_err(|error| invalid(place, error.to_string()))?;
+    if !processing.rules().eq(found) {
+        return Err(invalid(
+            place,
+            "las reglas no están en orden y normalizadas",
+        ));
+    }
+    Ok(processing)
+}
+
+fn restore_parts(
+    partitions: Vec<Object<Partition>>,
+    families: &[Family],
+    graphemes: usize,
+    place: &str,
+) -> Result<BTreeMap<u32, Part>, ExchangeError> {
+    let indexes = partitions.iter().map(|partition| partition.0.index);
+    ordered(indexes, &format!("{place}.partitions"))?;
+    let mut parts = BTreeMap::new();
+    for Object(partition) in partitions {
+        let place = format!("{place}.partitions[{}]", partition.index);
+        let wrong = |reason: &str| invalid(&place, reason);
+        if partition.families.len() != families.len() {
+            return Err(wrong("faltan o sobran bloques"));
+        }
+        let mut tables = Vec::new();
+        for (family, block) in families.iter().zip(partition.families) {
+            let Patterns { length, entries } = block.patterns;
+            if !entries.is_empty() && length != family.pattern_length() {
+                return Err(wrong("un patrón no tiene los grafemas de su familia"));
+            }
+            // Las posiciones que la familia no usa quedaron a cero.
+            let mut ids = entries.iter().flat_map(|(key, _)| key);
+            if ids.any(|id| *id as usize >= graphemes) {
+                return Err(wrong("identificador fuera del diccionario"));
+            }
+            if entries.iter().any(|(_, count)| *count == 0) {
+                return Err(wrong("conteo cero"));
+            }
+            ordered(entries.iter().map(|(key, _)| *key), &place)?;
+            tables.push((block.windows.0, entries));
+        }
+        let part = Part {
+            documents: partition.documents.0,
+            unique_documents: partition.unique.0,
+            tally: Tally::restore(partition.graphemes.0, tables)
+                .ok_or_else(|| wrong("un total no es la suma de sus conteos"))?,
+        };
+        parts.insert(partition.index, part);
+    }
+    Ok(parts)
+}
+
+fn restore_manifest(
+    prints: Vec<Object<Print>>,
+    place: &str,
+) -> Result<BTreeMap<Fingerprint, u64>, ExchangeError> {
+    let place = format!("{place}.fingerprints");
+    let mut found = Vec::new();
+    for Object(print) in prints {
+        let fingerprint =
+            parse_fingerprint(&print.sha256).ok_or_else(|| invalid(&place, "huella no válida"))?;
+        found.push((fingerprint, print.copies.0));
+    }
+    ordered(found.iter().map(|(fingerprint, _)| *fingerprint), &place)?;
+    Ok(found.into_iter().collect())
+}
+
+fn restore_observations(seen: Observations, place: &str) -> Result<Observed, ExchangeError> {
+    let place = format!("{place}.observations");
+    let mut encodings = Vec::new();
+    for encoded in seen.encodings {
+        let encoding = parse_encoding(&encoded.encoding)
+            .ok_or_else(|| invalid(&place, "codificación desconocida"))?;
+        encodings.push((encoding, encoded.documents.0));
+    }
+    ordered(encodings.iter().map(|(encoding, _)| *encoding), &place)?;
+    let mut invisible = Vec::new();
+    for found in seen.invisible {
+        let character = parse_character(&found.character)
+            .filter(|c| character_name(*c) == found.character)
+            .ok_or_else(|| invalid(&place, "carácter no válido"))?;
+        invisible.push((character, found.occurrences.0));
+    }
+    ordered(invisible.iter().map(|(character, _)| *character), &place)?;
+    Ok(Observed {
+        encodings: encodings.into_iter().collect(),
+        byte_order_marks: seen.byte_order_marks.0,
+        line_endings_changed: seen.line_endings_changed.0,
+        composition_changed: seen.composition_changed.0,
+        repaired_documents: seen.repaired_documents.0,
+        replacements: seen.replacements.0,
+        invisible: invisible.into_iter().collect(),
     })
 }
 
