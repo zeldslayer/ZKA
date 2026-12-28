@@ -44,9 +44,11 @@ Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
   compose  mix NOMBRE CORPUS=PESO... | sum NOMBRE CORPUS... | list
            rename NOMBRE NUEVO | delete NOMBRE@VERSIÓN --yes
   keyboard presets | new ARCHIVO --preset P | show ARCHIVO
-           set ARCHIVO TECLA TEXTO|--label R|--clear | swap ARCHIVO TECLA TECLA
+           set ARCHIVO TECLA TEXTO|--label R|--clear|--dead M|--function F|--hold-layer N
+               [--level N] [--layer N]
+           swap ARCHIVO TECLA TECLA [--level N] [--layer N]
            finger ARCHIVO TECLA DEDO|--clear
-           import KLE ARCHIVO | export ARCHIVO DESTINO
+           import KLE ARCHIVO | export ARCHIVO DESTINO [--layer N]
            (ARCHIVO es un teclado; no usan el proyecto)
 
 OBJETIVO: NOMBRE, NOMBRE@3, corpus:NOMBRE, compose:NOMBRE o external:NOMBRE.
@@ -77,6 +79,9 @@ Teclados:    --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
              --letters spanish|us|japanese|none  --fingering traditional|symmetric
              --name NOMBRE  --overwrite  (new, import)
              TECLA: su id (C01) o lo que escribe. TECLA y TEXTO admiten U+00F1.
+             --level plain|shift|altgr|shift-altgr  --layer NOMBRE|base  (set, swap; export: --layer)
+             --dead ´ ` ¨ ^ ~ ¸ ˇ ° ˘ ˛ ˙ ˝ ¯  --function shift|altgr|caps|enter
+             --hold-layer NOMBRE  (la tecla que se mantiene para esa capa)
              DEDO: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
              --format kle|svg (si no, .json o .svg)  --with-fingers (SVG)  --overwrite  (export)
 ";
@@ -97,9 +102,11 @@ Usage: zka [--project FILE] [--lang es|en] GROUP COMMAND ...
   compose  mix NAME CORPUS=WEIGHT... | sum NAME CORPUS... | list
            rename NAME NEW | delete NAME@VERSION --yes
   keyboard presets | new FILE --preset P | show FILE
-           set FILE KEY TEXT|--label L|--clear | swap FILE KEY KEY
+           set FILE KEY TEXT|--label L|--clear|--dead M|--function F|--hold-layer N
+               [--level N] [--layer N]
+           swap FILE KEY KEY [--level N] [--layer N]
            finger FILE KEY FINGER|--clear
-           import KLE FILE | export FILE DESTINATION
+           import KLE FILE | export FILE DESTINATION [--layer N]
            (FILE is a keyboard; the project is not used)
 
 TARGET: NAME, NAME@3, corpus:NAME, compose:NAME or external:NAME.
@@ -130,6 +137,9 @@ Keyboards:   --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
              --letters spanish|us|japanese|none  --fingering traditional|symmetric
              --name NAME  --overwrite  (new, import)
              KEY: its id (C01) or what it writes. KEY and TEXT also take U+00F1.
+             --level plain|shift|altgr|shift-altgr  --layer NAME|base  (set, swap; export: --layer)
+             --dead ´ ` ¨ ^ ~ ¸ ˇ ° ˘ ˛ ˙ ˝ ¯  --function shift|altgr|caps|enter
+             --hold-layer NAME  (the key held for that layer)
              FINGER: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
              --format kle|svg (else .json or .svg)  --with-fingers (SVG)  --overwrite  (export)
 ";

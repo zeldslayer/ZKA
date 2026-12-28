@@ -359,3 +359,24 @@ fn a_keyboard_that_could_not_be_read_again_is_not_written() {
         written
     );
 }
+
+#[test]
+fn the_help_names_the_new_options() {
+    let dir = Dir::new("ayuda U11");
+    for lang in ["es", "en"] {
+        let help = dir.ok(&["--lang", lang, "--help"]);
+        for word in [
+            "--level plain|shift|altgr|shift-altgr",
+            "--layer",
+            "--dead",
+            "--function shift|altgr|caps|enter",
+            "--hold-layer",
+        ] {
+            assert!(help.contains(word), "{lang} {word}");
+        }
+        let group = dir.ok(&["--lang", lang, "keyboard"]);
+        for word in ["--dead", "--function", "--hold-layer", "--level", "--layer"] {
+            assert!(group.contains(word), "{lang} {word}: {group}");
+        }
+    }
+}
