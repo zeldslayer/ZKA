@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104), en decisiones; Q105 a Q108 respondidas; Q109 y Q110 preguntadas.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104), en decisiones; Q105 a Q110 respondidas; Q111 preguntada, sin bloquear.** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -8,9 +8,9 @@ Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
 2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 561 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Cambia a la rama `u12` y resuelve Q109 y Q110 (U12 en `PLAN-V2.md`). Después, el encargo de los prototipos.
+4. Cambia a la rama `u12` y escribe el encargo de los prototipos (U12 en `PLAN-V2.md`). Q111, sobre la licencia, no lo bloquea.
 
-La siguiente pregunta libre es la **Q111**.
+La siguiente pregunta libre es la **Q112**.
 
 ## Cómo se trabaja
 
@@ -26,7 +26,7 @@ La siguiente pregunta libre es la **Q111**.
 - **Corpus privados** fuera del repositorio, de las pruebas y de los commits. El de 1.000.000 de líneas no sale de su equipo.
 - **V1 protegida** (Q42, Q50): cambiarla exige su permiso.
 - **Ayudantes:** no leen `/home/claude/traspaso` ni `/home/claude/oraculo`; así el oráculo sigue siendo independiente.
-- Sin publicar, sin hacer público el repositorio, sin telemetría. Licencia: el propietario la quiere libre y con atribución (Q105); falta confirmar cuál (Q110).
+- Sin publicar, sin hacer público el repositorio, sin telemetría. Licencia sin decidir (Q105, Q110, Q111): sin dependencias GPL mientras tanto.
 - T-101.1 quedó por excepción (Q79): hay que hacerla antes de dar ZKA a otras personas.
 
 ## Entorno
