@@ -93,7 +93,7 @@ pub fn write(
     families: &[Family],
     query: &mut Query,
     lang: Lang,
-) -> Result<(), Failure> {
+) -> Result<usize, Failure> {
     let title = lang.pick("Informe de frecuencias", "Frequency report");
     let label = escape(&source.label);
     let language = lang.pick("es", "en");
@@ -121,8 +121,9 @@ pub fn write(
             with_spaces(&selection, lang)
         )?;
     }
+    let mut rows = 0;
     for family in families {
-        table_of(out, source, *family, query, lang)?;
+        rows += table_of(out, source, *family, query, lang)?;
     }
     let version = env!("CARGO_PKG_VERSION");
     let made = lang.pick("Hecho con", "Made with");
@@ -130,7 +131,7 @@ pub fn write(
         out,
         "<p class=\"note\">{made} zka {version}</p>\n</main>\n</body>\n</html>\n"
     )?;
-    Ok(())
+    Ok(rows)
 }
 
 fn heading(out: &mut impl Write, es: &str, en: &str, lang: Lang) -> std::io::Result<()> {
@@ -426,7 +427,7 @@ fn table_of(
     family: Family,
     query: &mut Query,
     lang: Lang,
-) -> Result<(), Failure> {
+) -> Result<usize, Failure> {
     query.family = family;
     let distribution = source.distribution(family, lang)?;
     let rows = matching(query, &distribution);
@@ -460,5 +461,5 @@ fn table_of(
         )?;
     }
     writeln!(out, "</tbody>\n</table></div>\n</section>")?;
-    Ok(())
+    Ok(shown.len())
 }

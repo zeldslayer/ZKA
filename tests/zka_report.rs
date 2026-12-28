@@ -332,3 +332,41 @@ fn how_to_read_the_tables_is_folded_away() {
         assert_eq!(html.matches("</details>").count(), 1);
     }
 }
+
+#[test]
+fn a_complete_report_of_more_than_ten_thousand_rows_warns_about_phones() {
+    let dir = Dir::new("demasiado grande");
+    let distinct = |count: usize| ('\u{4e00}'..).take(count).collect::<String>();
+    dir.write("justo.txt", distinct(10_000));
+    dir.write("más.txt", distinct(10_001));
+    for (name, file) in [("justo", "justo.txt"), ("más", "más.txt")] {
+        dir.ok(&["corpus", "import", name, file, "--families", "n1+n2"]);
+    }
+    let noted = |lang: &str, target: &str, options: &[&str]| {
+        let arguments = [
+            "--lang",
+            lang,
+            "stats",
+            "export",
+            target,
+            "i.html",
+            "--overwrite",
+        ];
+        let output = dir.run(&[&arguments[..], options].concat());
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            zka_common::stderr(&output)
+        );
+        zka_common::stderr(&output)
+    };
+    let all = ["--family", "n1", "--limit", "0"];
+    assert!(noted("es", "más", &all).contains("móvil"));
+    assert!(noted("en", "más", &all).contains("phone"));
+    assert!(!noted("es", "justo", &all).contains("móvil"));
+    // En total: 10.000 grafemas y 9.999 parejas.
+    assert!(noted("es", "justo", &["--limit", "0"]).contains("móvil"));
+    // Sin pedirlo todo, no.
+    assert!(!noted("es", "más", &[]).contains("móvil"));
+}

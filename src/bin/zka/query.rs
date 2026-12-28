@@ -187,6 +187,11 @@ impl Query {
         });
     }
 
+    /// Se piden todas las filas, con `--limit 0`.
+    pub fn unlimited(&self) -> bool {
+        self.limit == 0
+    }
+
     /// Las filas pedidas de las que hay.
     pub fn page<'a, T>(&self, rows: &'a [T]) -> &'a [T] {
         let rest = rows.get(self.offset..).unwrap_or_default();

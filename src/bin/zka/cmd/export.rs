@@ -17,6 +17,9 @@ use crate::source::Source;
 use crate::table;
 use crate::text::{self, Lang};
 
+/// Más filas en un informe quizá no se abran en un móvil.
+const LARGEST_FOR_A_PHONE: usize = 10_000;
+
 /// Las de `stats show`, salvo `--plain`, y las del archivo.
 pub fn options() -> Vec<&'static str> {
     let shown = query::OPTIONS.iter().copied();
@@ -63,9 +66,12 @@ pub fn export(
         overwrite: args.flag("--overwrite"),
         keep: Some(&project.path),
     };
+    // Las filas de un informe.
+    let mut reported = 0;
     output::write(destination, lang, |out| {
         if kind == Kind::Html {
-            return report::write(out, &source, &families, &mut query, lang);
+            reported = report::write(out, &source, &families, &mut query, lang)?;
+            return Ok(());
         }
         write!(out, "\u{feff}")?;
         let written: &[&str] = if literal {
@@ -94,6 +100,12 @@ pub fn export(
         Ok(())
     })?;
     notice(&source, &families, file, lang);
+    if query.unlimited() && reported > LARGEST_FOR_A_PHONE {
+        note(&lang.pick(
+            format!("aviso: el informe tiene {reported} filas y quizá no se abra en un móvil"),
+            format!("warning: the report has {reported} rows and a phone may not open it"),
+        ));
+    }
     if literal {
         note(lang.pick(
             "aviso: con --literal el archivo no debe abrirse directamente en una hoja de cálculo",
