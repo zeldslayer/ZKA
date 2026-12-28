@@ -32,12 +32,6 @@ jobs:
           paquete\zka.exe --project $proyecto corpus import prueba scripts\excel.txt
           paquete\zka.exe --project $proyecto stats export prueba paquete\excel\coma-decimal.csv --delimiter semicolon
           paquete\zka.exe --project $proyecto stats export prueba paquete\excel\punto-decimal.csv
-      - uses: actions/upload-artifact@v4
-        with:
-          name: zka-windows
-          path: paquete
-          if-no-files-found: error
-          retention-days: 90
       - name: No depende del runtime de C ni usa la red
         shell: pwsh
         run: |
@@ -80,8 +74,14 @@ jobs:
           Copy-Item -Recurse paquete $destino
           icacls $destino /grant "zkaprueba:(OI)(CI)M" | Out-Null
           $credencial = [pscredential]::new("$env:COMPUTERNAME\zkaprueba", $clave)
-          Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory $destino -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $destino\comprobar.ps1"
+          Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory $destino -Wait -UseNewEnvironment -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $destino\comprobar.ps1"
           $salida = Get-Content "$destino\resultado.txt" -Raw -Encoding utf8
           $salida
           if ($salida -notmatch "RESULTADO: todo bien") { throw "falló la comprobación" }
           if ($salida -notmatch "administrador: no") { throw "no era un usuario estándar" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zka-windows
+          path: paquete
+          if-no-files-found: error
+          retention-days: 90
