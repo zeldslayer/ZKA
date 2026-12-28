@@ -1,0 +1,65 @@
+//! Canales y argumentos.
+
+mod zka_common;
+use std::process::Stdio;
+use zka_common::{stderr, Dir};
+
+#[test]
+fn a_closed_output_ends_quietly_with_success() {
+    let dir = Dir::new("tubería");
+    // Muchos más patrones de los que caben en la tubería.
+    let text: String = ('\u{4e00}'..'\u{9e00}').collect();
+    dir.write("a.txt", text);
+    dir.ok(&["corpus", "import", "c", "a.txt"]);
+    let mut command = dir.command();
+    command.args(["stats", "show", "c", "--limit", "0"]);
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    drop(child.stdout.take());
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+/// Solo donde se puede construir un argumento así y usarlo como nombre.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_argument_that_is_not_unicode_is_only_a_path() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let dir = Dir::new("bytes");
+    let odd = OsStr::from_bytes(b"a\xff.txt");
+    std::fs::write(dir.0.join(odd), "ab").unwrap();
+    let project = OsStr::from_bytes(b"p\xff.zka");
+    let status = |arguments: &[&OsStr]| {
+        let output = dir
+            .command()
+            .arg("--project")
+            .arg(project)
+            .args(arguments)
+            .output();
+        output.unwrap().status.code()
+    };
+    let word = OsStr::new;
+    let import = [word("corpus"), word("import"), word("c"), odd];
+    assert_eq!(status(&import), Some(0));
+    assert_eq!(status(&[word("project"), word("backup"), odd]), Some(6));
+    assert_eq!(
+        status(&[word("corpus"), word("text"), odd, word("x")]),
+        Some(2)
+    );
+    assert_eq!(
+        status(&[word("corpus"), word("text"), word("x"), odd]),
+        Some(2)
+    );
+    assert_eq!(status(&[word("stats"), word("show"), odd]), Some(2));
+    assert_eq!(status(&[odd]), Some(2));
+    let pattern = [
+        word("stats"),
+        word("show"),
+        word("c"),
+        word("--pattern"),
+        odd,
+    ];
+    assert_eq!(status(&pattern), Some(2));
+}

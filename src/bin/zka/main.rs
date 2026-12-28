@@ -33,6 +33,8 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        // Quien lee ya no quiere más, como con `| head`.
+        Err(failure) if failure.closed_output() => ExitCode::SUCCESS,
         Err(failure) => {
             note(&format!("zka: {}", failure.message(lang)));
             ExitCode::from(failure.code())

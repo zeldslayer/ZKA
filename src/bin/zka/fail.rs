@@ -1,5 +1,6 @@
 //! Por qué no se hizo una orden: su código de salida y su texto en cada idioma.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use zka_core::composite::CompositeError;
@@ -48,6 +49,12 @@ impl Failure {
     /// No se pudo abrir o recorrer una ruta.
     pub fn read(path: &Path, error: std::io::Error) -> Self {
         Self::reading(path.to_owned(), None, ImportError::Read(error))
+    }
+
+    /// La salida se cerró antes de tiempo. Los fallos al leer archivos van en
+    /// [`Failure::Reading`], así que un `Io` así es de la salida.
+    pub fn closed_output(&self) -> bool {
+        matches!(self, Self::Io(error) if error.kind() == ErrorKind::BrokenPipe)
     }
 
     pub fn code(&self) -> u8 {
