@@ -11,8 +11,10 @@ use unicode_normalization::is_nfc;
 use unicode_segmentation::UnicodeSegmentation;
 
 mod file;
+mod json;
 mod preset;
 
+pub use json::{ReadError, ReadProblem, MAX_BYTES};
 pub use preset::{Fingering, Letters, Preset};
 
 /// Los límites del modelo.
