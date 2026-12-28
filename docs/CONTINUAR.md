@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 implementada y revisada, pendiente de fusionar a `main` y de que el propietario la acepte (Q90).** Está en la rama `u10`. Evidencia y límites en `U10.md`. No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 autorizada (Q91) y sin empezar.** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -8,7 +8,7 @@ Estado al 2026-12-28. **V1 aceptada (Q81). U10 implementada y revisada, pendient
 2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 448 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. U10 se acepta cuando el propietario confirme que probó el `.exe`, generado desde la rama `u10` (Q90). Entonces: anotarlo, fusionar `u10` a `main` con su permiso y empezar U11, ya autorizada con esa condición (Q91), por sus decisiones en `PLAN-V2.md`.
+4. Resuelve con el propietario las decisiones de U11 en `PLAN-V2.md`. Después, el encargo.
 
 La siguiente pregunta libre es la **Q92**.
 

@@ -48,3 +48,4 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q89 | 2026-12-28 | «Si» | Grupo `zka keyboard`: `presets`, `new`, `show`, `set`, `swap`, `finger`, `import` y `export` |
 | Q90 | 2026-12-28 | «Sí, pero después de probar el `.exe`» | Aceptación de U10 condicionada a que el propietario pruebe el ejecutable. Hasta que lo confirme, U10 no está aceptada ni se fusiona a `main` |
 | Q91 | 2026-12-28 | «Sí, despues de acpetar U10» | Autoriza U11 desde que U10 quede aceptada; antes, no se empieza |
+| Q90 | 2026-12-28 | «Todo salió bien, Fusiona U10 en main» | Condición cumplida: probó el ejecutable de la rama `u10`. U10 aceptada en el commit 1ee6277 con los límites de `U10.md`; desde aquí Q42 protege su código. Autoriza la fusión a `main`. Con ello U11 queda autorizada (Q91) |

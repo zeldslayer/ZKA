@@ -1,6 +1,6 @@
 # Plan de V2 — evaluador y editor de teclados
 
-Orden aprobado en Q82. Cada unidad necesita su propia autorización; hoy solo la tiene **U10** (Q83). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
+Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 está aceptada (Q90) y **U11** autorizada (Q91). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
 
 | Unidad | Contenido | Norma |
 |---|---|---|
