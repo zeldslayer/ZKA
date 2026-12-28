@@ -2,10 +2,21 @@
 //! dedo y una letra por línea. Del mismo teclado salen siempre los mismos bytes.
 
 use super::json::{self, inside, invalid, Fields, Value};
-use super::{Finger, Geometry, Key, Keyboard, Legend, ReadError, ReadProblem, Stagger};
+use super::{
+    Finger, Function, Geometry, Key, Keyboard, Legend, Level, ReadError, ReadProblem, Slot, Stagger,
+};
 
 pub(super) const FORMAT: &str = "ZKA-KEYBOARD";
-pub(super) const VERSION: u32 = 1;
+/// La que se escribe. La 1 se sigue leyendo.
+pub(super) const VERSION: u32 = 2;
+
+/// Las funciones que no llevan más datos.
+const FUNCTIONS: [(&str, Function); 4] = [
+    ("enter", Function::Enter),
+    ("shift", Function::Shift),
+    ("altgr", Function::AltGr),
+    ("caps", Function::Caps),
+];
 
 /// El nombre de cada escalonado.
 const STAGGERS: [(Stagger, &str); 3] = [
@@ -58,7 +69,42 @@ fn lines(entries: Vec<String>) -> String {
     format!("{{\n   {}}}", entries.join(",\n   "))
 }
 
+/// Una cosa de un sitio.
+fn item(legend: &Legend) -> String {
+    match legend {
+        Legend::Text(text) => format!("{{\"text\":{}}}", quoted(text)),
+        Legend::Label(label) => format!("{{\"label\":{}}}", quoted(label)),
+        Legend::Dead(mark) => format!("{{\"dead\":{}}}", quoted(&mark.to_string())),
+        Legend::Function(Function::Layer(name)) => {
+            format!("{{\"function\":\"layer\",\"layer\":{}}}", quoted(name))
+        }
+        Legend::Function(function) => {
+            let name = function.name().to_ascii_lowercase();
+            format!("{{\"function\":\"{name}\"}}")
+        }
+    }
+}
+
 impl Keyboard {
+    /// Una línea por tecla que lleva algo en esa capa.
+    fn entries(&self, layer: Option<&str>) -> Vec<String> {
+        let mut found = Vec::new();
+        for key in self.keys() {
+            let levels: Vec<String> = Level::ALL
+                .into_iter()
+                .filter_map(|level| {
+                    let cell = self.cell(&key.id, Slot { layer, level })?;
+                    let value = cell.as_ref().map_or("null".to_owned(), item);
+                    Some(format!("\"{}\":{value}", level.name()))
+                })
+                .collect();
+            if !levels.is_empty() {
+                found.push(format!("{}:{{{}}}", quoted(&key.id), levels.join(",")));
+            }
+        }
+        found
+    }
+
     /// El archivo del teclado, con final de línea `LF`.
     pub fn to_json(&self) -> String {
         let geometry = self.geometry();
@@ -70,21 +116,14 @@ impl Keyboard {
             .map_or("null".to_owned(), |split| split.to_string());
         let keys: Vec<String> = self.keys().iter().map(key_line).collect();
         let mut fingers = Vec::new();
-        let mut letters = Vec::new();
+        let layers = self.layers().into_iter().filter_map(|name| {
+            let entries = self.entries(Some(name));
+            (!entries.is_empty()).then(|| format!("{}:{}", quoted(name), lines(entries)))
+        });
         for key in self.keys() {
             let id = quoted(&key.id);
             if let Some(finger) = self.finger(&key.id) {
                 fingers.push(format!("{id}:\"{}\"", finger.code()));
-            }
-            match self.legend(&key.id) {
-                Some(Legend::Text(text)) => {
-                    letters.push(format!("{id}:{{\"text\":{}}}", quoted(text)));
-                }
-                Some(Legend::Label(label)) => {
-                    letters.push(format!("{id}:{{\"label\":{}}}", quoted(label)));
-                }
-                Some(Legend::Dead(_) | Legend::Function(_)) => {}
-                None => {}
             }
         }
         let rest: Vec<String> = Finger::ALL
@@ -101,28 +140,31 @@ impl Keyboard {
              \"keys\":[\n   {keys}]}},\n \
              \"fingering\":{{\"fingers\":{fingers},\n  \
              \"rest\":{{{rest}}}}},\n \
-             \"letters\":{letters}}}\n",
+             \"letters\":{letters},\n \
+             \"layers\":{layers}}}\n",
             name = quoted(self.name()),
             left = number(geometry.left_angle),
             right = number(geometry.right_angle),
             keys = keys.join(",\n   "),
             fingers = lines(fingers),
             rest = rest.join(","),
-            letters = lines(letters),
+            letters = lines(self.entries(None)),
+            layers = lines(layers.collect()),
         )
     }
 }
 
 /// Se mira antes que lo demás: un archivo de otra versión puede traer campos
 /// que aquí no se conocen.
-fn header(fields: &mut Fields) -> Result<(), ReadError> {
+fn header(fields: &mut Fields) -> Result<u32, ReadError> {
     let (place, format) = fields.take("format")?;
     let format = format.text(&place)?;
     if format != FORMAT {
         return Err(ReadError::Format(format));
     }
     match fields.take("version")? {
-        (_, Value::Number(_, written)) if written == VERSION.to_string() => Ok(()),
+        (_, Value::Number(_, written)) if written == "1" => Ok(1),
+        (_, Value::Number(_, written)) if written == VERSION.to_string() => Ok(VERSION),
         (_, Value::Number(_, written)) => Err(ReadError::Version(written)),
         (place, _) => Err(invalid(&place, ReadProblem::Type)),
     }
@@ -196,7 +238,81 @@ fn read_geometry(value: Value) -> Result<Geometry, ReadError> {
     Ok(geometry)
 }
 
-/// Lo que lleva una tecla: un solo campo, `text` o `label`.
+/// Una cosa de un sitio en la versión 2.
+fn read_item(value: Value, place: &str) -> Result<Legend, ReadError> {
+    let mut fields = Fields::new(value, place)?;
+    let text = fields.optional("text");
+    let label = fields.optional("label");
+    let dead = fields.optional("dead");
+    let function = fields.optional("function");
+    let legend = match (text, label, dead, function) {
+        (Some((at, text)), None, None, None) => Legend::Text(text.text(&at)?),
+        (None, Some((at, label)), None, None) => Legend::Label(label.text(&at)?),
+        (None, None, Some((at, dead)), None) => {
+            let dead = dead.text(&at)?;
+            let mut chars = dead.chars();
+            match (chars.next(), chars.next()) {
+                (Some(mark), None) => Legend::Dead(mark),
+                _ => return Err(invalid(&at, ReadProblem::Value)),
+            }
+        }
+        (None, None, None, Some((at, name))) => {
+            let name = name.text(&at)?;
+            if name == "layer" {
+                let (at, layer) = fields.take("layer")?;
+                Legend::Function(Function::Layer(layer.text(&at)?))
+            } else {
+                let found = FUNCTIONS.into_iter().find(|function| function.0 == name);
+                Legend::Function(found.ok_or_else(|| invalid(&at, ReadProblem::Value))?.1)
+            }
+        }
+        _ => {
+            // Un campo que no se conoce dice más que el tipo.
+            fields.end()?;
+            return Err(invalid(place, ReadProblem::Type));
+        }
+    };
+    fields.end()?;
+    Ok(legend)
+}
+
+/// Pone los niveles de una tecla en una capa, en la versión 2.
+fn read_levels(
+    keyboard: &mut Keyboard,
+    id: &str,
+    layer: Option<&str>,
+    value: Value,
+    place: &str,
+) -> Result<(), ReadError> {
+    let model = |place: &str, error| invalid(place, ReadProblem::Model(error));
+    if keyboard.position(id).is_none() {
+        let unknown = super::KeyboardError::UnknownKey(id.to_owned());
+        return Err(model(place, unknown));
+    }
+    let levels = value.object(place)?;
+    if levels.is_empty() {
+        return Err(invalid(place, ReadProblem::Type));
+    }
+    for (name, value) in levels {
+        let at = inside(place, &name);
+        let level = Level::from_name(&name).ok_or_else(|| invalid(&at, ReadProblem::Unknown))?;
+        let slot = Slot { layer, level };
+        let done = match value {
+            // Solo se anula un nivel con mayúscula.
+            Value::Null if matches!(level, Level::Shift | Level::ShiftAltGr) => {
+                keyboard.silence(id, slot)
+            }
+            value => {
+                let legend = read_item(value, &at)?;
+                keyboard.set_slot(id, slot, Some(legend))
+            }
+        };
+        done.map_err(|error| model(&at, error))?;
+    }
+    Ok(())
+}
+
+/// Lo que lleva una tecla en la versión 1: un solo campo, `text` o `label`.
 fn read_legend(value: Value, place: &str) -> Result<Legend, ReadError> {
     let mut fields = Fields::new(value, place)?;
     let text = fields.optional("text");
@@ -212,6 +328,11 @@ fn read_legend(value: Value, place: &str) -> Result<Legend, ReadError> {
 impl Keyboard {
     /// Lee un teclado del formato propio, de 4 MiB como mucho.
     pub fn from_json(bytes: &[u8]) -> Result<Self, ReadError> {
+        Self::read_json(bytes).map(|read| read.0)
+    }
+
+    /// Como [`Keyboard::from_json`], y con la versión del archivo.
+    pub fn read_json(bytes: &[u8]) -> Result<(Self, u32), ReadError> {
         // Si no es un teclado pero KLE sí lo lee, es de KLE.
         Self::read(bytes).map_err(|error| match super::kle::import(bytes, None) {
             Ok(_) => ReadError::Kle,
@@ -219,10 +340,10 @@ impl Keyboard {
         })
     }
 
-    fn read(bytes: &[u8]) -> Result<Self, ReadError> {
+    fn read(bytes: &[u8]) -> Result<(Self, u32), ReadError> {
         let document = json::document(json::text(bytes)?)?;
         let mut fields = Fields::new(document, "")?;
-        header(&mut fields)?;
+        let version = header(&mut fields)?;
         let (place, name) = fields.take("name")?;
         let name = name.text(&place)?;
         let geometry = read_geometry(fields.take("geometry")?.1)?;
@@ -232,6 +353,7 @@ impl Keyboard {
         let rest = fingering.take("rest")?;
         fingering.end()?;
         let letters = fields.take("letters")?;
+        let layers = (version > 1).then(|| fields.take("layers")).transpose()?;
         fields.end()?;
 
         let model = |place: &str| {
@@ -253,11 +375,28 @@ impl Keyboard {
             let id = id.text(&at)?;
             found.set_rest(finger, Some(&id)).map_err(model(&at))?;
         }
-        for (id, legend) in letters.1.object(&letters.0)? {
+        for (id, value) in letters.1.object(&letters.0)? {
             let at = inside(&letters.0, &id);
-            let legend = read_legend(legend, &at)?;
-            found.set_legend(&id, Some(legend)).map_err(model(&at))?;
+            if version > 1 {
+                read_levels(&mut found, &id, None, value, &at)?;
+            } else {
+                let legend = read_legend(value, &at)?;
+                found.set_legend(&id, Some(legend)).map_err(model(&at))?;
+            }
         }
-        Ok(found)
+        if let Some((place, layers)) = layers {
+            for (name, keys) in layers.object(&place)? {
+                let at = inside(&place, &name);
+                let keys = keys.object(&at)?;
+                if keys.is_empty() {
+                    return Err(invalid(&at, ReadProblem::Type));
+                }
+                for (id, value) in keys {
+                    let at = inside(&at, &id);
+                    read_levels(&mut found, &id, Some(&name), value, &at)?;
+                }
+            }
+        }
+        Ok((found, version))
     }
 }

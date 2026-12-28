@@ -35,7 +35,7 @@ fn sample() -> Keyboard {
     found
 }
 
-const WRITTEN: &str = r#"{"format":"ZKA-KEYBOARD","version":1,"name":"Mi \"teclado\" ñ",
+const WRITTEN: &str = r#"{"format":"ZKA-KEYBOARD","version":2,"name":"Mi \"teclado\" ñ",
  "geometry":{"stagger":"row","split":false,"hands":{"left":0,"right":0},
   "keys":[
    {"id":"C01","x":2.25,"y":2,"w":1,"h":1,"angle":-7.5},
@@ -46,17 +46,19 @@ const WRITTEN: &str = r#"{"format":"ZKA-KEYBOARD","version":1,"name":"Mi \"tecla
    "A03":"RT"},
   "rest":{"LP":"C01","LT":"A03","RT":"A03"}},
  "letters":{
-   "C01":{"text":"a"},
-   "C13":{"label":"Enter"}}}
+   "C01":{"plain":{"text":"a"}},
+   "C13":{"plain":{"label":"Enter"}}},
+ "layers":{}}
 "#;
 
-const EMPTY: &str = r#"{"format":"ZKA-KEYBOARD","version":1,"name":"n",
+const EMPTY: &str = r#"{"format":"ZKA-KEYBOARD","version":2,"name":"n",
  "geometry":{"stagger":null,"split":null,"hands":{"left":0,"right":0},
   "keys":[
    {"id":"K001","x":0.1,"y":-0.0000001,"w":1,"h":1,"angle":0}]},
  "fingering":{"fingers":{},
   "rest":{}},
- "letters":{}}
+ "letters":{},
+ "layers":{}}
 "#;
 
 #[test]
@@ -164,13 +166,13 @@ fn a_field_unknown_repeated_missing_or_of_another_type_is_said_where() {
         (
             "{\"text\":\"a\"}",
             "{\"text\":\"a\",\"label\":\"a\"}",
-            invalid("letters.C01", Type),
+            invalid("letters.C01.plain", Type),
         ),
-        ("{\"text\":\"a\"}", "{}", invalid("letters.C01", Type)),
+        ("{\"text\":\"a\"}", "{}", invalid("letters.C01.plain", Type)),
         (
             "{\"text\":\"a\"}",
             "{\"texto\":\"a\"}",
-            invalid("letters.C01.texto", Unknown),
+            invalid("letters.C01.plain.texto", Unknown),
         ),
     ];
     for (from, to, expected) in cases {
@@ -212,7 +214,7 @@ fn an_id_or_a_rest_that_does_not_hold_is_refused() {
         (
             "\"text\":\"a\"",
             "\"text\":\"ab\"",
-            "letters.C01",
+            "letters.C01.plain",
             ReadProblem::Model(KeyboardError::Text("C01".to_owned())),
         ),
         (
@@ -229,8 +231,8 @@ fn an_id_or_a_rest_that_does_not_hold_is_refused() {
 
 #[test]
 fn another_format_version_or_something_that_is_not_json_has_its_own_error() {
-    let version = spoiled("\"version\":1", "\"version\":2");
-    assert_eq!(version, ReadError::Version("2".to_owned()));
+    let version = spoiled("\"version\":2", "\"version\":3");
+    assert_eq!(version, ReadError::Version("3".to_owned()));
     // Se dice la versión aunque traiga campos que aquí no se conocen.
     let later = r#"{"format":"ZKA-KEYBOARD","version":7,"layers":[]}"#;
     assert_eq!(refused(later), ReadError::Version("7".to_owned()));
