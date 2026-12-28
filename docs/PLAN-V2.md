@@ -1,6 +1,6 @@
 # Plan de V2 — evaluador y editor de teclados
 
-Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 está aceptada (Q90) y **U11** autorizada (Q91). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
+Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 y U11 están aceptadas (Q90, Q103) y **U12** autorizada (Q104). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
 
 | Unidad | Contenido | Norma |
 |---|---|---|
@@ -23,7 +23,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10 está a
 
 ## U11
 
-**Autorizada (Q91). Decidido: Q92 a Q102** (`APROBACIONES.md`). Encargos: `ENCARGO-U11.md` y `ENCARGO-U11B.md`. Implementada, revisada y contrastada con Oxeylyzer; falta que el propietario pruebe el ejecutable y la acepte. Evidencia y límites en `U11.md`.
+**Autorizada (Q91). Decidido: Q92 a Q102** (`APROBACIONES.md`). Encargos: `ENCARGO-U11.md` y `ENCARGO-U11B.md`. Aceptada (Q103). Evidencia y límites en `U11.md`.
 
 **Para el optimizador (V3), pedido en Q101:** mover también lo que hay dentro de las capas, según el texto. La norma lo tenía en V4 (F16).
 

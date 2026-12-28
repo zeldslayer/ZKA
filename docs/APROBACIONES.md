@@ -60,3 +60,5 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q100 | 2026-12-28 | «Si» | Opciones de Shift `opposite` (por defecto), `left` y `right`, con tabla que compara las tres; si el Shift pedido choca con el dedo de la letra, se usa el otro y se dice cuántas veces; elección manual de tecla para un carácter repetido |
 | Q101 | 2026-12-28 | «Sí, justamente dependiendo el texto, en etapas posteriores (si aplica) también se debe mover la posición de las teclas en esas capas.» | Aprueba la capa y las funciones de fábrica propuestas. Requisito para el optimizador (V3): también debe poder mover lo que hay dentro de las capas; la norma lo tenía en V4 (F16). En U11, cada nivel y capa se edita e intercambia por separado |
 | Q102 | 2026-12-28 | «Sí» | Confirma el alcance de U11. Se puede escribir el encargo |
+| Q103 | 2026-12-28 | «Si» y «Probé el exe, y si fusiona correctamente» | U11 aceptada tras probar el ejecutable, en el commit 0f97506 y con los límites de `U11.md`; desde aquí Q42 protege su código. Autoriza la fusión a `main` |
+| Q104 | 2026-12-28 | «Si» | Autoriza U12: dos prototipos de ventana desechables y ADR 0025 |

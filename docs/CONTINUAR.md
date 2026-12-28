@@ -1,14 +1,14 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 implementada y revisada, en la rama `u11`; falta que el propietario la pruebe y la acepte (Q103).** Evidencia y límites en `U11.md`. No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104) y sin empezar.** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
 1. Conecta el repositorio privado `zeldslayer/ZKA` con acceso de escritura, clónalo en `/home/claude/zka` y lee `CLAUDE.md`, `docs/APROBACIONES.md`, `docs/PLAN-V2.md` y `docs/OBJETIVOS.md`.
-2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 561 pruebas en la rama `u11` (448 en `main`).
+2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 561 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. U11 se acepta cuando el propietario confirme que probó el `.exe`, generado desde la rama `u11` (Q103). Entonces: anotarlo, fusionar `u11` a `main` con su permiso y, si autoriza U12 (Q104), empezar por sus decisiones.
+4. Resuelve con el propietario las decisiones de U12 en `PLAN-V2.md`.
 
 La siguiente pregunta libre es la **Q105**.
 
