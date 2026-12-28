@@ -171,6 +171,8 @@ pub struct View {
     /// Los porcentajes de los nueve pasos de la escala de carga, del 0 al
     /// máximo; vacía si no hay cifras.
     pub scale: Vec<String>,
+    /// La carpeta del programa no se puede escribir.
+    pub warning: Option<String>,
 }
 
 /// Lo que se lee de un [`Legend`].

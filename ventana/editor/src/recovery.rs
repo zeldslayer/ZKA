@@ -1,0 +1,311 @@
+//! Lo que queda en la carpeta del programa: la copia de recuperación y lo
+//! último usado.
+//!
+//! Cada sesión tiene su copia, `recuperacion-ID.json`, y mientras vive guarda
+//! bloqueado `recuperacion-ID.lock`: así dos ventanas no se pisan, y solo se
+//! ofrece la copia cuyo bloqueo está libre, que es la de una que ya no está.
+
+use std::fs::{self, File, OpenOptions};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::{Deserialize, Serialize};
+
+use crate::files::{read, write_atomic};
+
+/// Cada cuánto, como mucho, se escribe la copia.
+const EVERY: Duration = Duration::from_secs(2);
+
+/// Una copia lleva tres teclados de 4 MiB como mucho, escritos como texto.
+const MOST: usize = 64 << 20;
+
+const FORMAT: &str = "ZKA-RECOVERY";
+
+/// Lo que hace falta para volver a donde se estaba.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Copy {
+    pub format: String,
+    /// El teclado, como se guardaría.
+    pub keyboard: String,
+    /// Lo último guardado o abierto.
+    pub saved: String,
+    /// Su archivo y lo que tenía.
+    pub file: Option<(PathBuf, String)>,
+    /// El KLE del que se importó.
+    pub source: Option<PathBuf>,
+}
+
+impl Copy {
+    pub fn new(
+        keyboard: String,
+        saved: String,
+        file: Option<(PathBuf, String)>,
+        source: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            format: FORMAT.to_owned(),
+            keyboard,
+            saved,
+            file,
+            source,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Inner {
+    /// Lo que falta por escribir.
+    pending: Option<Copy>,
+    written: Option<Instant>,
+    /// El bloqueo de la copia propia, desde que se escribe la primera.
+    lock: Option<File>,
+    /// Por qué no se pudo escribir.
+    failed: Option<String>,
+    closed: bool,
+}
+
+struct Shared {
+    home: PathBuf,
+    id: String,
+    inner: Mutex<Inner>,
+    changed: Condvar,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|it| it.into_inner())
+    }
+
+    fn copy(&self) -> PathBuf {
+        copy_of(&self.home, &self.id)
+    }
+
+    /// Escribe lo pendiente. Con el candado echado: nada lo borra a la vez.
+    fn flush(&self, inner: &mut Inner) {
+        let Some(copy) = inner.pending.take() else {
+            return;
+        };
+        let written = self.write(inner, &copy);
+        inner.written = Some(Instant::now());
+        inner.failed = written.err().map(|error| error.to_string());
+    }
+
+    fn write(&self, inner: &mut Inner, copy: &Copy) -> io::Result<()> {
+        fs::create_dir_all(&self.home)?;
+        if inner.lock.is_none() {
+            inner.lock = Some(held(&lock_of(&self.home, &self.id))?);
+        }
+        let bytes = serde_json::to_vec(copy)?;
+        write_atomic(&self.copy(), &bytes, true)
+    }
+}
+
+fn copy_of(home: &Path, id: &str) -> PathBuf {
+    home.join(format!("recuperacion-{id}.json"))
+}
+
+fn lock_of(home: &Path, id: &str) -> PathBuf {
+    home.join(format!("recuperacion-{id}.lock"))
+}
+
+/// El archivo de bloqueo, bloqueado; falla si otra sesión lo tiene.
+fn held(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    file.try_lock().map_err(io::Error::from)?;
+    Ok(file)
+}
+
+/// Una copia de una sesión que ya no está, tomada mientras viva este valor.
+pub(crate) struct Orphan {
+    pub id: String,
+    pub copy: Copy,
+    home: PathBuf,
+    modified: SystemTime,
+    _lock: File,
+}
+
+impl Orphan {
+    pub fn remove(self) {
+        let _ = fs::remove_file(copy_of(&self.home, &self.id));
+        let lock = lock_of(&self.home, &self.id);
+        drop(self);
+        let _ = fs::remove_file(lock);
+    }
+}
+
+pub(crate) struct Keeper {
+    shared: Arc<Shared>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Keeper {
+    pub fn new(home: PathBuf) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        let id = format!(
+            "{}-{}-{}",
+            std::process::id(),
+            since.map_or(0, |since| since.as_nanos()),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let shared = Arc::new(Shared {
+            home,
+            id,
+            inner: Mutex::default(),
+            changed: Condvar::new(),
+        });
+        let thread = {
+            let shared = shared.clone();
+            std::thread::spawn(move || run(&shared))
+        };
+        Self {
+            shared,
+            thread: Some(thread),
+        }
+    }
+
+    /// La copia tiene que ser esta: ya, si hace rato que no se escribe, y si
+    /// no, dentro de poco.
+    pub fn keep(&self, copy: Copy) {
+        let mut inner = self.shared.lock();
+        inner.pending = Some(copy);
+        if inner.written.is_none_or(|at| at.elapsed() >= EVERY) {
+            self.shared.flush(&mut inner);
+        }
+        self.shared.changed.notify_all();
+    }
+
+    /// No hay nada que recuperar.
+    pub fn clear(&self) {
+        let mut inner = self.shared.lock();
+        inner.pending = None;
+        inner.written = None;
+        inner.failed = None;
+        let _ = fs::remove_file(self.shared.copy());
+    }
+
+    pub fn failed(&self) -> Option<String> {
+        let inner = self.shared.lock();
+        let failed = inner.failed.as_ref()?;
+        Some(format!(
+            "no se puede escribir la copia de recuperación en la carpeta del programa: {failed}"
+        ))
+    }
+
+    /// La copia más reciente de una sesión que ya no está; con `id`, esa.
+    pub fn orphan(&self, id: Option<&str>) -> Option<Orphan> {
+        let home = &self.shared.home;
+        let entries = fs::read_dir(home).ok()?;
+        let mut found: Vec<Orphan> = entries
+            .filter_map(|entry| {
+                let name = entry.ok()?.file_name().into_string().ok()?;
+                let other = name.strip_prefix("recuperacion-")?.strip_suffix(".json")?;
+                if other == self.shared.id || id.is_some_and(|id| id != other) {
+                    return None;
+                }
+                let lock = held(&lock_of(home, other)).ok()?;
+                let path = copy_of(home, other);
+                let modified = fs::metadata(&path).ok()?.modified().ok()?;
+                let copy: Copy = serde_json::from_slice(&read(&path, MOST).ok()?).ok()?;
+                (copy.format == FORMAT).then(|| Orphan {
+                    id: other.to_owned(),
+                    copy,
+                    home: home.clone(),
+                    modified,
+                    _lock: lock,
+                })
+            })
+            .collect();
+        found.sort_by_key(|orphan| orphan.modified);
+        found.pop()
+    }
+}
+
+impl Drop for Keeper {
+    fn drop(&mut self) {
+        {
+            let mut inner = self.shared.lock();
+            // Al cerrar, lo último llega a la copia.
+            self.shared.flush(&mut inner);
+            inner.closed = true;
+            self.shared.changed.notify_all();
+        }
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let mut inner = self.shared.lock();
+        inner.lock = None;
+        if !self.shared.copy().exists() {
+            let _ = fs::remove_file(lock_of(&self.shared.home, &self.shared.id));
+        }
+    }
+}
+
+fn run(shared: &Shared) {
+    let mut inner = shared.lock();
+    while !inner.closed {
+        let wait = match (&inner.pending, inner.written) {
+            (None, _) => None,
+            (Some(_), written) => {
+                Some(written.map_or(Duration::ZERO, |at| EVERY.saturating_sub(at.elapsed())))
+            }
+        };
+        inner = match wait {
+            None => shared
+                .changed
+                .wait(inner)
+                .unwrap_or_else(|it| it.into_inner()),
+            Some(Duration::ZERO) => {
+                shared.flush(&mut inner);
+                inner
+            }
+            Some(wait) => {
+                let waited = shared.changed.wait_timeout(inner, wait);
+                waited.unwrap_or_else(|it| it.into_inner()).0
+            }
+        };
+    }
+}
+
+/// Las rutas de lo último usado.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Recent {
+    /// El último teclado abierto de un archivo o guardado.
+    pub keyboard: Option<PathBuf>,
+    /// El último proyecto abierto.
+    pub project: Option<PathBuf>,
+}
+
+fn recent_file(home: &Path) -> PathBuf {
+    home.join("recientes.json")
+}
+
+pub(crate) fn recent(home: &Path) -> Recent {
+    let bytes = read(&recent_file(home), 1 << 16).unwrap_or_default();
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
+/// Apunta lo usado. Si no se puede, no pasa nada más que no recordarlo.
+pub(crate) fn remember(home: &Path, change: impl FnOnce(&mut Recent)) {
+    let mut found = recent(home);
+    change(&mut found);
+    let written = serde_json::to_vec(&found)
+        .map_err(io::Error::from)
+        .and_then(|bytes| {
+            fs::create_dir_all(home)?;
+            write_atomic(&recent_file(home), &bytes, true)
+        });
+    let _: io::Result<()> = written;
+}
+
+pub(crate) fn forget(home: &Path) {
+    let _ = fs::remove_file(recent_file(home));
+}

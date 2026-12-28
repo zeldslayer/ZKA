@@ -8,6 +8,7 @@ use zka_core::keyboard::{Keyboard, Legend, Slot, MAX_BYTES};
 
 use compute::{Computer, Request};
 use open::Saved;
+use recovery::{Copy, Keeper};
 use view::loads;
 
 mod compute;
@@ -17,6 +18,7 @@ mod files;
 mod open;
 mod problem;
 mod project;
+mod recovery;
 mod repeats;
 mod results;
 mod view;
@@ -27,6 +29,7 @@ pub use export::Export;
 pub use open::Origin;
 pub use problem::{Problem, ProblemKind};
 pub use project::{Target, TargetKind};
+pub use recovery::Recent;
 pub use repeats::{KeyRepeat, Place, Repeat};
 pub use results::{Figure, Load, Options, Results, SectionView, State};
 pub use view::{FingerView, KeyView, LegendKind, View};
@@ -60,6 +63,15 @@ impl Document {
     }
 }
 
+/// Lo que se ofrece recuperar.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Recovery {
+    /// El nombre del teclado.
+    pub name: String,
+    /// Su archivo, si tenía.
+    pub path: Option<String>,
+}
+
 /// Todo lo que necesita la ventana.
 pub struct Session {
     home: PathBuf,
@@ -70,12 +82,17 @@ pub struct Session {
     target: Option<Target>,
     options: Options,
     computer: Computer,
+    keeper: Keeper,
+    /// La copia que se ha ofrecido recuperar.
+    offered: Option<String>,
 }
 
 impl Session {
     /// Una sesión sin nada abierto. `home` es la carpeta del programa.
     pub fn new(home: PathBuf) -> Self {
         Self {
+            keeper: Keeper::new(home.clone()),
+            offered: None,
             home,
             document: None,
             project: None,
@@ -89,7 +106,16 @@ impl Session {
     /// Abre un teclado en lugar del que hubiera, con sus cambios sin guardar:
     /// preguntar antes es cosa de la ventana.
     pub fn open(&mut self, origin: Origin) -> Result<Vec<Notice>, Problem> {
+        let file = match &origin {
+            Origin::File(path) => Some(path.clone()),
+            Origin::Preset { .. } => None,
+        };
         let opened = open::open(origin)?;
+        if let Some(path) = file {
+            let path = std::path::absolute(&path).unwrap_or(path);
+            recovery::remember(&self.home, |recent| recent.keyboard = Some(path));
+        }
+        self.keeper.clear();
         self.document = Some(Document::new(opened.keyboard, opened.file, opened.source));
         self.computer.forget();
         self.recompute();
@@ -137,6 +163,8 @@ impl Session {
     /// Abre un proyecto para leer sus textos; hay que elegir uno después.
     pub fn open_project(&mut self, path: PathBuf) -> Result<Vec<Target>, Problem> {
         let targets = project::targets(&path)?;
+        let whole = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
+        recovery::remember(&self.home, |recent| recent.project = Some(whole));
         self.project = Some(path);
         self.opened += 1;
         self.target = None;
@@ -209,6 +237,101 @@ impl Session {
         results
     }
 
+    /// Cierra el teclado sin guardar: sus cambios no se recuperan.
+    pub fn close(&mut self) {
+        self.document = None;
+        self.keeper.clear();
+        self.computer.forget();
+    }
+
+    /// Lo último usado.
+    pub fn recent(&self) -> Recent {
+        recovery::recent(&self.home)
+    }
+
+    /// Olvida lo último usado.
+    pub fn forget_recent(&mut self) {
+        recovery::forget(&self.home);
+    }
+
+    /// Lo que quedó sin guardar en una sesión que ya no está, si lo hay.
+    pub fn recovery(&mut self) -> Option<Recovery> {
+        let orphan = self.keeper.orphan(None)?;
+        let keyboard = Keyboard::from_json(orphan.copy.keyboard.as_bytes()).ok()?;
+        self.offered = Some(orphan.id.clone());
+        Some(Recovery {
+            name: keyboard.name().to_owned(),
+            path: orphan
+                .copy
+                .file
+                .as_ref()
+                .map(|(path, _)| files::shown(path)),
+        })
+    }
+
+    /// Abre lo que se ofreció, con sus cambios sin guardar.
+    pub fn recover(&mut self) -> Result<(), Problem> {
+        let orphan = self
+            .keeper
+            .orphan(self.offered.as_deref())
+            .ok_or_else(|| Problem::refused("no hay nada que recuperar"))?;
+        let read = |written: &str| {
+            Keyboard::from_json(written.as_bytes()).map_err(|error| {
+                let what = zka_core::presentation::read_error(&error, words::LANG);
+                Problem::refused(format!("la copia de recuperación no se lee: {what}"))
+            })
+        };
+        let file = orphan.copy.file.as_ref().map(|(path, disk)| Saved {
+            path: path.clone(),
+            disk: disk.clone().into_bytes(),
+        });
+        let mut document = Document::new(
+            read(&orphan.copy.keyboard)?,
+            file,
+            orphan.copy.source.clone(),
+        );
+        document.saved = read(&orphan.copy.saved)?;
+        self.document = Some(document);
+        self.offered = None;
+        // Sin esperar al turno: la de antes se borra ya.
+        self.keeper.clear();
+        self.computer.forget();
+        self.changed();
+        // La de antes solo sobra cuando la nueva está escrita.
+        if self.keeper.failed().is_none() {
+            orphan.remove();
+        }
+        Ok(())
+    }
+
+    /// Borra lo que se ofreció recuperar.
+    pub fn discard_recovery(&mut self) {
+        if let Some(orphan) = self.keeper.orphan(self.offered.take().as_deref()) {
+            orphan.remove();
+        }
+    }
+
+    /// El teclado ha cambiado.
+    fn changed(&mut self) {
+        if let Some(document) = &self.document {
+            if document.keyboard == document.saved {
+                self.keeper.clear();
+            } else {
+                let file = document.file.as_ref().map(|file| {
+                    let disk = String::from_utf8_lossy(&file.disk).into_owned();
+                    (file.path.clone(), disk)
+                });
+                self.keeper.keep(Copy::new(
+                    document.keyboard.to_json(),
+                    document.saved.to_json(),
+                    file,
+                    document.source.clone(),
+                ));
+            }
+        }
+        self.recompute();
+    }
+
     fn recompute(&mut self) {
         let (Some(document), Some(project), Some(target)) =
             (&self.document, &self.project, &self.target)
@@ -273,6 +396,12 @@ impl Session {
             path: name,
             disk: written.into_bytes(),
         });
+        let path = document.file.as_ref().map(|file| file.path.clone());
+        if let Some(path) = path {
+            let path = std::path::absolute(&path).unwrap_or(path);
+            recovery::remember(&self.home, |recent| recent.keyboard = Some(path));
+        }
+        self.keeper.clear();
         // La diferencia es ahora frente a esto.
         if referred {
             self.recompute();
@@ -288,7 +417,7 @@ impl Session {
             let before = std::mem::replace(&mut document.keyboard, changed);
             document.past.push(before);
             document.future.clear();
-            self.recompute();
+            self.changed();
         }
         Ok(())
     }
@@ -315,7 +444,7 @@ impl Session {
         };
         let before = std::mem::replace(&mut document.keyboard, found);
         stacks(document).1.push(before);
-        self.recompute();
+        self.changed();
         true
     }
 
@@ -355,6 +484,7 @@ impl Session {
                 .collect(),
             repeated,
             load_current: analysis.is_some() && current,
+            warning: self.keeper.failed(),
             scale: shares.scale,
             dirty: document.keyboard != document.saved,
             can_undo: !document.past.is_empty(),
