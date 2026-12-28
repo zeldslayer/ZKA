@@ -14,10 +14,10 @@ use zka_core::statistics::Family;
 use crate::args::Args;
 use crate::cmd::keyboard;
 use crate::cmd::unicode;
-use crate::note;
-use crate::output::{self, Destination};
 use crate::fail::{Failure, CONFLICT, INVALID, MISSING};
+use crate::note;
 use crate::number::{Format, Value};
+use crate::output::{self, Destination};
 use crate::project::Project;
 use crate::source::{Data, Source};
 use crate::table;
@@ -373,7 +373,10 @@ fn subject(
     };
     section.headed = false;
     let (major, minor, patch) = found.unicode_version();
-    section.row([writer.pick("Teclado", "Keyboard"), &format!("{name} ({file})")]);
+    section.row([
+        writer.pick("Teclado", "Keyboard"),
+        &format!("{name} ({file})"),
+    ]);
     section.row([writer.pick("Texto", "Text"), &source.label]);
     section.row([writer.pick("Ámbito", "Scope"), scope]);
     let thumbs = match options.thumbs {
@@ -429,13 +432,11 @@ fn coverage(writer: Writer, source: &Source, found: &Analysis) -> Section {
     // El corpus original: fuera del ámbito también cuenta aquí.
     let all = match &source.data {
         Data::Corpus(profile) => Some(Amount::Count(profile.counts().graphemes().into())),
-        Data::Composite(composite) => Some(
-            composite
-                .counts()
-                .map_or(Amount::Rate(1.0), |counts| {
-                    Amount::Count(counts.graphemes().into())
-                }),
-        ),
+        Data::Composite(composite) => {
+            Some(composite.counts().map_or(Amount::Rate(1.0), |counts| {
+                Amount::Count(counts.graphemes().into())
+            }))
+        }
         Data::External(_) => None,
     };
     let [counted, percent] = writer.covered(found.graphemes(), all);
@@ -548,9 +549,10 @@ fn loads(writer: Writer, found: &Analysis) -> Section {
         writer.pick("Los dos pulgares", "Both thumbs"),
         found.thumbs(),
     );
-    let total = found
-        .activations()
-        .map(|all| Fraction { part: all, whole: all });
+    let total = found.activations().map(|all| Fraction {
+        part: all,
+        whole: all,
+    });
     row("Total", total);
     let per = writer.pick("Pulsaciones por carácter", "Key presses per character");
     let found = writer.plain_quotient(found.keys_per_grapheme());
@@ -756,7 +758,11 @@ fn listed(found: &Analysis) -> Vec<Metric> {
     if !distances.contains(&1) {
         distances.insert(0, 1);
     }
-    listed.extend(distances.into_iter().flat_map(|d| [SfsSame(d), SfsOther(d)]));
+    listed.extend(
+        distances
+            .into_iter()
+            .flat_map(|d| [SfsSame(d), SfsOther(d)]),
+    );
     listed.extend([
         Alternation,
         SameHand,
@@ -796,10 +802,12 @@ fn metrics(writer: Writer, found: &Analysis) -> Section {
     ]);
     for metric in listed(found) {
         let fraction = found.metric(metric);
-        let per = fraction.zip(found.graphemes()).map(|(fraction, graphemes)| Fraction {
-            part: fraction.part,
-            whole: graphemes,
-        });
+        let per = fraction
+            .zip(found.graphemes())
+            .map(|(fraction, graphemes)| Fraction {
+                part: fraction.part,
+                whole: graphemes,
+            });
         let name = metric_name(writer, metric);
         section.row([
             &name,
@@ -829,7 +837,10 @@ fn shifts(
         writer.pick("Meñique izquierdo", "Left pinky"),
         writer.pick("Meñique derecho", "Right pinky"),
         writer.pick("Pulsaciones por carácter", "Key presses per character"),
-        writer.pick("Veces sin el Shift preferido", "Times without the preferred Shift"),
+        writer.pick(
+            "Veces sin el Shift preferido",
+            "Times without the preferred Shift",
+        ),
     ];
     let mut columns = Vec::new();
     for shift in modes {
@@ -873,7 +884,10 @@ fn shifts(
 fn capitals(writer: Writer, found: &Analysis) -> Section {
     let mut section = Section::new(writer.pick("Mayúsculas seguidas", "Capitals in a row"));
     let capitals = found.capitals();
-    section.row([writer.pick("Medida", "Measure"), writer.pick("Veces", "Times")]);
+    section.row([
+        writer.pick("Medida", "Measure"),
+        writer.pick("Veces", "Times"),
+    ]);
     for (name, amount) in [
         (writer.pick("Mayúsculas", "Capitals"), capitals.total),
         (

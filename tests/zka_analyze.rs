@@ -19,9 +19,14 @@ fn analyze(dir: &Dir, options: &[&str]) -> String {
 /// La fila que empieza por `name`, con las columnas unidas por `|`.
 #[track_caller]
 fn row(output: &str, name: &str) -> String {
-    let found = output.lines().find(|line| line.trim_start().starts_with(name));
+    let found = output
+        .lines()
+        .find(|line| line.trim_start().starts_with(name));
     let line = found.unwrap_or_else(|| panic!("{name}: {output}"));
-    let cells = line.split("  ").map(str::trim).filter(|cell| !cell.is_empty());
+    let cells = line
+        .split("  ")
+        .map(str::trim)
+        .filter(|cell| !cell.is_empty());
     cells.collect::<Vec<_>>().join("|")
 }
 
@@ -33,14 +38,32 @@ fn it_says_what_was_analysed_and_the_figures() {
     for said in ["iso", "k.json", "c@1", "Ámbito", "Unicode"] {
         assert!(output.contains(said), "{said}: {output}");
     }
-    assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|10 de 10|100,00 %");
-    assert_eq!(row(&output, "Grafemas distintos"), "Grafemas distintos|9 de 9|100,00 %");
-    assert_eq!(row(&output, "Meñique izquierdo (LP)"), "Meñique izquierdo (LP)|2|18,18 %");
-    assert_eq!(row(&output, "Pulgar derecho (RT)"), "Pulgar derecho (RT)|1|9,09 %");
+    assert_eq!(
+        row(&output, "Grafemas escritos"),
+        "Grafemas escritos|10 de 10|100,00 %"
+    );
+    assert_eq!(
+        row(&output, "Grafemas distintos"),
+        "Grafemas distintos|9 de 9|100,00 %"
+    );
+    assert_eq!(
+        row(&output, "Meñique izquierdo (LP)"),
+        "Meñique izquierdo (LP)|2|18,18 %"
+    );
+    assert_eq!(
+        row(&output, "Pulgar derecho (RT)"),
+        "Pulgar derecho (RT)|1|9,09 %"
+    );
     assert_eq!(row(&output, "Total"), "Total|11|100,00 %");
-    assert_eq!(row(&output, "Pulsaciones por carácter"), "Pulsaciones por carácter|1,10");
+    assert_eq!(
+        row(&output, "Pulsaciones por carácter"),
+        "Pulsaciones por carácter|1,10"
+    );
     // 10 pares de pulsaciones y 9 tríos.
-    assert_eq!(row(&output, "SKB"), "SKB: la misma tecla dos veces seguidas|0|0 %|0");
+    assert_eq!(
+        row(&output, "SKB"),
+        "SKB: la misma tecla dos veces seguidas|0|0 %|0"
+    );
     assert!(output.contains("community.roll_in"), "{output}");
     assert!(output.contains("SFS a 1"), "{output}");
 }
@@ -49,13 +72,22 @@ fn it_says_what_was_analysed_and_the_figures() {
 fn what_is_missing_is_listed_most_frequent_first() {
     let dir = ready("faltan", "a¤¤a§§§∑");
     let output = analyze(&dir, &[]);
-    assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|2 de 8|25,00 %");
+    assert_eq!(
+        row(&output, "Grafemas escritos"),
+        "Grafemas escritos|2 de 8|25,00 %"
+    );
     let at = |wanted: &str| output.find(wanted).unwrap_or_else(|| panic!("{output}"));
     assert!(at("§") < at("¤") && at("¤") < at("∑"));
     assert_eq!(row(&output, "§"), "§|3");
     let output = analyze(&dir, &["--scope", "alphabetic"]);
-    assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|2 de 2|100,00 %");
-    assert_eq!(row(&output, "Del texto entero"), "Del texto entero|2 de 8|25,00 %");
+    assert_eq!(
+        row(&output, "Grafemas escritos"),
+        "Grafemas escritos|2 de 2|100,00 %"
+    );
+    assert_eq!(
+        row(&output, "Del texto entero"),
+        "Del texto entero|2 de 8|25,00 %"
+    );
 }
 
 #[test]
@@ -102,9 +134,15 @@ fn the_options_choose_scope_thumbs_shift_caps_and_keys() {
     // Con rachas, lo de tres pulsaciones no está disponible.
     assert!(row(&output, "Tres con una mano").contains("no disponible"));
     let output = analyze(&dir, &["--shift", "right", "--key", "a=c01"]);
-    assert!(output.contains("la derecha") && output.contains("a=C01"), "{output}");
+    assert!(
+        output.contains("la derecha") && output.contains("a=C01"),
+        "{output}"
+    );
     let output = analyze(&dir, &["--decimals", "0"]);
-    assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|5 de 5|100 %");
+    assert_eq!(
+        row(&output, "Grafemas escritos"),
+        "Grafemas escritos|5 de 5|100 %"
+    );
 }
 
 #[test]
@@ -135,10 +173,15 @@ fn capitals_the_other_thumb_and_warnings_are_told() {
     let title = "Mayúsculas seguidas\n";
     let capitals = &output[output.find(title).expect("la sección") + title.len()..];
     assert_eq!(row(capitals, "Mayúsculas"), "Mayúsculas|3");
-    assert_eq!(row(&output, "En rachas de dos o más"), "En rachas de dos o más|2");
+    assert_eq!(
+        row(&output, "En rachas de dos o más"),
+        "En rachas de dos o más|2"
+    );
     assert_eq!(row(&output, "Rachas"), "Rachas|1");
     // La barra la comparten los pulgares.
-    let at = output.find("Con el pulgar contrario").expect("el escenario");
+    let at = output
+        .find("Con el pulgar contrario")
+        .expect("el escenario");
     let other = &output[at..];
     assert_eq!(
         row(other, "Mano izquierda, con pulgar").split('|').count(),
@@ -172,14 +215,20 @@ fn composites_and_undefined_values_are_not_zero() {
     dir.ok(&["compose", "sum", "s", "c", "d"]);
     let output = dir.ok(&["keyboard", "analyze", "k.json", "compose:m"]);
     assert!(output.contains("compose:m@1"), "{output}");
-    assert_eq!(row(&output, "Grafemas escritos"), "Grafemas escritos|—|100,00 %");
+    assert_eq!(
+        row(&output, "Grafemas escritos"),
+        "Grafemas escritos|—|100,00 %"
+    );
     assert_eq!(row(&output, "Total"), "Total|—|100,00 %");
     assert!(output.contains("no tiene conteos"), "{output}");
     let output = dir.ok(&["keyboard", "analyze", "k.json", "compose:s"]);
     assert_eq!(row(&output, "Total"), "Total|3|100,00 %");
     // Un solo grafema: no hay ningún par en el que buscar.
     let output = dir.ok(&["keyboard", "analyze", "k.json", "d"]);
-    assert_eq!(row(&output, "SKB"), "SKB: la misma tecla dos veces seguidas|0|indefinido|0");
+    assert_eq!(
+        row(&output, "SKB"),
+        "SKB: la misma tecla dos veces seguidas|0|indefinido|0"
+    );
 }
 
 #[test]
@@ -187,11 +236,29 @@ fn everything_is_also_said_in_english() {
     let dir = ready("ingles", "AB\n¤¤ c");
     let output = analyze(&dir, &["--lang", "en", "--caps-lock", "--key", "a=C01"]);
     assert_english(&output.replace('¤', ""));
-    for said in ["Keyboard analysis", "Coverage", "not available", "Ways to use Shift"] {
+    for said in [
+        "Keyboard analysis",
+        "Coverage",
+        "not available",
+        "Ways to use Shift",
+    ] {
         assert!(output.contains(said), "{said}: {output}");
     }
-    assert_eq!(row(&output, "Graphemes typed"), "Graphemes typed|5 of 7|71.43%");
-    let message = dir.fails(4, &["--lang", "en", "keyboard", "analyze", "k.json", "external:x"]);
+    assert_eq!(
+        row(&output, "Graphemes typed"),
+        "Graphemes typed|5 of 7|71.43%"
+    );
+    let message = dir.fails(
+        4,
+        &[
+            "--lang",
+            "en",
+            "keyboard",
+            "analyze",
+            "k.json",
+            "external:x",
+        ],
+    );
     assert_english(&message);
 }
 
@@ -205,7 +272,10 @@ fn html(dir: &Dir, options: &[&str]) -> String {
 fn a_report_has_the_figures_a_heat_map_and_nothing_that_runs() {
     let dir = ready("informe de teclado", "Hola mundo");
     let found = html(&dir, &[]);
-    assert!(found.starts_with("<!DOCTYPE html>\n<html lang=\"es\">"), "{found}");
+    assert!(
+        found.starts_with("<!DOCTYPE html>\n<html lang=\"es\">"),
+        "{found}"
+    );
     for said in [
         "content=\"default-src 'none'; style-src 'unsafe-inline'\"",
         "<meta name=\"viewport\"",
@@ -239,10 +309,16 @@ fn a_report_has_the_figures_a_heat_map_and_nothing_that_runs() {
     let key = &map[map.find("id=\"k-D09\"").expect("la tecla o")..];
     let key = &key[..key.find("</g>").unwrap()];
     assert!(key.contains("class=\"h5\""), "{key}");
-    assert!(key.contains(">o</text>") && key.contains(">18,18 %</text>"), "{key}");
+    assert!(
+        key.contains(">o</text>") && key.contains(">18,18 %</text>"),
+        "{key}"
+    );
     let unused = &map[map.find("id=\"k-D10\"").unwrap()..];
     let unused = &unused[..unused.find("</g>").unwrap()];
-    assert!(unused.contains("class=\"h0\"") && unused.contains(">0 %</text>"), "{unused}");
+    assert!(
+        unused.contains("class=\"h0\"") && unused.contains(">0 %</text>"),
+        "{unused}"
+    );
     // Fuera del mapa, que rotula las letras del teclado, todo en inglés.
     let english = html(&dir, &["--lang", "en"]);
     let (before, rest) = english.split_once("<svg").unwrap();
@@ -253,10 +329,22 @@ fn a_report_has_the_figures_a_heat_map_and_nothing_that_runs() {
 #[test]
 fn names_of_a_keyboard_are_never_markup() {
     let dir = ready("marcado", "<a<");
-    dir.ok(&["keyboard", "new", "k.json", "--preset", "iso", "--name", "<script>x", "--overwrite"]);
+    dir.ok(&[
+        "keyboard",
+        "new",
+        "k.json",
+        "--preset",
+        "iso",
+        "--name",
+        "<script>x",
+        "--overwrite",
+    ]);
     dir.ok(&["keyboard", "set", "k.json", "D10", "--label", "</svg><b>"]);
     let found = html(&dir, &[]);
-    assert!(!found.contains("<script") && !found.contains("<b>"), "{found}");
+    assert!(
+        !found.contains("<script") && !found.contains("<b>"),
+        "{found}"
+    );
     assert!(found.contains("&lt;script&gt;x"), "{found}");
 }
 
@@ -269,15 +357,27 @@ fn a_report_never_replaces_the_keyboard_the_project_or_a_database() {
     };
     let output = dir.run(&["keyboard", "analyze", "k.json", "c", "--report", "r.html"]);
     let notice = zka_common::stderr(&output);
-    assert!(notice.contains("r.html") && notice.contains("revelar partes"), "{notice}");
+    assert!(
+        notice.contains("r.html") && notice.contains("revelar partes"),
+        "{notice}"
+    );
     run(6, &["--report", "r.html"]);
     let keyboard = std::fs::read(dir.path("k.json")).unwrap();
     let project = std::fs::read(dir.path("proyecto de prueba.zka")).unwrap();
     dir.write("otra.db", &project);
-    for destination in ["k.json", "./k.json", "proyecto de prueba.zka", "proyecto de prueba.zka-wal", "otra.db"] {
+    for destination in [
+        "k.json",
+        "./k.json",
+        "proyecto de prueba.zka",
+        "proyecto de prueba.zka-wal",
+        "otra.db",
+    ] {
         run(6, &["--report", destination, "--overwrite"]);
     }
     assert_eq!(std::fs::read(dir.path("k.json")).unwrap(), keyboard);
-    assert_eq!(std::fs::read(dir.path("proyecto de prueba.zka")).unwrap(), project);
+    assert_eq!(
+        std::fs::read(dir.path("proyecto de prueba.zka")).unwrap(),
+        project
+    );
     run(2, &["--overwrite"]);
 }

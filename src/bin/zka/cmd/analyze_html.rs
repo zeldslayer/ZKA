@@ -147,7 +147,12 @@ fn table(out: &mut impl Write, section: &Section) -> std::io::Result<()> {
     if !section.explained.is_empty() {
         writeln!(out, "<dl class=\"note\">")?;
         for (name, sentence) in &section.explained {
-            writeln!(out, "<dt>{}</dt><dd>{}</dd>", escape(name), escape(sentence))?;
+            writeln!(
+                out,
+                "<dt>{}</dt><dd>{}</dd>",
+                escape(name),
+                escape(sentence)
+            )?;
         }
         writeln!(out, "</dl>")?;
     }
@@ -255,7 +260,9 @@ fn map(
                 (h - 2.0 * GAP).max(0.0),
             )?;
         }
-        let part = found.key(&key.id).map(|part| Fraction { part, whole: total });
+        let part = found
+            .key(&key.id)
+            .map(|part| Fraction { part, whole: total });
         writeln!(
             out,
             "<text x=\"{cx:.2}\" y=\"{:.2}\" font-size=\"14\">{}</text>\n\
