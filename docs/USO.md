@@ -236,7 +236,7 @@ Un proyecto hecho con una versión anterior de `zka` se actualiza solo al abrirl
 
 ## Teclados
 
-Cada teclado es un archivo `.json` con su forma, qué dedo pulsa cada tecla y qué hace. Es aparte del proyecto: `zka project export` no lo incluye.
+Cada teclado es un archivo `.json` con su forma, qué dedo pulsa cada tecla y qué hace. Es aparte del proyecto: `zka project export` no lo incluye. Solo [`keyboard analyze`](#analizar-un-teclado) lee además un texto del proyecto.
 
 ```powershell
 zka keyboard presets
@@ -364,6 +364,139 @@ El `.svg` se abre con el navegador: en el centro, lo que la tecla escribe sola; 
 Al volver de KLE se pierde algo: una tecla muerta vuelve como letra, y la tecla de una capa, como rótulo; una mayúscula sola pasa a minúscula. Además, los niveles solo se reconocen si la tecla lleva algo en su sitio normal y en Shift. Un rótulo `Shift`, `Enter`, `Intro`, `Return`, `AltGr`, `Caps`, `Caps Lock` o `Bloq Mayús` pasa a función.
 
 Un teclado guardado con la versión anterior se sigue abriendo; al cambiarlo se guarda con el formato nuevo. Sus rótulos `Shift`, `Enter`, `AltGr` y `Caps` no hacen nada hasta ponerlos como función con `--function`, y `show` lo avisa.
+
+## Analizar un teclado
+
+`keyboard analyze` dice cómo se escribiría un texto del proyecto en un teclado. No cambia ni el teclado ni el proyecto, y no dice si un teclado es mejor que otro: da cifras, con los límites que se explican al final.
+
+```powershell
+zka keyboard new analisis.json --preset iso
+zka corpus text frase "La OTAN y la ONU firmaron en ESPAÑA."
+zka keyboard analyze analisis.json frase
+```
+
+Primero dice qué se ha analizado, cuánto del texto se puede escribir y cómo se reparten las pulsaciones:
+
+```text
+Análisis de teclado
+Teclado          iso (analisis.json)
+Texto                        frase@1
+Ámbito               todo lo escrito
+Pulgares                   incluidos
+Shift preferido    la mano contraria
+Bloq Mayús                 no se usa
+Unicode                       18.0.0
+
+Cobertura
+Medida               Cuántos         %
+Grafemas escritos   36 de 36  100,00 %
+Grafemas distintos  22 de 22  100,00 %
+Del texto entero    36 de 36  100,00 %
+
+Lo que no se puede escribir (los diez más frecuentes)
+nada
+
+Carga por dedo y mano
+Dedo o mano                   Pulsaciones         %
+Meñique izquierdo (LP)                 14   28,00 %
+Anular izquierdo (LR)                   1    2,00 %
+Corazón izquierdo (LM)                  2    4,00 %
+Índice izquierdo (LI)                   4    8,00 %
+Pulgar izquierdo (LT)                   0       0 %
+Pulgar derecho (RT)                     7   14,00 %
+Índice derecho (RI)                     7   14,00 %
+Corazón derecho (RM)                    1    2,00 %
+Anular derecho (RR)                     6   12,00 %
+Meñique derecho (RP)                    8   16,00 %
+Mano izquierda, con pulgar             21   42,00 %
+Mano derecha, con pulgar               29   58,00 %
+Mano izquierda, sin pulgares           21   48,84 %
+Mano derecha, sin pulgares             22   51,16 %
+Los dos pulgares                        7   14,00 %
+Total                                  50  100,00 %
+Pulsaciones por carácter             1,39
+```
+
+Después vienen las métricas, cada sigla con su nombre (aquí, las primeras):
+
+```text
+Métricas
+Métrica                                          Veces        %  Por 1000 grafemas
+SFB: mismo dedo, otra tecla, seguidas                4   8,16 %             111,11
+SKB: la misma tecla dos veces seguidas               0      0 %                  0
+SFS a 1: mismo dedo y tecla, con 1 en medio          5  10,42 %             138,89
+SFS a 1: mismo dedo, otra tecla, con 1 en medio      6  12,50 %             166,67
+ALT: cambio de mano                                 33  67,35 %             916,67
+Misma mano dos veces                                16  32,65 %             444,44
+```
+
+Y al final, los tres modos de Shift comparados, las mayúsculas seguidas, qué pasaría con el pulgar contrario y los avisos:
+
+```text
+Modos de Shift
+Medida                        contraria  izquierdo  derecho
+SFB                              8,16 %     8,16 %   6,12 %
+ALT                             67,35 %    63,27 %  48,98 %
+Meñique izquierdo               28,00 %    34,00 %  16,00 %
+Meñique derecho                 16,00 %    10,00 %  28,00 %
+Pulsaciones por carácter           1,39       1,39     1,39
+Veces sin el Shift preferido          0          3        2
+
+Mayúsculas seguidas
+Medida                  Veces
+Mayúsculas                 14
+En rachas de dos o más     13
+Rachas                      3
+
+Con el pulgar contrario
+Medida                                           Dedos asignados  Pulgar contrario
+Cobertura                                               100,00 %          100,00 %
+ALT: cambio de mano                                      67,35 %           71,43 %
+Misma mano dos veces                                     32,65 %           28,57 %
+Mano izquierda, con pulgar                               42,00 %           56,00 %
+Mano derecha, con pulgar                                 58,00 %           44,00 %
+SFB: mismo dedo, otra tecla, seguidas                     8,16 %            8,16 %
+SFS a 1: mismo dedo y tecla, con 1 en medio              10,42 %           10,42 %
+SFS a 1: mismo dedo, otra tecla, con 1 en medio          12,50 %           12,50 %
+
+Avisos
+Se pulsan teclas que comparten los pulgares (A03): el ritmo de las manos depende de con cuál se pulsen.
+Inicios de línea: no aplicable, no hay saltos de línea en el texto.
+```
+
+El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas externas todavía no. En un compuesto no hay recuentos, solo proporciones: donde iría la cantidad se ve `—`.
+
+### Opciones
+
+| Opción | Qué cambia |
+|---|---|
+| `--scope text` / `alphabetic` | Todo lo escrito (por defecto) o solo lo alfabético |
+| `--thumbs include` / `exclude` | Si los pulgares cuentan en el ritmo de las manos |
+| `--shift opposite` / `left` / `right` | El Shift preferido: el de la mano contraria (por defecto), el izquierdo o el derecho |
+| `--caps-lock` | Escribe las rachas de mayúsculas con Bloq Mayús. El teclado necesita una tecla `Caps` con dedo |
+| `--key CARÁCTER=TECLA` | Si un carácter está en varias teclas, usa esa. Se puede repetir; el espacio es `U+0020` |
+| `--decimals 0..8` | Decimales (2 por defecto) |
+| `--report ARCHIVO.html` | Además, guarda un informe. `--overwrite` reemplaza el que haya |
+
+Con la misma frase y `--caps-lock`, las pulsaciones pasan de 50 a 43, las de cada carácter de 1,39 a 1,19 y la parte del meñique derecho de 16,00 % a 4,65 %. A cambio, lo que mira tres pulsaciones seguidas sale como `no disponible` cuando hay rachas escritas así.
+
+### Leer las cifras
+
+- `0` es cero observado. `no disponible` es que falta algo para calcularlo (se dice qué), e `indefinido`, que no hay sobre qué calcularlo. Ninguno de los dos es cero.
+- El orden en que se pulsan los modificadores, el dedo de cada tecla (el que diga el teclado, siempre el mismo) y el Shift elegido letra a letra son supuestos: al teclear de verdad cambian. Los dedos se cambian con `zka keyboard finger`.
+- La comodidad y la velocidad no se miden.
+
+### El informe
+
+```powershell
+zka keyboard analyze analisis.json frase --report analisis.html
+```
+
+```text
+escrito analisis.html: análisis con las frecuencias de frase@1. Los grafemas y sus frecuencias pueden revelar partes de los textos.
+```
+
+Se abre con el navegador y no necesita internet: lleva lo mismo que la consola, una frase por cada métrica, los límites y un dibujo del teclado con la parte de las pulsaciones escrita en cada tecla. No lleva los textos, pero léelo antes de compartirlo.
 
 ## Ayuda
 
