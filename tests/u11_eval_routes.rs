@@ -1,10 +1,11 @@
 //! U11-B: la ruta de cada grafema.
 
 mod u11_eval_common;
-use u11_eval_common::{board, evaluate, exact, metric, shift, text};
-use zka_core::evaluation::{Metric, Options, ShiftHand};
+use u11_eval_common::{board, counts_of, evaluate, exact, metric, shift, text};
+use zka_core::evaluation::{analyze, AnalysisError, Frequencies, Metric, Options, ShiftHand};
 use zka_core::keyboard::Finger::{Li, Lp, Rp, Rt};
 use zka_core::keyboard::{Fingering, Function, Keyboard, Legend, Letters, Level, Preset, Slot};
+use zka_core::statistics::Family;
 
 /// T-094.1.
 #[test]
@@ -204,6 +205,16 @@ fn a_chosen_key_limits_the_routes_of_its_grapheme() {
     // La tecla en que acaba la ruta, también con tecla muerta.
     let found = evaluate(&iso(), "é", &choosing("é", "D03"));
     assert_eq!(found.route("é"), Some(vec!["C11", "D03"]));
-    let found = evaluate(&iso(), "é", &choosing("é", "D04"));
-    assert_eq!(found.route("é"), None);
+    // Una tecla que no lo escribe no se puede elegir.
+    let counts = counts_of(&["é"], &[Family::Unigrams]);
+    let found = analyze(
+        &iso(),
+        &Frequencies::from_counts(&counts),
+        &choosing("é", "D04"),
+    );
+    let not_typed = AnalysisError::KeyDoesNotType {
+        key: "D04".to_owned(),
+        grapheme: "é".to_owned(),
+    };
+    assert_eq!(found.unwrap_err(), not_typed);
 }

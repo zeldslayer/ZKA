@@ -173,7 +173,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             separator: lang.pick(',', '.'),
         },
     };
-    let options = options(args, lang)?;
+    let mut options = options(args, lang)?;
     let target = unicode(target, lang)?;
     // Llega en otra unidad: no se busca siquiera.
     if target.starts_with("external:") {
@@ -188,6 +188,10 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     }
     let file = Path::new(file);
     let board = keyboard::load(file)?;
+    // La tecla se nombra como en las demás órdenes: id o lo que escribe.
+    for key in options.chosen.values_mut() {
+        *key = keyboard::key_of(&board, key, lang)?;
+    }
     let source = Source::load(&project, target)?;
     let frequencies = frequencies(&source, lang)?;
     let found = analyzed(&board, &frequencies, &options, lang)?;
@@ -298,14 +302,17 @@ fn options(args: &Args, lang: Lang) -> Result<Options, Failure> {
     for written in args.values("--key") {
         let invalid = || crate::text::invalid("--key", lang);
         let written = written.to_str().ok_or_else(invalid)?;
-        // El carácter puede ser `=`; el id de una tecla, no.
-        let (character, key) = written.rsplit_once('=').ok_or_else(invalid)?;
+        // El carácter o la tecla pueden ser `=`.
+        let split = match written.strip_suffix("==") {
+            Some(character) => Some((character, "=")),
+            None => written.rsplit_once('='),
+        };
+        let (character, key) = split.ok_or_else(invalid)?;
         let character = keyboard::typed(character, lang)?;
         if (!is_text(&character) && character != "\n") || key.is_empty() {
             return Err(invalid());
         }
-        let key = key.to_ascii_uppercase();
-        if options.chosen.insert(character, key).is_some() {
+        if options.chosen.insert(character, key.to_owned()).is_some() {
             return Err(invalid());
         }
     }
@@ -355,6 +362,13 @@ fn analyzed(
         AnalysisError::UnknownKey(id) => {
             let what = lang.pick("no hay ninguna tecla", "there is no key");
             Failure::new(MISSING, format!("{what}: {}", table::cited(&id)))
+        }
+        AnalysisError::KeyDoesNotType { key, grapheme } => {
+            let grapheme = table::readable(&vec![grapheme], Family::Unigrams);
+            Failure::usage(lang.pick(
+                format!("--key: la tecla {key} no escribe {grapheme}"),
+                format!("--key: key {key} does not write {grapheme}"),
+            ))
         }
         other => Failure::new(INVALID, other.to_string()),
     })

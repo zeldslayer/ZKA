@@ -300,3 +300,38 @@ fn the_list_of_what_is_missing_gives_its_share_and_why() {
     let english = dir.ok(&["--lang", "en", "keyboard", "analyze", "k.json", "c"]);
     assert!(english.contains("not on the keyboard") && english.contains("% of what was counted"));
 }
+
+#[test]
+fn a_chosen_key_is_named_as_in_the_other_orders() {
+    let dir = with("iso", "elegir");
+    dir.ok(&["corpus", "text", "c", "aé="]);
+    let analyze = |key: &str| {
+        let arguments = ["keyboard", "analyze", "k.json", "c", "--key", key];
+        cells(&dir.ok(&arguments))
+    };
+    // Por su id o por lo que escribe; con tecla muerta, la de la base.
+    for (key, shown) in [
+        ("a=c01", "a=C01"),
+        ("é=e", "é=D03"),
+        ("é=D03", "é=D03"),
+        ("==0", "==E10"),
+    ] {
+        let said = analyze(key);
+        let row = format!("Teclas elegidas|{shown}");
+        assert!(said.iter().any(|line| *line == row), "{key}: {said:#?}");
+    }
+    let fails =
+        |code, key: &str| dir.fails(code, &["keyboard", "analyze", "k.json", "c", "--key", key]);
+    for key in ["a=q", "a=C02"] {
+        let message = fails(2, key);
+        assert!(message.contains("no escribe"), "{message}");
+    }
+    fails(3, "a=Z99");
+    let english = dir.fails(
+        2,
+        &[
+            "--lang", "en", "keyboard", "analyze", "k.json", "c", "--key", "a=C02",
+        ],
+    );
+    assert_english(&english);
+}

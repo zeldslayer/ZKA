@@ -126,6 +126,18 @@ impl Router {
         sites.any(|site| self.through(site).is_some())
     }
 
+    /// Esa tecla escribe el grafema, sola o como base de una tecla muerta.
+    pub fn written_by(&self, grapheme: &str, key: usize) -> bool {
+        let grapheme: String = grapheme.nfc().collect();
+        let on = |grapheme: &str| {
+            let sites = self.sites.get(grapheme);
+            sites.is_some_and(|sites| sites.iter().any(|site| site.key == key))
+        };
+        let composed = composition(&grapheme)
+            .is_some_and(|(mark, base)| self.dead.contains_key(&mark) && on(&base.to_string()));
+        on(&grapheme) || composed
+    }
+
     pub fn caps(&self) -> Option<usize> {
         self.caps
     }

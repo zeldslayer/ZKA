@@ -416,7 +416,7 @@ fn placed(id: &str, slot: Slot) -> String {
 
 /// El id de la tecla que se pide: por su id, sin distinguir mayúsculas, o por
 /// lo que escribe.
-fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<String, Failure> {
+pub(super) fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<String, Failure> {
     let id = written.to_ascii_uppercase();
     if keyboard.position(&id).is_some() {
         return Ok(id);

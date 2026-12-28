@@ -49,3 +49,15 @@ fn what_cannot_be_typed_says_why_and_its_share_of_what_was_counted() {
     assert_eq!(found.why_missing("a"), None);
     assert!(found.missing_share("a").is_none());
 }
+
+#[test]
+fn a_chosen_key_that_cannot_be_pressed_is_the_cause() {
+    let mut two = board(&[("C01", Lp, text("a")), ("C02", Li, text("a"))]);
+    two.assign("C02", None).unwrap();
+    let options = Options {
+        chosen: [("a".to_owned(), "C02".to_owned())].into(),
+        ..Options::default()
+    };
+    let found = evaluate(&two, "a", &options);
+    assert_eq!(found.why_missing("a"), Some(Unreachable::ChosenKey));
+}

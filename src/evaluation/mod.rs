@@ -90,6 +90,13 @@ pub enum AnalysisError {
     NoFingers,
     /// Se elige una tecla que el teclado no tiene.
     UnknownKey(String),
+    /// La tecla elegida para un grafema no lo escribe.
+    KeyDoesNotType {
+        /// La tecla.
+        key: String,
+        /// El grafema.
+        grapheme: String,
+    },
 }
 
 impl fmt::Display for AnalysisError {
@@ -98,6 +105,9 @@ impl fmt::Display for AnalysisError {
             Self::NoCapsKey => f.write_str("no hay ninguna tecla Caps con dedo"),
             Self::NoFingers => f.write_str("ninguna ruta es posible: faltan dedos en las teclas"),
             Self::UnknownKey(id) => write!(f, "no hay ninguna tecla {id}"),
+            Self::KeyDoesNotType { key, grapheme } => {
+                write!(f, "la tecla {key} no escribe {grapheme:?}")
+            }
         }
     }
 }
@@ -346,6 +356,16 @@ pub fn analyze(
         graphemes: frequencies.graphemes(),
     };
     let router = Router::new(keyboard, options);
+    let idle = |(grapheme, id): &(&String, &String)| {
+        let key = keyboard.position(id);
+        !key.is_some_and(|key| router.written_by(grapheme, key))
+    };
+    if let Some((grapheme, key)) = options.chosen.iter().find(idle) {
+        return Err(AnalysisError::KeyDoesNotType {
+            key: key.clone(),
+            grapheme: grapheme.clone(),
+        });
+    }
     if options.caps_lock && router.caps().is_none() {
         return Err(AnalysisError::NoCapsKey);
     }
