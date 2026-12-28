@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use zka_core::composite::{Composite, FamilyRates};
+use zka_core::corpus::Profile;
 use zka_core::profile::CorpusProfile;
 use zka_core::statistics::{Family, FamilyCounts, Pattern};
 
@@ -55,6 +56,22 @@ impl Source {
             label: format!("{}@{}", entry.corpus, entry.version),
             data: Data::Corpus(Box::new(profile)),
         })
+    }
+
+    /// Las reglas con que se procesó lo que interviene.
+    pub fn rules(&self) -> Vec<&Profile> {
+        match &self.data {
+            Data::Corpus(profile) => vec![&profile.configuration().processing],
+            Data::Composite(composite) => composite
+                .members()
+                .iter()
+                .filter(|member| match member.given() {
+                    Some(weight) => weight > 0.0,
+                    None => member.component().profile.counts().graphemes() > 0,
+                })
+                .map(|member| &member.component().profile.configuration().processing)
+                .collect(),
+        }
     }
 
     pub fn distribution(&self, family: Family, lang: Lang) -> Result<Distribution, Failure> {

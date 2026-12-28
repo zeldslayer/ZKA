@@ -12,6 +12,7 @@ use crate::query;
 use crate::settings;
 use crate::text::Lang;
 
+mod compare;
 mod compose;
 mod corpus;
 mod import;
@@ -104,6 +105,11 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         ("compose", "delete", [target]) => {
             args.allow(&["--yes"], lang)?;
             compose::delete(&project, unicode(target, lang)?, &args, lang)
+        }
+        ("stats", "compare", [a, b]) => {
+            args.allow(query::OPTIONS, lang)?;
+            let targets = (unicode(a, lang)?, unicode(b, lang)?);
+            compare::compare(&project, targets, &args, lang)
         }
         ("stats", "show", [target]) => {
             let target = unicode(target, lang)?;
