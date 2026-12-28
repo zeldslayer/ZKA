@@ -23,6 +23,7 @@ pub use preset::{Fingering, Letters, Preset};
 const MOST_KEYS: usize = 1000;
 const MOST_POINTS: usize = 64;
 const FARTHEST: f64 = 1000.0;
+const SMALLEST: f64 = 0.01;
 const LARGEST: f64 = 100.0;
 const WIDEST_ANGLE: f64 = 360.0;
 
@@ -417,7 +418,7 @@ fn check_key(key: &Key) -> Result<(), KeyboardError> {
         return Err(KeyboardError::Id(key.id.clone()));
     }
     let place = |value: f64| value.abs() <= FARTHEST;
-    let size = |value: f64| value > 0.0 && value <= LARGEST;
+    let size = |value: f64| (SMALLEST..=LARGEST).contains(&value);
     let checks = [
         (place(key.x), "x"),
         (place(key.y), "y"),

@@ -38,11 +38,15 @@ fn a_keyboard_has_a_name_and_from_1_to_1000_keys_with_their_own_ids() {
 #[test]
 fn numbers_are_finite_and_within_their_limits() {
     type Spoil = fn(&mut Key);
-    let cases: [(Spoil, &str); 10] = [
+    let cases: [(Spoil, &str); 14] = [
         (|k| k.x = 1000.5, "x"),
         (|k| k.y = -1000.5, "y"),
         (|k| k.x = f64::NAN, "x"),
         (|k| k.w = 0.0, "w"),
+        (|k| k.w = 0.009, "w"),
+        (|k| k.h = 0.009, "h"),
+        (|k| k.extra = Some([0.0, 0.0, 0.009, 1.0]), "extra"),
+        (|k| k.extra = Some([0.0, 0.0, 1.0, 0.009]), "extra"),
         (|k| k.w = 100.5, "w"),
         (|k| k.h = -1.0, "h"),
         (|k| k.angle = 360.5, "angle"),
@@ -59,6 +63,9 @@ fn numbers_are_finite_and_within_their_limits() {
     let mut limit = key("C01", -1000.0, 1000.0);
     (limit.w, limit.h, limit.angle) = (100.0, 100.0, -360.0);
     board(vec![limit]);
+    let mut smallest = key("C01", 0.0, 0.0);
+    (smallest.w, smallest.h) = (0.01, 0.01);
+    board(vec![smallest]);
     for angle in [361.0, f64::NAN] {
         let mut turned = geometry(vec![key("C01", 0.0, 0.0)]);
         turned.right_angle = angle;
