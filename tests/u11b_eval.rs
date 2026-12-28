@@ -80,3 +80,18 @@ fn the_analysis_gives_the_quotients_that_are_shown() {
     // Dos parejas de una mano en tres grafemas escritos, por mil.
     assert_eq!(exact(found.per_thousand(Metric::SameHand)), (2000, 3));
 }
+
+#[test]
+fn the_analysis_lists_the_metrics_that_are_shown() {
+    let built = board(&[("C01", Lp, text("a"))]);
+    let listed = evaluate(&built, "aaaa", &Options::default()).metrics();
+    use Metric::*;
+    assert_eq!(listed[..2], [Sfb, Skb]);
+    let skips: Vec<Metric> = [1, 2, 3]
+        .into_iter()
+        .flat_map(|d| [SfsSame(d), SfsOther(d)])
+        .collect();
+    assert_eq!(listed[2..8], skips[..]);
+    assert_eq!(listed.len(), 8 + 24);
+    assert_eq!(listed.last(), Some(&CommunityBadRedirect));
+}

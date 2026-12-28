@@ -10,7 +10,6 @@ use super::routes::left;
 /// Lo que se busca en las ventanas de pulsaciones. Los nombres son los de
 /// METRICS §3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[non_exhaustive]
 pub enum Metric {
     /// Mismo dedo, distinta tecla.
     Sfb,
@@ -98,6 +97,45 @@ impl Metric {
             Self::CommunityRollIn => 21,
             Self::CommunityRollOut => 22,
         }
+    }
+
+    /// Las métricas en el orden en que se enseñan, con los SFS de esas
+    /// separaciones.
+    pub(super) fn listed(distances: impl IntoIterator<Item = usize>) -> Vec<Self> {
+        let skips = distances
+            .into_iter()
+            .flat_map(|d| [Self::SfsSame(d), Self::SfsOther(d)]);
+        let rest = [
+            Self::Alternation,
+            Self::SameHand,
+            Self::Inward2,
+            Self::Outward2,
+            Self::InwardThumb2,
+            Self::OutwardThumb2,
+            Self::Inward3,
+            Self::Outward3,
+            Self::InwardThumb3,
+            Self::OutwardThumb3,
+            Self::Redirect,
+            Self::RedirectThumb,
+            Self::WeakRedirect,
+            Self::FullAlternation,
+            Self::TwoThenSwitch,
+            Self::SwitchThenTwo,
+            Self::OneHand,
+            Self::CommunityRollIn,
+            Self::CommunityRollOut,
+            Self::CommunityOnehandIn,
+            Self::CommunityOnehandOut,
+            Self::CommunityAlternate,
+            Self::CommunityRedirect,
+            Self::CommunityBadRedirect,
+        ];
+        [Self::Sfb, Self::Skb]
+            .into_iter()
+            .chain(skips)
+            .chain(rest)
+            .collect()
     }
 
     /// Se busca en ventanas de tres pulsaciones.

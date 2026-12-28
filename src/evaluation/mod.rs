@@ -339,6 +339,16 @@ impl Analysis {
         self.pressed().then_some(found)
     }
 
+    /// Las métricas que hay que enseñar, en orden: la distancia 1 de SFS va
+    /// aunque no esté disponible.
+    pub fn metrics(&self) -> Vec<Metric> {
+        let mut distances = self.skip_distances();
+        if !distances.contains(&1) {
+            distances.insert(0, 1);
+        }
+        Metric::listed(distances)
+    }
+
     /// Los sucesos de una métrica y las ventanas en que se buscan; `None` si
     /// no está disponible.
     pub fn metric(&self, metric: Metric) -> Option<Fraction> {
