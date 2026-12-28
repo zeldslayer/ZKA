@@ -1,6 +1,8 @@
 //! Las órdenes.
 
+use std::ffi::OsStr;
 use std::io::Write;
+use std::path::Path;
 
 use crate::args::Args;
 use crate::fail::Failure;
@@ -10,6 +12,7 @@ use crate::query;
 use crate::text::Lang;
 
 mod corpus;
+mod project;
 mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
@@ -24,37 +27,47 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         let version = env!("CARGO_PKG_VERSION");
         return Ok(writeln!(std::io::stdout(), "zka {version}")?);
     }
-    let words: Vec<&str> = args
-        .positionals()
-        .iter()
-        .map(|word| {
-            word.to_str().ok_or_else(|| {
-                Failure::usage(lang.pick(
-                    "un argumento no es Unicode válido",
-                    "an argument is not valid Unicode",
-                ))
-            })
-        })
-        .collect::<Result<_, _>>()?;
     let project = Project::locate(&args)?;
-    match words.as_slice() {
-        ["corpus", "text", name, text] => {
+    let words = args.positionals();
+    let word = |at: usize| words.get(at).and_then(|word| word.to_str()).unwrap_or("");
+    match (word(0), word(1), &words[words.len().min(2)..]) {
+        ("project", "init", []) => {
+            args.allow(&[], lang)?;
+            project::init(&project, lang)
+        }
+        ("project", "info", []) => {
+            args.allow(&[], lang)?;
+            project::info(&project, lang)
+        }
+        ("project", "verify", []) => {
+            args.allow(&[], lang)?;
+            project::verify(&project, lang)
+        }
+        ("project", "backup", [destination]) => {
+            args.allow(&[], lang)?;
+            project::backup(&project, Path::new(destination), lang)
+        }
+        ("corpus", "text", [name, text]) => {
+            let (name, text) = (unicode(name, lang)?, unicode(text, lang)?);
             args.allow(&["--new-version"], lang)?;
             corpus::text(&project, name, text, &args, lang)
         }
-        ["corpus", "list"] => {
+        ("corpus", "list", []) => {
             args.allow(&[], lang)?;
             corpus::list(&project, lang)
         }
-        ["corpus", "rename", name, new] => {
+        ("corpus", "rename", [name, new]) => {
+            let (name, new) = (unicode(name, lang)?, unicode(new, lang)?);
             args.allow(&[], lang)?;
             corpus::rename(&project, name, new)
         }
-        ["corpus", "delete", target] => {
+        ("corpus", "delete", [target]) => {
+            let target = unicode(target, lang)?;
             args.allow(&["--yes"], lang)?;
             corpus::delete(&project, target, &args, lang)
         }
-        ["stats", "show", target] => {
+        ("stats", "show", [target]) => {
+            let target = unicode(target, lang)?;
             args.allow(query::OPTIONS, lang)?;
             stats::show(&project, target, &args, lang)
         }
@@ -63,4 +76,14 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             "unknown or incomplete command; see zka --help",
         ))),
     }
+}
+
+/// Un argumento que no es una ruta.
+fn unicode(argument: &OsStr, lang: Lang) -> Result<&str, Failure> {
+    argument.to_str().ok_or_else(|| {
+        Failure::usage(lang.pick(
+            "un argumento no es Unicode válido",
+            "an argument is not valid Unicode",
+        ))
+    })
 }
