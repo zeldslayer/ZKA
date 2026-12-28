@@ -22,7 +22,13 @@ pub fn export(
     lang: Lang,
 ) -> Result<(), Failure> {
     let mut query = Query::read(args, "share", lang)?;
-    query.format.separator = '.';
+    let delimiter = match args.text("--delimiter", lang)? {
+        None | Some("comma") => ',',
+        Some("semicolon") => ';',
+        Some(_) => return Err(text::invalid("--delimiter", lang)),
+    };
+    // Con `;`, para un Excel de coma decimal.
+    query.format.separator = if delimiter == ';' { ',' } else { '.' };
     let source = Source::load(project, target)?;
     let families = match args.value("--family") {
         Some(_) => vec![query.family],
@@ -30,10 +36,15 @@ pub fn export(
     };
     safe_write::write(file, args.flag("--overwrite"), lang, |out| {
         write!(out, "\u{feff}")?;
-        write!(
-            out,
-            "family,pattern,count,windows,share_percent,per_100_graphemes\r\n"
-        )?;
+        let header = [
+            "family",
+            "pattern",
+            "count",
+            "windows",
+            "share_percent",
+            "per_100_graphemes",
+        ];
+        record(out, delimiter, header)?;
         for family in &families {
             query.family = *family;
             let distribution = source.distribution(*family, lang)?;
@@ -41,7 +52,7 @@ pub fn export(
             for (pattern, raw) in matching(&query, &distribution) {
                 let pattern = format!("«{}»", table::plain(pattern));
                 let [count, windows, share, per] = figures(&distribution, raw, query.format);
-                record(out, [&name, &pattern, &count, &windows, &share, &per])?;
+                record(out, delimiter, [&name, &pattern, &count, &windows, &share, &per])?;
             }
         }
         Ok(())
@@ -51,12 +62,16 @@ pub fn export(
 }
 
 /// Una línea, con comillas donde las pide RFC 4180.
-fn record<const N: usize>(out: &mut impl Write, fields: [&str; N]) -> io::Result<()> {
+fn record<const N: usize>(
+    out: &mut impl Write,
+    delimiter: char,
+    fields: [&str; N],
+) -> io::Result<()> {
     for (at, field) in fields.into_iter().enumerate() {
         if at > 0 {
-            out.write_all(b",")?;
+            write!(out, "{delimiter}")?;
         }
-        if field.contains([',', '"', '\r', '\n']) {
+        if field.contains([delimiter, '"', '\r', '\n']) {
             write!(out, "\"{}\"", field.replace('"', "\"\""))?;
         } else {
             out.write_all(field.as_bytes())?;

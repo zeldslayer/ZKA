@@ -108,3 +108,23 @@ fn fields_are_quoted_as_rfc_4180_and_never_look_like_formulas() {
     dir.ok(&["stats", "export", "f", "f.csv", "--family", "n3"]);
     assert!(read(&dir, "f.csv").contains("n3,«= \\u{20} 1»,1,1,100.00000000,33.33333333\r\n"));
 }
+
+#[test]
+fn a_semicolon_file_uses_decimal_commas() {
+    let dir = Dir::new("punto y coma");
+    dir.ok(&["corpus", "text", "c", ";,"]);
+    let export = ["stats", "export", "c", "t.csv", "--family", "n1"];
+    dir.ok(&[&export[..], &["--delimiter", "semicolon"]].concat());
+    assert_eq!(
+        read(&dir, "t.csv"),
+        crlf(&[
+            "family;pattern;count;windows;share_percent;per_100_graphemes",
+            "n1;«,»;1;2;50,00000000;50,00000000",
+            "n1;\"«;»\";1;2;50,00000000;50,00000000",
+        ])
+    );
+    dir.ok(&[&export[..], &["--delimiter=comma", "--overwrite"]].concat());
+    assert!(read(&dir, "t.csv").contains("n1,«;»,1,2,50.00000000,50.00000000\r\n"));
+    let other = ["stats", "export", "c", "u.csv"];
+    dir.fails(2, &[&other[..], &["--delimiter", "tab"]].concat());
+}

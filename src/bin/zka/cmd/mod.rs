@@ -136,7 +136,7 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         }
         ("stats", "export", [target, file]) => {
             let target = unicode(target, lang)?;
-            args.allow(&["--family", "--overwrite"], lang)?;
+            args.allow(&["--delimiter", "--family", "--overwrite"], lang)?;
             export::export(&project, target, Path::new(file), &args, lang)
         }
         ("stats", "show", [target]) => {
