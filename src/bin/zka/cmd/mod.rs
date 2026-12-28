@@ -15,6 +15,7 @@ use crate::text::Lang;
 mod compare;
 mod compose;
 mod corpus;
+mod exchange;
 mod import;
 mod profile;
 mod project;
@@ -122,6 +123,11 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         ("profile", "show", [target]) => {
             args.allow(&[], lang)?;
             profile::show(&project, unicode(target, lang)?, lang)
+        }
+        ("profile", "export", [target, destination]) => {
+            args.allow(&["--overwrite", "--with-fingerprints"], lang)?;
+            let target = unicode(target, lang)?;
+            exchange::export(&project, target, Path::new(destination), &args, lang)
         }
         ("profile", "compare", [a, b]) => {
             args.allow(&[], lang)?;
