@@ -16,6 +16,7 @@ mod compare;
 mod compose;
 mod corpus;
 mod import;
+mod profile;
 mod project;
 mod stats;
 
@@ -105,6 +106,15 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         ("compose", "delete", [target]) => {
             args.allow(&["--yes"], lang)?;
             compose::delete(&project, unicode(target, lang)?, &args, lang)
+        }
+        ("profile", "show", [target]) => {
+            args.allow(&[], lang)?;
+            profile::show(&project, unicode(target, lang)?, lang)
+        }
+        ("profile", "compare", [a, b]) => {
+            args.allow(&[], lang)?;
+            let names = (unicode(a, lang)?, unicode(b, lang)?);
+            profile::compare(&project, names, lang)
         }
         ("stats", "compare", [a, b]) => {
             args.allow(query::OPTIONS, lang)?;
