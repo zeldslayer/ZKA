@@ -120,6 +120,12 @@ impl Router {
         self
     }
 
+    /// Algún sitio que escribe tiene una ruta válida.
+    pub fn types_something(&self) -> bool {
+        let mut sites = self.sites.values().flatten();
+        sites.any(|site| self.through(site).is_some())
+    }
+
     pub fn caps(&self) -> Option<usize> {
         self.caps
     }

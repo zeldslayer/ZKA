@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::keyboard::{Finger, Hand, Keyboard};
+use crate::keyboard::{Finger, Hand, Key, Keyboard};
 use crate::statistics::Family;
 
 mod amount;
@@ -86,12 +86,18 @@ pub struct Options {
 pub enum AnalysisError {
     /// Se pide Bloq Mayús y no hay ninguna tecla `caps` con dedo.
     NoCapsKey,
+    /// No se puede escribir nada porque faltan dedos en las teclas.
+    NoFingers,
+    /// Se elige una tecla que el teclado no tiene.
+    UnknownKey(String),
 }
 
 impl fmt::Display for AnalysisError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoCapsKey => f.write_str("no hay ninguna tecla Caps con dedo"),
+            Self::NoFingers => f.write_str("ninguna ruta es posible: faltan dedos en las teclas"),
+            Self::UnknownKey(id) => write!(f, "no hay ninguna tecla {id}"),
         }
     }
 }
@@ -296,6 +302,10 @@ pub fn analyze(
     frequencies: &Frequencies,
     options: &Options,
 ) -> Result<Analysis, AnalysisError> {
+    let mut chosen = options.chosen.values();
+    if let Some(id) = chosen.find(|id| keyboard.position(id).is_none()) {
+        return Err(AnalysisError::UnknownKey(id.clone()));
+    }
     let tables = Tables {
         one: frequencies.table(Family::Unigrams),
         two: frequencies.table(Family::Bigrams),
@@ -306,6 +316,12 @@ pub fn analyze(
     let router = Router::new(keyboard, options);
     if options.caps_lock && router.caps().is_none() {
         return Err(AnalysisError::NoCapsKey);
+    }
+    let unfingered = |key: &Key| {
+        keyboard.finger(&key.id).is_none() && !keyboard.slots(&key.id).is_empty()
+    };
+    if !router.types_something() && keyboard.keys().iter().any(unfingered) {
+        return Err(AnalysisError::NoFingers);
     }
     let mut found = measure(keyboard, &router, &tables, options);
     let shared = found.shared_pressed(keyboard);
