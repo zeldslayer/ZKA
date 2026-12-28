@@ -20,7 +20,11 @@ Se mueve de la consola, sin reescribir: `Lang`, `number.rs`, `Writer`, `Section`
 - Las funciones públicas no reciben tipos de la consola (`Args`, `Project`, `Source`, `Failure`): reciben lo que necesitan de ellos.
 - Las pruebas que ya hay no se tocan, salvo la ruta de un `use`.
 
+**Hecho** (432ebef): 564 pruebas; 3.754 órdenes y 679 archivos idénticos a los del `zka` de `main`, con una comparación escrita aparte.
+
 ## Paso 2. `zka-editor`
+
+- **Palabras:** `keyboard_error` y `read_error` pasan también a `presentation`, sin cambiar lo que escribe `zka`. Los avisos y errores que citan órdenes de consola (`set --function`, `--key`, `--caps-lock`) tienen en la ventana su propia frase, sin órdenes.
 
 - **Abrir:** uno de los 8 de fábrica (`Preset::build`), un JSON de ZKA o un KLE. Un KLE llega sin dedos y se dice.
 - **Editar:** intercambiar los cuatro niveles de la capa a la vista o solo el nivel visible (`swap_layer`, `swap_slot`); poner, vaciar o anular un nivel; dedo; función; capa nueva. Un cambio que el núcleo rechaza no deja rastro y se explica con las palabras de `presentation`.
