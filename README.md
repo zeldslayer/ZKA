@@ -29,6 +29,9 @@ Requiere Rust 1.100.1; `rustup` lo selecciona solo.
 | [`docs/U7.md`](docs/U7.md) | Estado de U7 y formato de intercambio |
 | `src/bin/zka-experimental.rs` | CLI experimental, no es la CLI de V1 |
 | `examples/medir.rs` | Medición de tiempo y memoria |
+| [`docs/U8-U9.md`](docs/U8-U9.md) | Rendimiento y paquete |
+| [`docs/ACEPTACION-V1.md`](docs/ACEPTACION-V1.md) | Cada criterio de V1, con su prueba y su estado |
+| `paquete/`, `scripts/` | Lo que acompaña a `zka.exe` y cómo se construye |
 | `docs/U1.md` | Contrato, evidencia y límites de U1 |
 | `src/import/` | Lectura de archivos y codificaciones |
 | `src/identity.rs` | Huella de cada documento |
