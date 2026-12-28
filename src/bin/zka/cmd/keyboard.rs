@@ -86,6 +86,7 @@ fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> R
         error,
     })?;
     let mut keyboard = read.keyboard;
+    let renamed = read.renamed && name.is_none();
     if let Some(name) = name {
         keyboard
             .rename(name)
@@ -133,6 +134,14 @@ fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> R
         ),
         lang,
     );
+    if renamed {
+        note(lang.pick(
+            "aviso: el nombre del archivo de KLE se ha ajustado (sin controles y 200 \
+             caracteres como mucho)",
+            "warning: the name in the KLE file was adjusted (no controls, at most 200 \
+             characters)",
+        ));
+    }
     note(lang.pick(
         "aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger",
         "warning: fingers and rests are missing; assign them with zka keyboard finger",

@@ -691,3 +691,47 @@ fn the_project_and_any_sqlite_database_are_never_replaced() {
     assert_eq!(output.status.code(), Some(6), "{}", stderr(&output));
     assert!(!dir.path("de entorno.zka").exists());
 }
+
+#[test]
+fn the_name_of_a_kle_file_is_made_valid_with_a_warning() {
+    let dir = Dir::new("nombre de KLE");
+    let long = "n".repeat(300);
+    for (written, expected, warned) in [
+        ("a\\tb\\nc", "a b c".to_owned(), true),
+        (long.as_str(), "n".repeat(200), true),
+        ("", "KLE".to_owned(), false),
+        ("Bien", "Bien".to_owned(), false),
+    ] {
+        dir.write("k.kle", format!(r#"[{{"name":"{written}"}},["a"]]"#));
+        let output = dir.run(&["keyboard", "import", "k.kle", "k.json", "--overwrite"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(board(&dir, "k.json").name(), expected);
+        let message = stderr(&output);
+        assert_eq!(message.contains("nombre"), warned, "{message}");
+    }
+    // Con `--name`, el del archivo no importa.
+    dir.write("k.kle", format!(r#"[{{"name":"{long}"}},["a"]]"#));
+    let arguments = [
+        "keyboard",
+        "import",
+        "k.kle",
+        "k.json",
+        "--overwrite",
+        "--name",
+        "x",
+    ];
+    let output = dir.run(&arguments);
+    assert!(!stderr(&output).contains("nombre"), "{}", stderr(&output));
+    dir.write("k.kle", format!(r#"[{{"name":"{long}"}},["a"]]"#));
+    let output = dir.run(&[
+        "--lang",
+        "en",
+        "keyboard",
+        "import",
+        "k.kle",
+        "k.json",
+        "--overwrite",
+    ]);
+    assert!(stderr(&output).contains("name"), "{}", stderr(&output));
+    assert_english(&stderr(&output));
+}

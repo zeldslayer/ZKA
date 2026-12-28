@@ -18,6 +18,8 @@ pub struct Imported {
     pub ghosts: usize,
     /// Leyendas que no quedan, o que quedan recortadas.
     pub lost: usize,
+    /// El nombre de los metadatos se tuvo que cambiar para usarlo.
+    pub renamed: bool,
 }
 
 /// Lo que el editor arrastra de una tecla a otra.
@@ -284,8 +286,18 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
         state.y += 1.0;
         state.x = state.origin.0;
     }
-    let own = own.filter(|own| super::check_name(own).is_ok());
-    let name = name.map(str::to_owned).or(own);
+    let mut renamed = false;
+    let name = name.map(str::to_owned).or_else(|| {
+        let own = own.filter(|own| !own.is_empty())?;
+        // Los controles pasan a espacio y lo que sobra de 200 se quita.
+        let valid: String = own
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .take(200)
+            .collect();
+        renamed = valid != own;
+        Some(valid)
+    });
     let geometry = Geometry {
         stagger: None,
         split: None,
@@ -302,6 +314,7 @@ pub fn import(bytes: &[u8], name: Option<&str>) -> Result<Imported, ReadError> {
         decals,
         ghosts,
         lost,
+        renamed,
     })
 }
 
