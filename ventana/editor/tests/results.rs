@@ -340,3 +340,28 @@ fn the_full_view_names_the_file_the_keyboard_is_in() {
     let expected = format!("iso ({})", path.display());
     assert_eq!(subject.rows[0], ["Teclado", expected.as_str()]);
 }
+
+#[test]
+fn the_full_view_quotes_no_console_command() {
+    let (mut session, _home) = ready("sin-ordenes");
+    // Un rótulo «Enter» sin ninguna tecla Enter: la consola diría
+    // «set --function».
+    let edit = Edit::SetLabel {
+        key: "C13".into(),
+        layer: None,
+        level: Level::Plain,
+        label: "Enter".into(),
+    };
+    session.edit(edit).unwrap();
+    session.wait();
+    let results = session.results();
+    let notes = results.sections.iter().flat_map(|section| &section.notes);
+    let notes: Vec<&String> = notes.collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.ends_with("ponlos como función en: C13")),
+        "{notes:?}"
+    );
+    assert!(notes.iter().all(|n| !n.contains("--")), "{notes:?}");
+}
