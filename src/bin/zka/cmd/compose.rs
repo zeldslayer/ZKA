@@ -7,7 +7,7 @@ use zka_core::store::StoreError;
 
 use crate::args::Args;
 use crate::cmd::corpus::{name_is_free, summary};
-use crate::fail::Failure;
+use crate::fail::{Failure, Owner, INVALID};
 use crate::note;
 use crate::project::{missing, Project};
 use crate::table;
@@ -78,6 +78,15 @@ fn check_name(project: &Project, name: &str, args: &Args, lang: Lang) -> Result<
 }
 
 fn component(project: &Project, written: &str) -> Result<Component, Failure> {
+    if written.starts_with("external:") {
+        let why = project.lang().pick(
+            "una estadística externa no se puede componer: hacen falta los grafemas por \
+             documento, y una tabla no los trae",
+            "external statistics cannot be composed: it takes the graphemes per document, \
+             and a table does not have them",
+        );
+        return Err(Failure::new(INVALID, format!("{why}: {written}")));
+    }
     let (store, entry) = project.corpus(written)?;
     Ok(Component {
         profile: store.load(&entry.corpus, entry.version)?,
@@ -147,7 +156,7 @@ pub fn rename(project: &Project, name: &str, new: &str, lang: Lang) -> Result<()
     check_new_name(new, lang)?;
     let mut store = project.open()?;
     match store.rename_composite(name, new) {
-        Err(StoreError::UnknownProfile) => Err(missing(&store, true, name, name)?),
+        Err(StoreError::UnknownProfile) => Err(missing(&store, Owner::Composite, name, name)?),
         renamed => Ok(renamed?),
     }
 }

@@ -9,7 +9,7 @@ use zka_core::store::StoreError;
 
 use crate::args::Args;
 use crate::cmd::import;
-use crate::fail::{Failure, CONFLICT};
+use crate::fail::{Failure, Owner, CONFLICT};
 use crate::project::{missing, Project};
 use crate::settings;
 use crate::table;
@@ -134,7 +134,7 @@ pub fn rename(project: &Project, name: &str, new: &str, lang: Lang) -> Result<()
     check_new_name(new, lang)?;
     let mut store = project.open()?;
     match store.rename(name, new) {
-        Err(StoreError::UnknownProfile) => Err(missing(&store, false, name, name)?),
+        Err(StoreError::UnknownProfile) => Err(missing(&store, Owner::Corpus, name, name)?),
         renamed => Ok(renamed?),
     }
 }

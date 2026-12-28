@@ -6,6 +6,7 @@ use std::fmt;
 use rusqlite::{ffi, ErrorCode};
 
 use crate::composite::Reference;
+use crate::statistics::Family;
 
 /// Motivo por el que una operación del almacén no se hizo.
 #[derive(Debug)]
@@ -24,15 +25,35 @@ pub enum StoreError {
         /// Lo que dice el almacén.
         found: String,
     },
+    /// El almacén es de la versión anterior: hay que migrarlo con
+    /// [`super::Store::migrate`].
+    Outdated,
+    /// Hay que escribir en el almacén y es de solo lectura.
+    ReadOnly,
     /// No hay ningún corpus o compuesto con ese nombre, o no tiene esa versión.
     UnknownProfile,
     /// Un componente del compuesto no existe en el almacén, no tiene ese
     /// contenido o es el mismo corpus que otro.
     ComponentMismatch(Reference),
+    /// La estadística externa ya tiene una tabla de esa familia.
+    FamilyPresent(Family),
     /// Algún compuesto usa esa versión de corpus.
     InUse,
     /// Otro corpus, u otro compuesto, ya tiene ese nombre.
     NameTaken,
+    /// Al importar, el nombre ya se usa con otro contenido y no se pidió una
+    /// versión nueva.
+    ImportConflict {
+        /// Es un compuesto y no un corpus.
+        composite: bool,
+        /// El nombre.
+        name: String,
+    },
+    /// Lo mismo con una estadística externa.
+    ImportExternalConflict {
+        /// El nombre.
+        name: String,
+    },
     /// El nombre no tiene de 1 a 200 caracteres, tiene controles o espacios en los extremos.
     InvalidName,
     /// El contenido está dañado o se ha manipulado.
@@ -58,12 +79,18 @@ impl fmt::Display for StoreError {
                     "versión de {what} que este programa no admite: {found:?}"
                 )
             }
+            Self::Outdated => f.write_str("el almacén es de la versión anterior"),
+            Self::ReadOnly => f.write_str("el almacén es de solo lectura"),
             Self::UnknownProfile => f.write_str("no existe ese perfil"),
             Self::ComponentMismatch(reference) => {
                 write!(f, "{reference} no es el corpus guardado en el almacén")
             }
+            Self::FamilyPresent(_) => f.write_str("ya tiene una tabla de esa familia"),
             Self::InUse => f.write_str("algún compuesto usa esa versión"),
             Self::NameTaken => f.write_str("ese nombre ya está en uso"),
+            Self::ImportConflict { name, .. } | Self::ImportExternalConflict { name } => {
+                write!(f, "{name:?} ya está en uso con otro contenido")
+            }
             Self::InvalidName => f.write_str("el nombre no es válido"),
             Self::Corrupt { reason } => write!(f, "el almacén está dañado: {reason}"),
             Self::Busy => f.write_str("el almacén está ocupado"),

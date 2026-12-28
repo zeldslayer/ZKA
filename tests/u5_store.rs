@@ -44,7 +44,7 @@ fn number(path: &Path, query: &str) -> i64 {
 #[test]
 fn a_composite_is_loaded_as_it_was_published() {
     let (_folder, path, mut store) = published();
-    assert_eq!(number(&path, "PRAGMA user_version"), 2);
+    assert_eq!(number(&path, "PRAGMA user_version"), 3);
     assert_eq!(store.publish_composite("mezcla", &mix()).unwrap(), 1);
     assert_eq!(store.publish_composite("suma", &sum()).unwrap(), 1);
     assert_eq!(store.publish_composite("mezcla", &sum()).unwrap(), 2);

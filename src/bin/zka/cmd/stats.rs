@@ -6,6 +6,8 @@ use zka_core::statistics::Pattern;
 
 use crate::args::Args;
 use crate::fail::Failure;
+use crate::note;
+use crate::number::{Format, Value};
 use crate::project::Project;
 use crate::query::Query;
 use crate::source::{Distribution, Raw, Source, Stat};
@@ -19,9 +21,13 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
     let rows = matching(&query, &distribution);
     let shown = query.page(&rows);
     let family = text::family(query.family);
+    let label = &source.label;
     // Con millones de filas, una escritura por línea sería lenta.
     let mut out = BufWriter::new(std::io::stdout().lock());
     if query.plain {
+        if let Some(found) = source.external_note(query.family, query.format, lang) {
+            note(&format!("{label}: {found}"));
+        }
         let header = [
             "family",
             "pattern",
@@ -30,25 +36,17 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
             "share_percent",
             "per_100_graphemes",
         ];
-        let windows = number(distribution.windows, "");
         let header = header.map(str::to_owned).to_vec();
         let lines = shown.iter().map(|&(pattern, raw)| {
-            let stat = distribution.stat(raw);
-            vec![
-                family.clone(),
-                table::plain(pattern),
-                number(stat.count, ""),
-                windows.clone(),
-                query.format.percent(stat.share),
-                query.format.percent(stat.per_grapheme),
-            ]
+            let mut line = vec![family.clone(), table::plain(pattern)];
+            line.extend(figures(&distribution, raw, query.format));
+            line
         });
         table::tabbed(&mut out, std::iter::once(header).chain(lines))?;
         return Ok(());
     }
     let windows = number(distribution.windows, "—");
     let (distinct, shown_rows, matched) = (distribution.len(), shown.len(), rows.len());
-    let label = &source.label;
     let title = lang.pick(
         format!(
             "{label} · {family} · ventanas {windows} · patrones distintos {distinct} · \
@@ -60,6 +58,9 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
         ),
     );
     writeln!(out, "{title}")?;
+    if let Some(note) = source.external_note(query.family, query.format, lang) {
+        writeln!(out, "{note}")?;
+    }
     let header = lang.pick(
         ["patrón", "conteo", "%", "por 100 grafemas"],
         ["pattern", "count", "%", "per 100 graphemes"],
@@ -72,8 +73,25 @@ pub fn show(project: &Project, target: &str, args: &Args, lang: Lang) -> Result<
     Ok(())
 }
 
+/// Las cuatro cifras de una fila para otro programa: conteo, ventanas, % de la
+/// familia y por 100 grafemas. Lo que no hay va vacío.
+pub fn figures(distribution: &Distribution, raw: Raw, format: Format) -> [String; 4] {
+    let stat = distribution.stat(raw);
+    [
+        number(stat.count, ""),
+        number(distribution.windows, ""),
+        percent(stat.share, format, ""),
+        percent(stat.per_grapheme, format, ""),
+    ]
+}
+
+/// El porcentaje, o `unknown` si no está disponible.
+fn percent(value: Option<Value>, format: Format, unknown: &str) -> String {
+    value.map_or_else(|| unknown.to_owned(), |value| format.percent(value))
+}
+
 /// Los patrones que cumplen los filtros, en orden.
-fn matching<'a>(query: &'a Query, distribution: &'a Distribution) -> Vec<(&'a Pattern, Raw)> {
+pub fn matching<'a>(query: &'a Query, distribution: &'a Distribution) -> Vec<(&'a Pattern, Raw)> {
     let mut rows: Vec<(&Pattern, Raw)> = Vec::new();
     match &query.pattern {
         // Uno solo, observado o no; sin ventanas, ninguno.
@@ -100,7 +118,7 @@ fn human(pattern: &Pattern, stat: &Stat, query: &Query) -> Vec<String> {
     vec![
         table::readable(pattern, query.family),
         number(stat.count, "—"),
-        format.percent(stat.share),
-        format.percent(stat.per_grapheme),
+        percent(stat.share, format, "—"),
+        percent(stat.per_grapheme, format, "—"),
     ]
 }

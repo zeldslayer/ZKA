@@ -3,11 +3,12 @@
 use std::path::PathBuf;
 
 use unicode_normalization::UnicodeNormalization;
-use zka_core::store::{CompositeEntry, Entry, Store, StoreError};
+use zka_core::store::{CompositeEntry, Entry, ExternalEntry, Store, StoreError};
 
 use crate::args::Args;
-use crate::fail::Failure;
+use crate::fail::{Failure, Owner, CONFLICT};
 use crate::note;
+use crate::output::{Destination, Draft, SIDECARS};
 use crate::target::Target;
 use crate::text::Lang;
 
@@ -15,11 +16,12 @@ const DEFAULT_NAME: &str = "zka-project.zka";
 
 pub struct Project {
     pub path: PathBuf,
+    lang: Lang,
 }
 
 impl Project {
     /// `--project`, `ZKA_PROJECT` o el archivo junto al ejecutable.
-    pub fn locate(args: &Args) -> Result<Self, Failure> {
+    pub fn locate(args: &Args, lang: Lang) -> Result<Self, Failure> {
         let chosen = args
             .value("--project")
             .cloned()
@@ -28,7 +30,12 @@ impl Project {
             Some(path) => path.into(),
             None => std::env::current_exe()?.with_file_name(DEFAULT_NAME),
         };
-        Ok(Self { path })
+        Ok(Self { path, lang })
+    }
+
+    /// El idioma de lo que se dice.
+    pub fn lang(&self) -> Lang {
+        self.lang
     }
 
     /// Un fallo del almacén al crear o abrir este proyecto.
@@ -40,49 +47,108 @@ impl Project {
     }
 
     pub fn open(&self) -> Result<Store, Failure> {
-        Store::open(&self.path).map_err(|error| self.failed(error))
+        self.store().map_err(|error| self.failed(error))
+    }
+
+    /// El almacén del proyecto, migrado antes si es de la versión anterior.
+    fn store(&self) -> Result<Store, StoreError> {
+        match Store::open(&self.path) {
+            Err(StoreError::Outdated) => {
+                if Store::migrate(&self.path)? {
+                    let what = self.lang.pick(
+                        "proyecto migrado al formato 3: se han añadido las tablas de \
+                         estadística externa, sin cambiar lo que había; las versiones \
+                         anteriores de zka ya no lo abren",
+                        "project migrated to format 3: the tables for external statistics \
+                         were added, without changing what was there; earlier versions of \
+                         zka no longer open it",
+                    );
+                    note(&format!("{what}: {}", self.path.display()));
+                }
+                Store::open(&self.path)
+            }
+            opened => opened,
+        }
     }
 
     /// Las versiones de corpus; ninguna si el proyecto aún no existe.
     pub fn corpora(&self) -> Result<Vec<Entry>, Failure> {
-        match Store::open(&self.path) {
+        match self.store() {
             Ok(store) => Ok(store.list()?),
             Err(StoreError::NotFound) => Ok(Vec::new()),
             Err(error) => Err(self.failed(error)),
         }
     }
 
-    /// Hace `publication`, creando antes el proyecto si no existe. Si falla, el
-    /// proyecto que se creó se retira: un fallo no publica nada.
+    /// Las versiones de estadística externa; ninguna si el proyecto aún no existe.
+    pub fn externals(&self) -> Result<Vec<ExternalEntry>, Failure> {
+        match self.store() {
+            Ok(store) => Ok(store.list_external()?),
+            Err(StoreError::NotFound) => Ok(Vec::new()),
+            Err(error) => Err(self.failed(error)),
+        }
+    }
+
+    /// Hace `publication`, en un proyecto nuevo si no existe.
     pub fn publish<T>(
         &self,
         lang: Lang,
         publication: impl FnOnce(&mut Store) -> Result<T, StoreError>,
     ) -> Result<T, Failure> {
-        let (mut store, created) = match Store::open(&self.path) {
-            Ok(store) => (store, false),
+        match self.store() {
+            Ok(mut store) => Ok(publication(&mut store)?),
             Err(StoreError::NotFound) => {
-                let created = Store::create(&self.path);
-                (created.map_err(|error| self.failed(error))?, true)
-            }
-            Err(error) => return Err(self.failed(error)),
-        };
-        match publication(&mut store) {
-            Ok(published) => {
-                if created {
-                    let what = lang.pick("proyecto creado", "project created");
-                    note(&format!("{what}: {}", self.path.display()));
-                }
+                let published = self.create(publication)?;
+                let what = lang.pick("proyecto creado", "project created");
+                note(&format!("{what}: {}", self.path.display()));
                 Ok(published)
             }
-            Err(error) => {
-                drop(store);
-                if created {
-                    let _ = std::fs::remove_file(&self.path);
-                }
-                Err(error.into())
-            }
+            Err(error) => Err(self.failed(error)),
         }
+    }
+
+    /// Crea el proyecto con lo que haga `publication`: entero en un temporal, y
+    /// solo al final le da su nombre, sin pisar. Si algo falla, o alguien lo ha
+    /// creado entretanto, no toca lo que haya con ese nombre.
+    pub fn create<T>(
+        &self,
+        publication: impl FnOnce(&mut Store) -> Result<T, StoreError>,
+    ) -> Result<T, Failure> {
+        const NAME: &str = "project.zka";
+        let draft = self.draft()?;
+        let mut store = Store::create(&draft.path(NAME)).map_err(|error| self.failed(error))?;
+        let published = publication(&mut store)?;
+        // Windows no renombra un archivo abierto.
+        drop(store);
+        self.publish_draft(draft, NAME)?;
+        Ok(published)
+    }
+
+    /// Un borrador junto al proyecto, que no existe ni tiene diarios que SQLite
+    /// le aplicaría.
+    pub fn draft(&self) -> Result<Draft<'_>, Failure> {
+        let taken = SIDECARS.iter().copied().chain([""]).any(|suffix| {
+            let mut path = self.path.as_os_str().to_owned();
+            path.push(suffix);
+            std::fs::symlink_metadata(path).is_ok()
+        });
+        if taken {
+            return Err(self.failed(StoreError::AlreadyExists));
+        }
+        let destination = Destination {
+            path: &self.path,
+            overwrite: false,
+            keep: None,
+        };
+        Draft::beside(destination, self.lang)
+    }
+
+    /// Da al archivo de ese nombre del borrador el nombre del proyecto.
+    pub fn publish_draft(&self, draft: Draft<'_>, name: &str) -> Result<(), Failure> {
+        draft.publish(name).map_err(|failure| match failure.code() {
+            CONFLICT => self.failed(StoreError::AlreadyExists),
+            _ => failure,
+        })
     }
 
     /// El proyecto abierto y la versión de corpus que pide el objetivo.
@@ -93,7 +159,7 @@ impl Project {
         let mut entries = store.list()?;
         match wanted.position(&entries, |e| (&e.corpus, e.version)) {
             Some(found) => Ok((store, entries.swap_remove(found))),
-            None => Err(missing(&store, false, written, &wanted.name)?),
+            None => Err(missing(&store, Owner::Corpus, written, &wanted.name)?),
         }
     }
 
@@ -105,7 +171,20 @@ impl Project {
         let mut entries = store.list_composites()?;
         match wanted.position(&entries, |e| (&e.name, e.version)) {
             Some(found) => Ok((store, entries.swap_remove(found))),
-            None => Err(missing(&store, true, written, &wanted.name)?),
+            None => Err(missing(&store, Owner::Composite, written, &wanted.name)?),
+        }
+    }
+
+    /// El proyecto abierto y la versión de estadística externa que pide el
+    /// objetivo.
+    pub fn external(&self, written: &str) -> Result<(Store, ExternalEntry), Failure> {
+        let store = self.open()?;
+        let written = written.strip_prefix("external:").unwrap_or(written);
+        let wanted = Target::parse(written);
+        let mut entries = store.list_external()?;
+        match wanted.position(&entries, |e| (&e.name, e.version)) {
+            Some(found) => Ok((store, entries.swap_remove(found))),
+            None => Err(missing(&store, Owner::External, written, &wanted.name)?),
         }
     }
 }
@@ -113,23 +192,79 @@ impl Project {
 /// Qué decir de algo que no está: `name` en NFC, sin versión.
 pub fn missing(
     store: &Store,
-    composite: bool,
+    wanted: Owner,
     written: &str,
     name: &str,
 ) -> Result<Failure, StoreError> {
     let name: String = name.nfc().collect();
-    let corpus = store.list()?.iter().any(|e| e.corpus == name);
-    let composed = store.list_composites()?.iter().any(|c| c.name == name);
-    let (name_exists, other_exists) = if composite {
-        (composed, corpus)
-    } else {
-        (corpus, composed)
+    let has = |owner| -> Result<bool, StoreError> {
+        Ok(match owner {
+            Owner::Corpus => store.list()?.iter().any(|e| e.corpus == name),
+            Owner::Composite => store.list_composites()?.iter().any(|c| c.name == name),
+            Owner::External => store.list_external()?.iter().any(|e| e.name == name),
+        })
     };
+    let mut other = None;
+    for owner in [Owner::Corpus, Owner::Composite, Owner::External] {
+        if owner != wanted && other.is_none() && has(owner)? {
+            other = Some(owner);
+        }
+    }
+    let name_exists = has(wanted)?;
     Ok(Failure::Missing {
-        composite,
+        wanted,
         written: written.to_owned(),
         name,
         name_exists,
-        other_exists,
+        other,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    //! Lo que pasa mientras se crea un proyecto no se ve desde fuera.
+    use super::*;
+
+    fn project(name: &str) -> (Project, PathBuf) {
+        let folder = std::env::temp_dir().join(format!("zka-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("p.zka");
+        (
+            Project {
+                path,
+                lang: Lang::Es,
+            },
+            folder,
+        )
+    }
+
+    #[test]
+    fn a_new_project_takes_its_name_only_when_it_is_whole() {
+        let (project, folder) = project("entero");
+        let seen = project.publish(Lang::Es, |_| Ok(project.path.exists()));
+        assert!(!seen.unwrap());
+        assert!(project.path.is_file());
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_project_created_meanwhile_by_another_is_a_conflict_and_is_not_touched() {
+        let (project, folder) = project("ajeno");
+        for fails in [false, true] {
+            let found = project.publish(Lang::Es, |_| {
+                std::fs::write(&project.path, "de otro").unwrap();
+                match fails {
+                    false => Ok(()),
+                    true => Err(StoreError::Busy),
+                }
+            });
+            assert_eq!(found.unwrap_err().code(), 6);
+            assert_eq!(std::fs::read_to_string(&project.path).unwrap(), "de otro");
+            assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+            std::fs::remove_file(&project.path).unwrap();
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

@@ -26,7 +26,7 @@ const CANONICAL_FORM: &str = "ZKA-STORE/1";
 const PROGRAM: &str = env!("CARGO_PKG_VERSION");
 
 /// Versión de Unicode con la que se normaliza y se segmenta.
-fn unicode() -> String {
+pub(crate) fn unicode() -> String {
     let (a, b, c) = unicode_normalization::UNICODE_VERSION;
     let (d, e, f) = unicode_segmentation::UNICODE_VERSION;
     let normalization = format!("{a}.{b}.{c}");
@@ -286,7 +286,7 @@ impl Record {
                 empty_lines,
             },
         };
-        CorpusProfile::restore(stored).map_err(corrupt)
+        CorpusProfile::restore(stored).map_err(|[es, _]| corrupt(es))
     }
 }
 
@@ -352,7 +352,7 @@ fn encoding(code: i64) -> Result<Encoding, StoreError> {
     }
 }
 
-fn family_code(family: Family) -> (i64, u64) {
+pub(super) fn family_code(family: Family) -> (i64, u64) {
     match family {
         Family::Unigrams => (0, 0),
         Family::Bigrams => (1, 0),
@@ -361,7 +361,7 @@ fn family_code(family: Family) -> (i64, u64) {
     }
 }
 
-fn family(kind: i64, between: u64) -> Result<Family, StoreError> {
+pub(super) fn family(kind: i64, between: u64) -> Result<Family, StoreError> {
     let skip = || {
         let between = usize::try_from(between).ok()?;
         NonZeroUsize::new(between).map(Family::Skipgrams)

@@ -2,7 +2,7 @@
 
 use std::num::NonZeroUsize;
 
-use zka_core::corpus::{Action, Profile, ProfileError};
+use zka_core::corpus::{Action, Profile};
 use zka_core::import::Limits;
 use zka_core::profile::{Configuration, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
@@ -23,16 +23,20 @@ pub const OPTIONS: &[&str] = &[
     "--remove",
 ];
 
-pub fn limits(args: &Args, lang: Lang) -> Result<Limits, Failure> {
-    let max_entries = match args.text("--max-patterns", lang)? {
-        None => 20_000_000,
+/// El valor de `--max-patterns`, 20.000.000 si no se da.
+pub fn max_patterns(args: &Args, lang: Lang) -> Result<usize, Failure> {
+    match args.text("--max-patterns", lang)? {
+        None => Ok(20_000_000),
         Some(number) => number
             .parse()
-            .map_err(|_| text::invalid("--max-patterns", lang))?,
-    };
+            .map_err(|_| text::invalid("--max-patterns", lang)),
+    }
+}
+
+pub fn limits(args: &Args, lang: Lang) -> Result<Limits, Failure> {
     Ok(Limits {
         max_grapheme_bytes: 65_536,
-        max_entries,
+        max_entries: max_patterns(args, lang)?,
     })
 }
 
@@ -80,16 +84,5 @@ fn processing(args: &Args, lang: Lang) -> Result<Profile, Failure> {
             rules.push((grapheme, action));
         }
     }
-    Profile::new(rules).map_err(|error| {
-        Failure::usage(match error {
-            ProfileError::NotASingleGrapheme(key) => {
-                let what = lang.pick("la regla no es un solo grafema", "not a single grapheme");
-                format!("{what}: \"{key}\"")
-            }
-            ProfileError::ConflictingRules(key) => {
-                let what = lang.pick("reglas contradictorias para", "conflicting rules for");
-                format!("{what}: \"{key}\"")
-            }
-        })
-    })
+    Profile::new(rules).map_err(|error| Failure::usage(text::rules_error(&error, lang)))
 }

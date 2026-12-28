@@ -4,6 +4,8 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use zka_core::composite::CompositeError;
+use zka_core::exchange::ExchangeError;
+use zka_core::external::{Problem, ReadError};
 use zka_core::import::{AnalysisError, ImportError};
 use zka_core::statistics::CountOverflow;
 use zka_core::store::StoreError;
@@ -17,6 +19,14 @@ pub const INVALID: u8 = 4;
 pub const DAMAGED: u8 = 5;
 pub const CONFLICT: u8 = 6;
 
+/// Las clases de cosas que tienen nombre en un proyecto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    Corpus,
+    Composite,
+    External,
+}
+
 #[derive(Debug)]
 pub enum Failure {
     /// Un motivo propio del programa, ya en el idioma elegido.
@@ -29,15 +39,20 @@ pub enum Failure {
     },
     /// El nombre o la versión pedidos no están.
     Missing {
-        /// Se buscaba un compuesto y no un corpus.
-        composite: bool,
-        /// Como se escribió, sin `corpus:` ni `compose:`.
+        /// Qué se buscaba.
+        wanted: Owner,
+        /// Como se escribió, sin `corpus:`, `compose:` ni `external:`.
         written: String,
         name: String,
         /// El nombre está, pero no esa versión.
         name_exists: bool,
-        /// Hay uno de la otra clase con ese nombre.
-        other_exists: bool,
+        /// Hay uno de otra clase con ese nombre.
+        other: Option<Owner>,
+    },
+    /// Una tabla externa que no se pudo leer.
+    Table {
+        path: PathBuf,
+        error: ReadError,
     },
     Import(AnalysisError),
     /// Un fallo al leer una ruta y, si se sabe, en qué línea.
@@ -47,6 +62,11 @@ pub enum Failure {
         cause: ImportError,
     },
     Composite(CompositeError),
+    /// Un archivo de intercambio que no se pudo leer.
+    Exchange {
+        path: PathBuf,
+        error: ExchangeError,
+    },
     Io(std::io::Error),
 }
 
@@ -82,6 +102,16 @@ impl Failure {
             Self::Import(error) => import_code(&error.cause),
             Self::Reading { cause, .. } => import_code(cause),
             Self::Composite(_) => INVALID,
+            Self::Table { error, .. } => match error.problem {
+                Problem::ValuesUnknown
+                | Problem::TotalWithPercentages
+                | Problem::TotalWithFamilies => USAGE,
+                _ => INVALID,
+            },
+            Self::Exchange { error, .. } => match error {
+                ExchangeError::Io(_) => SYSTEM,
+                _ => INVALID,
+            },
             Self::Io(_) => SYSTEM,
         }
     }
@@ -92,35 +122,50 @@ impl Failure {
             Self::Store(error) => text::store_error(error, lang),
             Self::Project { path, error } => project_error(path, error, lang),
             Self::Missing {
-                composite,
+                wanted,
                 written,
                 name,
                 name_exists,
-                other_exists,
+                other,
             } => {
-                let what = match (name_exists, composite) {
+                let what = match (name_exists, wanted) {
                     (true, _) => lang.pick("no existe la versión", "no such version"),
-                    (false, true) => lang.pick("no existe el compuesto", "no such composite"),
-                    (false, false) => lang.pick("no existe el corpus", "no such corpus"),
-                };
-                let hint = match (other_exists, composite) {
-                    (false, _) => String::new(),
-                    (true, true) => {
-                        let hint = lang.pick(
-                            "hay un corpus con ese nombre: se escribe",
-                            "there is a corpus with that name: write",
-                        );
-                        format!("; {hint} corpus:{name}")
+                    (false, Owner::Composite) => {
+                        lang.pick("no existe el compuesto", "no such composite")
                     }
-                    (true, false) => {
-                        let hint = lang.pick(
-                            "hay un compuesto con ese nombre: se escribe",
-                            "there is a composite with that name: write",
-                        );
-                        format!("; {hint} compose:{name}")
-                    }
+                    (false, Owner::Corpus) => lang.pick("no existe el corpus", "no such corpus"),
+                    (false, Owner::External) => lang.pick(
+                        "no existe la estadística externa",
+                        "no such external statistics",
+                    ),
                 };
+                let hint = other.map_or_else(String::new, |other| {
+                    let (hint, prefix) = match other {
+                        Owner::Corpus => {
+                            (lang.pick("hay un corpus", "there is a corpus"), "corpus")
+                        }
+                        Owner::Composite => (
+                            lang.pick("hay un compuesto", "there is a composite"),
+                            "compose",
+                        ),
+                        Owner::External => (
+                            lang.pick(
+                                "hay una estadística externa",
+                                "there are external statistics",
+                            ),
+                            "external",
+                        ),
+                    };
+                    let write = lang.pick("con ese nombre: se escribe", "with that name: write");
+                    format!("; {hint} {write} {prefix}:{name}")
+                });
                 format!("{what}: {written}{hint}")
+            }
+            Self::Table { path, error } => {
+                let word = lang.pick("línea", "line");
+                let line = error.line.map(|line| format!("{word} {line}: "));
+                let problem = text::table_problem(&error.problem, lang);
+                format!("{}: {}{problem}", path.display(), line.unwrap_or_default())
             }
             Self::Import(error) => text::import_error(&error.cause, lang),
             Self::Reading { path, line, cause } => {
@@ -131,6 +176,10 @@ impl Failure {
                 format!("{}{line}: {cause}", path.display())
             }
             Self::Composite(error) => text::composite_error(error, lang),
+            Self::Exchange { path, error } => {
+                let cause = text::exchange_error(error, lang);
+                format!("{}: {cause}", path.display())
+            }
             Self::Io(error) => {
                 let what = lang.pick("no se pudo leer o escribir", "could not read or write");
                 format!("{what}: {error}")
@@ -186,8 +235,11 @@ fn store_code(error: &StoreError) -> u8 {
             DAMAGED
         }
         StoreError::AlreadyExists
+        | StoreError::FamilyPresent(_)
         | StoreError::InUse
         | StoreError::NameTaken
+        | StoreError::ImportConflict { .. }
+        | StoreError::ImportExternalConflict { .. }
         | StoreError::ComponentMismatch(_)
         | StoreError::Busy => CONFLICT,
         StoreError::InvalidName => USAGE,

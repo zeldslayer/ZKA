@@ -45,7 +45,7 @@ diario        1           2       108
 notas         1           4        54
 ```
 
-- `diario` y `notas` son los nombres que eliges para cada **corpus** (conjunto de textos). Un nombre no puede acabar en `@` y cifras ni empezar por `compose:` o `corpus:`.
+- `diario` y `notas` son los nombres que eliges para cada **corpus** (conjunto de textos). Un nombre no puede acabar en `@` y cifras ni empezar por `compose:`, `corpus:` o `external:`.
 - Una carpeta equivale a sus archivos `.txt`; cada archivo es un documento. Con `--lines`, cada línea es un documento.
 - Los avisos («muestra pequeña», por ejemplo) no impiden nada: advierten de que con tan poco texto las cifras dicen poco.
 - Se cuentan letras, parejas, tríos y pares separados por un carácter. Para elegirlo, `--families n1+n2+n3+s1` (con `+`, porque PowerShell parte las comas).
@@ -156,6 +156,68 @@ zka: se borraría notas@1 (documentos: 4, grafemas: 54); para borrarlo, añade -
 ```
 
 Se borra añadiendo `--yes`. Una versión que use una mezcla no se puede borrar mientras exista la mezcla (`zka compose delete mezcla@1 --yes`).
+
+## Exportar e importar
+
+Sigue en la misma carpeta, después de los ejemplos anteriores. Las exportaciones crean archivos nuevos y no reemplazan uno que ya exista salvo que añadas `--overwrite`.
+
+Lo exportado no lleva los textos, pero **los n-gramas pueden revelar partes de ellos**: mira qué envías y a quién.
+
+### Informe y hojas de cálculo
+
+```powershell
+zka stats export diario informe.html
+zka stats export diario diario-excel.csv --delimiter semicolon
+zka stats export diario diario.csv
+```
+
+`informe.html` se abre con el navegador, también en el móvil. Para Excel, si tu Windows usa coma decimal (lo normal en español), abre `diario-excel.csv`; si usa punto, `diario.csv`. Los patrones van entre `«»` para que Excel no los tome por fórmulas o fechas.
+
+### Llevar un corpus a otro proyecto
+
+```powershell
+zka profile export diario diario.json
+zka --project otro.zka profile import diario.json
+zka --project otro.zka corpus list
+```
+
+`diario.json` lleva los conteos de la última versión de `diario`, no los textos ni, salvo que pidas `--with-fingerprints`, las huellas de los documentos. Vale también con `compose:mezcla`.
+
+### Respaldar y restaurar el proyecto entero
+
+```powershell
+zka project export respaldo.zip
+zka --project restaurado.zka project import respaldo.zip
+zka --project restaurado.zka corpus list
+```
+
+La restauración crea un proyecto nuevo: el archivo de `--project` no debe existir.
+
+### Importar una tabla de frecuencias ajena
+
+```powershell
+Set-Content -Path ajena.csv -Encoding utf8 -Value "pattern;share_percent", "e;12,5", "t;9,1", "a;11"
+zka stats import ajena ajena.csv --source "Tabla inventada para la guía"
+zka stats list
+zka stats compare diario external:ajena --limit 5 --decimals 2
+```
+
+La última orden muestra:
+
+```text
+A: diario@2 · B: external:ajena@1 · n1 · mostrados 5 de 31
+external:ajena@1: estadística externa · cobertura: 32,60 %
+patrón  % en A  % en B  diferencia B−A (puntos)
+e         6,94   12,50                    +5,56
+a        15,28   11,00                    -4,28
+t         5,56    9,10                    +3,54
+␠        15,28       —                        —
+,         0,69       —                        —
+```
+
+Se escribe `external:ajena` para distinguirla de un corpus. **`—` significa «no disponible», no cero**: la tabla solo trae tres letras. Si sabes que lo que no aparece vale 0, añade `--complete` al importar. La **cobertura** es qué parte del total suman las filas de la tabla. Con conteos en vez de porcentajes se usa `--values counts` y, si conoces el total, `--total`. Pon en `--source` de dónde sale la tabla y su licencia.
+
+Un proyecto hecho con una versión anterior de `zka` se actualiza solo al abrirlo, y el programa lo dice; después la versión anterior ya no lo abre.
 
 ## Ayuda
 

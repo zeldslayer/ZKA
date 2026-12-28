@@ -12,12 +12,17 @@ use crate::query;
 use crate::settings;
 use crate::text::Lang;
 
+mod archive;
 mod compare;
 mod compose;
 mod corpus;
+mod exchange;
+mod export;
+mod external;
 mod import;
 mod profile;
 mod project;
+mod report;
 mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
@@ -43,7 +48,7 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         args.allow(&[], lang)?;
         return Ok(write!(std::io::stdout(), "{help}")?);
     }
-    let project = Project::locate(&args)?;
+    let project = Project::locate(&args, lang)?;
     let words = args.positionals();
     let word = |at: usize| words.get(at).and_then(|word| word.to_str()).unwrap_or("");
     match (word(0), word(1), &words[words.len().min(2)..]) {
@@ -62,6 +67,14 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         ("project", "backup", [destination]) => {
             args.allow(&[], lang)?;
             project::backup(&project, Path::new(destination), lang)
+        }
+        ("project", "export", [destination]) => {
+            args.allow(&["--overwrite"], lang)?;
+            archive::export(&project, Path::new(destination), &args, lang)
+        }
+        ("project", "import", [source]) => {
+            args.allow(&[], lang)?;
+            archive::import(&project, Path::new(source), lang)
         }
         ("corpus", "text", [name, text]) => {
             let (name, text) = (unicode(name, lang)?, unicode(text, lang)?);
@@ -123,15 +136,48 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             args.allow(&[], lang)?;
             profile::show(&project, unicode(target, lang)?, lang)
         }
+        ("profile", "export", [target, destination]) => {
+            args.allow(&["--overwrite", "--with-fingerprints"], lang)?;
+            let target = unicode(target, lang)?;
+            exchange::export(&project, target, Path::new(destination), &args, lang)
+        }
+        ("profile", "import", [source]) => {
+            args.allow(&["--max-patterns", "--name", "--new-version"], lang)?;
+            exchange::import(&project, Path::new(source), &args, lang)
+        }
         ("profile", "compare", [a, b]) => {
             args.allow(&[], lang)?;
             let names = (unicode(a, lang)?, unicode(b, lang)?);
             profile::compare(&project, names, lang)
         }
+        ("stats", "import", [name, file]) => {
+            let name = unicode(name, lang)?;
+            args.allow(external::OPTIONS, lang)?;
+            external::import(&project, name, Path::new(file), &args, lang)
+        }
+        ("stats", "list", []) => {
+            args.allow(&[], lang)?;
+            external::list(&project, lang)
+        }
+        ("stats", "rename", [name, new]) => {
+            let (name, new) = (unicode(name, lang)?, unicode(new, lang)?);
+            args.allow(&[], lang)?;
+            external::rename(&project, name, new, lang)
+        }
+        ("stats", "delete", [target]) => {
+            let target = unicode(target, lang)?;
+            args.allow(&["--yes"], lang)?;
+            external::delete(&project, target, &args, lang)
+        }
         ("stats", "compare", [a, b]) => {
             args.allow(query::OPTIONS, lang)?;
             let targets = (unicode(a, lang)?, unicode(b, lang)?);
             compare::compare(&project, targets, &args, lang)
+        }
+        ("stats", "export", [target, file]) => {
+            let target = unicode(target, lang)?;
+            args.allow(&export::options(), lang)?;
+            export::export(&project, target, Path::new(file), &args, lang)
         }
         ("stats", "show", [target]) => {
             let target = unicode(target, lang)?;

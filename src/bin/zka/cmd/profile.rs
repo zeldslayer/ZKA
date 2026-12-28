@@ -2,14 +2,17 @@
 
 use std::io::{self, Write};
 
-use zka_core::composite::Composite;
+use zka_core::composite::{Composite, Member};
+use zka_core::external::{ExternalProfile, Values};
 use zka_core::profile::{CorpusProfile, DocumentComparison, Uncertainty};
 use zka_core::representativeness::Thresholds;
 
 use crate::fail::Failure;
+use crate::number::Format;
 use crate::project::Project;
 use crate::rules;
-use crate::source::{Data, Source};
+use crate::source::{self, Data, Source};
+use crate::table;
 use crate::text::{self, Lang};
 
 pub fn show(project: &Project, target: &str, lang: Lang) -> Result<(), Failure> {
@@ -18,6 +21,7 @@ pub fn show(project: &Project, target: &str, lang: Lang) -> Result<(), Failure> 
     match &source.data {
         Data::Corpus(profile) => corpus(&mut out, &source.label, profile, lang)?,
         Data::Composite(composite) => composed(&mut out, &source.label, composite, lang)?,
+        Data::External(profile) => external(&mut out, &source.label, profile, lang)?,
     }
     Ok(())
 }
@@ -130,8 +134,59 @@ fn corpus(
     Ok(())
 }
 
+/// Lo que se sabe de una tabla ajena, y lo que no puede saberse.
+fn external(
+    out: &mut impl Write,
+    label: &str,
+    profile: &ExternalProfile,
+    lang: Lang,
+) -> io::Result<()> {
+    let what = lang.pick("estadística externa", "external statistics");
+    writeln!(out, "{what}: {label}")?;
+    let not_given = || lang.pick("no se dio", "not given").to_owned();
+    let source = profile.source().map_or_else(not_given, table::visible);
+    writeln!(out, "{}: {source}", lang.pick("procedencia", "source"))?;
+    let unknown = lang.pick("no disponible", "not available");
+    for name in [
+        lang.pick("documentos", "documents"),
+        lang.pick("grafemas", "graphemes"),
+        lang.pick("incertidumbre", "uncertainty"),
+    ] {
+        writeln!(out, "{name}: {unknown}")?;
+    }
+    let format = Format {
+        decimals: 8,
+        separator: lang.pick(',', '.'),
+    };
+    for table in profile.tables() {
+        let (values, total) = match table.values() {
+            Values::Counts { total } => (lang.pick("conteos", "counts"), total),
+            Values::Percentages => (lang.pick("porcentajes", "percentages"), None),
+        };
+        let total = total.map_or_else(|| "—".to_owned(), |total| total.to_string());
+        let complete = match table.complete() {
+            true => lang.pick("sí", "yes"),
+            false => "no",
+        };
+        let (family, rows) = (text::family(table.family()), table.len());
+        let coverage = source::coverage(table, format, lang);
+        let line = lang.pick(
+            format!(
+                "{family}: {values} · patrones {rows} · completa: {complete} · \
+                 total: {total} · {coverage}"
+            ),
+            format!(
+                "{family}: {values} · patterns {rows} · complete: {complete} · \
+                 total: {total} · {coverage}"
+            ),
+        );
+        writeln!(out, "{line}")?;
+    }
+    Ok(())
+}
+
 /// Qué se puede decir de la variación entre documentos.
-fn uncertainty(found: Uncertainty, occupied: u32, lang: Lang) -> String {
+pub fn uncertainty(found: Uncertainty, occupied: u32, lang: Lang) -> String {
     match found {
         Uncertainty::Unavailable => lang.pick(
             "no disponible: hacen falta dos particiones con texto, y un solo documento ocupa una",
@@ -166,18 +221,7 @@ fn composed(
     )?;
     for member in composite.members() {
         let reference = text::reference(&member.component().reference);
-        let given = member.given().map(|w| text::weight(w, lang));
-        let given = given.unwrap_or_else(|| "—".to_owned());
-        let normalized = member.weight().map(|w| {
-            let rounded = format!("{w:.8}");
-            if w > 0.0 && rounded.bytes().all(|b| matches!(b, b'0' | b'.')) {
-                "<0.00000001".to_owned()
-            } else {
-                rounded
-            }
-        });
-        let normalized = normalized.map(|w| w.replace('.', lang.pick(",", ".")));
-        let normalized = normalized.unwrap_or_else(|| "—".to_owned());
+        let (given, normalized) = weights(member, lang);
         let [weight, scaled] = lang.pick(["peso", "normalizado"], ["weight", "normalized"]);
         writeln!(out, "{reference}: {weight} {given}, {scaled} {normalized}")?;
     }
@@ -186,6 +230,25 @@ fn composed(
         writeln!(out, "{warning}: {}", text::composite_warning(&found, lang))?;
     }
     Ok(())
+}
+
+/// El peso dado y el normalizado de un componente; `—` si no los hay.
+pub fn weights(member: &Member, lang: Lang) -> (String, String) {
+    let given = member.given().map(|w| text::weight(w, lang));
+    let normalized = member.weight().map(|w| {
+        let rounded = format!("{w:.8}");
+        if w > 0.0 && rounded.bytes().all(|b| matches!(b, b'0' | b'.')) {
+            "<0.00000001".to_owned()
+        } else {
+            rounded
+        }
+    });
+    let normalized = normalized.map(|w| w.replace('.', lang.pick(",", ".")));
+    let unknown = || "—".to_owned();
+    (
+        given.unwrap_or_else(unknown),
+        normalized.unwrap_or_else(unknown),
+    )
 }
 
 pub fn compare(project: &Project, names: (&str, &str), lang: Lang) -> Result<(), Failure> {

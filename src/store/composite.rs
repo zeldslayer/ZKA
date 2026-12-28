@@ -26,13 +26,13 @@ pub struct CompositeEntry {
 const CANONICAL_FORM: &str = "ZKA-COMPOSITE/1";
 
 /// Lo que se guarda de un componente.
-struct Entry {
+pub(super) struct Entry {
     /// Fila de la versión de corpus.
-    corpus: i64,
+    pub(super) corpus: i64,
     /// Resumen guardado con esa versión.
-    digest: [u8; 32],
+    pub(super) digest: [u8; 32],
     /// Bits del peso dado; ninguno en la suma directa.
-    weight: Option<u64>,
+    pub(super) weight: Option<u64>,
 }
 
 impl Store {
@@ -62,19 +62,7 @@ impl Store {
         }
         let mixed = composite.counts().is_none();
         let differs = composite.differs();
-        let digest = digest(mixed, differs, &entries);
-        let (id, version) = next_version(&transaction, "composite", "composite_version", &name)?;
-        let statement = "INSERT INTO composite_version(composite, version, mixed,
-                different_rules, digest) VALUES (?1, ?2, ?3, ?4, ?5)";
-        let values = params![id, version, mixed, differs, digest];
-        transaction.execute(statement, values).sql()?;
-        let id = transaction.last_insert_rowid();
-        let statement = "INSERT INTO component VALUES (?1, ?2, ?3)";
-        for entry in &entries {
-            let weight = entry.weight.map(u64::to_be_bytes);
-            let values = params![id, entry.corpus, weight];
-            transaction.execute(statement, values).sql()?;
-        }
+        let version = insert(&transaction, &name, mixed, differs, &entries)?;
         transaction.commit().sql()?;
         Ok(version)
     }
@@ -144,6 +132,30 @@ impl Store {
     }
 }
 
+/// Añade la siguiente versión del compuesto, sin confirmar la transacción.
+pub(super) fn insert(
+    connection: &Connection,
+    name: &str,
+    mixed: bool,
+    differs: bool,
+    entries: &[Entry],
+) -> Result<u32, StoreError> {
+    let digest = digest(mixed, differs, entries);
+    let (id, version) = next_version(connection, "composite", "composite_version", name)?;
+    let statement = "INSERT INTO composite_version(composite, version, mixed,
+            different_rules, digest) VALUES (?1, ?2, ?3, ?4, ?5)";
+    let values = params![id, version, mixed, differs, digest];
+    connection.execute(statement, values).sql()?;
+    let id = connection.last_insert_rowid();
+    let statement = "INSERT INTO component VALUES (?1, ?2, ?3)";
+    for entry in entries {
+        let weight = entry.weight.map(u64::to_be_bytes);
+        let values = params![id, entry.corpus, weight];
+        connection.execute(statement, values).sql()?;
+    }
+    Ok(version)
+}
+
 /// Nombres, numeración y contenido de todos los compuestos. Deja en
 /// `incompatible` lo que este programa no lee; lo dañado es un error.
 pub(super) fn verify(
@@ -191,7 +203,7 @@ fn check_weights(mixed: bool, entries: &[Entry]) -> Result<(), StoreError> {
 }
 
 /// Un 0 o un 1 guardado; SQLite daría por cierto cualquier otro número.
-fn flag(stored: i64) -> Result<bool, StoreError> {
+pub(super) fn flag(stored: i64) -> Result<bool, StoreError> {
     match stored {
         0 => Ok(false),
         1 => Ok(true),
@@ -221,7 +233,10 @@ fn referenced(connection: &Connection, component: &Component) -> Result<i64, Sto
 }
 
 /// Los componentes guardados de la versión de compuesto de fila `id`.
-fn components(connection: &Connection, id: i64) -> Result<Vec<(Reference, Entry)>, StoreError> {
+pub(super) fn components(
+    connection: &Connection,
+    id: i64,
+) -> Result<Vec<(Reference, Entry)>, StoreError> {
     // Una fila que apunte a una versión inexistente deja campos nulos.
     let query = "SELECT component.version, component.weight, corpus.name, version.version,
             version.digest, corpus.last_version
@@ -256,7 +271,7 @@ fn components(connection: &Connection, id: i64) -> Result<Vec<(Reference, Entry)
 }
 
 /// Una versión de compuesto, comprobada contra su resumen.
-fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
+pub(super) fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
     let query = "SELECT mixed, different_rules, digest FROM composite_version WHERE id = ?1";
     let (mixed, differs, stored): (i64, i64, [u8; 32]) = connection
         .query_row(query, [id], |row| {
@@ -301,7 +316,17 @@ fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
 /// SHA-256 de la forma canónica descrita en `docs/U5.md`. No entran nombres ni
 /// números de versión: los componentes van por el resumen de su contenido.
 fn digest(mixed: bool, differs: bool, entries: &[Entry]) -> [u8; 32] {
-    let mut sorted: Vec<_> = entries.iter().map(|e| (e.digest, e.weight)).collect();
+    let components = entries.iter().map(|e| (e.digest, e.weight));
+    canonical_digest(mixed, differs, components.collect())
+}
+
+/// La forma canónica de `U5.md`: de cada componente, el resumen de su versión
+/// de corpus y los bits de su peso.
+pub(crate) fn canonical_digest(
+    mixed: bool,
+    differs: bool,
+    mut sorted: Vec<([u8; 32], Option<u64>)>,
+) -> [u8; 32] {
     sorted.sort_unstable();
     let mut out = Canonical(Sha256::new());
     out.text(CANONICAL_FORM);

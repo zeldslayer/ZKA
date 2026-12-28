@@ -3,6 +3,9 @@
 use std::ffi::OsString;
 
 use zka_core::composite::{CompositeError, Reference};
+use zka_core::corpus::ProfileError;
+use zka_core::exchange::{ExchangeError, Reason};
+use zka_core::external::{Problem, TableError};
 use zka_core::import::ImportError;
 use zka_core::profile::Observations;
 use zka_core::representativeness::{CompositeWarning, Warning};
@@ -45,7 +48,7 @@ impl Lang {
 
 /// `nombre@versión`, como se escribe en las órdenes.
 pub fn reference(reference: &Reference) -> String {
-    table::visible(&format!("{}@{}", reference.corpus, reference.version))
+    format!("{}@{}", table::cited(&reference.corpus), reference.version)
 }
 
 pub fn store_error(error: &StoreError, lang: Lang) -> String {
@@ -68,8 +71,16 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
                 "este programa no admite esa versión de",
                 "this program does not support that version of",
             );
-            format!("{text} {what}: {found:?}")
+            format!("{text} {what}: \"{}\"", table::cited(found))
         }
+        StoreError::Outdated => fixed(
+            "el proyecto es de una versión anterior y hay que migrarlo",
+            "the project is from an earlier version and has to be migrated",
+        ),
+        StoreError::ReadOnly => fixed(
+            "el proyecto es de solo lectura y no se puede escribir en él (ni migrarlo)",
+            "the project is read-only and cannot be written to (or migrated)",
+        ),
         StoreError::UnknownProfile => fixed(
             "no existe ese nombre o esa versión",
             "no such name or version",
@@ -81,11 +92,30 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
             );
             format!("{text}: {}", reference(component))
         }
+        StoreError::FamilyPresent(found) => {
+            let what = lang.pick(
+                "ya tiene una tabla de la familia",
+                "it already has a table for the family",
+            );
+            format!("{what} {}", family(*found))
+        }
         StoreError::InUse => fixed(
             "algún compuesto usa esa versión",
             "a composite uses that version",
         ),
         StoreError::NameTaken => fixed("ese nombre ya está en uso", "that name is already in use"),
+        StoreError::ImportConflict {
+            composite: true,
+            name,
+        } => name_taken(lang.pick("el compuesto", "the composite"), name, lang),
+        StoreError::ImportConflict { name, .. } => {
+            name_taken(lang.pick("el corpus", "the corpus"), name, lang)
+        }
+        StoreError::ImportExternalConflict { name } => name_taken(
+            lang.pick("la estadística externa", "the external statistics"),
+            name,
+            lang,
+        ),
         StoreError::InvalidName => fixed(
             "nombre no válido: de 1 a 200 caracteres, sin controles ni espacios en los extremos",
             "invalid name: 1 to 200 characters, without controls or surrounding spaces",
@@ -101,6 +131,230 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
         }
         _ => fixed("falló el proyecto", "the project failed"),
     }
+}
+
+/// El motivo de un intercambio inválido. El del lector de JSON se cita.
+fn exchange_reason(reason: &Reason, lang: Lang) -> String {
+    match reason {
+        Reason::Fixed { es, en } => lang.pick(es, en).to_string(),
+        Reason::Rules(error) => rules_error(error, lang),
+        Reason::Composite(error) => composite_error(error, lang),
+        Reason::Table(error) => table_error(error, lang),
+        Reason::Json(text) => {
+            // Lo que cita va delante de lo que esperaba, que es del programa.
+            let end = text.rfind(", expected").unwrap_or(text.len());
+            let (found, expected) = text.split_at(end);
+            let text = format!("{}{expected}", table::cited(found));
+            lang.pick(
+                format!("el lector de JSON dice «{text}»"),
+                format!("the JSON reader says \"{text}\""),
+            )
+        }
+        _ => lang.pick("no se sostiene", "it does not hold").to_owned(),
+    }
+}
+
+/// Unas reglas de procesamiento que no valen.
+pub fn rules_error(error: &ProfileError, lang: Lang) -> String {
+    let (what, key) = match error {
+        ProfileError::NotASingleGrapheme(key) => (
+            lang.pick("la regla no es un solo grafema", "not a single grapheme"),
+            key,
+        ),
+        ProfileError::ConflictingRules(key) => (
+            lang.pick("reglas contradictorias para", "conflicting rules for"),
+            key,
+        ),
+    };
+    format!("{what}: \"{}\"", table::cited(key))
+}
+
+pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {
+    let invalid = lang.pick(
+        "no es un intercambio válido",
+        "it is not a valid exchange file",
+    );
+    match error {
+        ExchangeError::Syntax {
+            line,
+            column,
+            reason,
+        } => {
+            let [at_line, at_column] = lang.pick(["línea", "columna"], ["line", "column"]);
+            let reason = exchange_reason(reason, lang);
+            format!("{invalid}: {at_line} {line}, {at_column} {column}: {reason}")
+        }
+        ExchangeError::Invalid { place, reason } => {
+            format!("{invalid}: {place}: {}", exchange_reason(reason, lang))
+        }
+        ExchangeError::Unsupported { field, found } => {
+            let what = lang.pick(
+                "este programa no admite ese valor de",
+                "this program does not support that value of",
+            );
+            format!("{what} {field}: \"{}\"", table::cited(found))
+        }
+        ExchangeError::TooLarge { max_bytes } => lang.pick(
+            format!("el intercambio ocupa más de {max_bytes} bytes"),
+            format!("the exchange file exceeds {max_bytes} bytes"),
+        ),
+        ExchangeError::TooManyPatterns { max_patterns } => lang.pick(
+            format!(
+                "el intercambio tiene más de {max_patterns} patrones y elementos de lista \
+                 (--max-patterns)"
+            ),
+            format!(
+                "the exchange file has more than {max_patterns} patterns and list items \
+                 (--max-patterns)"
+            ),
+        ),
+        ExchangeError::Io(error) => {
+            let what = lang.pick("no se pudo leer", "could not read");
+            format!("{what}: {error}")
+        }
+        _ => invalid.to_owned(),
+    }
+}
+
+/// Por qué no se importó una tabla externa; la línea la pone quien llama.
+pub fn table_problem(problem: &Problem, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match problem {
+        Problem::Table(error) => table_error(error, lang),
+        Problem::TooLarge { max_bytes } => lang.pick(
+            format!("la tabla ocupa más de {max_bytes} bytes"),
+            format!("the table exceeds {max_bytes} bytes"),
+        ),
+        Problem::TooManyRows => fixed("demasiadas filas", "too many rows"),
+        // El detalle de la codificación lo da la importación de textos.
+        Problem::Decode(_) => fixed(
+            "secuencia no válida en la codificación (--encoding)",
+            "invalid sequence for the encoding (--encoding)",
+        ),
+        Problem::Quotes => fixed(
+            "comillas sin cerrar o con texto detrás",
+            "quotes left open or followed by text",
+        ),
+        Problem::MissingColumn => fixed(
+            "faltan columnas: hacen falta la del patrón y la del valor",
+            "columns are missing: a pattern and a value are needed",
+        ),
+        Problem::Columns { expected, found } => lang.pick(
+            format!("columnas: {found}, y la primera fila tiene {expected}"),
+            format!("columns: {found}, and the first row has {expected}"),
+        ),
+        Problem::DecimalComma => fixed(
+            "sin encabezado, la tercera columna es un número: puede ser una coma decimal; \
+             se elige la columna con --value-column o el separador con --delimiter",
+            "with no header the third column is a number: it may be a decimal comma; \
+             choose the column with --value-column or the separator with --delimiter",
+        ),
+        Problem::NoColumn(name) => {
+            let what = lang.pick(
+                "el encabezado no tiene la columna",
+                "the header lacks column",
+            );
+            format!("{what} {}", table::cited(name))
+        }
+        Problem::ValuesUnknown => fixed(
+            "hay que indicar --values counts|percent: el encabezado no lo dice",
+            "give --values counts|percent: the header does not say it",
+        ),
+        Problem::ValuesContradict => fixed(
+            "--values no es lo que dice el encabezado de la columna",
+            "--values is not what the column header says",
+        ),
+        Problem::EmptyPattern => fixed("patrón vacío", "empty pattern"),
+        Problem::BadPattern => fixed(
+            "patrón «…» o U+… que no se entiende",
+            "a «…» or U+… pattern that cannot be read",
+        )
+        .replace('«', lang.pick("«", "\""))
+        .replace('»', lang.pick("»", "\"")),
+        Problem::NotANumber(text) => {
+            let what = lang.pick("valor que no es un número", "value that is not a number");
+            format!("{what}: \"{}\"", table::cited(text))
+        }
+        Problem::BelowPrecision => fixed(
+            "un valor con < no dice cuánto es: exporte en JSON (profile export), que es exacto",
+            "a value with < does not say how much it is: export as JSON (profile export), \
+             which is exact",
+        ),
+        Problem::LiteralExport => fixed(
+            "es una exportación con --literal, que no se vuelve a importar: exporte sin \
+             --literal (protegida) o en JSON (profile export)",
+            "it is a --literal export, which cannot be imported back: export without \
+             --literal (protected) or as JSON (profile export)",
+        ),
+        Problem::TotalWithFamilies => fixed(
+            "--total vale para una sola familia (--family)",
+            "--total is for a single family (--family)",
+        ),
+        Problem::PercentRange => fixed("porcentaje mayor que 100", "percentage above 100"),
+        Problem::TooManyDecimals => fixed(
+            "porcentaje con más de 18 decimales",
+            "percentage with more than 18 decimals",
+        ),
+        Problem::FamilyNeeded => fixed(
+            "hay que indicar --family: la longitud de los patrones no la dice",
+            "give --family: the length of the patterns does not tell it",
+        ),
+        Problem::UnknownFamily(name) => {
+            let what = lang.pick("familia desconocida", "unknown family");
+            format!("{what}: {}", table::cited(name))
+        }
+        Problem::TotalWithPercentages => fixed(
+            "--total solo vale para conteos",
+            "--total is only for counts",
+        ),
+        Problem::TotalDiffers => fixed(
+            "el total no es el de la columna windows",
+            "the total is not that of the windows column",
+        ),
+        _ => fixed("la tabla no vale", "the table is not valid"),
+    }
+}
+
+fn table_error(error: &TableError, lang: Lang) -> String {
+    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
+    match error {
+        TableError::WrongLength { expected, found } => lang.pick(
+            format!("el patrón tiene {found} grafemas y su familia, {expected}"),
+            format!("the pattern has {found} graphemes and its family, {expected}"),
+        ),
+        TableError::NotAGrapheme => fixed(
+            "un elemento del patrón no es un grafema",
+            "a part of the pattern is not one grapheme",
+        ),
+        TableError::Repeated => fixed("patrón repetido", "repeated pattern"),
+        TableError::TotalBelowSum { total } => lang.pick(
+            format!("el total {total} es menor que la suma de los conteos"),
+            format!("the total {total} is below the sum of the counts"),
+        ),
+        TableError::TotalNotSum { total, sum } => lang.pick(
+            format!("con --complete el total tiene que ser la suma, {sum}, y no {total}"),
+            format!("with --complete the total has to be the sum, {sum}, not {total}"),
+        ),
+        TableError::Overflow => fixed(
+            "la suma de los conteos no cabe en 64 bits",
+            "the sum of the counts does not fit in 64 bits",
+        ),
+        TableError::SumOver100 => fixed(
+            "los porcentajes suman más de 100",
+            "the percentages add up to more than 100",
+        ),
+        TableError::NoRows => fixed("no hay ninguna fila", "there are no rows"),
+        _ => fixed("la tabla no vale", "the table is not valid"),
+    }
+}
+
+/// Al importar, un nombre que ya se usa con otro contenido.
+fn name_taken(what: &str, name: &str, lang: Lang) -> String {
+    let taken = lang.pick(
+        "ya existe con otro contenido; para otra versión, --new-version",
+        "already exists with other content; for another version, --new-version",
+    );
+    format!("{what} {} {taken}", table::cited(name))
 }
 
 pub fn import_error(error: &ImportError, lang: Lang) -> String {

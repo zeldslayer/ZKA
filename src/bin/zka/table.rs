@@ -38,6 +38,16 @@ pub fn visible(text: &str) -> String {
     text.chars().map(shown).collect()
 }
 
+/// Un valor ajeno citado en un error, que puede ser de cualquier tamaño: como
+/// en [`visible`], y como mucho 80 caracteres.
+pub fn cited(text: &str) -> String {
+    const MOST: usize = 80;
+    match text.char_indices().nth(MOST) {
+        None => visible(text),
+        Some((end, _)) => format!("{}…", visible(&text[..end])),
+    }
+}
+
 /// En la de leer: `␠`, `[U+00A0]` y, en los skipgrams, `a … b`.
 pub fn readable(pattern: &Pattern, family: Family) -> String {
     let show = |c: char| match c {

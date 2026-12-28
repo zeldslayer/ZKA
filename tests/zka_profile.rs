@@ -139,10 +139,10 @@ fn two_profiles_are_compared_by_documents_and_configuration() {
     dir.fails(3, &["profile", "compare", "x", "nada"]);
 }
 
-/// La biblioteca no deja enumerar las reglas: las de un grafema de varios
-/// puntos de código se declaran sin poder nombrarlas.
+/// Q72: la biblioteca enumera las reglas, así que se nombran todas, también las
+/// de un grafema de varios puntos de código.
 #[test]
-fn a_rule_that_cannot_be_listed_is_declared() {
+fn every_rule_is_named() {
     let dir = Dir::new("reglas largas");
     dir.ok(&[
         "corpus", "text", "c", "ab", "--remove", "q\u{303}", "--remove", "a",
@@ -150,7 +150,7 @@ fn a_rule_that_cannot_be_listed_is_declared() {
     let report = dir.ok(&["profile", "show", "c"]);
     assert_eq!(
         field(&report, "reglas"),
-        "eliminar U+0061, y otras sobre grafemas de varios puntos de código"
+        "eliminar U+0061, eliminar U+0071U+0303"
     );
 }
 

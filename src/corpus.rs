@@ -96,7 +96,7 @@ impl Profile {
     }
 
     /// Las reglas, con sus claves ya normalizadas, en orden de bytes.
-    pub(crate) fn rules(&self) -> impl ExactSizeIterator<Item = (&str, Action)> {
+    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&str, Action)> {
         self.rules
             .iter()
             .map(|(key, action)| (key.as_str(), *action))
@@ -184,7 +184,7 @@ pub(crate) fn unify_line_endings(chars: impl Iterator<Item = char>) -> impl Iter
 }
 
 /// Normaliza y divide en grafemas extendidos.
-fn graphemes(text: &str) -> Run {
+pub(crate) fn graphemes(text: &str) -> Run {
     let base: String = base_chars(text.chars()).collect();
     base.graphemes(true).map(str::to_owned).collect()
 }
