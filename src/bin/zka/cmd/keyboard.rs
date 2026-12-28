@@ -53,8 +53,94 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             let keys = (unicode(one, lang)?, unicode(other, lang)?);
             swap(Path::new(file), keys, lang)
         }
+        ("finger", [file, key, code @ ..]) if code.len() <= 1 => {
+            args.allow(&["--clear", "--rest", "--shared-thumb"], lang)?;
+            let code = code.first().map(|code| unicode(code, lang)).transpose()?;
+            finger(Path::new(file), unicode(key, lang)?, code, args, lang)
+        }
         _ => Err(unknown(lang)),
     }
+}
+
+fn finger(
+    file: &Path,
+    key: &str,
+    code: Option<&str>,
+    args: &Args,
+    lang: Lang,
+) -> Result<(), Failure> {
+    let rest = args.flag("--rest");
+    let shared = args.flag("--shared-thumb");
+    let chosen = match (code, args.flag("--clear")) {
+        (None, true) if !rest && !shared => None,
+        (Some(code), false) => {
+            let found = Finger::from_code(&code.to_ascii_uppercase());
+            Some(found.ok_or_else(|| {
+                let what = lang.pick("dedo desconocido", "unknown finger");
+                let codes = Finger::ALL.map(Finger::code).join(" ");
+                Failure::usage(format!("{what}: {} ({codes})", table::cited(code)))
+            })?)
+        }
+        _ => {
+            return Err(Failure::usage(lang.pick(
+                "se da un DEDO, o --clear solo",
+                "give a FINGER, or --clear alone",
+            )))
+        }
+    };
+    if shared && !chosen.is_some_and(Finger::is_thumb) {
+        return Err(Failure::usage(lang.pick(
+            "--shared-thumb solo vale con LT o RT",
+            "--shared-thumb is only for LT or RT",
+        )));
+    }
+    let mut keyboard = load(file)?;
+    let id = key_of(&keyboard, key, lang)?;
+    let withdrawn =
+        give(&mut keyboard, &id, chosen, rest, shared).map_err(|error| refused(error, lang))?;
+    rewrite(&keyboard, file, lang)?;
+    let what = lang.pick("cambiado", "changed");
+    let now = chosen.map_or("·", Finger::code);
+    confirm(&format!("{what}: {id} {now}"), lang);
+    if !withdrawn.is_empty() {
+        let what = lang.pick("deja de ser el reposo de", "is no longer the rest of");
+        let warning = lang.pick("aviso", "warning");
+        let fingers: Vec<&str> = withdrawn.into_iter().map(Finger::code).collect();
+        note(&format!("{warning}: {id} {what}: {}", fingers.join(" ")));
+    }
+    Ok(())
+}
+
+/// Da la tecla a un dedo o a ninguno. Solo un pulgar la comparte, y el reposo
+/// del dedo que la pierde se retira, salvo que se declare compartida al pasarla
+/// al otro pulgar. Devuelve los reposos retirados.
+fn give(
+    keyboard: &mut Keyboard,
+    id: &str,
+    chosen: Option<Finger>,
+    rest: bool,
+    shared: bool,
+) -> Result<Vec<Finger>, KeyboardError> {
+    let previous = keyboard.finger(id);
+    let mut withdrawn = Vec::new();
+    if shared || !chosen.is_some_and(Finger::is_thumb) {
+        withdrawn.extend(keyboard.set_shared_thumb(id, shared)?);
+    }
+    withdrawn.extend(keyboard.assign(id, chosen)?);
+    let lost = previous.filter(|previous| {
+        chosen != Some(*previous)
+            && !(shared && previous.is_thumb())
+            && keyboard.rest(*previous) == Some(id)
+    });
+    if let Some(previous) = lost {
+        keyboard.set_rest(previous, None)?;
+        withdrawn.push(previous);
+    }
+    if let Some(finger) = chosen.filter(|_| rest) {
+        keyboard.set_rest(finger, Some(id))?;
+    }
+    withdrawn.sort_by_key(|finger| *finger as usize);
+    Ok(withdrawn)
 }
 
 fn swap(file: &Path, (one, other): (&str, &str), lang: Lang) -> Result<(), Failure> {

@@ -359,3 +359,79 @@ fn swapping_two_keys_moves_only_what_they_wear() {
     dir.fails(3, &["keyboard", "swap", "k.json", "q", "Z99"]);
     dir.fails(2, &["keyboard", "swap", "k.json", "q"]);
 }
+
+/// Cambia el dedo y devuelve lo que se avisa.
+fn finger(dir: &Dir, arguments: &[&str]) -> String {
+    let arguments = [&["keyboard", "finger", "k.json"][..], arguments].concat();
+    let output = dir.run(&arguments);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    stderr(&output)
+}
+
+fn shared(found: &Keyboard, id: &str) -> bool {
+    found.keys()[found.position(id).unwrap()].shared_thumb
+}
+
+#[test]
+fn a_key_changes_finger_and_the_rest_it_was_is_withdrawn_with_a_warning() {
+    let dir = iso("dedos");
+    // C01 era el reposo de LP; pasa a serlo de LR.
+    let warned = finger(&dir, &["a", "lr", "--rest"]);
+    assert_eq!(warned.lines().count(), 1, "{warned}");
+    contains(&warned, &["C01", "reposo", "LP"]);
+    let found = board(&dir, "k.json");
+    assert_eq!(found.finger("C01"), Some(Finger::Lr));
+    assert_eq!(found.rest(Finger::Lr), Some("C01"));
+    assert_eq!(found.rest(Finger::Lp), None);
+
+    // El mismo dedo no cambia nada.
+    assert_eq!(finger(&dir, &["A03", "RT"]), "");
+    assert_eq!(
+        board(&dir, "k.json").resting("A03"),
+        [Finger::Lt, Finger::Rt]
+    );
+
+    assert_eq!(finger(&dir, &["C05", "LP"]), "");
+    contains(&finger(&dir, &["C03", "--clear"]), &["C03", "LM"]);
+    assert_eq!(board(&dir, "k.json").finger("C03"), None);
+    assert_eq!(finger(&dir, &["C03", "--clear"]), "");
+}
+
+#[test]
+fn only_the_thumbs_share_a_key() {
+    let dir = iso("pulgares");
+    // Al pasar la barra al pulgar izquierdo, el derecho deja de reposar en ella.
+    contains(&finger(&dir, &["A03", "LT"]), &["A03", "RT"]);
+    let found = board(&dir, "k.json");
+    assert_eq!(found.resting("A03"), [Finger::Lt]);
+    assert!(shared(&found, "A03"));
+    // Con --shared-thumb se declara compartida y el otro sigue.
+    assert_eq!(finger(&dir, &["A03", "RT", "--rest", "--shared-thumb"]), "");
+    let found = board(&dir, "k.json");
+    assert_eq!(found.finger("A03"), Some(Finger::Rt));
+    assert_eq!(found.resting("A03"), [Finger::Lt, Finger::Rt]);
+    // Un dedo que no es pulgar deja de compartirla.
+    contains(&finger(&dir, &["A03", "LP"]), &["LT", "RT"]);
+    assert!(!shared(&board(&dir, "k.json"), "A03"));
+    finger(&dir, &["A04", "RT", "--shared-thumb"]);
+    assert!(shared(&board(&dir, "k.json"), "A04"));
+    finger(&dir, &["A04", "--clear"]);
+    assert!(!shared(&board(&dir, "k.json"), "A04"));
+
+    let before = std::fs::read(dir.path("k.json")).unwrap();
+    for (arguments, expected) in [
+        (&["C01", "XX"][..], &["XX", "LP"][..]),
+        (&["C01"], &["--clear"]),
+        (&["C01", "LP", "--clear"], &["--clear"]),
+        (&["C01", "--clear", "--rest"], &["--clear"]),
+        (&["C01", "--clear", "--shared-thumb"], &["--clear"]),
+        (&["C01", "LP", "--shared-thumb"], &["--shared-thumb", "LT"]),
+    ] {
+        let arguments = [&["keyboard", "finger", "k.json"][..], arguments].concat();
+        contains(&dir.fails(2, &arguments), expected);
+        let english = [&["--lang", "en"][..], &arguments].concat();
+        assert_english(&dir.fails(2, &english));
+    }
+    dir.fails(3, &["keyboard", "finger", "k.json", "Z99", "LP"]);
+    assert_eq!(std::fs::read(dir.path("k.json")).unwrap(), before);
+}
