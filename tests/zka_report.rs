@@ -263,3 +263,13 @@ fn table_options_are_not_for_a_report() {
     }
     assert!(!dir.path("i.html").exists());
 }
+
+#[test]
+fn the_counted_families_are_listed_even_if_only_one_is_shown() {
+    let dir = Dir::new("familias contadas");
+    dir.ok(&["corpus", "text", "c", "banana"]);
+    let html = report(&dir, "c", &["--family", "n2"]);
+    let all = "n1 (6 ventanas), n2 (5 ventanas), n3 (4 ventanas), s1 (4 ventanas)";
+    assert!(html.contains(all), "{html}");
+    assert_eq!(html.matches("<section>").count(), 1);
+}

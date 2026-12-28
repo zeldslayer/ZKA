@@ -92,7 +92,7 @@ pub fn write(
          (n-grams) can reveal parts of the texts. Think before sharing it.",
     );
     writeln!(out, "<p class=\"note\">{privacy}</p>")?;
-    measured(out, source, families, lang)?;
+    measured(out, source, lang)?;
     reliability(out, source, lang)?;
     let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
     legend(out, mixed, lang)?;
@@ -121,12 +121,7 @@ fn term(out: &mut impl Write, es: &str, en: &str, value: &str, lang: Lang) -> st
 }
 
 /// Con qué se hizo: documentos, grafemas, reglas y familias.
-fn measured(
-    out: &mut impl Write,
-    source: &Source,
-    families: &[Family],
-    lang: Lang,
-) -> Result<(), Failure> {
+fn measured(out: &mut impl Write, source: &Source, lang: Lang) -> Result<(), Failure> {
     heading(out, "Qué se ha medido", "What was measured", lang)?;
     writeln!(out, "<dl>")?;
     let distinct = lang.pick("distintos", "distinct");
@@ -168,10 +163,16 @@ fn measured(
     term(out, "Documentos", "Documents", &documents, lang)?;
     term(out, "Grafemas", "Graphemes", &graphemes, lang)?;
     term(out, "Reglas", "Rules", &escape(&rules), lang)?;
+    // Una mezcla no tiene ventanas, y pedir sus familias es calcularlas.
+    let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
     let mut counted = Vec::new();
-    for family in families {
-        let name = text::family(*family);
-        counted.push(match source.distribution(*family, lang)?.windows {
+    for family in source.families() {
+        let name = text::family(family);
+        let windows = match mixed {
+            true => None,
+            false => source.distribution(family, lang)?.windows,
+        };
+        counted.push(match windows {
             Some(windows) => format!("{name} ({windows} {})", lang.pick("ventanas", "windows")),
             None => name,
         });
