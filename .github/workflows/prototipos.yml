@@ -1,0 +1,88 @@
+# PROTOTIPOS de U12, desechables. Solo en esta rama.
+name: Prototipos
+on: { push: { branches: ["prototipo/u12"] } }
+permissions: { contents: read }
+jobs:
+  tauri:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults: { run: { shell: pwsh } }
+    env: { RUSTFLAGS: -C target-feature=+crt-static }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - name: Ventana
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci
+          npm run build
+        working-directory: prototipos/tauri/ventana
+      - run: cargo build --release --locked
+        working-directory: prototipos/tauri
+      - name: Motor oficial de Microsoft
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pagina = (Invoke-WebRequest "https://developer.microsoft.com/en-us/microsoft-edge/webview2/").Content
+          $pagina = [regex]::Unescape([Net.WebUtility]::HtmlDecode($pagina))
+          $enlaces = [regex]::Matches($pagina, 'https://[^"\s\\]+FixedVersionRuntime[^"\s\\]+x64\.cab') | ForEach-Object Value | Sort-Object -Unique
+          "Enlaces:"; $enlaces
+          if (-not $enlaces) { [regex]::Matches($pagina, '.{80}FixedVersion.{120}') | Select-Object -First 10 | ForEach-Object Value; throw "sin enlace" }
+          $enlace = $enlaces | Sort-Object { [version]([regex]::Match($_, 'Runtime\.([\d.]+)\.x64').Groups[1].Value) } | Select-Object -Last 1
+          Invoke-WebRequest $enlace -OutFile motor.cab
+          $firma = Get-AuthenticodeSignature motor.cab
+          "Firma: $($firma.Status) $($firma.SignerCertificate.Subject)"
+          New-Item -ItemType Directory extraido, paquete | Out-Null
+          expand motor.cab -F:* extraido | Select-Object -Last 2
+          Move-Item (Get-ChildItem extraido -Recurse -Filter msedgewebview2.exe | Select-Object -First 1).Directory.FullName paquete\motor
+          Copy-Item prototipos\tauri\target\release\prototipo-tauri.exe "paquete\ZKA prototipo Tauri.exe"
+          Get-ChildItem paquete\motor | Select-Object Name, Length | Format-Table
+          Compress-Archive paquete tauri.zip
+          "Extraído: {0:N0} MB; ZIP: {1:N0} MB" -f ((Get-ChildItem paquete -Recurse | Measure-Object Length -Sum).Sum / 1MB), ((Get-Item tauri.zip).Length / 1MB)
+      - name: Quitar el motor del sistema
+        run: |
+          $ErrorActionPreference = "Stop"
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          Get-Process msedge*, *webview* -ErrorAction SilentlyContinue | Stop-Process -Force
+          foreach ($raiz in ${env:ProgramFiles(x86)}, $env:ProgramFiles) {
+            foreach ($carpeta in "EdgeWebView", "Edge", "EdgeCore") {
+              $ruta = "$raiz\Microsoft\$carpeta"
+              if (Test-Path $ruta) { "Retiro $ruta"; Rename-Item $ruta "$carpeta-retirado" }
+            }
+          }
+      - name: Como administrador
+        run: |
+          $ErrorActionPreference = "Stop"
+          $destino = "C:\prueba ñ (1)"; Expand-Archive tauri.zip $destino
+          $p = Start-Process "$destino\paquete\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\admin.json" -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill($true); throw "no terminó" }
+          "Salida $($p.ExitCode)"; Get-Content C:\admin.json
+          icacls "$destino\paquete\motor"
+      - name: Usuario estándar, sin internet
+        if: always()
+        run: |
+          $ErrorActionPreference = "Stop"
+          $clave = ConvertTo-SecureString ("Aa1!" + [guid]::NewGuid()) -AsPlainText -Force
+          $usuario = New-LocalUser zkaprueba -Password $clave
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member zkaprueba -ErrorAction SilentlyContinue
+          New-NetFirewallRule -DisplayName zkaprueba -Direction Outbound -Action Block -LocalUser "D:(A;;CC;;;$($usuario.SID))" | Out-Null
+          New-Item -ItemType Directory C:\estandar | Out-Null
+          icacls C:\estandar /grant "zkaprueba:(OI)(CI)M" | Out-Null
+          Copy-Item tauri.zip C:\estandar
+          $guion = @'
+          Expand-Archive C:\estandar\tauri.zip C:\estandar\zka
+          "administrador: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) > C:\estandar\notas.txt
+          try { Invoke-WebRequest https://github.com -UseBasicParsing -TimeoutSec 10 | Out-Null; "con internet" } catch { "sin internet" } | Out-File -Append C:\estandar\notas.txt
+          $p = Start-Process "C:\estandar\zka\paquete\ZKA prototipo Tauri.exe" -ArgumentList "--probar C:\estandar\r.json" -PassThru
+          $bien = $p.WaitForExit(90000)
+          "termina: $bien; salida: $($p.ExitCode)" | Out-File -Append C:\estandar\notas.txt
+          if (-not $bien) { $p.Kill() }
+          icacls C:\estandar\zka\paquete\motor | Out-File -Append C:\estandar\notas.txt
+          '@
+          Set-Content C:\estandar\g.ps1 $guion -Encoding utf8BOM
+          $credencial = [pscredential]::new("$env:COMPUTERNAME\zkaprueba", $clave)
+          Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory C:\estandar -Wait -UseNewEnvironment -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File C:\estandar\g.ps1"
+          Get-Content C:\estandar\notas.txt
+          Get-Content C:\estandar\r.json
+          $r = Get-Content C:\estandar\r.json -Raw | ConvertFrom-Json
+          $web = $r.procesos.ruta | Where-Object { $_ -match "msedgewebview2" }
+          if (-not $web -or ($web | Where-Object { $_ -notlike "C:\estandar\*" })) { throw "no usa el motor incluido" }
