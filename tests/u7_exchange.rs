@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use zka_core::composite::{Component, Composite, Processing, Reference};
 use zka_core::corpus::{Action, Profile};
 use zka_core::exchange::{Document, ExchangeError, ReadLimits};
 use zka_core::import::{EncodingChoice, InvalidPolicy, Limits, Options};
@@ -637,4 +638,178 @@ fn a_failure_to_read_is_not_a_bad_file() {
     }
     let found = Document::read(Broken, &ReadLimits::default());
     assert!(matches!(found, Err(ExchangeError::Io(_))), "{found:?}");
+}
+
+fn component(name: &str, profile: &CorpusProfile) -> Component {
+    Component {
+        reference: Reference {
+            corpus: name.into(),
+            version: 1,
+        },
+        profile: profile.clone(),
+    }
+}
+
+/// `banana` como `es` y `varied` como `en`, mezclados 70/30, y sumados dos
+/// corpus con las mismas reglas.
+fn composites(project: &mut Project) {
+    let (es, en) = (banana(), varied());
+    let abc = builder().add_text(&["abc"]).unwrap().finish();
+    let store = project.store();
+    for (name, profile) in [("es", &es), ("en", &en), ("abc", &abc)] {
+        store.publish(name, profile).unwrap();
+    }
+    let weighted = vec![(component("es", &es), 70.0), (component("en", &en), 30.0)];
+    let mix = Composite::mix(weighted, Processing::MayDiffer).unwrap();
+    store.publish_composite("mezcla", &mix).unwrap();
+    let sum = Composite::sum(vec![component("es", &es), component("abc", &abc)]).unwrap();
+    store.publish_composite("suma", &sum).unwrap();
+}
+
+#[test]
+fn a_composite_travels_with_its_components() {
+    let mut project = Project::new("compuesto");
+    composites(&mut project);
+    for (name, expected) in [
+        (
+            "mezcla",
+            r#"],"composite":{"name":"mezcla","version":1,"mode":"mix","rules_may_differ":true,"components":[{"corpus":"en","version":1,"weight":"30"},{"corpus":"es","version":1,"weight":"70"}]}}"#,
+        ),
+        (
+            "suma",
+            r#"],"composite":{"name":"suma","version":1,"mode":"sum","rules_may_differ":false,"components":[{"corpus":"abc","version":1,"weight":null},{"corpus":"es","version":1,"weight":null}]}}"#,
+        ),
+    ] {
+        let selection = Selection::Composite(name, 1);
+        let document = project.store().export(selection, false).unwrap();
+        let text = written(&document);
+        assert!(text.ends_with(expected), "{text}");
+        assert_eq!(read(&text), document);
+        assert_eq!(written(&read(&text)), text);
+        assert_eq!(document.composite(), Some((name, 1)));
+        assert_eq!(document.corpora().len(), 2);
+    }
+}
+
+#[test]
+fn a_composite_that_does_not_hold_is_refused() {
+    let mut project = Project::new("compuesto roto");
+    composites(&mut project);
+    let mut exported = |name| {
+        let selection = Selection::Composite(name, 1);
+        written(&project.store().export(selection, false).unwrap())
+    };
+    let (mix, sum) = (exported("mezcla"), exported("suma"));
+    const EN: &str = r#"{"corpus":"en","version":1,"weight":"30"}"#;
+    const ES: &str = r#"{"corpus":"es","version":1,"weight":"70"}"#;
+    let swapped = format!("{ES},{EN}");
+    for (change, text, from, to, expected) in [
+        ("modo", &mix, r#""mode":"mix""#, r#""mode":"other""#, "modo"),
+        (
+            "nombre",
+            &mix,
+            r#""name":"mezcla""#,
+            r#""name":"""#,
+            "nombre",
+        ),
+        (
+            "versión",
+            &mix,
+            r#""name":"mezcla","version":1"#,
+            r#""name":"mezcla","version":0"#,
+            "versión",
+        ),
+        (
+            "orden",
+            &mix,
+            &format!("{EN},{ES}"),
+            swapped.as_str(),
+            "orden",
+        ),
+        (
+            "componente repetido",
+            &mix,
+            EN,
+            &format!("{EN},{EN}"),
+            "orden",
+        ),
+        (
+            "sin ese corpus",
+            &mix,
+            r#""corpus":"en","version":1"#,
+            r#""corpus":"em","version":1"#,
+            "corpus",
+        ),
+        ("corpus sobrante", &mix, &format!(",{ES}"), "", "corpus"),
+        ("sin componentes", &mix, &format!("{EN},{ES}"), "", "corpus"),
+        (
+            "peso con ceros",
+            &mix,
+            r#""weight":"30""#,
+            r#""weight":"30.0""#,
+            "peso",
+        ),
+        (
+            "peso exponencial",
+            &mix,
+            r#""weight":"30""#,
+            r#""weight":"3e1""#,
+            "peso",
+        ),
+        (
+            "peso negativo",
+            &mix,
+            r#""weight":"30""#,
+            r#""weight":"-30""#,
+            "peso",
+        ),
+        (
+            "peso infinito",
+            &mix,
+            r#""weight":"30""#,
+            r#""weight":"inf""#,
+            "peso",
+        ),
+        (
+            "peso nulo en mezcla",
+            &mix,
+            r#""weight":"30""#,
+            r#""weight":null"#,
+            "peso",
+        ),
+        (
+            "peso en suma",
+            &sum,
+            r#""weight":null"#,
+            r#""weight":"1""#,
+            "peso",
+        ),
+        (
+            "reglas declaradas iguales",
+            &mix,
+            r#""rules_may_differ":true"#,
+            r#""rules_may_differ":false"#,
+            "reglas",
+        ),
+        (
+            "suma con reglas distintas",
+            &sum,
+            r#""rules_may_differ":false"#,
+            r#""rules_may_differ":true"#,
+            "reglas",
+        ),
+    ] {
+        assert!(text.contains(from), "{change}");
+        let (place, reason) = content_error(change, &text.replacen(from, to, 1));
+        let found = format!("{place}: {reason}");
+        assert!(found.contains("composite"), "{change}: {found}");
+        assert!(found.contains(expected), "{change}: {found}");
+    }
+    // El peso es obligatorio aunque sea nulo.
+    let missing = sum.replacen(r#","weight":null"#, "", 1);
+    let found = Document::read(missing.as_bytes(), &ReadLimits::default());
+    assert!(
+        matches!(found, Err(ExchangeError::Syntax { .. })),
+        "{found:?}"
+    );
 }

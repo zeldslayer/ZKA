@@ -5,7 +5,7 @@
 use std::fmt;
 use std::io::{self, Read, Write};
 
-use crate::composite::Component;
+use crate::composite::{Component, Reference};
 
 mod wire;
 
@@ -16,6 +16,19 @@ mod wire;
 pub struct Document {
     /// Por nombre y versión.
     pub(crate) corpora: Vec<Exchanged>,
+    pub(crate) composite: Option<Composed>,
+}
+
+/// Un compuesto de los corpus del documento, todos los cuales usa.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Composed {
+    pub(crate) name: String,
+    pub(crate) version: u32,
+    pub(crate) mixed: bool,
+    /// La mezcla junta reglas de procesamiento distintas.
+    pub(crate) differs: bool,
+    /// Por referencia, como los corpus, con el peso dado en la mezcla.
+    pub(crate) components: Vec<(Reference, Option<f64>)>,
 }
 
 /// Lo que se admite al leer: un archivo ajeno no decide cuánta memoria se usa.
@@ -123,5 +136,11 @@ impl Document {
     /// origen.
     pub fn corpora(&self) -> impl ExactSizeIterator<Item = &Component> {
         self.corpora.iter().map(|exchanged| &exchanged.component)
+    }
+
+    /// Nombre y versión de origen del compuesto, si lo hay.
+    pub fn composite(&self) -> Option<(&str, u32)> {
+        let composite = self.composite.as_ref()?;
+        Some((&composite.name, composite.version))
     }
 }

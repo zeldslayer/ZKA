@@ -26,13 +26,13 @@ pub struct CompositeEntry {
 const CANONICAL_FORM: &str = "ZKA-COMPOSITE/1";
 
 /// Lo que se guarda de un componente.
-struct Entry {
+pub(super) struct Entry {
     /// Fila de la versión de corpus.
-    corpus: i64,
+    pub(super) corpus: i64,
     /// Resumen guardado con esa versión.
     digest: [u8; 32],
     /// Bits del peso dado; ninguno en la suma directa.
-    weight: Option<u64>,
+    pub(super) weight: Option<u64>,
 }
 
 impl Store {
@@ -221,7 +221,10 @@ fn referenced(connection: &Connection, component: &Component) -> Result<i64, Sto
 }
 
 /// Los componentes guardados de la versión de compuesto de fila `id`.
-fn components(connection: &Connection, id: i64) -> Result<Vec<(Reference, Entry)>, StoreError> {
+pub(super) fn components(
+    connection: &Connection,
+    id: i64,
+) -> Result<Vec<(Reference, Entry)>, StoreError> {
     // Una fila que apunte a una versión inexistente deja campos nulos.
     let query = "SELECT component.version, component.weight, corpus.name, version.version,
             version.digest, corpus.last_version
@@ -256,7 +259,7 @@ fn components(connection: &Connection, id: i64) -> Result<Vec<(Reference, Entry)
 }
 
 /// Una versión de compuesto, comprobada contra su resumen.
-fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
+pub(super) fn load(connection: &Connection, id: i64) -> Result<Composite, StoreError> {
     let query = "SELECT mixed, different_rules, digest FROM composite_version WHERE id = ?1";
     let (mixed, differs, stored): (i64, i64, [u8; 32]) = connection
         .query_row(query, [id], |row| {

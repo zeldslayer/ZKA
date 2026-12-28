@@ -9,8 +9,8 @@ use serde::de::{self, Deserializer};
 use serde::ser::{SerializeSeq, Serializer};
 use serde::{Deserialize, Serialize};
 
-use super::{Document, ExchangeError, Exchanged, ReadLimits};
-use crate::composite::{Component, Reference};
+use super::{Composed, Document, ExchangeError, Exchanged, ReadLimits};
+use crate::composite::{Component, Composite, Processing, Reference};
 use crate::corpus::{Action, Profile};
 use crate::identity::{Fingerprint, SCHEME};
 use crate::import::Encoding;
@@ -37,9 +37,32 @@ struct File<C> {
     #[serde(deserialize_with = "own_scheme")]
     fingerprint_scheme: String,
     corpora: C,
-    #[serde(deserialize_with = "Option::deserialize")]
-    composite: Option<()>,
+    #[serde(deserialize_with = "optional_object")]
+    composite: Option<Composition>,
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Composition {
+    name: String,
+    version: u32,
+    mode: String,
+    rules_may_differ: bool,
+    #[serde(deserialize_with = "objects")]
+    components: Vec<Weighted>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Weighted {
+    corpus: String,
+    version: u32,
+    #[serde(deserialize_with = "Option::deserialize")]
+    weight: Option<String>,
+}
+
+const MIX: &str = "mix";
+const SUM: &str = "sum";
 
 /// `F` son las huellas y `P` las particiones, que al escribir se producen según
 /// se escriben.
@@ -289,6 +312,16 @@ where
     Ok(found.into_iter().map(|found| found.0).collect())
 }
 
+/// Un objeto o `null`, que no puede faltar.
+fn optional_object<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let found = Option::<Object<T>>::deserialize(deserializer)?;
+    Ok(found.map(|found| found.0))
+}
+
 /// Un entero de 64 bits, que en el JSON es una cadena decimal.
 #[derive(Clone, Copy)]
 struct Count(u64);
@@ -513,11 +546,27 @@ pub(super) fn write(document: &Document, out: impl Write) -> io::Result<()> {
         unicode: unicode(),
         fingerprint_scheme: SCHEME.into(),
         corpora: document.corpora.iter().map(corpus).collect::<Vec<_>>(),
-        composite: None,
+        composite: document.composite.as_ref().map(composition),
     };
     let mut out = io::BufWriter::new(out);
     serde_json::to_writer(&mut out, &file)?;
     out.flush()
+}
+
+fn composition(composed: &Composed) -> Composition {
+    let component = |(reference, weight): &(Reference, Option<f64>)| Weighted {
+        corpus: reference.corpus.clone(),
+        version: reference.version,
+        // La forma más corta que devuelve los mismos 64 bits.
+        weight: weight.map(|weight| weight.to_string()),
+    };
+    Composition {
+        name: composed.name.clone(),
+        version: composed.version,
+        mode: if composed.mixed { MIX } else { SUM }.into(),
+        rules_may_differ: composed.differs,
+        components: composed.components.iter().map(component).collect(),
+    }
 }
 
 fn corpus(exchanged: &Exchanged) -> Corpus<Prints<'_>, Partitions<'_>> {
@@ -645,13 +694,83 @@ pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, E
     };
     let file: ReadFile = serde_json::from_reader(BufReader::new(source))
         .map_err(|error| REFUSAL.take().unwrap_or_else(|| syntax(error)))?;
-    if file.0.corpora.len() != 1 {
+    let file = file.0;
+    if file.composite.is_none() && file.corpora.len() != 1 {
         return Err(invalid("corpora", "sin compuesto va exactamente un corpus"));
     }
-    let corpora = file.0.corpora.into_iter().enumerate();
+    let corpora = file.corpora.into_iter().enumerate();
     let corpora = corpora.map(|(at, corpus)| restore(corpus.0, &format!("corpora[{at}]")));
+    let corpora: Vec<Exchanged> = corpora.collect::<Result<_, _>>()?;
+    let references = corpora.iter().map(|corpus| &corpus.component.reference);
+    ordered(references, "corpora")?;
+    let composite = file.composite;
+    let composite = composite.map(|found| restore_composite(found, &corpora));
     Ok(Document {
-        corpora: corpora.collect::<Result<_, _>>()?,
+        composite: composite.transpose()?,
+        corpora,
+    })
+}
+
+/// El compuesto que describe el JSON, si se puede formar con esos corpus.
+fn restore_composite(found: Composition, corpora: &[Exchanged]) -> Result<Composed, ExchangeError> {
+    let wrong = |reason: &str| invalid("composite", reason);
+    if valid_name(&found.name).ok().as_ref() != Some(&found.name) {
+        return Err(wrong("nombre no válido"));
+    }
+    if found.version == 0 {
+        return Err(wrong("la versión 0 no existe"));
+    }
+    let mixed = match found.mode.as_str() {
+        MIX => true,
+        SUM => false,
+        _ => return Err(wrong("modo desconocido")),
+    };
+    let mut components = Vec::new();
+    for component in found.components {
+        let weight = match component.weight {
+            None => None,
+            Some(text) => Some(canonical(&text).ok_or_else(|| wrong("peso no canónico"))?),
+        };
+        if weight.is_some() != mixed {
+            return Err(wrong("el peso no corresponde al modo"));
+        }
+        let reference = Reference {
+            corpus: component.corpus,
+            version: component.version,
+        };
+        components.push((reference, weight));
+    }
+    ordered(
+        components.iter().map(|(reference, _)| reference),
+        "composite",
+    )?;
+    let used = components.iter().map(|(reference, _)| reference);
+    if !used.eq(corpora.iter().map(|corpus| &corpus.component.reference)) {
+        return Err(wrong("los componentes no son los corpus del archivo"));
+    }
+    // Componerlos es la única forma de saber que se puede.
+    let profiles = corpora.iter().map(|corpus| corpus.component.clone());
+    let composite = if mixed {
+        let weights = components.iter().filter_map(|(_, weight)| *weight);
+        let processing = if found.rules_may_differ {
+            Processing::MayDiffer
+        } else {
+            Processing::MustMatch
+        };
+        Composite::mix(profiles.zip(weights).collect(), processing)
+    } else {
+        Composite::sum(profiles.collect())
+    };
+    let composite = composite.map_err(|error| wrong(&error.to_string()))?;
+    if composite.differs() != found.rules_may_differ {
+        return Err(wrong("las reglas de los corpus no son las declaradas"));
+    }
+    Ok(Composed {
+        name: found.name,
+        version: found.version,
+        mixed,
+        differs: found.rules_may_differ,
+        components,
     })
 }
 
