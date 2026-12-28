@@ -30,3 +30,5 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q71 | 2026-12-28 | «Si» | U6 aceptada en el commit f30b609 con los límites de `U6.md` |
 | Q72 | 2026-12-28 | «Si» | Autoriza en U1 un cambio mínimo: hacer pública la lista de reglas de `corpus::Profile`, solo de lectura y sin cambiar ningún cálculo |
 | Q73 | 2026-12-28 | «Si» | Autoriza U7: intercambio (Q21, Q32, Q35) y estadística externa (Q52) |
+| Q74 | 2026-12-28 | «Si» | U7 aceptada en el commit 2fe5b89 con los límites de `U7.md` |
+| Q75 | 2026-12-28 | «Si» | Autoriza U8 y U9 como un solo bloque: calibración y rendimiento, paquete y preparación de la aceptación de V1. El propietario prueba en su equipo su corpus de 1M de líneas y un CSV en Excel |
