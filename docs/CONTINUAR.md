@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104), con Q105 a Q111 respondidas y los dos prototipos hechos en la rama `prototipo/u12`; faltan la prueba del propietario y el ADR 0025.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 autorizada (Q104), con Q105 a Q111 respondidas y los dos prototipos hechos en la rama `prototipo/u12`; el propietario prefiere Tauri (Q112); faltan Q113, la prueba en Windows 10 sin internet y el ADR 0025.** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -10,7 +10,7 @@ Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Lee `ENCARGO-U12.md` y `U12.md`. Con lo que diga el propietario de los dos prototipos (Q112), escribe el ADR 0025. La rama `prototipo/u12` no se fusiona. Los documentos de U12 van en la rama `u12`.
 
-La siguiente pregunta libre es la **Q113**.
+La siguiente pregunta libre es la **Q115**.
 
 ## Cómo se trabaja
 
