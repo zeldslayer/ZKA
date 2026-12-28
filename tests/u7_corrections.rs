@@ -493,3 +493,14 @@ fn a_zip_with_two_projects_or_something_else_is_refused_early() {
     let message = import("ajeno.zip", 5);
     assert!(message.contains("no es un proyecto"), "{message}");
 }
+
+#[test]
+fn external_statistics_have_no_fingerprints_to_ask_for() {
+    let dir = Dir::new("huellas externas");
+    imported(&dir, "a.csv", "a,1\n", "t", &["--values", "counts"]);
+    let arguments = ["profile", "export", "external:t", "t.json"];
+    let message = dir.fails(2, &[&arguments[..], &["--with-fingerprints"]].concat());
+    assert!(message.contains("--with-fingerprints"), "{message}");
+    assert!(!dir.path("t.json").exists());
+    dir.ok(&arguments);
+}

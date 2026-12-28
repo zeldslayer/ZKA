@@ -27,6 +27,12 @@ pub fn export(
 ) -> Result<(), Failure> {
     let fingerprints = args.flag("--with-fingerprints");
     let document = if target.starts_with("external:") {
+        if fingerprints {
+            return Err(Failure::usage(lang.pick(
+                "--with-fingerprints no vale con external:, que no tiene documentos",
+                "--with-fingerprints is not for external:, which has no documents",
+            )));
+        }
         let (store, entry) = project.external(target)?;
         store.export(
             Selection::External(&entry.name, entry.version),
