@@ -50,11 +50,12 @@ jobs:
           $texto = [IO.File]::ReadAllText("$PWD\tests\data\concordancia\orgullo.txt")
           $lineas = 1..12 | ForEach-Object { $vuelta = $_; $texto -split "`n" | ForEach-Object { "$_ $vuelta" } }
           [IO.File]::WriteAllLines("$destino\mi corpus é.txt", [string[]]$lineas)
-          "@call `"%~dp0comprobar.cmd`" `"%~dp0mi corpus é.txt`" < nul" | Set-Content "$destino\con.cmd" -Encoding oem
-          "@call `"%~dp0comprobar.cmd`" < nul" | Set-Content "$destino\sin.cmd" -Encoding oem
           foreach ($caso in "sin", "con") {
+            # Así lo lanza el Explorador al soltar un archivo encima.
+            $archivo = if ($caso -eq "con") { " `"$destino\mi corpus é.txt`"" }
             Remove-Item "$destino\resultado.txt" -ErrorAction SilentlyContinue
-            & "$destino\$caso.cmd" | Out-Null
+            Start-Process cmd -Wait -NoNewWindow -RedirectStandardInput NUL -RedirectStandardOutput "$env:RUNNER_TEMP\pantalla.txt" -ArgumentList "/c `"`"$destino\comprobar.cmd`"$archivo`""
+            Get-Content "$env:RUNNER_TEMP\pantalla.txt" -Tail 3 -Encoding utf8
             $salida = Get-Content "$destino\resultado.txt" -Raw -Encoding utf8
             $salida
             if ($salida -notmatch "RESULTADO: todo bien") { throw "falló la comprobación" }
