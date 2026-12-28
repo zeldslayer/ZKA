@@ -119,3 +119,22 @@ fn texts_and_names_never_become_markup() {
         assert!(pattern == "␠" || html.contains(&cell), "{pattern}: {html}");
     }
 }
+
+#[test]
+fn a_report_shows_a_hundred_rows_per_family_and_says_how_many_there_are() {
+    let dir = Dir::new("cien filas");
+    let text: String = ('\u{4e00}'..).take(150).collect();
+    dir.write("a.txt", text);
+    dir.ok(&["corpus", "import", "c", "a.txt"]);
+    // Las filas de datos, sin las de encabezado.
+    let shown = |options: &[&str]| {
+        let html = report(&dir, "c", options);
+        (html.matches("<th scope=\"row\">").count(), html)
+    };
+    let (count, html) = shown(&["--family", "n1"]);
+    assert_eq!(count, 100);
+    assert!(html.contains("Patrones distintos: 150; mostrados 100 de 150."));
+    assert_eq!(shown(&[]).0, 400);
+    assert_eq!(shown(&["--family", "n1", "--limit", "0"]).0, 150);
+    assert_eq!(shown(&["--family", "n1", "--offset", "140"]).0, 10);
+}

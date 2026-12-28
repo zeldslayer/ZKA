@@ -32,7 +32,9 @@ pub fn export(
     lang: Lang,
 ) -> Result<(), Failure> {
     let kind = Kind::read(file, args, lang)?;
-    let mut query = Query::read_for_export(args, 0, lang)?;
+    // La tabla es entera salvo que se pida menos; el informe, para leer, no.
+    let limit = if kind == Kind::Html { 100 } else { 0 };
+    let mut query = Query::read_for_export(args, limit, lang)?;
     // En CSV y TSV las cifras van con punto, y con coma solo lo decide
     // `--delimiter`; el informe las escribe como `stats show`.
     if kind != Kind::Html {
