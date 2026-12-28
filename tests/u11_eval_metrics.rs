@@ -90,7 +90,14 @@ fn triples_of_the_norm() {
     assert_eq!(three("sfd"), [Redirect, OneHand, CommunityRedirect]);
     assert_eq!(
         three("sds"),
-        [SfsSame(1), Redirect, WeakRedirect, OneHand, CommunityRedirect, CommunityBadRedirect]
+        [
+            SfsSame(1),
+            Redirect,
+            WeakRedirect,
+            OneHand,
+            CommunityRedirect,
+            CommunityBadRedirect
+        ]
     );
     let sde = three("sde");
     assert!(!sde.contains(&Inward3) && !sde.contains(&Outward3));
@@ -107,7 +114,10 @@ fn community_rolls_are_two_keys_of_one_hand_and_one_of_the_other() {
     assert_eq!(three("lkf"), [TwoThenSwitch, CommunityRollIn]);
     // Con el mismo dedo no hay roll.
     assert_eq!(three("dek"), [TwoThenSwitch]);
-    assert_eq!(three("fjf"), [SfsSame(1), FullAlternation, CommunityAlternate]);
+    assert_eq!(
+        three("fjf"),
+        [SfsSame(1), FullAlternation, CommunityAlternate]
+    );
 }
 
 #[test]

@@ -27,25 +27,52 @@ fn capitals_in_a_row_are_counted_whatever_the_keyboard_writes() {
         &["ABC ÑÉ D1E", "F", "G"],
         &[Family::Unigrams, Family::Bigrams, Family::Trigrams],
     );
-    let found = analyze(&any(), &Frequencies::from_counts(&counts), &Options::default()).unwrap();
+    let found = analyze(
+        &any(),
+        &Frequencies::from_counts(&counts),
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(capitals(&found), [Some(9), Some(5), Some(2)]);
     // Sin trigramas no se sabe cuántas van seguidas; sin parejas, ninguna.
     let counts = counts_of(&["AB"], &[Family::Unigrams, Family::Bigrams]);
-    let found = analyze(&any(), &Frequencies::from_counts(&counts), &Options::default()).unwrap();
+    let found = analyze(
+        &any(),
+        &Frequencies::from_counts(&counts),
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(capitals(&found), [Some(2), None, None]);
     let counts = counts_of(&["A b"], &[Family::Unigrams, Family::Bigrams]);
-    let found = analyze(&any(), &Frequencies::from_counts(&counts), &Options::default()).unwrap();
+    let found = analyze(
+        &any(),
+        &Frequencies::from_counts(&counts),
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(capitals(&found), [Some(1), Some(0), Some(0)]);
     let counts = counts_of(&["AB"], &[Family::Unigrams]);
-    let found = analyze(&any(), &Frequencies::from_counts(&counts), &Options::default()).unwrap();
+    let found = analyze(
+        &any(),
+        &Frequencies::from_counts(&counts),
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(capitals(&found), [Some(2), None, None]);
     let counts = counts_of(&["AB"], &[Family::Bigrams]);
-    let found = analyze(&any(), &Frequencies::from_counts(&counts), &Options::default()).unwrap();
+    let found = analyze(
+        &any(),
+        &Frequencies::from_counts(&counts),
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(capitals(&found), [None, None, None]);
 }
 
 fn starts(written: &str) -> Starts {
-    evaluate(&any(), written, &Options::default()).starts().clone()
+    evaluate(&any(), written, &Options::default())
+        .starts()
+        .clone()
 }
 
 #[test]
@@ -64,12 +91,20 @@ fn a_grapheme_that_starts_too_many_lines_is_reported() {
         panic!()
     };
     assert_eq!(grapheme, "-");
-    assert_eq!((part.part.count(), part.whole.count()), (Some(40), Some(100)));
+    assert_eq!(
+        (part.part.count(), part.whole.count()),
+        (Some(40), Some(100))
+    );
     assert_eq!(starts(&written(39, 61)), Starts::Spread);
     assert_eq!(starts(&written(40, 59)), Starts::Few);
     assert_eq!(starts("ab"), Starts::NoLineBreaks);
     let counts = counts_of(&["a\nb"], &[Family::Unigrams]);
-    let found = analyze(&any(), &Frequencies::from_counts(&counts), &Options::default()).unwrap();
+    let found = analyze(
+        &any(),
+        &Frequencies::from_counts(&counts),
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(found.starts(), &Starts::Unavailable);
 }
 
@@ -80,7 +115,12 @@ fn a_mix_cannot_tell_how_many_lines_start() {
     let profile = u5_common::build(u5_common::configuration(&families), 4, &["a\nA"]);
     let component = u5_common::component("x", profile);
     let mix = Composite::mix(vec![(component, 1.0)], Processing::MustMatch).unwrap();
-    let found = analyze(&any(), &Frequencies::from_composite(&mix), &Options::default()).unwrap();
+    let found = analyze(
+        &any(),
+        &Frequencies::from_composite(&mix),
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(found.starts(), &Starts::Unavailable);
     assert_eq!(found.capitals().total, Some(Amount::Rate(1.0 / 3.0)));
 }

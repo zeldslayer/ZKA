@@ -240,7 +240,10 @@ impl Router {
             };
             keys.insert(0, key);
             others.insert(0, other);
-            if best.as_ref().is_none_or(|best| (&others, &keys) < (&best.0, &best.1)) {
+            if best
+                .as_ref()
+                .is_none_or(|best| (&others, &keys) < (&best.0, &best.1))
+            {
                 best = Some((others, keys));
             }
         }

@@ -168,7 +168,11 @@ fn counting_matches_typing_key_by_key() {
                 }
                 for (id, _) in FINGERS {
                     let expected = presses.get(id).copied().unwrap_or(0);
-                    assert_eq!(found.key(id).unwrap().count(), Some(expected), "{what} {id}");
+                    assert_eq!(
+                        found.key(id).unwrap().count(),
+                        Some(expected),
+                        "{what} {id}"
+                    );
                 }
                 let pairs: Vec<[&str; 2]> = streams
                     .iter()

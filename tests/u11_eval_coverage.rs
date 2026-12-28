@@ -3,9 +3,9 @@
 mod u11_eval_common;
 use u11_eval_common::{board, evaluate, exact, metric, shift, text};
 use zka_core::evaluation::{Metric, Options, Scope, Thumbs};
-use zka_core::keyboard::{Fingering, Keyboard, Letters, Preset};
 use zka_core::keyboard::Finger::{Li, Lp, Lr, Rp, Rt};
 use zka_core::keyboard::{Finger, Hand};
+use zka_core::keyboard::{Fingering, Keyboard, Letters, Preset};
 
 /// a?b con ? inaccesible: no hay ab, y se cubren 2 de 3.
 #[test]
@@ -24,7 +24,10 @@ fn what_cannot_be_written_interrupts_and_is_counted() {
     assert_eq!(found.unique(), Some((2, 3)));
     let missing: Vec<_> = found.missing().unwrap().iter().collect();
     assert_eq!(missing.len(), 1);
-    assert_eq!((missing[0].0.as_str(), missing[0].1.count()), ("?", Some(1)));
+    assert_eq!(
+        (missing[0].0.as_str(), missing[0].1.count()),
+        ("?", Some(1))
+    );
 }
 
 /// T-094.6.
@@ -117,7 +120,12 @@ fn excluding_thumbs_only_touches_the_rhythm_of_hands() {
     assert_eq!(exact(with.hand(Hand::Left)), (2, 3));
     assert_eq!(exact(with.non_thumb_hand(Hand::Left)), (2, 2));
     assert_eq!(exact(with.thumbs()), (1, 3));
-    for found in [Metric::Sfb, Metric::Skb, Metric::SfsSame(1), Metric::SfsOther(1)] {
+    for found in [
+        Metric::Sfb,
+        Metric::Skb,
+        Metric::SfsSame(1),
+        Metric::SfsOther(1),
+    ] {
         assert_eq!(metric(&with, found), metric(&without, found), "{found:?}");
     }
     assert_eq!(metric(&without, Metric::Sfb).1, 2);

@@ -59,7 +59,8 @@ pub(super) fn measure(
     let mut missing = BTreeMap::new();
     let mut presses = vec![zero; keyboard.keys().len()];
     // Todo grafema del texto se escribe con una sola pulsación.
-    let mut plain = counted && !runs.any && written.len() == tables.one.iter().flat_map(Table::rows).count();
+    let mut plain =
+        counted && !runs.any && written.len() == tables.one.iter().flat_map(Table::rows).count();
     for (grapheme, count) in written {
         let entry = &entries[grapheme];
         plain &= entry.lone.as_ref().is_some_and(|r| r.keys.len() == 1);

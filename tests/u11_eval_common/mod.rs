@@ -33,7 +33,9 @@ pub fn board(keys: &[(&str, Finger, Legend)]) -> Keyboard {
     let mut board = Keyboard::new("Prueba", geometry).unwrap();
     for (id, finger, legend) in keys {
         board.assign(id, Some(*finger)).unwrap();
-        board.set_slot(id, Slot::PLAIN, Some(legend.clone())).unwrap();
+        board
+            .set_slot(id, Slot::PLAIN, Some(legend.clone()))
+            .unwrap();
     }
     board
 }
@@ -63,7 +65,10 @@ pub fn all_families() -> [Family; 6] {
 
 /// Cada texto, un documento.
 pub fn counts_of(texts: &[&str], families: &[Family]) -> Counts {
-    let documents: Vec<Document> = texts.iter().map(|t| Document::from_segments([*t])).collect();
+    let documents: Vec<Document> = texts
+        .iter()
+        .map(|t| Document::from_segments([*t]))
+        .collect();
     count(&process(&documents, &Profile::default()), families).unwrap()
 }
 

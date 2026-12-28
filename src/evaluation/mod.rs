@@ -18,9 +18,9 @@ mod windows;
 
 pub use amount::{Amount, Fraction};
 pub use frequencies::Frequencies;
-pub use text::{Capitals, Starts};
 use measure::{measure, Tables};
 use routes::{hand_of, Route, Router};
+pub use text::{Capitals, Starts};
 pub use windows::Metric;
 use windows::Windows;
 
@@ -317,9 +317,8 @@ pub fn analyze(
     if options.caps_lock && router.caps().is_none() {
         return Err(AnalysisError::NoCapsKey);
     }
-    let unfingered = |key: &Key| {
-        keyboard.finger(&key.id).is_none() && !keyboard.slots(&key.id).is_empty()
-    };
+    let unfingered =
+        |key: &Key| keyboard.finger(&key.id).is_none() && !keyboard.slots(&key.id).is_empty();
     if !router.types_something() && keyboard.keys().iter().any(unfingered) {
         return Err(AnalysisError::NoFingers);
     }

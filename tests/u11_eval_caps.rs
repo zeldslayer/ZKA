@@ -35,7 +35,11 @@ fn a_run_of_capitals_is_written_between_two_presses_of_caps() {
     for (written, without, with) in [("ZKA", 6, 5), ("HOLA MUNDO", 19, 14), ("A a A", 7, 7)] {
         for (options, presses) in [(Options::default(), without), (caps(), with)] {
             let found = evaluate(&iso(), written, &options);
-            assert_eq!(found.activations().unwrap().count(), Some(presses), "{written}");
+            assert_eq!(
+                found.activations().unwrap().count(),
+                Some(presses),
+                "{written}"
+            );
         }
     }
     // `[Caps] a b [Caps]`: SFB de Caps con `a`, y una mano.

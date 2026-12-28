@@ -3,8 +3,8 @@
 mod u11_eval_common;
 use u11_eval_common::{board, evaluate, exact, metric, shift, text};
 use zka_core::evaluation::{Metric, Options, ShiftHand};
-use zka_core::keyboard::{Fingering, Function, Keyboard, Legend, Letters, Level, Preset, Slot};
 use zka_core::keyboard::Finger::{Li, Lp, Rp, Rt};
+use zka_core::keyboard::{Fingering, Function, Keyboard, Legend, Letters, Level, Preset, Slot};
 
 /// T-094.1.
 #[test]
