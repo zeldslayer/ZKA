@@ -2,7 +2,7 @@
 
 Guía para importar textos, ver su estadística, compararlos y mezclarlos.
 
-**Antes de empezar.** No hay ningún ejecutable para descargar: hay que construirlo en tu equipo a partir del código. Necesitas [Rust](https://rustup.rs) y, en Windows, también las **Build Tools de C++** de Visual Studio (la carga «Desarrollo para el escritorio con C++»). Las órdenes de esta guía y las salidas que muestra se probaron en Linux; en Windows no las he ejecutado.
+**Antes de empezar.** No hay ningún ejecutable para descargar: hay que construirlo en tu equipo a partir del código. Necesitas [Rust](https://rustup.rs) y, en Windows, también las **Build Tools de C++** de Visual Studio (la carga «Desarrollo para el escritorio con C++»). Esta guía se ha ejecutado entera en Windows, con PowerShell 5.1 y 7, y las salidas son las que muestra.
 
 Cuatro palabras: un **grafema** es lo que ves como un carácter (`á` es uno, el espacio es otro); un **patrón** es el grafema o la combinación que se cuenta; una **ventana** es cada posición del texto donde cabe un patrón; y **«por 100 grafemas»** es cuántas veces aparece por cada cien grafemas de texto.
 
