@@ -125,6 +125,12 @@ fn a_key_writes_one_grapheme_wears_a_label_or_is_empty() {
         found.set_legend("C01", Some(good.clone())).unwrap();
         assert_eq!(found.legend("C01"), Some(&good));
     }
+    // Un grafema de hasta 64 puntos de código.
+    let longest = format!("q{}", "\u{301}".repeat(63));
+    found.set_legend("C01", Some(text(&longest))).unwrap();
+    let longer = text(&format!("{longest}\u{301}"));
+    let error = found.set_legend("C01", Some(longer)).unwrap_err();
+    assert_eq!(error, KeyboardError::Text("C01".to_owned()));
     // La misma letra en dos teclas vale.
     found.set_legend("C01", Some(text("a"))).unwrap();
     found.set_legend("C02", Some(text("a"))).unwrap();

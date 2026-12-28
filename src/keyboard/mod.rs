@@ -21,6 +21,7 @@ pub use preset::{Fingering, Letters, Preset};
 
 /// Los límites del modelo.
 const MOST_KEYS: usize = 1000;
+const MOST_POINTS: usize = 64;
 const FARTHEST: f64 = 1000.0;
 const LARGEST: f64 = 100.0;
 const WIDEST_ANGLE: f64 = 360.0;
@@ -142,7 +143,7 @@ pub enum Hand {
 /// Lo que lleva una tecla.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Legend {
-    /// El grafema que escribe, en NFC.
+    /// El grafema que escribe, en NFC y de 64 puntos de código como mucho.
     Text(String),
     /// Un rótulo de 1 a 40 caracteres, que no escribe nada.
     Label(String),
@@ -377,9 +378,13 @@ impl Keyboard {
     }
 }
 
-/// Un solo grafema, en NFC y sin controles.
+/// Un solo grafema, en NFC, sin controles y de 64 puntos de código como mucho.
 pub fn is_text(text: &str) -> bool {
-    text.graphemes(true).count() == 1 && is_nfc(text) && !text.chars().any(char::is_control)
+    // El recuento va primero: un grafema puede ser tan largo como el archivo.
+    text.chars().nth(MOST_POINTS).is_none()
+        && text.graphemes(true).count() == 1
+        && is_nfc(text)
+        && !text.chars().any(char::is_control)
 }
 
 /// De 1 a 40 caracteres, sin controles.
