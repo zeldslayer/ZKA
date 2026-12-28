@@ -155,3 +155,55 @@ fn a_dead_key_writes_the_composed_letter_and_its_loose_mark() {
     assert_eq!(found.route("ǘ"), None);
     assert_eq!(found.route("å"), None);
 }
+
+/// Menos pulsaciones, sin tecla muerta, manos preferidas, orden de las teclas
+/// y orden de los sitios.
+#[test]
+fn between_routes_the_shortest_and_earliest_wins() {
+    // Menos pulsaciones gana a estar antes.
+    let mut built = board(&[
+        ("B11", Rp, shift()),
+        ("C01", Lp, text("x")),
+        ("C02", Li, text("É")),
+        ("C03", Li, text("e")),
+        ("C11", Rp, Legend::Dead('´')),
+    ]);
+    built
+        .set_slot("C01", Slot::base(Level::Shift), Some(text("é")))
+        .unwrap();
+    let found = evaluate(&built, "é", &Options::default());
+    assert_eq!(found.route("é"), Some(vec!["B11", "C01"]));
+    // Con las mismas pulsaciones, sin tecla muerta.
+    assert_eq!(found.activations().unwrap().count(), Some(2));
+    // Entre dos teclas, la primera.
+    let two = board(&[("C01", Lp, text("a")), ("C02", Li, text("a"))]);
+    let found = evaluate(&two, "a", &Options::default());
+    assert_eq!(found.route("a"), Some(vec!["C01"]));
+    // Antes la mano preferida que el orden: la `A` del meñique derecho deja al
+    // Shift izquierdo, el que se pide.
+    let two = board(&[
+        ("B99", Lp, shift()),
+        ("C01", Lp, text("a")),
+        ("C10", Rp, text("a")),
+        ("B11", Rp, shift()),
+    ]);
+    let found = evaluate(&two, "A", &shifting(ShiftHand::Left));
+    assert_eq!(found.route("A"), Some(vec!["B99", "C10"]));
+    assert_eq!(found.fallbacks().unwrap().count(), Some(0));
+}
+
+#[test]
+fn a_chosen_key_limits_the_routes_of_its_grapheme() {
+    let two = board(&[("C01", Lp, text("a")), ("C02", Li, text("a"))]);
+    let choosing = |grapheme: &str, key: &str| Options {
+        chosen: [(grapheme.to_owned(), key.to_owned())].into(),
+        ..Options::default()
+    };
+    let found = evaluate(&two, "a", &choosing("a", "C02"));
+    assert_eq!(found.route("a"), Some(vec!["C02"]));
+    // La tecla en que acaba la ruta, también con tecla muerta.
+    let found = evaluate(&iso(), "é", &choosing("é", "D03"));
+    assert_eq!(found.route("é"), Some(vec!["C11", "D03"]));
+    let found = evaluate(&iso(), "é", &choosing("é", "D04"));
+    assert_eq!(found.route("é"), None);
+}

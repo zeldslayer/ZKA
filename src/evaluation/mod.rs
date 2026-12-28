@@ -34,6 +34,8 @@ pub struct Options {
     /// Qué Shift se prefiere. Si ninguno de esa mano sirve, se usa otro y se
     /// cuenta.
     pub shift: ShiftHand,
+    /// Por grafema, la tecla en que deben acabar sus rutas.
+    pub chosen: BTreeMap<String, String>,
 }
 
 /// Las frecuencias de un texto. No las copia.
@@ -106,7 +108,7 @@ pub fn analyze(
     frequencies: &Frequencies,
     options: &Options,
 ) -> Result<Analysis, AnalysisError> {
-    let router = Router::new(keyboard, options.shift);
+    let router = Router::new(keyboard, options);
     let counts = frequencies.counts;
     let zero = Amount::Count(0);
     let (mut graphemes, mut activations) = (zero, zero);

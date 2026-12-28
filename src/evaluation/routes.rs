@@ -7,7 +7,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::keyboard::{Finger, Function, Keyboard, Legend, Level, DEAD_KEYS};
 
-use super::ShiftHand;
+use super::{Options, ShiftHand};
 
 /// Las pulsaciones que escriben un grafema, en orden: posiciones de teclas.
 #[derive(Debug, Clone)]
@@ -34,6 +34,8 @@ pub(super) struct Router {
     /// Por capa, las teclas que la activan.
     layers: HashMap<String, Vec<usize>>,
     preferred: ShiftHand,
+    /// Por grafema, la tecla en que deben acabar sus rutas.
+    chosen: HashMap<String, usize>,
     /// Dónde se escribe cada grafema.
     sites: HashMap<String, Vec<Site>>,
     /// Dónde está cada tecla muerta, por su marca suelta.
@@ -49,7 +51,7 @@ struct Site {
 }
 
 impl Router {
-    pub fn new(keyboard: &Keyboard, preferred: ShiftHand) -> Self {
+    pub fn new(keyboard: &Keyboard, options: &Options) -> Self {
         let (mut shifts, mut altgrs) = (Vec::new(), Vec::new());
         let mut layers: HashMap<String, Vec<usize>> = HashMap::new();
         let mut sites: HashMap<String, Vec<Site>> = HashMap::new();
@@ -81,7 +83,15 @@ impl Router {
             shifts,
             altgrs,
             layers,
-            preferred,
+            preferred: options.shift,
+            chosen: options
+                .chosen
+                .iter()
+                .filter_map(|(grapheme, id)| {
+                    let grapheme = grapheme.nfc().collect();
+                    Some((grapheme, keyboard.position(id)?))
+                })
+                .collect(),
             sites,
             dead,
         }
@@ -94,10 +104,12 @@ impl Router {
     /// La mejor ruta de un grafema: en un sitio que lo escribe, o con una
     /// tecla muerta y su base.
     pub fn route(&self, grapheme: &str) -> Option<Route> {
-        let direct = self.direct(grapheme);
+        let wanted = self.chosen.get(grapheme).copied();
+        let direct = self.direct(grapheme, wanted);
         let composed = composition(grapheme).and_then(|(mark, base)| {
-            let dead = self.best(self.dead.get(&mark)?);
-            let base = self.direct(&base.to_string());
+            let dead = self.best(self.dead.get(&mark)?, None);
+            // La tecla pedida es la de la base, la última de la ruta.
+            let base = self.direct(&base.to_string(), wanted);
             let pairs = dead.iter().flat_map(|dead| {
                 let joined = base.iter().map(|base| dead.clone().then(base));
                 joined.collect::<Vec<_>>()
@@ -108,18 +120,21 @@ impl Router {
     }
 
     /// Las rutas de los sitios que escriben un grafema.
-    fn direct(&self, grapheme: &str) -> Vec<Route> {
+    fn direct(&self, grapheme: &str, wanted: Option<usize>) -> Vec<Route> {
         self.sites
             .get(grapheme)
-            .map_or_else(Vec::new, |sites| self.best(sites))
+            .map_or_else(Vec::new, |sites| self.best(sites, wanted))
     }
 
     /// De las rutas de unos sitios, las que pueden acabar siendo la mejor: la
     /// primera de cada número de pulsaciones y cada estado de las manos. Así no
     /// se combinan miles con miles.
-    fn best(&self, sites: &[Site]) -> Vec<Route> {
+    fn best(&self, sites: &[Site], wanted: Option<usize>) -> Vec<Route> {
         let mut found: BTreeMap<(usize, bool), Route> = BTreeMap::new();
-        for route in sites.iter().filter_map(|site| self.through(site)) {
+        let sites = sites
+            .iter()
+            .filter(|site| wanted.is_none_or(|key| site.key == key));
+        for route in sites.filter_map(|site| self.through(site)) {
             let class = (route.keys.len(), route.other);
             match found.get(&class) {
                 Some(kept) if kept.rank() <= route.rank() => {}
