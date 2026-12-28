@@ -222,7 +222,8 @@ fn legend(written: &str, alignment: usize) -> (Option<Legend>, usize) {
         None
     } else if (pair.is_some() || kept == 1) && written_by_a_key(&chosen) {
         let lower: String = chosen.to_lowercase().nfc().collect();
-        let lowered = if is_text(&lower) { lower } else { chosen };
+        let single = lower.chars().count() == 1 && is_text(&lower);
+        let lowered = if single { lower } else { chosen };
         Some(Legend::Text(lowered))
     } else {
         let short: String = chosen.chars().take(40).collect();

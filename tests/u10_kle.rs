@@ -130,6 +130,16 @@ fn the_legend_of_a_key_is_chosen_by_where_the_editor_shows_it() {
     );
 }
 
+/// La minúscula de `İ` son dos caracteres, `i` y un punto suelto, que ningún
+/// texto lleva así: se deja como está.
+#[test]
+fn a_capital_whose_lowercase_is_not_one_character_stays() {
+    for (written, expected) in [("İ", "İ"), ("Ñ", "ñ"), ("ẞ", "ß")] {
+        let read = import(&format!("[[\"{written}\"]]"));
+        assert_eq!(worn(&read.keyboard), [expected]);
+    }
+}
+
 #[test]
 fn decals_and_ghosts_are_counted_and_are_not_keys() {
     let found = import(r#"[[{"d":true},"nota","a",{"g":true},"b"],["c",{"g":false},"d"]]"#);
