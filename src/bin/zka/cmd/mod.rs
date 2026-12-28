@@ -12,6 +12,7 @@ use crate::query;
 use crate::settings;
 use crate::text::Lang;
 
+mod archive;
 mod compare;
 mod compose;
 mod corpus;
@@ -63,6 +64,10 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
         ("project", "backup", [destination]) => {
             args.allow(&[], lang)?;
             project::backup(&project, Path::new(destination), lang)
+        }
+        ("project", "export", [destination]) => {
+            args.allow(&["--overwrite"], lang)?;
+            archive::export(&project, Path::new(destination), &args, lang)
         }
         ("corpus", "text", [name, text]) => {
             let (name, text) = (unicode(name, lang)?, unicode(text, lang)?);
