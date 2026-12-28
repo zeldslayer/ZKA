@@ -72,7 +72,7 @@ pub struct KeyView {
 }
 
 /// El teclado como se dibuja en una capa y un nivel.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct View {
     /// El nombre del teclado.
     pub name: String,

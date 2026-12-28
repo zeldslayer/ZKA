@@ -3,16 +3,20 @@
 
 use std::path::PathBuf;
 
-use zka_core::keyboard::{Keyboard, Slot};
-use zka_core::keyboard::{Fingering, Letters, Preset};
+use zka_core::keyboard::{Keyboard, Slot, MAX_BYTES};
+
+use open::Saved;
 
 mod edit;
+mod files;
+mod open;
 mod problem;
 mod repeats;
 mod view;
 mod words;
 
 pub use edit::Edit;
+pub use open::Origin;
 pub use problem::{Problem, ProblemKind};
 pub use repeats::{KeyRepeat, Place, Repeat};
 pub use view::{FingerView, KeyView, LegendKind, View};
@@ -21,22 +25,6 @@ pub use zka_core::keyboard::{Finger, Function, Level};
 /// Algo que conviene saber de lo que se ha hecho.
 pub type Notice = String;
 
-/// De dónde sale un teclado.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Origin {
-    /// Uno de fábrica.
-    Preset {
-        /// Cuál.
-        preset: Preset,
-        /// Con qué letras.
-        letters: Letters,
-        /// Con qué dedos.
-        fingering: Fingering,
-    },
-    /// Un teclado de ZKA o un archivo de KLE.
-    File(PathBuf),
-}
-
 /// El teclado abierto.
 struct Document {
     keyboard: Keyboard,
@@ -44,15 +32,20 @@ struct Document {
     saved: Keyboard,
     past: Vec<Keyboard>,
     future: Vec<Keyboard>,
+    file: Option<Saved>,
+    /// El KLE del que se importó.
+    source: Option<PathBuf>,
 }
 
 impl Document {
-    fn new(keyboard: Keyboard) -> Self {
+    fn new(keyboard: Keyboard, file: Option<Saved>, source: Option<PathBuf>) -> Self {
         Self {
             saved: keyboard.clone(),
             keyboard,
             past: Vec::new(),
             future: Vec::new(),
+            file,
+            source,
         }
     }
 }
@@ -72,21 +65,68 @@ impl Session {
         }
     }
 
-    /// Abre un teclado en lugar del que hubiera.
+    /// Abre un teclado en lugar del que hubiera, con sus cambios sin guardar:
+    /// preguntar antes es cosa de la ventana.
     pub fn open(&mut self, origin: Origin) -> Result<Vec<Notice>, Problem> {
-        let Origin::Preset {
-            preset,
-            letters,
-            fingering,
-        } = origin
-        else {
-            todo!("archivos")
+        let opened = open::open(origin)?;
+        self.document = Some(Document::new(opened.keyboard, opened.file, opened.source));
+        Ok(opened.notices)
+    }
+
+    /// Guarda en su archivo. Si cambió por fuera, solo con `over_changes`.
+    pub fn save(&mut self, over_changes: bool) -> Result<(), Problem> {
+        let document = self.document.as_ref().ok_or_else(nothing_open)?;
+        let Some(file) = &document.file else {
+            return Err(Problem::new(
+                ProblemKind::NeedsPath,
+                "el teclado no tiene archivo todavía: hay que elegir dónde guardarlo",
+            ));
         };
-        let (keyboard, _) = preset
-            .build(letters, fingering)
-            .map_err(|error| Problem::refused(error_words(&error)))?;
-        self.document = Some(Document::new(keyboard));
-        Ok(Vec::new())
+        let now = files::read(&file.path, MAX_BYTES);
+        if !over_changes && !now.is_ok_and(|now| now == file.disk) {
+            let message = format!(
+                "el archivo ha cambiado desde que se abrió: {}",
+                files::shown(&file.path)
+            );
+            return Err(Problem::new(ProblemKind::Changed, message));
+        }
+        // A través de un enlace, el archivo al que lleva.
+        let path = file.path.canonicalize().unwrap_or(file.path.clone());
+        self.write(path, file.path.clone(), true)
+    }
+
+    /// Guarda en `path`, que desde ahora es su archivo.
+    pub fn save_as(&mut self, path: PathBuf, overwrite: bool) -> Result<(), Problem> {
+        let document = self.document.as_ref().ok_or_else(nothing_open)?;
+        if document
+            .source
+            .as_ref()
+            .is_some_and(|source| files::same_file(source, &path))
+        {
+            return Err(Problem::refused(format!(
+                "el destino es el archivo de KLE que se importó: {}",
+                files::shown(&path)
+            )));
+        }
+        self.write(path.clone(), path, overwrite)
+    }
+
+    fn write(&mut self, to: PathBuf, name: PathBuf, overwrite: bool) -> Result<(), Problem> {
+        let document = self.document.as_mut().ok_or_else(nothing_open)?;
+        let written = document.keyboard.to_json();
+        // Con muchas capas, los límites del modelo no bastan para releerlo.
+        if written.len() > MAX_BYTES {
+            return Err(Problem::refused(
+                "el teclado pasaría de 4 MiB y no se podría volver a leer",
+            ));
+        }
+        files::publish_file(&to, written.as_bytes(), overwrite, None)?;
+        document.saved = document.keyboard.clone();
+        document.file = Some(Saved {
+            path: name,
+            disk: written.into_bytes(),
+        });
+        Ok(())
     }
 
     /// Hace un cambio. Si no se puede, no queda rastro.
@@ -128,14 +168,16 @@ impl Session {
 
     /// El teclado en una capa y un nivel; vacío si no hay ninguno abierto.
     pub fn view(&self, layer: Option<&str>, level: Level) -> View {
-        let document = self.document.as_ref().expect("abierto");
+        let Some(document) = self.document.as_ref() else {
+            return View::default();
+        };
         let keyboard = &document.keyboard;
         let layer = edit::layer_of(layer);
         let slot = Slot { layer, level };
         let repeated = repeats::repeats(keyboard, &document.saved, |_| None);
         View {
             name: keyboard.name().to_owned(),
-            path: None,
+            path: document.file.as_ref().map(|file| files::shown(&file.path)),
             bounds: keyboard.bounds(1.0),
             layers: keyboard.layers().into_iter().map(str::to_owned).collect(),
             layer: layer.map(str::to_owned),
@@ -156,9 +198,6 @@ impl Session {
     }
 }
 
-fn error_words(error: &zka_core::keyboard::KeyboardError) -> String {
-    zka_core::presentation::keyboard_error(error, words::LANG)
-}
 
 fn nothing_open() -> Problem {
     Problem::refused("no hay ningún teclado abierto")
