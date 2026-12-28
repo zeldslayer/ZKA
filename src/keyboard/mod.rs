@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use unicode_normalization::is_nfc;
 use unicode_segmentation::UnicodeSegmentation;
 
+mod file;
 mod preset;
 
 pub use preset::{Fingering, Letters, Preset};
