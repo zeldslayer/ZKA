@@ -627,3 +627,28 @@ fn project_info_counts_the_external_statistics() {
         "{english}"
     );
 }
+
+/// Los `sha256` son los que calcula `tests/data/dig.py`, escrito por la
+/// revisión desde `docs/U7.md`, sobre estas mismas entradas.
+#[test]
+fn the_external_digest_is_that_of_an_independent_implementation() {
+    let dir = Dir::new("resumen externo");
+    let cases = [
+        r#"{"format":"ZKA-EXCHANGE","version":1,"program":"0.1.0","unicode":"18.0.0","fingerprint_scheme":"KLS-FP/1","corpora":[],"composite":null,"external":{"name":"c","version":1,"source":null,"tables":[{"family":"n1","values":"counts","total":null,"complete":false,"patterns":[[["a"],"3"],[["é"],"0"]]},{"family":"n2","values":"counts","total":"18446744073709551615","complete":false,"patterns":[[["t","h"],"18446744073709551615"]]},{"family":"n3","values":"counts","total":"7","complete":true,"patterns":[[[" ","a","👩‍👩‍👧"],"7"]]},{"family":"s2","values":"counts","total":"10","complete":false,"patterns":[[["a","b"],"1"],[["a","c"],"2"]]}],"sha256":"9365171e5ac06fa122749b05e5d6c1bc8fc0d6e8d559221bc4747bb94f21b14b"}}"#,
+        r#"{"format":"ZKA-EXCHANGE","version":1,"program":"0.1.0","unicode":"18.0.0","fingerprint_scheme":"KLS-FP/1","corpora":[],"composite":null,"external":{"name":"p","version":9,"source":"Autor, «CC0»","tables":[{"family":"n1","values":"percentages","total":null,"complete":true,"patterns":[[["a"],"0.000000000000000001"],[["b"],"99.999999999999999999"],[["c"],"0"]]},{"family":"n2","values":"percentages","total":null,"complete":false,"patterns":[[["q","u"],"100"]]},{"family":"s10","values":"percentages","total":null,"complete":false,"patterns":[[["x","y"],"12.5"]]}],"sha256":"3c98bc917b7aa104392ad41cb5576ce45f7400f3a283f0a1bda73bd59b10de36"}}"#,
+    ];
+    for (at, written) in cases.into_iter().enumerate() {
+        // Leerlo comprueba el resumen; guardarlo y cargarlo, también.
+        let file = format!("{at}.json");
+        dir.write(&file, written);
+        dir.ok(&["profile", "import", &file]);
+    }
+    for (name, written) in ["c", "p"].into_iter().zip(cases) {
+        let target = format!("external:{name}");
+        let file = format!("{name}.json");
+        dir.ok(&["profile", "export", &target, &file]);
+        let exported = std::fs::read_to_string(dir.path(&file)).unwrap();
+        let digest = |text: &str| text.split_once(r#""sha256":""#).unwrap().1.to_owned();
+        assert_eq!(digest(&exported), digest(written), "{name}");
+    }
+}
