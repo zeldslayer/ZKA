@@ -48,8 +48,27 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             let text = text.first().map(|text| unicode(text, lang)).transpose()?;
             set(Path::new(file), unicode(key, lang)?, text, args, lang)
         }
+        ("swap", [file, one, other]) => {
+            args.allow(&[], lang)?;
+            let keys = (unicode(one, lang)?, unicode(other, lang)?);
+            swap(Path::new(file), keys, lang)
+        }
         _ => Err(unknown(lang)),
     }
+}
+
+fn swap(file: &Path, (one, other): (&str, &str), lang: Lang) -> Result<(), Failure> {
+    let mut keyboard = load(file)?;
+    let one = key_of(&keyboard, one, lang)?;
+    let other = key_of(&keyboard, other, lang)?;
+    keyboard
+        .swap(&one, &other)
+        .map_err(|error| refused(error, lang))?;
+    rewrite(&keyboard, file, lang)?;
+    let what = lang.pick("intercambiado", "swapped");
+    let (first, second) = (worn(&keyboard, &one), worn(&keyboard, &other));
+    confirm(&format!("{what}: {one} {first}, {other} {second}"), lang);
+    Ok(())
 }
 
 /// El id de la tecla que se pide: por su id, sin distinguir mayúsculas, o por

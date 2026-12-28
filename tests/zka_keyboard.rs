@@ -342,3 +342,20 @@ fn rewriting_a_keyboard_keeps_its_permissions_and_follows_its_link() {
     assert!(dir.path("enlace.json").is_symlink());
     assert_eq!(board(&dir, "k.json").legend("C10"), Some(&text("x")));
 }
+
+#[test]
+fn swapping_two_keys_moves_only_what_they_wear() {
+    let dir = iso("cambiar");
+    let done = dir.ok(&["keyboard", "swap", "k.json", "q", "C13"]);
+    contains(&done, &["D01", "C13"]);
+    let found = board(&dir, "k.json");
+    assert_eq!(found.legend("C13"), Some(&text("q")));
+    assert_eq!(
+        found.legend("D01"),
+        Some(&Legend::Label("Enter".to_owned()))
+    );
+    assert_eq!(found.finger("C13"), Some(Finger::Rp));
+    assert_eq!(found.finger("D01"), Some(Finger::Lp));
+    dir.fails(3, &["keyboard", "swap", "k.json", "q", "Z99"]);
+    dir.fails(2, &["keyboard", "swap", "k.json", "q"]);
+}
