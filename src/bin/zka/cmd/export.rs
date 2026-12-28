@@ -7,14 +7,21 @@ use zka_core::statistics::{Family, Pattern};
 
 use crate::args::Args;
 use crate::cmd::stats::{figures, matching};
-use crate::fail::Failure;
+use crate::fail::{Failure, MISSING};
 use crate::note;
 use crate::project::Project;
-use crate::query::Query;
+use crate::query::{self, Query};
 use crate::safe_write;
 use crate::source::Source;
 use crate::table;
 use crate::text::{self, Lang};
+
+/// Las de `stats show`, salvo `--plain`, y las del archivo.
+pub fn options() -> Vec<&'static str> {
+    let shown = query::OPTIONS.iter().copied();
+    let file = ["--delimiter", "--format", "--literal", "--overwrite"];
+    shown.filter(|o| *o != "--plain").chain(file).collect()
+}
 
 pub fn export(
     project: &Project,
@@ -23,15 +30,19 @@ pub fn export(
     args: &Args,
     lang: Lang,
 ) -> Result<(), Failure> {
-    let mut query = Query::read(args, "share", lang)?;
     let kind = Kind::read(file, args, lang)?;
+    let mut query = Query::read_for_export(args, 0, lang)?;
+    // Las cifras van con punto, y con coma solo lo decide `--delimiter`.
+    if args.flag("--decimal-separator") {
+        return Err(Failure::usage(lang.pick(
+            "--decimal-separator no vale para CSV ni TSV (--delimiter semicolon usa coma)",
+            "--decimal-separator is not for CSV or TSV (--delimiter semicolon uses a comma)",
+        )));
+    }
     // Con `;`, para un Excel de coma decimal.
     query.format.separator = if kind == Kind::Csv(';') { ',' } else { '.' };
     let source = Source::load(project, target)?;
-    let families = match args.value("--family") {
-        Some(_) => vec![query.family],
-        None => source.families(),
-    };
+    let families = families(&source, &query, args, lang)?;
     let literal = args.flag("--literal");
     safe_write::write(file, args.flag("--overwrite"), lang, |out| {
         write!(out, "\u{feff}")?;
@@ -46,7 +57,8 @@ pub fn export(
             query.family = *family;
             let distribution = source.distribution(*family, lang)?;
             let name = text::family(*family);
-            for (pattern, raw) in matching(&query, &distribution) {
+            let rows = matching(&query, &distribution);
+            for &(pattern, raw) in query.page(&rows) {
                 let cells = figures(&distribution, raw, query.format);
                 let written = columns(pattern, kind, literal);
                 let row: Vec<&str> = std::iter::once(&name)
@@ -111,6 +123,31 @@ impl Kind {
         }
         Ok(kind)
     }
+}
+
+/// Las familias que se escriben: la de `--family` o todas las contadas; con
+/// `--pattern`, las de su longitud.
+fn families(
+    source: &Source,
+    query: &Query,
+    args: &Args,
+    lang: Lang,
+) -> Result<Vec<Family>, Failure> {
+    if args.value("--family").is_some() {
+        return Ok(vec![query.family]);
+    }
+    let mut families = source.families();
+    if let Some(pattern) = &query.pattern {
+        families.retain(|family| family.pattern_length() == pattern.len());
+    }
+    if families.is_empty() {
+        let what = lang.pick(
+            "ninguna familia contada que exportar",
+            "no counted family to export",
+        );
+        return Err(Failure::new(MISSING, format!("{what}: {}", source.label)));
+    }
+    Ok(families)
 }
 
 /// Las columnas del patrón. Protegido va entre `«` y `»`, con la notación de

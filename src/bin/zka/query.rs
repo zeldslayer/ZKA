@@ -47,6 +47,25 @@ pub const OPTIONS: &[&str] = &[
 impl Query {
     /// `value_sort` es como se llama el orden por valor, que es el de partida.
     pub fn read(args: &Args, value_sort: &str, lang: Lang) -> Result<Self, Failure> {
+        // La tabulada es para otro programa: entera salvo que se pida menos.
+        let limit = if args.flag("--plain") { 0 } else { 20 };
+        Self::parse(args, value_sort, limit, false, lang)
+    }
+
+    /// Las de `stats export`: sin `--family` se piden todas las contadas, así
+    /// que `--pattern` puede ser de la longitud de cualquiera.
+    pub fn read_for_export(args: &Args, limit: usize, lang: Lang) -> Result<Self, Failure> {
+        let every_family = args.value("--family").is_none();
+        Self::parse(args, "share", limit, every_family, lang)
+    }
+
+    fn parse(
+        args: &Args,
+        value_sort: &str,
+        limit: usize,
+        any_length: bool,
+        lang: Lang,
+    ) -> Result<Self, Failure> {
         let family = match args.text("--family", lang)? {
             None => Family::Unigrams,
             Some(name) => family(name).ok_or_else(|| text::invalid("--family", lang))?,
@@ -55,7 +74,10 @@ impl Query {
             None => None,
             Some(written) => Some(
                 graphemes(written)
-                    .filter(|pattern| pattern.len() == family.pattern_length())
+                    .filter(|pattern| match any_length {
+                        true => (1..=3).contains(&pattern.len()),
+                        false => pattern.len() == family.pattern_length(),
+                    })
                     .ok_or_else(|| text::invalid("--pattern", lang))?,
             ),
         };
@@ -88,8 +110,7 @@ impl Query {
             invisible: args.flag("--invisible"),
             by_pattern,
             ascending: args.flag("--ascending"),
-            // La tabulada es para otro programa: entera salvo que se pida menos.
-            limit: number("--limit", if plain { 0 } else { 20 })?,
+            limit: number("--limit", limit)?,
             offset: number("--offset", 0)?,
             plain,
             format,

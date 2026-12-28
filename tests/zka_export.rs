@@ -215,3 +215,59 @@ fn literal_columns_keep_the_characters_and_warn() {
     ]);
     assert!(read(&dir, "r.csv").contains("\r\nn3,a, ,b,1,1,"));
 }
+
+/// Familia, patrón y conteo de cada fila de un CSV exportado con esas opciones.
+fn export(dir: &Dir, options: &[&str]) -> Vec<String> {
+    let arguments = ["stats", "export", "c", "t.csv", "--overwrite"];
+    dir.ok(&[&arguments[..], options].concat());
+    let short = |line: &str| line.split(',').take(3).collect::<Vec<_>>().join(" ");
+    read(dir, "t.csv").lines().skip(1).map(short).collect()
+}
+
+#[test]
+fn filters_order_and_pages_work_as_in_stats_show_for_each_family() {
+    let dir = banana("filtros");
+    assert_eq!(
+        export(&dir, &["--limit", "1"]),
+        ["n1 «a» 3", "n2 «a n» 2", "n3 «a n a» 2", "s1 «a a» 2"]
+    );
+    assert_eq!(
+        export(&dir, &["--family", "n1", "--offset", "1", "--limit=1"]),
+        ["n1 «n» 2"]
+    );
+    assert_eq!(
+        export(&dir, &["--family", "n1", "--ascending"]),
+        ["n1 «b» 1", "n1 «n» 2", "n1 «a» 3"]
+    );
+    assert_eq!(
+        export(&dir, &["--family", "n2", "--sort", "pattern"]),
+        ["n2 «a n» 2", "n2 «b a» 1", "n2 «n a» 2"]
+    );
+    assert_eq!(
+        export(&dir, &["--contains", "b"]),
+        ["n1 «b» 1", "n2 «b a» 1", "n3 «b a n» 1", "s1 «b n» 1"]
+    );
+    assert_eq!(export(&dir, &["--invisible"]), [""; 0]);
+    // Sin --family, un patrón se busca en las familias de su longitud.
+    assert_eq!(
+        export(&dir, &["--pattern", "an"]),
+        ["n2 «a n» 2", "s1 «a n» 0"]
+    );
+    assert_eq!(export(&dir, &["--pattern", "a"]), ["n1 «a» 3"]);
+    export(&dir, &["--family", "n1", "--decimals", "1", "--limit", "1"]);
+    assert!(read(&dir, "t.csv").ends_with("n1,«a»,3,6,50.0,50.0\r\n"));
+    let base = ["stats", "export", "c", "u.csv"];
+    for wrong in [
+        &["--family", "n1", "--pattern", "an"][..],
+        &["--pattern", "anan"],
+        &["--sort", "difference"],
+        &["--decimals", "9"],
+        &["--plain"],
+        &["--decimal-separator", "comma"],
+    ] {
+        dir.fails(2, &[&base[..], wrong].concat());
+    }
+    dir.ok(&["corpus", "text", "uno", "ab", "--families", "n1"]);
+    dir.fails(3, &["stats", "export", "uno", "u.csv", "--pattern", "ab"]);
+    assert!(!dir.path("u.csv").exists());
+}
