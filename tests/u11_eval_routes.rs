@@ -3,8 +3,8 @@
 mod u11_eval_common;
 use u11_eval_common::{board, evaluate, exact, metric, shift, text};
 use zka_core::evaluation::{Metric, Options, ShiftHand};
-use zka_core::keyboard::{Fingering, Keyboard, Letters, Preset};
-use zka_core::keyboard::Finger::{Li, Lp, Rp};
+use zka_core::keyboard::{Fingering, Function, Keyboard, Legend, Letters, Level, Preset, Slot};
+use zka_core::keyboard::Finger::{Li, Lp, Rp, Rt};
 
 /// T-094.1.
 #[test]
@@ -76,4 +76,56 @@ fn the_preferred_shift_is_the_one_asked_for() {
         assert_eq!(found.route("A"), Some(vec![key, "C01"]), "{shift:?}");
         assert_eq!(found.fallbacks().unwrap().count(), Some(fallbacks));
     }
+}
+
+fn spanish(preset: Preset) -> Keyboard {
+    preset
+        .build(Letters::Spanish, Fingering::Traditional)
+        .unwrap()
+        .0
+}
+
+/// T-094.7 y los ejemplos de capa del encargo.
+#[test]
+fn altgr_layer_and_enter_are_pressed_before_the_key() {
+    let corne = spanish(Preset::Corne);
+    let found = evaluate(&corne, "1ç\n", &Options::default());
+    assert_eq!(found.route("1"), Some(vec!["LT3", "D01"]));
+    assert_eq!(found.route("ç"), Some(vec!["B11", "LT3", "C02"]));
+    assert_eq!(found.route("\n"), Some(vec!["RT2"]));
+    let found = evaluate(&iso(), "€@\n", &Options::default());
+    assert_eq!(found.route("€"), Some(vec!["A04", "D03"]));
+    assert_eq!(found.route("@"), Some(vec!["A04", "E02"]));
+    assert_eq!(found.route("\n"), Some(vec!["C13"]));
+}
+
+/// T-094.7: Shift y AltGr a la vez, cada uno con su dedo.
+#[test]
+fn shift_and_altgr_need_different_fingers() {
+    let keys = |altgr| {
+        let mut built = board(&[
+            ("C01", Lp, text("a")),
+            ("B11", Rp, shift()),
+            ("A04", altgr, Legend::Function(Function::AltGr)),
+        ]);
+        let slot = Slot::base(Level::ShiftAltGr);
+        built.set_slot("C01", slot, Some(text("ª"))).unwrap();
+        built
+    };
+    let found = evaluate(&keys(Rt), "ª", &Options::default());
+    assert_eq!(found.route("ª"), Some(vec!["B11", "A04", "C01"]));
+    for busy in [Rp, Lp] {
+        let found = evaluate(&keys(busy), "ª", &Options::default());
+        assert_eq!(found.route("ª"), None);
+    }
+}
+
+/// Un nivel anulado no escribe la mayúscula.
+#[test]
+fn a_key_without_finger_writes_nothing() {
+    let mut built = board(&[("C01", Lp, text("a")), ("C02", Li, text("b"))]);
+    built.assign("C02", None).unwrap();
+    let found = evaluate(&built, "ab", &Options::default());
+    assert_eq!(found.route("a"), Some(vec!["C01"]));
+    assert_eq!(found.route("b"), None);
 }
