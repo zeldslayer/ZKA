@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::Stderr;
 use std::path::PathBuf;
 
-use zka_core::import::{Encoding, EncodingChoice, InvalidPolicy, Options};
+use zka_core::import::{Encoding, EncodingChoice, ImportError, InvalidPolicy, Options};
 use zka_core::profile::{CorpusProfile, ProfileBuilder, Source};
 
 use crate::args::Args;
@@ -78,7 +78,9 @@ fn read(
             let added = builder.add_lines(meter.reader(file, 2), reading.options);
             added.map_err(|error| {
                 let read = &files[..=at];
-                let line = input::line_of(read, error.document, reading.options.encoding);
+                let line = in_a_line(&error.cause)
+                    .then(|| input::line_of(read, error.document, reading.options.encoding))
+                    .flatten();
                 Failure::reading(path.clone(), line, error.cause)
             })?
         } else {
@@ -89,4 +91,17 @@ fn read(
         };
     }
     Ok(builder.finish())
+}
+
+/// El fallo está en una línea, no en el archivo o en el corpus enteros.
+fn in_a_line(cause: &ImportError) -> bool {
+    matches!(
+        cause,
+        ImportError::Invalid { .. }
+            | ImportError::Truncated { .. }
+            | ImportError::TooLarge { .. }
+            | ImportError::GraphemeTooLong { .. }
+            | ImportError::TooManyEntries { .. }
+            | ImportError::CountOverflow
+    )
 }

@@ -161,3 +161,25 @@ fn rules_and_families_are_chosen_when_the_corpus_is_created() {
     assert!(message.contains("tres.txt, line 3:"), "{message}");
     assert!(message.contains("--max-patterns"), "{message}");
 }
+
+#[test]
+fn a_failure_of_the_whole_file_names_no_line() {
+    let dir = Dir::new("archivo entero");
+    dir.write("le.txt", b"\xff\xfea\0");
+    dir.write("a.txt", "a\n");
+    dir.ok(&["corpus", "text", "s", "a", "--no-fingerprints"]);
+    let english = |arguments: &[&str]| {
+        let message = dir.fails(4, &[&["--lang", "en"][..], arguments].concat());
+        assert!(!message.contains(", line"), "{message}");
+    };
+    english(&[
+        "corpus",
+        "import",
+        "c",
+        "le.txt",
+        "--lines",
+        "--encoding",
+        "utf-8",
+    ]);
+    english(&["corpus", "add", "s", "a.txt", "--lines"]);
+}
