@@ -623,6 +623,16 @@ pub fn keyboard_error(error: &KeyboardError, lang: Lang) -> String {
             "unknown dead key (one of ´ ` ¨ ^ ~ ¸ ˇ ° ˘ ˛ ˙ ˝ ¯)",
             id,
         ),
+        KeyboardError::HoldSlot(id) => named(
+            "Shift, AltGr, Caps y las capas solo van en base/plain",
+            "Shift, AltGr, Caps and layers only go on base/plain",
+            id,
+        ),
+        KeyboardError::HoldKey(id) => named(
+            "la tecla de Shift, AltGr, Caps o una capa no lleva nada más: vacíalo antes",
+            "the Shift, AltGr, Caps or layer key holds nothing else: clear it first",
+            id,
+        ),
         KeyboardError::NoSymmetric => fixed(
             "la digitación symmetric es solo de ansi, iso y jis",
             "symmetric fingering is only for ansi, iso and jis",

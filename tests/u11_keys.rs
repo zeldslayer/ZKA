@@ -2,7 +2,7 @@
 
 mod u10_common;
 use u10_common::{board, key};
-use zka_core::keyboard::{Keyboard, KeyboardError, Legend, Level, Slot, DEAD_KEYS};
+use zka_core::keyboard::{Function, Keyboard, KeyboardError, Legend, Level, Slot, DEAD_KEYS};
 
 fn text(value: &str) -> Legend {
     Legend::Text(value.to_owned())
@@ -149,4 +149,49 @@ fn a_level_can_be_a_dead_key_of_the_thirteen() {
     found.set_slot("C01", SHIFT, None).unwrap();
     found.set_legend("C01", Some(Legend::Dead('´'))).unwrap();
     assert_eq!(found.effective("C01", SHIFT), None);
+}
+
+fn function(function: Function) -> Option<Legend> {
+    Some(Legend::Function(function))
+}
+
+#[test]
+fn enter_goes_on_any_level_and_the_held_functions_fill_their_key() {
+    let mut found = two();
+    for level in Level::ALL {
+        let slot = Slot::base(level);
+        found
+            .set_slot("C02", slot, function(Function::Enter))
+            .unwrap();
+        assert_eq!(found.effective("C02", slot), function(Function::Enter));
+    }
+    for held in [Function::Shift, Function::AltGr, Function::Caps] {
+        let mut found = two();
+        // Solo en plain.
+        for level in [Level::Shift, Level::AltGr, Level::ShiftAltGr] {
+            let error = found
+                .set_slot("C01", Slot::base(level), function(held.clone()))
+                .unwrap_err();
+            assert_eq!(error, KeyboardError::HoldSlot("C01".to_owned()));
+        }
+        // Y sin nada más, puesto antes o después.
+        found.set_legend("C01", Some(text("a"))).unwrap();
+        found.set_legend("C01", function(held.clone())).unwrap();
+        assert_eq!(
+            found.slots("C01"),
+            [(Slot::PLAIN, Legend::Function(held.clone()))]
+        );
+        let busy = KeyboardError::HoldKey("C01".to_owned());
+        assert_eq!(
+            found.set_slot("C01", ALTGR, Some(text("x"))),
+            Err(busy.clone())
+        );
+        assert_eq!(found.silence("C01", SHIFT), Err(busy.clone()));
+        found.set_slot("C02", ALTGR, Some(text("x"))).unwrap();
+        assert_eq!(
+            found.set_legend("C02", function(held)),
+            Err(KeyboardError::HoldKey("C02".to_owned()))
+        );
+        assert_eq!(found.legend("C02"), None);
+    }
 }

@@ -152,6 +152,38 @@ pub enum Legend {
     Label(String),
     /// Una tecla muerta: la marca suelta, una de [`DEAD_KEYS`].
     Dead(char),
+    /// Una función.
+    Function(Function),
+}
+
+/// Lo que hace una tecla que no escribe un carácter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Function {
+    /// Salto de línea; vale en cualquier sitio.
+    Enter,
+    /// Se mantiene para el nivel Shift.
+    Shift,
+    /// Se mantiene para el nivel AltGr.
+    AltGr,
+    /// Bloq Mayús.
+    Caps,
+}
+
+impl Function {
+    /// `Enter`, `Shift`, `AltGr` o `Caps`.
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Enter => "Enter",
+            Self::Shift => "Shift",
+            Self::AltGr => "AltGr",
+            Self::Caps => "Caps",
+        }
+    }
+
+    /// Ocupa la tecla entera: solo va en `base`/`plain` y sin nada más.
+    pub fn holds(&self) -> bool {
+        *self != Self::Enter
+    }
 }
 
 /// Las teclas muertas: la marca suelta y la combinante que añade a la base.
@@ -177,6 +209,7 @@ impl Legend {
         match self {
             Self::Text(text) | Self::Label(text) => text.clone(),
             Self::Dead(mark) => mark.to_string(),
+            Self::Function(function) => function.name().to_owned(),
         }
     }
 }
@@ -226,6 +259,10 @@ pub enum KeyboardError {
     Silence(String),
     /// La tecla muerta de esa tecla no es una de [`DEAD_KEYS`].
     Dead(String),
+    /// Una función que se mantiene, fuera de `base`/`plain`.
+    HoldSlot(String),
+    /// La tecla de una función que se mantiene no lleva nada más.
+    HoldKey(String),
 }
 
 /// Un teclado que cumple sus invariantes.
@@ -396,7 +433,7 @@ impl Keyboard {
             },
         )? {
             Legend::Text(text) => capital(text).map(Legend::Text),
-            Legend::Label(_) | Legend::Dead(_) => None,
+            _ => None,
         }
     }
 
@@ -434,7 +471,15 @@ impl Keyboard {
             }
             _ => {}
         }
-        self.legends[at][slot.level as usize] = legend.map(Some);
+        self.put(at, slot, legend.map(Some))
+    }
+
+    /// Cambia un sitio si la tecla sigue cumpliendo sus reglas.
+    fn put(&mut self, at: usize, slot: Slot, cell: Cell) -> Result<(), KeyboardError> {
+        let mut levels = self.legends[at].clone();
+        levels[slot.level as usize] = cell;
+        check_holds(&self.geometry.keys[at].id, &levels)?;
+        self.legends[at] = levels;
         Ok(())
     }
 
@@ -444,8 +489,7 @@ impl Keyboard {
         if !matches!(slot.level, Level::Shift | Level::ShiftAltGr) {
             return Err(KeyboardError::Silence(id.to_owned()));
         }
-        self.legends[at][slot.level as usize] = Some(None);
-        Ok(())
+        self.put(at, slot, Some(None))
     }
 
     /// Deja un sitio sin escribir nada: lo vacía y, si quedaría una mayúscula
@@ -498,6 +542,18 @@ impl Keyboard {
         }
         retired
     }
+}
+
+/// Una función que ocupa la tecla va en `plain` y sin nada más.
+fn check_holds(id: &str, levels: &Levels) -> Result<(), KeyboardError> {
+    let held = |cell: &Cell| matches!(cell, Some(Some(Legend::Function(f))) if f.holds());
+    if levels[1..].iter().any(held) {
+        return Err(KeyboardError::HoldSlot(id.to_owned()));
+    }
+    if held(&levels[0]) && levels[1..].iter().any(Option::is_some) {
+        return Err(KeyboardError::HoldKey(id.to_owned()));
+    }
+    Ok(())
 }
 
 /// Un solo grafema, en NFC, sin controles y de 64 puntos de código como mucho.

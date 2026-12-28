@@ -584,6 +584,7 @@ fn shown(legend: &Legend) -> String {
         Legend::Text(text) => table::visible(text),
         Legend::Label(label) => format!("‹{}›", table::visible(label)),
         Legend::Dead(mark) => format!("‹{mark}›"),
+        Legend::Function(function) => format!("‹{}›", table::visible(function.name())),
     }
 }
 
