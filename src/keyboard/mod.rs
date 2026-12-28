@@ -14,6 +14,7 @@ mod file;
 mod json;
 pub mod kle;
 mod preset;
+pub mod svg;
 
 pub use json::{ReadError, ReadProblem, MAX_BYTES};
 pub use preset::{Fingering, Letters, Preset};
