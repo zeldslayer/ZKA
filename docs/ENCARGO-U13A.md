@@ -40,7 +40,7 @@ Se mueve de la consola, sin reescribir: `Lang`, `number.rs`, `Writer`, `Section`
 - **Colores:** por dedo y por carga, los que elija el propietario (Q129), todos en un solo archivo y con nombre, para poder ofrecer más después. La letra tiene contraste de 4,5 o más.
 - Arrastrar con Escape para cancelar; elegir una tecla y luego otra; todo se puede hacer con el teclado.
 - Textos de la ventana en un solo archivo por idioma (Q123).
-- Los siete límites del motor de `prototipo/u12` (`OPCIONES`) y su carpeta de permisos.
+- El motor, limitado como en `prototipo/u12` (`OPCIONES`), y los permisos de su carpeta puestos al arrancar.
 
 ## Paso 4. Paquete y comprobación
 
