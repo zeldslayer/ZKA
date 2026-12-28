@@ -269,3 +269,80 @@ fn another_format_or_version_is_not_reinterpreted() {
         "{error:?}"
     );
 }
+
+#[test]
+fn numbers_and_names_have_one_spelling() {
+    for (change, from, to) in [
+        ("cero delante", r#""total":"1""#, r#""total":"01""#),
+        ("signo", r#""total":"1""#, r#""total":"+1""#),
+        ("espacio", r#""total":"1""#, r#""total":" 1""#),
+        ("vacío", r#""total":"1""#, r#""total":"""#),
+        (
+            "más de 64 bits",
+            r#""total":"1""#,
+            r#""total":"18446744073709551616""#,
+        ),
+        ("conteo de un patrón", r#"[0,"3"]"#, r#"[0,"03"]"#),
+        ("conteo como número", r#"[0,"3"]"#, "[0,3]"),
+        ("separación", r#""s1"]"#, r#""s01"]"#),
+        ("separación con signo", r#""s1"]"#, r#""s+1"]"#),
+        ("separación cero", r#""s1"]"#, r#""s0"]"#),
+        (
+            "carácter en minúsculas",
+            r#""invisible":[]"#,
+            r#""invisible":[{"character":"U+00a0","occurrences":"1"}]"#,
+        ),
+        (
+            "carácter corto",
+            r#""invisible":[]"#,
+            r#""invisible":[{"character":"U+A0","occurrences":"1"}]"#,
+        ),
+        (
+            "carácter largo",
+            r#""invisible":[]"#,
+            r#""invisible":[{"character":"U+000A0","occurrences":"1"}]"#,
+        ),
+        (
+            "acción",
+            r#""rules":[]"#,
+            r#""rules":[{"grapheme":"a","action":"Remove"}]"#,
+        ),
+    ] {
+        let error = refused(change, from, to);
+        assert!(
+            matches!(
+                error,
+                ExchangeError::Syntax { .. } | ExchangeError::Invalid { .. }
+            ),
+            "{change}: {error:?}"
+        );
+        // El resumen no es lo que lo detecta.
+        assert!(!error.to_string().contains("resumen"), "{change}: {error}");
+    }
+}
+
+#[test]
+fn a_fingerprint_is_lowercase_hexadecimal() {
+    let mut project = Project::new("huella");
+    project.store().publish("es", &banana()).unwrap();
+    let document = project
+        .store()
+        .export(Selection::Corpus("es", 1), true)
+        .unwrap();
+    let text = written(&document);
+    let print = "f11eb5ae2d92e71627cd980252b15c2011cfe40b25e98634a306b5c40fda7bdb";
+    assert!(text.contains(&format!(
+        r#""fingerprints":[{{"sha256":"{print}","copies":"1"}}]"#
+    )));
+    assert!(text.contains("e27bb284f01e693797f2cb630263435ad24317a69e6e652082dfe03e17fe81a1"));
+    for wrong in [
+        print.to_uppercase(),
+        format!("+{}", &print[1..]),
+        print[2..].into(),
+    ] {
+        let changed = text.replace(print, &wrong);
+        let found = Document::read(changed.as_bytes(), &ReadLimits::default());
+        let error = found.expect_err(&wrong).to_string();
+        assert!(error.contains("huella"), "{wrong}: {error}");
+    }
+}

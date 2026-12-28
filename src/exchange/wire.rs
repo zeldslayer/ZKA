@@ -244,9 +244,30 @@ impl Serialize for Count {
 
 impl<'de> Deserialize<'de> for Count {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        text.parse().map(Self).map_err(de::Error::custom)
+        deserializer.deserialize_str(ReadCount)
     }
+}
+
+struct ReadCount;
+
+impl de::Visitor<'_> for ReadCount {
+    type Value = Count;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("un entero decimal en una cadena")
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<Count, E> {
+        canonical(text)
+            .map(Count)
+            .ok_or_else(|| E::custom("número no canónico"))
+    }
+}
+
+/// El valor escrito exactamente como se escribiría.
+fn canonical<T: std::str::FromStr + std::fmt::Display>(text: &str) -> Option<T> {
+    let value: T = text.parse().ok()?;
+    (value.to_string() == text).then_some(value)
 }
 
 /// Los patrones de un bloque: `length` identificadores y el conteo.
@@ -307,11 +328,34 @@ impl<'de> Deserialize<'de> for ReadEntry {
 }
 
 /// Un elemento de un patrón: un identificador o el conteo.
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum Item {
     Id(u32),
-    Count(Count),
+    Count(u64),
+}
+
+impl<'de> Deserialize<'de> for Item {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(ReadItem)
+    }
+}
+
+struct ReadItem;
+
+impl de::Visitor<'_> for ReadItem {
+    type Value = Item;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("un identificador o un conteo")
+    }
+
+    fn visit_u64<E: de::Error>(self, id: u64) -> Result<Item, E> {
+        let id = u32::try_from(id).map_err(|_| E::custom("identificador fuera"))?;
+        Ok(Item::Id(id))
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<Item, E> {
+        ReadCount.visit_str(text).map(|count| Item::Count(count.0))
+    }
 }
 
 struct ReadOneEntry;
@@ -332,7 +376,7 @@ impl<'de> de::Visitor<'de> for ReadOneEntry {
                     *key.get_mut(length).ok_or_else(wrong)? = id;
                     length += 1;
                 }
-                Item::Count(Count(count)) => {
+                Item::Count(count) => {
                     if length == 0 || seq.next_element::<de::IgnoredAny>()?.is_some() {
                         return Err(wrong());
                     }
@@ -466,7 +510,7 @@ fn corpus(exchanged: &Exchanged) -> Corpus<Prints<'_>, Partitions<'_>> {
                 .invisible
                 .iter()
                 .map(|(character, occurrences)| Invisible {
-                    character: format!("U+{:04X}", u32::from(*character)),
+                    character: character_name(*character),
                     occurrences: Count(*occurrences),
                 })
                 .collect(),
@@ -604,6 +648,7 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
     let mut invisible = BTreeMap::new();
     for found in seen.invisible {
         let character = parse_character(&found.character)
+            .filter(|c| character_name(*c) == found.character)
             .ok_or_else(|| invalid(place, "carácter no válido"))?;
         invisible.insert(character, found.occurrences.0);
     }
@@ -650,7 +695,7 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
 }
 
 fn parse_family(name: &str) -> Option<Family> {
-    match name {
+    let found = match name {
         "n1" => Some(Family::Unigrams),
         "n2" => Some(Family::Bigrams),
         "n3" => Some(Family::Trigrams),
@@ -658,7 +703,8 @@ fn parse_family(name: &str) -> Option<Family> {
             let between = name.strip_prefix('s')?.parse().ok()?;
             Some(Family::Skipgrams(between))
         }
-    }
+    };
+    found.filter(|found| family(*found) == name)
 }
 
 fn parse_encoding(name: &str) -> Option<Encoding> {
@@ -669,6 +715,10 @@ fn parse_encoding(name: &str) -> Option<Encoding> {
         Encoding::Windows1252,
     ];
     all.into_iter().find(|found| encoding_name(*found) == name)
+}
+
+fn character_name(character: char) -> String {
+    format!("U+{:04X}", u32::from(character))
 }
 
 /// `U+` y el punto de código.
@@ -686,5 +736,5 @@ fn parse_fingerprint(text: &str) -> Option<Fingerprint> {
     for (at, byte) in bytes.iter_mut().enumerate() {
         *byte = u8::from_str_radix(text.get(2 * at..2 * at + 2)?, 16).ok()?;
     }
-    Some(Fingerprint::from_bytes(bytes))
+    Some(Fingerprint::from_bytes(bytes)).filter(|found| found.to_string() == text)
 }
