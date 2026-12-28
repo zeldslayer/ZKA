@@ -381,3 +381,27 @@ fn a_report_never_replaces_the_keyboard_the_project_or_a_database() {
     );
     run(2, &["--overwrite"]);
 }
+
+#[test]
+fn the_help_names_the_order_and_its_options() {
+    let dir = Dir::new("ayuda-analizar");
+    for lang in ["es", "en"] {
+        for help in [
+            dir.ok(&["--lang", lang]),
+            dir.ok(&["--lang", lang, "keyboard"]),
+        ] {
+            assert!(help.contains("analyze"), "{help}");
+        }
+        let help = dir.ok(&["--lang", lang]);
+        for option in [
+            "--scope text|alphabetic",
+            "--thumbs include|exclude",
+            "--shift opposite|left|right",
+            "--caps-lock",
+            "--key",
+            "--report",
+        ] {
+            assert!(help.contains(option), "{option}: {help}");
+        }
+    }
+}

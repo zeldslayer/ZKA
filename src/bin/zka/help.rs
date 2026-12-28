@@ -50,6 +50,7 @@ Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
            finger ARCHIVO TECLA DEDO|--clear
            import KLE ARCHIVO | export ARCHIVO DESTINO [--layer N]
            (ARCHIVO es un teclado; no usan el proyecto)
+           analyze TECLADO OBJETIVO   (este sí lee el texto del proyecto)
 
 OBJETIVO: NOMBRE, NOMBRE@3, corpus:NOMBRE, compose:NOMBRE o external:NOMBRE.
 
@@ -84,6 +85,9 @@ Teclados:    --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
              --hold-layer NOMBRE  (la tecla que se mantiene para esa capa)
              DEDO: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
              --format kle|svg (si no, .json o .svg)  --with-fingers (SVG)  --overwrite  (export)
+Analizar:    --scope text|alphabetic  --thumbs include|exclude
+             --shift opposite|left|right  --caps-lock  --key CARÁCTER=TECLA (repetible)
+             --decimals 0..8  --report ARCHIVO.html  --overwrite  (keyboard analyze)
 ";
 
 pub const EN: &str = "\
@@ -108,6 +112,7 @@ Usage: zka [--project FILE] [--lang es|en] GROUP COMMAND ...
            finger FILE KEY FINGER|--clear
            import KLE FILE | export FILE DESTINATION [--layer N]
            (FILE is a keyboard; the project is not used)
+           analyze KEYBOARD TARGET   (this one reads the text from the project)
 
 TARGET: NAME, NAME@3, corpus:NAME, compose:NAME or external:NAME.
 
@@ -142,4 +147,7 @@ Keyboards:   --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
              --hold-layer NAME  (the key held for that layer)
              FINGER: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
              --format kle|svg (else .json or .svg)  --with-fingers (SVG)  --overwrite  (export)
+Analysing:   --scope text|alphabetic  --thumbs include|exclude
+             --shift opposite|left|right  --caps-lock  --key CHARACTER=KEY (repeatable)
+             --decimals 0..8  --report FILE.html  --overwrite  (keyboard analyze)
 ";
