@@ -1,7 +1,7 @@
 //! `zka`: el programa de consola. Solo usa la biblioteca pública; no calcula
 //! fórmulas: pide, ordena, redondea y presenta.
 
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::process::ExitCode;
 
 mod args;
@@ -40,6 +40,21 @@ fn main() -> ExitCode {
             note(&format!("zka: {}", failure.message(lang)));
             ExitCode::from(failure.code())
         }
+    }
+}
+
+/// La confirmación de una orden ya hecha: si no se puede escribir, la orden
+/// sigue hecha y se avisa. Que quien lee se haya ido no es motivo de aviso.
+pub fn confirm(text: &str, lang: Lang) {
+    match writeln!(std::io::stdout(), "{text}") {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
+            let what = lang.pick(
+                "aviso: la orden se hizo, pero no se pudo escribir la confirmación",
+                "warning: the command was done, but its confirmation could not be written",
+            );
+            note(&format!("{what}: {error}"));
+        }
+        _ => {}
     }
 }
 

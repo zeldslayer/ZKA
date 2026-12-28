@@ -6,6 +6,7 @@ use std::path::Path;
 
 use zka_core::store::Store;
 
+use crate::confirm;
 use crate::fail::Failure;
 use crate::project::Project;
 use crate::text::Lang;
@@ -13,11 +14,8 @@ use crate::text::Lang;
 pub fn init(project: &Project, lang: Lang) -> Result<(), Failure> {
     Store::create(&project.path)?;
     let what = lang.pick("proyecto creado", "project created");
-    Ok(writeln!(
-        std::io::stdout(),
-        "{what}: {}",
-        project.path.display()
-    )?)
+    confirm(&format!("{what}: {}", project.path.display()), lang);
+    Ok(())
 }
 
 pub fn info(project: &Project, lang: Lang) -> Result<(), Failure> {
@@ -49,9 +47,6 @@ pub fn verify(project: &Project, lang: Lang) -> Result<(), Failure> {
 pub fn backup(project: &Project, destination: &Path, lang: Lang) -> Result<(), Failure> {
     project.open()?.back_up(destination)?;
     let what = lang.pick("copia creada", "backup created");
-    Ok(writeln!(
-        std::io::stdout(),
-        "{what}: {}",
-        destination.display()
-    )?)
+    confirm(&format!("{what}: {}", destination.display()), lang);
+    Ok(())
 }

@@ -95,7 +95,7 @@ fn publish(
     let version = project.open()?.publish_composite(name, composite)?;
     let name: String = name.nfc().collect();
     let graphemes = composite.counts().map(|counts| counts.graphemes());
-    summary(&name, version, composite.documents(), graphemes, lang)?;
+    summary(&name, version, composite.documents(), graphemes, lang);
     let warning = lang.pick("aviso", "warning");
     for found in composite.warnings(&Thresholds::default()) {
         note(&format!(

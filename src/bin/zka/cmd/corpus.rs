@@ -1,7 +1,6 @@
 //! `corpus`: crear y gestionar corpus.
 
 use std::ffi::OsString;
-use std::io::Write;
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::profile::{CorpusProfile, ProfileBuilder};
@@ -10,12 +9,12 @@ use zka_core::representativeness::Thresholds;
 use crate::args::Args;
 use crate::cmd::import;
 use crate::fail::{Failure, CONFLICT};
-use crate::note;
 use crate::project::Project;
 use crate::settings;
 use crate::table;
 use crate::target::Target;
 use crate::text::{self, Lang};
+use crate::{confirm, note};
 
 /// Un nombre ya usado exige pedir una versión nueva.
 pub fn name_is_free(used: bool, name: &str, args: &Args, lang: Lang) -> Result<(), Failure> {
@@ -81,7 +80,7 @@ fn publish(
     let name: String = name.nfc().collect();
     let documents = profile.documents();
     let graphemes = profile.counts().graphemes();
-    summary(&name, version, Some(documents), Some(graphemes), lang)?;
+    summary(&name, version, Some(documents), Some(graphemes), lang);
     let warning = lang.pick("aviso", "warning");
     let found = profile.warnings(&Thresholds::default());
     let found = found.iter().map(|found| text::warning(found, lang));
@@ -98,17 +97,14 @@ pub fn summary(
     documents: Option<u64>,
     graphemes: Option<u64>,
     lang: Lang,
-) -> Result<(), Failure> {
+) {
     let number = |n: Option<u64>| n.map_or("—".to_owned(), |n| n.to_string());
     let documents = number(documents);
     let graphemes = number(graphemes);
     let what = lang.pick(["documentos", "grafemas"], ["documents", "graphemes"]);
-    Ok(writeln!(
-        std::io::stdout(),
-        "{name}@{version} · {}: {documents} · {}: {graphemes}",
-        what[0],
-        what[1]
-    )?)
+    let [first, second] = what;
+    let line = format!("{name}@{version} · {first}: {documents} · {second}: {graphemes}");
+    confirm(&line, lang);
 }
 
 pub fn list(project: &Project, lang: Lang) -> Result<(), Failure> {

@@ -63,3 +63,39 @@ fn an_argument_that_is_not_unicode_is_only_a_path() {
     ];
     assert_eq!(status(&pattern), Some(2));
 }
+
+/// `/dev/full` rechaza cualquier escritura.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_confirmation_that_cannot_be_written_does_not_undo_success() {
+    let dir = Dir::new("salida llena");
+    let full = |arguments: &[&str]| {
+        let out = std::fs::File::options().write(true).open("/dev/full");
+        let output = dir.command().args(arguments).stdout(out.unwrap()).output();
+        let output = output.unwrap();
+        (output.status.code(), stderr(&output))
+    };
+    for arguments in [
+        &["project", "init"][..],
+        &["corpus", "text", "a", "banana"],
+        &["compose", "sum", "s", "a"],
+        &["project", "backup", "copia.zka"],
+    ] {
+        let (code, notes) = full(arguments);
+        assert_eq!(code, Some(0), "{arguments:?}: {notes}");
+        assert!(notes.contains("la orden se hizo"), "{arguments:?}: {notes}");
+    }
+    // Las advertencias de lo publicado no se pierden.
+    let (_, notes) = full(&["corpus", "text", "b", "banana"]);
+    assert!(notes.contains("muestra pequeña"), "{notes}");
+    // Los datos que se piden sí fallan.
+    for arguments in [
+        &["corpus", "list"][..],
+        &["stats", "show", "a"],
+        &["stats", "show", "a", "--plain"],
+        &["stats", "compare", "a", "b"],
+    ] {
+        let (code, notes) = full(arguments);
+        assert_eq!(code, Some(1), "{arguments:?}: {notes}");
+    }
+}
