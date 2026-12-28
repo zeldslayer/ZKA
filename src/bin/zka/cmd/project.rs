@@ -25,6 +25,8 @@ pub fn info(project: &Project, lang: Lang) -> Result<(), Failure> {
     let corpora: BTreeSet<&str> = versions.iter().map(|v| v.corpus.as_str()).collect();
     let composites = store.list_composites()?;
     let names: BTreeSet<&str> = composites.iter().map(|c| c.name.as_str()).collect();
+    let externals = store.list_external()?;
+    let outside: BTreeSet<&str> = externals.iter().map(|e| e.name.as_str()).collect();
     let mut out = std::io::stdout().lock();
     let path = lang.pick("proyecto", "project");
     let location = table::visible(&project.path.display().to_string());
@@ -34,6 +36,13 @@ pub fn info(project: &Project, lang: Lang) -> Result<(), Failure> {
     writeln!(out, "{versioned}: {}", versions.len())?;
     let composed = lang.pick("compuestos", "composites");
     writeln!(out, "{composed}: {}", names.len())?;
+    let external = lang.pick("estadísticas externas", "external statistics");
+    writeln!(out, "{external}: {}", outside.len())?;
+    let versioned = lang.pick(
+        "versiones de estadística externa",
+        "external statistics versions",
+    );
+    writeln!(out, "{versioned}: {}", externals.len())?;
     Ok(())
 }
 

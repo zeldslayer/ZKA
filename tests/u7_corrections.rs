@@ -568,3 +568,62 @@ fn a_composite_travels_with_its_own_digest() {
     assert!(!dir.path("o.zka").exists());
     dir.ok(&["--project", "o.zka", "profile", "import", "m.json"]);
 }
+
+#[cfg(unix)]
+#[test]
+fn overwriting_keeps_the_permissions_of_the_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Dir::new("permisos");
+    dir.ok(&["corpus", "text", "c", "banana"]);
+    let mode = |name: &str| {
+        let found = std::fs::metadata(dir.path(name)).unwrap();
+        found.permissions().mode() & 0o777
+    };
+    for (file, arguments) in [
+        ("a.json", &["profile", "export", "c"][..]),
+        ("a.csv", &["stats", "export", "c"]),
+        ("a.zip", &["project", "export"]),
+    ] {
+        for wanted in [0o600, 0o640, 0o400] {
+            let _ = std::fs::remove_file(dir.path(file));
+            dir.write(file, "antes");
+            let permissions = std::fs::Permissions::from_mode(wanted);
+            std::fs::set_permissions(dir.path(file), permissions).unwrap();
+            dir.ok(&[arguments, &[file, "--overwrite"]].concat());
+            assert_eq!(mode(file), wanted, "{file}");
+        }
+    }
+}
+
+#[test]
+fn project_info_counts_the_external_statistics() {
+    let dir = Dir::new("información");
+    dir.ok(&["project", "init"]);
+    assert!(dir
+        .ok(&["project", "info"])
+        .contains("estadísticas externas: 0\n"));
+    let counts = ["--values", "counts"];
+    imported(&dir, "a.csv", "a,1\n", "t", &counts);
+    imported(&dir, "a.csv", "a,1\n", "u", &counts);
+    dir.ok(&[
+        "stats",
+        "import",
+        "u",
+        "a.csv",
+        "--values",
+        "counts",
+        "--new-version",
+    ]);
+    let info = dir.ok(&["project", "info"]);
+    assert!(info.contains("estadísticas externas: 2\n"), "{info}");
+    assert!(
+        info.contains("versiones de estadística externa: 3\n"),
+        "{info}"
+    );
+    let english = dir.ok(&["--lang", "en", "project", "info"]);
+    assert!(english.contains("external statistics: 2\n"), "{english}");
+    assert!(
+        english.contains("external statistics versions: 3\n"),
+        "{english}"
+    );
+}

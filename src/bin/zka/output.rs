@@ -89,6 +89,10 @@ impl<'a> Draft<'a> {
             _ => failed(destination, &error, self.lang),
         };
         if self.destination.overwrite {
+            // El que reemplaza a un archivo se queda con sus permisos.
+            if let Ok(replaced) = fs::metadata(destination) {
+                fs::set_permissions(&made, replaced.permissions()).map_err(failed)?;
+            }
             return fs::rename(made, destination).map_err(failed);
         }
         // Un enlace falla si el destino ha aparecido entretanto; `rename` no.
