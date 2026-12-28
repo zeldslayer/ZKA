@@ -187,6 +187,49 @@ const ALIGNMENTS: [[i8; 12]; 8] = [
     [4, -1, -1, -1, 10, -1, -1, -1, -1, -1, -1, -1],
 ];
 
+/// Las entidades de HTML que se descifran al leer, que el editor muestra así.
+const ENTITIES: [(&str, char); 5] = [
+    ("&lt;", '<'),
+    ("&gt;", '>'),
+    ("&amp;", '&'),
+    ("&quot;", '"'),
+    ("&nbsp;", '\u{a0}'),
+];
+
+/// Una sola pasada: `&amp;lt;` es `&lt;`.
+fn decoded(mut text: &str) -> String {
+    let mut found = String::new();
+    while let Some(at) = text.find('&') {
+        found.push_str(&text[..at]);
+        text = &text[at..];
+        let entity = ENTITIES.iter().find(|entity| text.starts_with(entity.0));
+        let (length, c) = entity.map_or((1, '&'), |entity| (entity.0.len(), entity.1));
+        found.push(c);
+        text = &text[length..];
+    }
+    found + text
+}
+
+/// Escapa lo que el editor tomaría por HTML: `<` ante una letra, `/`, `!` o
+/// `?`, y `&` ante una letra, una cifra o `#`.
+fn escaped(legend: &str) -> String {
+    let mut found = String::new();
+    let mut rest = legend.chars().peekable();
+    while let Some(c) = rest.next() {
+        let next = rest.peek().copied();
+        match c {
+            '<' if next.is_some_and(|n| n.is_alphabetic() || "/!?".contains(n)) => {
+                found.push_str("&lt;");
+            }
+            '&' if next.is_some_and(|n| n.is_alphanumeric() || n == '#') => {
+                found.push_str("&amp;");
+            }
+            c => found.push(c),
+        }
+    }
+    found
+}
+
 /// Un grafema que se escribe: no es una flecha, un símbolo técnico ni de uso
 /// privado.
 fn written_by_a_key(text: &str) -> bool {
@@ -222,8 +265,11 @@ fn legend(written: &str, alignment: usize) -> (Option<Legend>, usize) {
         .into_iter()
         .find_map(|(upper, lower)| face[upper].and(face[lower]));
     let (chosen, mut kept) = match pair {
-        Some(lower) => (lower.to_owned(), 1),
-        None => (shown.join(" "), shown.len()),
+        Some(lower) => (decoded(lower), 1),
+        None => {
+            let parts: Vec<String> = shown.iter().map(|part| decoded(part)).collect();
+            (parts.join(" "), parts.len())
+        }
     };
     // Los controles, como tabuladores, no caben en una leyenda.
     let chosen: String = chosen
@@ -352,7 +398,7 @@ fn item(keyboard: &Keyboard, key: &Key, mut properties: Vec<(&str, f64)>) -> Vec
         items.push(format!("{{{}}}", properties.join(",")));
     }
     // Sin alineación, el primer trozo va arriba a la izquierda.
-    items.push(quoted(legend));
+    items.push(quoted(&escaped(legend)));
     items
 }
 

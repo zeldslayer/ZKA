@@ -313,3 +313,53 @@ fn what_is_exported_is_imported_in_the_same_places() {
         assert!(read.keys().iter().any(|found| near(&found)), "{key:?}");
     }
 }
+
+#[test]
+fn the_html_entities_of_the_editor_are_read() {
+    for (written, expected) in [
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&amp;", "&"),
+        ("&quot;", "\\\""),
+        ("&nbsp;", "\u{a0}"),
+        // Se descifra una vez.
+        ("&amp;lt;", "[&lt;]"),
+        ("&lt;b&gt;", "[<b>]"),
+        // Las demás se quedan como están.
+        ("&copy;", "[&copy;]"),
+    ] {
+        let found = import(&format!("[[\"{written}\"]]"));
+        let expected = expected.replace('\\', "");
+        assert_eq!(worn(&found.keyboard), [expected], "{written}");
+        assert_eq!(found.lost, 0);
+    }
+}
+
+#[test]
+fn what_could_be_html_is_escaped_when_written() {
+    let legends = [
+        "<b>", "</p", "<!--", "<?x", "< 1", "<", "a<", "&lt;", "&amp;", "&#65;", "&1", "& x", "&",
+        "<<a",
+    ];
+    let keys = legends.iter().enumerate();
+    let keys = keys.map(|(at, _)| key(&format!("K{at:03}"), at as f64, 0.0));
+    let mut found = Keyboard::new("n", geometry(keys.collect())).unwrap();
+    for (at, legend) in legends.iter().enumerate() {
+        let legend = Legend::Label((*legend).to_owned());
+        found
+            .set_legend(&format!("K{at:03}"), Some(legend))
+            .unwrap();
+    }
+    let written = kle::export(&found);
+    for escaped in [
+        "\"&lt;b>\"",
+        "\"&amp;lt;\"",
+        "\"&amp;#65;\"",
+        "\"< 1\"",
+        "\"& x\"",
+        "\"<&lt;a\"",
+    ] {
+        assert!(written.contains(escaped), "{escaped}: {written}");
+    }
+    same_keys(&found, &import(&written).keyboard);
+}
