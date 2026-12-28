@@ -9,7 +9,7 @@ use serde::de::{self, Deserializer};
 use serde::ser::{SerializeSeq, Serializer};
 use serde::{Deserialize, Serialize};
 
-use super::{Composed, Document, ExchangeError, Exchanged, ReadLimits};
+use super::{Composed, Document, ExchangeError, Exchanged, ReadLimits, Reason};
 use crate::composite::{Component, Composite, Processing, Reference};
 use crate::corpus::{Action, Profile};
 use crate::identity::{Fingerprint, SCHEME};
@@ -178,6 +178,19 @@ thread_local! {
     static REFUSAL: Cell<Option<ExchangeError>> = const { Cell::new(None) };
     /// Patrones y grafemas que aún admite la lectura en curso, y su límite.
     static ROOM: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+    /// El motivo propio con que se rechazó la forma del JSON.
+    static OWN: Cell<Option<Reason>> = const { Cell::new(None) };
+}
+
+fn why(es: &'static str, en: &'static str) -> Reason {
+    Reason::Fixed { es, en }
+}
+
+/// Un rechazo del propio formato mientras serde lee: la línea y la columna las
+/// pone serde, y el motivo se recoge aparte.
+fn own_error<E: de::Error>(reason: Reason) -> E {
+    OWN.set(Some(reason));
+    E::custom("refused")
 }
 
 /// Cuenta un patrón o un grafema antes de guardarlo.
@@ -221,7 +234,7 @@ impl<'de> de::Visitor<'de> for ReadGraphemes {
     type Value = Vec<String>;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("una lista de grafemas")
+        f.write_str("a list of graphemes")
     }
 
     fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<String>, A::Error> {
@@ -287,7 +300,7 @@ impl<'de, T: Deserialize<'de>> de::Visitor<'de> for ReadObject<T> {
     type Value = Object<T>;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("un objeto")
+        f.write_str("an object")
     }
 
     fn visit_map<A: de::MapAccess<'de>>(self, map: A) -> Result<Object<T>, A::Error> {
@@ -344,13 +357,13 @@ impl de::Visitor<'_> for ReadCount {
     type Value = Count;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("un entero decimal en una cadena")
+        f.write_str("a decimal integer in a string")
     }
 
     fn visit_str<E: de::Error>(self, text: &str) -> Result<Count, E> {
         canonical(text)
             .map(Count)
-            .ok_or_else(|| E::custom("número no canónico"))
+            .ok_or_else(|| own_error(why("número no canónico", "number not in canonical form")))
     }
 }
 
@@ -388,7 +401,7 @@ impl<'de> de::Visitor<'de> for ReadPatterns {
     type Value = Patterns;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("una lista de patrones")
+        f.write_str("a list of patterns")
     }
 
     fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Patterns, A::Error> {
@@ -438,11 +451,12 @@ impl de::Visitor<'_> for ReadItem {
     type Value = Item;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("un identificador o un conteo")
+        f.write_str("an identifier or a count")
     }
 
     fn visit_u64<E: de::Error>(self, id: u64) -> Result<Item, E> {
-        let id = u32::try_from(id).map_err(|_| E::custom("identificador fuera"))?;
+        let id = u32::try_from(id)
+            .map_err(|_| own_error(why("identificador fuera", "identifier out of range")))?;
         Ok(Item::Id(id))
     }
 
@@ -457,11 +471,16 @@ impl<'de> de::Visitor<'de> for ReadOneEntry {
     type Value = ReadEntry;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("identificadores y un conteo")
+        f.write_str("identifiers and a count")
     }
 
     fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<ReadEntry, A::Error> {
-        let wrong = || de::Error::custom("un patrón son de 1 a 3 identificadores y un conteo");
+        let wrong = || {
+            own_error(why(
+                "un patrón son de 1 a 3 identificadores y un conteo",
+                "a pattern is 1 to 3 identifiers and a count",
+            ))
+        };
         let (mut key, mut length) = ([0; 3], 0);
         loop {
             match seq.next_element::<Item>()?.ok_or_else(wrong)? {
@@ -686,6 +705,7 @@ type ReadFile = Object<File<Vec<Object<ReadCorpus>>>>;
 
 pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, ExchangeError> {
     REFUSAL.set(None);
+    OWN.set(None);
     ROOM.set((limits.max_patterns, limits.max_patterns));
     let source = Bounded {
         source,
@@ -696,7 +716,13 @@ pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, E
         .map_err(|error| REFUSAL.take().unwrap_or_else(|| syntax(error)))?;
     let file = file.0;
     if file.composite.is_none() && file.corpora.len() != 1 {
-        return Err(invalid("corpora", "sin compuesto va exactamente un corpus"));
+        return Err(invalid(
+            "corpora",
+            why(
+                "sin compuesto va exactamente un corpus",
+                "without a composite there is exactly one corpus",
+            ),
+        ));
     }
     let corpora = file.corpora.into_iter().enumerate();
     let corpora = corpora.map(|(at, corpus)| restore(corpus.0, &format!("corpora[{at}]")));
@@ -713,26 +739,35 @@ pub(super) fn read(source: impl Read, limits: &ReadLimits) -> Result<Document, E
 
 /// El compuesto que describe el JSON, si se puede formar con esos corpus.
 fn restore_composite(found: Composition, corpora: &[Exchanged]) -> Result<Composed, ExchangeError> {
-    let wrong = |reason: &str| invalid("composite", reason);
+    let wrong = |reason| invalid("composite", reason);
     if valid_name(&found.name).ok().as_ref() != Some(&found.name) {
-        return Err(wrong("nombre no válido"));
+        return Err(wrong(why("nombre no válido", "invalid name")));
     }
     if found.version == 0 {
-        return Err(wrong("la versión 0 no existe"));
+        return Err(wrong(why(
+            "la versión 0 no existe",
+            "there is no version 0",
+        )));
     }
     let mixed = match found.mode.as_str() {
         MIX => true,
         SUM => false,
-        _ => return Err(wrong("modo desconocido")),
+        _ => return Err(wrong(why("modo desconocido", "unknown mode"))),
     };
     let mut components = Vec::new();
     for component in found.components {
-        let weight = match component.weight {
-            None => None,
-            Some(text) => Some(canonical(&text).ok_or_else(|| wrong("peso no canónico"))?),
-        };
+        let weight =
+            match component.weight {
+                None => None,
+                Some(text) => Some(canonical(&text).ok_or_else(|| {
+                    wrong(why("peso no canónico", "weight not in canonical form"))
+                })?),
+            };
         if weight.is_some() != mixed {
-            return Err(wrong("el peso no corresponde al modo"));
+            return Err(wrong(why(
+                "el peso no corresponde al modo",
+                "the weight does not match the mode",
+            )));
         }
         let reference = Reference {
             corpus: component.corpus,
@@ -746,7 +781,10 @@ fn restore_composite(found: Composition, corpora: &[Exchanged]) -> Result<Compos
     )?;
     let used = components.iter().map(|(reference, _)| reference);
     if !used.eq(corpora.iter().map(|corpus| &corpus.component.reference)) {
-        return Err(wrong("los componentes no son los corpus del archivo"));
+        return Err(wrong(why(
+            "los componentes no son los corpus del archivo",
+            "the components are not the corpora in the file",
+        )));
     }
     // Componerlos es la única forma de saber que se puede.
     let profiles = corpora.iter().map(|corpus| corpus.component.clone());
@@ -761,9 +799,12 @@ fn restore_composite(found: Composition, corpora: &[Exchanged]) -> Result<Compos
     } else {
         Composite::sum(profiles.collect())
     };
-    let composite = composite.map_err(|error| wrong(&error.to_string()))?;
+    let composite = composite.map_err(|error| wrong(Reason::Composite(error)))?;
     if composite.differs() != found.rules_may_differ {
-        return Err(wrong("las reglas de los corpus no son las declaradas"));
+        return Err(wrong(why(
+            "las reglas de los corpus no son las declaradas",
+            "the rules of the corpora are not the declared ones",
+        )));
     }
     Ok(Composed {
         name: found.name,
@@ -781,30 +822,37 @@ fn syntax(error: serde_json::Error) -> ExchangeError {
     ExchangeError::Syntax {
         line: error.line(),
         column: error.column(),
-        reason: error.to_string(),
+        reason: OWN
+            .take()
+            .unwrap_or_else(|| Reason::Json(error.to_string())),
     }
 }
 
-fn invalid(place: &str, reason: impl Into<String>) -> ExchangeError {
+fn invalid(place: &str, reason: Reason) -> ExchangeError {
     ExchangeError::Invalid {
         place: place.into(),
-        reason: reason.into(),
+        reason,
     }
 }
 
 /// El corpus que describe el JSON, si todo lo que dice se sostiene.
 fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> {
-    let wrong = |reason: &str| invalid(place, reason);
+    let wrong = |reason| invalid(place, reason);
     if valid_name(&corpus.name).ok().as_ref() != Some(&corpus.name) {
-        return Err(wrong("nombre no válido"));
+        return Err(wrong(why("nombre no válido", "invalid name")));
     }
     if corpus.version == 0 {
-        return Err(wrong("la versión 0 no existe"));
+        return Err(wrong(why(
+            "la versión 0 no existe",
+            "there is no version 0",
+        )));
     }
     let processing = restore_rules(&corpus.rules, place)?;
     let families = corpus.families.iter();
     let families: Vec<Family> = families
-        .map(|name| parse_family(name).ok_or_else(|| wrong("familia no válida")))
+        .map(|name| {
+            parse_family(name).ok_or_else(|| wrong(why("familia no válida", "invalid family")))
+        })
         .collect::<Result<_, _>>()?;
     ordered(families.iter(), &format!("{place}.families"))?;
     let parts = restore_parts(corpus.partitions, &families, corpus.graphemes.len(), place)?;
@@ -812,7 +860,10 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
         None => BTreeMap::new(),
         Some(prints) => {
             if prints.is_empty() && corpus.documents.total.0 > 0 {
-                return Err(wrong("la lista de huellas está vacía y hay documentos"));
+                return Err(wrong(why(
+                    "la lista de huellas está vacía y hay documentos",
+                    "the fingerprint list is empty and there are documents",
+                )));
             }
             restore_manifest(prints, place)?
         }
@@ -824,10 +875,18 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
             processing,
             families,
         },
-        partition_count: PartitionCount::new(corpus.partition_count)
-            .ok_or_else(|| wrong("número de particiones fuera de rango"))?,
-        dictionary: Dictionary::restore(corpus.graphemes)
-            .ok_or_else(|| wrong("el diccionario no está en orden"))?,
+        partition_count: PartitionCount::new(corpus.partition_count).ok_or_else(|| {
+            wrong(why(
+                "número de particiones fuera de rango",
+                "number of partitions out of range",
+            ))
+        })?,
+        dictionary: Dictionary::restore(corpus.graphemes).ok_or_else(|| {
+            wrong(why(
+                "el diccionario no está en orden",
+                "the dictionary is not in order",
+            ))
+        })?,
         parts,
         documents: documents.total.0,
         manifest,
@@ -839,15 +898,19 @@ fn restore(corpus: ReadCorpus, place: &str) -> Result<Exchanged, ExchangeError> 
             empty_lines: documents.empty_lines.0,
         },
     };
-    let profile = CorpusProfile::restore(stored).map_err(wrong)?;
+    let profile = CorpusProfile::restore(stored).map_err(|[es, en]| wrong(why(es, en)))?;
     if documents.unique.0 != profile.unique_documents() {
-        return Err(wrong(
+        return Err(wrong(why(
             "los documentos distintos no son los de las particiones",
-        ));
+            "the distinct documents are not those of the partitions",
+        )));
     }
     check_totals(&profile, &corpus.totals, &corpus.empty_partitions, place)?;
     if hex(&content_digest(&profile, &corpus.program)) != corpus.sha256 {
-        return Err(wrong("el contenido no coincide con su resumen"));
+        return Err(wrong(why(
+            "el contenido no coincide con su resumen",
+            "the content does not match its digest",
+        )));
     }
     Ok(Exchanged {
         component: Component {
@@ -875,14 +938,20 @@ fn check_totals(
     if totals.graphemes.0 != counts.graphemes() || !stated.eq(windows) {
         return Err(invalid(
             &format!("{place}.totals"),
-            "no son la suma de las particiones",
+            why(
+                "no son la suma de las particiones",
+                "they are not the sum of the partitions",
+            ),
         ));
     }
     let count = profile.partition_count().get();
     if empty != empty_partitions(count, profile.parts().keys().copied()) {
         return Err(invalid(
             &format!("{place}.empty_partitions"),
-            "no son los tramos de índices sin documentos",
+            why(
+                "no son los tramos de índices sin documentos",
+                "they are not the ranges of indexes without documents",
+            ),
         ));
     }
     Ok(())
@@ -902,9 +971,12 @@ fn ordered<T: PartialOrd>(
     found: impl Iterator<Item = T>,
     place: &str,
 ) -> Result<(), ExchangeError> {
-    increasing(found)
-        .then_some(())
-        .ok_or_else(|| invalid(place, "fuera de orden o repetido"))
+    increasing(found).then_some(()).ok_or_else(|| {
+        invalid(
+            place,
+            why("fuera de orden o repetido", "out of order or repeated"),
+        )
+    })
 }
 
 fn restore_rules(rules: &[Rule], place: &str) -> Result<Profile, ExchangeError> {
@@ -913,15 +985,18 @@ fn restore_rules(rules: &[Rule], place: &str) -> Result<Profile, ExchangeError> 
         let action = [Action::Preserve, Action::Remove, Action::Boundary]
             .into_iter()
             .find(|action| action_name(*action) == rule.action)
-            .ok_or_else(|| invalid(place, "acción desconocida"))?;
+            .ok_or_else(|| invalid(place, why("acción desconocida", "unknown action")))?;
         found.push((rule.grapheme.as_str(), action));
     }
-    let processing =
-        Profile::new(found.iter().copied()).map_err(|error| invalid(place, error.to_string()))?;
+    let processing = Profile::new(found.iter().copied())
+        .map_err(|error| invalid(place, Reason::Rules(error)))?;
     if !processing.rules().eq(found) {
         return Err(invalid(
             place,
-            "las reglas no están en orden y normalizadas",
+            why(
+                "las reglas no están en orden y normalizadas",
+                "the rules are not in order and normalized",
+            ),
         ));
     }
     Ok(processing)
@@ -938,23 +1013,32 @@ fn restore_parts(
     let mut parts = BTreeMap::new();
     for Object(partition) in partitions {
         let place = format!("{place}.partitions[{}]", partition.index);
-        let wrong = |reason: &str| invalid(&place, reason);
+        let wrong = |reason| invalid(&place, reason);
         if partition.families.len() != families.len() {
-            return Err(wrong("faltan o sobran bloques"));
+            return Err(wrong(why(
+                "faltan o sobran bloques",
+                "missing or extra blocks",
+            )));
         }
         let mut tables = Vec::new();
         for (family, block) in families.iter().zip(partition.families) {
             let Patterns { length, entries } = block.patterns;
             if !entries.is_empty() && length != family.pattern_length() {
-                return Err(wrong("un patrón no tiene los grafemas de su familia"));
+                return Err(wrong(why(
+                    "un patrón no tiene los grafemas de su familia",
+                    "a pattern does not have the graphemes of its family",
+                )));
             }
             // Las posiciones que la familia no usa quedaron a cero.
             let mut ids = entries.iter().flat_map(|(key, _)| key);
             if ids.any(|id| *id as usize >= graphemes) {
-                return Err(wrong("identificador fuera del diccionario"));
+                return Err(wrong(why(
+                    "identificador fuera del diccionario",
+                    "identifier outside the dictionary",
+                )));
             }
             if entries.iter().any(|(_, count)| *count == 0) {
-                return Err(wrong("conteo cero"));
+                return Err(wrong(why("conteo cero", "zero count")));
             }
             ordered(entries.iter().map(|(key, _)| *key), &place)?;
             tables.push((block.windows.0, entries));
@@ -962,8 +1046,12 @@ fn restore_parts(
         let part = Part {
             documents: partition.documents.0,
             unique_documents: partition.unique.0,
-            tally: Tally::restore(partition.graphemes.0, tables)
-                .ok_or_else(|| wrong("un total no es la suma de sus conteos"))?,
+            tally: Tally::restore(partition.graphemes.0, tables).ok_or_else(|| {
+                wrong(why(
+                    "un total no es la suma de sus conteos",
+                    "a total is not the sum of its counts",
+                ))
+            })?,
         };
         parts.insert(partition.index, part);
     }
@@ -977,8 +1065,8 @@ fn restore_manifest(
     let place = format!("{place}.fingerprints");
     let mut found = Vec::new();
     for Object(print) in prints {
-        let fingerprint =
-            parse_fingerprint(&print.sha256).ok_or_else(|| invalid(&place, "huella no válida"))?;
+        let fingerprint = parse_fingerprint(&print.sha256)
+            .ok_or_else(|| invalid(&place, why("huella no válida", "invalid fingerprint")))?;
         found.push((fingerprint, print.copies.0));
     }
     ordered(found.iter().map(|(fingerprint, _)| *fingerprint), &place)?;
@@ -990,7 +1078,7 @@ fn restore_observations(seen: Observations, place: &str) -> Result<Observed, Exc
     let mut encodings = Vec::new();
     for encoded in seen.encodings {
         let encoding = parse_encoding(&encoded.encoding)
-            .ok_or_else(|| invalid(&place, "codificación desconocida"))?;
+            .ok_or_else(|| invalid(&place, why("codificación desconocida", "unknown encoding")))?;
         encodings.push((encoding, encoded.documents.0));
     }
     ordered(encodings.iter().map(|(encoding, _)| *encoding), &place)?;
@@ -998,7 +1086,7 @@ fn restore_observations(seen: Observations, place: &str) -> Result<Observed, Exc
     for found in seen.invisible {
         let character = parse_character(&found.character)
             .filter(|c| character_name(*c) == found.character)
-            .ok_or_else(|| invalid(&place, "carácter no válido"))?;
+            .ok_or_else(|| invalid(&place, why("carácter no válido", "invalid character")))?;
         invisible.push((character, found.occurrences.0));
     }
     ordered(invisible.iter().map(|(character, _)| *character), &place)?;

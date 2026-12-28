@@ -226,3 +226,90 @@ fn the_limit_of_patterns_of_an_import_can_be_changed() {
         );
     }
 }
+
+#[test]
+fn what_is_wrong_in_an_exchange_file_is_said_in_both_languages() {
+    let dir = Dir::new("detalle");
+    exported(&dir);
+    let (one, mix) = (read(&dir, "es.json"), read(&dir, "m.json"));
+    let changed = |file: &str, from: &str, to: &str| {
+        assert!(file.contains(from), "{from}");
+        file.replacen(from, to, 1)
+    };
+    for (name, content, spanish, english) in [
+        (
+            "a.json",
+            changed(
+                &one,
+                r#""name":"es","version":1"#,
+                r#""name":"es","version":0"#,
+            ),
+            "la versión 0 no existe",
+            "there is no version 0",
+        ),
+        (
+            "b.json",
+            changed(&one, r#""documents":"1"}]"#, r#""documents":"2"}]"#),
+            "las codificaciones no suman los documentos",
+            "the encodings do not add up to the documents",
+        ),
+        (
+            "c.json",
+            changed(
+                &one,
+                r#""rules":[]"#,
+                r#""rules":[{"grapheme":"xy","action":"remove"}]"#,
+            ),
+            "la regla no es un solo grafema",
+            "not a single grapheme",
+        ),
+        (
+            "d.json",
+            changed(&mix, r#""weight":"30""#, r#""weight":"0""#).replacen(
+                r#""weight":"70""#,
+                r#""weight":"0""#,
+                1,
+            ),
+            "ningún peso es positivo",
+            "no weight is positive",
+        ),
+        (
+            "e.json",
+            changed(&one, r#""total":"1""#, r#""total":"01""#),
+            "número no canónico",
+            "number not in canonical form",
+        ),
+        (
+            "f.json",
+            changed(&one, r#"[2,"2"]"#, r#"[5000000000,"2"]"#),
+            "identificador fuera",
+            "identifier out of range",
+        ),
+        (
+            "g.json",
+            changed(&one, r#"[2,"2"]"#, r#"["2"]"#),
+            "de 1 a 3 identificadores",
+            "1 to 3 identifiers",
+        ),
+    ] {
+        dir.write(name, content);
+        let message = dir.fails(4, &other(&["profile", "import", name]));
+        assert!(message.contains(spanish), "{message}");
+        let message = dir.fails(4, &other(&["--lang", "en", "profile", "import", name]));
+        assert!(message.contains(english), "{message}");
+        assert_english(&message.replace(name, ""));
+    }
+    // El texto del lector de JSON se cita tal cual, con lo demás en su idioma.
+    dir.write("h.json", changed(&one, r#""rules":[]"#, r#""rules":{}"#));
+    let message = dir.fails(4, &other(&["profile", "import", "h.json"]));
+    assert!(
+        message.contains("el lector de JSON dice «invalid type: map"),
+        "{message}"
+    );
+    let message = dir.fails(4, &other(&["--lang", "en", "profile", "import", "h.json"]));
+    assert!(
+        message.contains("the JSON reader says \"invalid type: map"),
+        "{message}"
+    );
+    assert_english(&message);
+}

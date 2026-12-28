@@ -286,7 +286,7 @@ impl Record {
                 empty_lines,
             },
         };
-        CorpusProfile::restore(stored).map_err(corrupt)
+        CorpusProfile::restore(stored).map_err(|[es, _]| corrupt(es))
     }
 }
 

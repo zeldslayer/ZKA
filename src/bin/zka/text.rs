@@ -3,7 +3,8 @@
 use std::ffi::OsString;
 
 use zka_core::composite::{CompositeError, Reference};
-use zka_core::exchange::ExchangeError;
+use zka_core::corpus::ProfileError;
+use zka_core::exchange::{ExchangeError, Reason};
 use zka_core::import::ImportError;
 use zka_core::profile::Observations;
 use zka_core::representativeness::{CompositeWarning, Warning};
@@ -115,7 +116,35 @@ pub fn store_error(error: &StoreError, lang: Lang) -> String {
     }
 }
 
-/// El detalle (`reason`) viene de la biblioteca y no se traduce.
+/// El motivo de un intercambio inválido. El del lector de JSON se cita.
+fn exchange_reason(reason: &Reason, lang: Lang) -> String {
+    match reason {
+        Reason::Fixed { es, en } => lang.pick(es, en).to_string(),
+        Reason::Rules(error) => rules_error(error, lang),
+        Reason::Composite(error) => composite_error(error, lang),
+        Reason::Json(text) => lang.pick(
+            format!("el lector de JSON dice «{text}»"),
+            format!("the JSON reader says \"{text}\""),
+        ),
+        _ => lang.pick("no se sostiene", "it does not hold").to_owned(),
+    }
+}
+
+/// Unas reglas de procesamiento que no valen.
+pub fn rules_error(error: &ProfileError, lang: Lang) -> String {
+    let (what, key) = match error {
+        ProfileError::NotASingleGrapheme(key) => (
+            lang.pick("la regla no es un solo grafema", "not a single grapheme"),
+            key,
+        ),
+        ProfileError::ConflictingRules(key) => (
+            lang.pick("reglas contradictorias para", "conflicting rules for"),
+            key,
+        ),
+    };
+    format!("{what}: \"{key}\"")
+}
+
 pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {
     let invalid = lang.pick(
         "no es un intercambio válido",
@@ -128,9 +157,12 @@ pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {
             reason,
         } => {
             let [at_line, at_column] = lang.pick(["línea", "columna"], ["line", "column"]);
+            let reason = exchange_reason(reason, lang);
             format!("{invalid}: {at_line} {line}, {at_column} {column}: {reason}")
         }
-        ExchangeError::Invalid { place, reason } => format!("{invalid}: {place}: {reason}"),
+        ExchangeError::Invalid { place, reason } => {
+            format!("{invalid}: {place}: {}", exchange_reason(reason, lang))
+        }
         ExchangeError::Unsupported { field, found } => {
             let what = lang.pick(
                 "este programa no admite ese valor de",

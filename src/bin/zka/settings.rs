@@ -2,7 +2,7 @@
 
 use std::num::NonZeroUsize;
 
-use zka_core::corpus::{Action, Profile, ProfileError};
+use zka_core::corpus::{Action, Profile};
 use zka_core::import::Limits;
 use zka_core::profile::{Configuration, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
@@ -84,16 +84,5 @@ fn processing(args: &Args, lang: Lang) -> Result<Profile, Failure> {
             rules.push((grapheme, action));
         }
     }
-    Profile::new(rules).map_err(|error| {
-        Failure::usage(match error {
-            ProfileError::NotASingleGrapheme(key) => {
-                let what = lang.pick("la regla no es un solo grafema", "not a single grapheme");
-                format!("{what}: \"{key}\"")
-            }
-            ProfileError::ConflictingRules(key) => {
-                let what = lang.pick("reglas contradictorias para", "conflicting rules for");
-                format!("{what}: \"{key}\"")
-            }
-        })
-    })
+    Profile::new(rules).map_err(|error| Failure::usage(text::rules_error(&error, lang)))
 }

@@ -5,7 +5,8 @@
 use std::fmt;
 use std::io::{self, Read, Write};
 
-use crate::composite::{Component, Reference};
+use crate::composite::{Component, CompositeError, Reference};
+use crate::corpus::ProfileError;
 
 mod wire;
 
@@ -61,7 +62,7 @@ pub enum ExchangeError {
         /// Columna en bytes, desde 1.
         column: usize,
         /// Qué no cuadra.
-        reason: String,
+        reason: Reason,
     },
     /// Otro formato, versión, Unicode o esquema de huella: no se reinterpreta.
     Unsupported {
@@ -75,7 +76,7 @@ pub enum ExchangeError {
         /// Dónde, como `corpora[0].partitions[22]`.
         place: String,
         /// Qué no cuadra.
-        reason: String,
+        reason: Reason,
     },
     /// El JSON ocupa más de lo admitido.
     TooLarge {
@@ -89,6 +90,37 @@ pub enum ExchangeError {
     },
     /// Falló la lectura.
     Io(io::Error),
+}
+
+/// Qué no cuadra, sin idioma fijado: quien lo enseña elige.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum Reason {
+    /// Un motivo del formato, en los dos idiomas.
+    Fixed {
+        /// En español.
+        es: &'static str,
+        /// En inglés.
+        en: &'static str,
+    },
+    /// Las reglas de un corpus no valen.
+    Rules(ProfileError),
+    /// Con esos corpus no se puede formar el compuesto.
+    Composite(CompositeError),
+    /// Lo que dice el lector de JSON, en inglés.
+    Json(String),
+}
+
+/// En español, salvo lo que dice el lector de JSON.
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fixed { es, .. } => f.write_str(es),
+            Self::Rules(error) => error.fmt(f),
+            Self::Composite(error) => error.fmt(f),
+            Self::Json(text) => f.write_str(text),
+        }
+    }
 }
 
 impl fmt::Display for ExchangeError {

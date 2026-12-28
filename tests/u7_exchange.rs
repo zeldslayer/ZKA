@@ -352,7 +352,7 @@ fn a_fingerprint_is_lowercase_hexadecimal() {
 fn content_error(change: &str, text: &str) -> (String, String) {
     let found = Document::read(text.as_bytes(), &ReadLimits::default());
     match found.expect_err(change) {
-        ExchangeError::Invalid { place, reason } => (place, reason),
+        ExchangeError::Invalid { place, reason } => (place, reason.to_string()),
         other => panic!("{change}: {other:?}"),
     }
 }
