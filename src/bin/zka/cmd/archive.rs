@@ -1,14 +1,18 @@
-//! `project export`: el respaldo del proyecto entero en un ZIP (Q21).
+//! `project export` y `project import`: el respaldo del proyecto entero en un
+//! ZIP (Q21).
 
+use std::fs;
 use std::fs::File;
-use std::io;
+use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
 
+use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zka_core::store::{Store, StoreError};
 
 use crate::args::Args;
-use crate::fail::{Failure, SYSTEM};
+use crate::fail::{Failure, INVALID, SYSTEM};
 use crate::output::Draft;
 use crate::project::Project;
 use crate::text::Lang;
@@ -16,6 +20,9 @@ use crate::{confirm, note};
 
 /// La única entrada que se restaura.
 const PROJECT: &str = "project.zka";
+
+/// Bytes descomprimidos que se admiten: el ZIP puede declarar otra cosa.
+const LARGEST_PROJECT: u64 = 16 << 30;
 
 const README: &str = "\
 Zeldslayer Keyboard Analyzer (ZKA): respaldo estadístico de un proyecto.
@@ -84,4 +91,124 @@ fn pack(copy: &Path, archive: &Path) -> io::Result<()> {
     zip.start_file("README.txt", options)?;
     io::Write::write_all(&mut zip, README.as_bytes())?;
     zip.finish()?.sync_all()
+}
+
+pub fn import(project: &Project, source: &Path, lang: Lang) -> Result<(), Failure> {
+    vacant(project)?;
+    let draft = Draft::beside(&project.path, false, lang)?;
+    let extracted = draft.path(PROJECT);
+    unpack(source, &extracted, lang)?;
+    // Se comprueba antes de darle el nombre; lo que este programa no lee de un
+    // proyecto sano se restaura igual, como al respaldarlo.
+    Store::open(&extracted)
+        .and_then(|store| match store.verify() {
+            Err(StoreError::Incompatible { .. }) => Ok(()),
+            verified => verified,
+        })
+        .map_err(|error| Failure::Project {
+            path: source.to_owned(),
+            error,
+        })?;
+    draft.publish(PROJECT)?;
+    let what = lang.pick("proyecto restaurado", "project restored");
+    confirm(&format!("{what}: {}", project.path.display()), lang);
+    Ok(())
+}
+
+/// No hay nada con el nombre del proyecto, ni diarios que SQLite le aplicaría.
+fn vacant(project: &Project) -> Result<(), Failure> {
+    let taken = ["", "-journal", "-wal", "-shm"].iter().any(|suffix| {
+        let mut path = project.path.as_os_str().to_owned();
+        path.push(suffix);
+        fs::symlink_metadata(path).is_ok()
+    });
+    if taken {
+        return Err(project.failed(StoreError::AlreadyExists));
+    }
+    Ok(())
+}
+
+/// Saca la entrada `project.zka` y ninguna otra.
+fn unpack(source: &Path, destination: &Path, lang: Lang) -> Result<(), Failure> {
+    let wrong = |es: &str, en: &str| {
+        let what = lang.pick(es, en);
+        Failure::new(INVALID, format!("{}: {what}", source.display()))
+    };
+    let broken = |_| wrong("no es un ZIP que se pueda leer", "it is not a readable ZIP");
+    let absent = || {
+        wrong(
+            "no es un respaldo de ZKA: no tiene project.zka",
+            "it is not a ZKA backup: it has no project.zka",
+        )
+    };
+    let file = File::open(source).map_err(|error| Failure::read(source, error))?;
+    let mut archive = ZipArchive::new(file).map_err(broken)?;
+    let entry = archive.by_name(PROJECT).map_err(|error| match error {
+        ZipError::FileNotFound => absent(),
+        other => broken(other),
+    })?;
+    if entry.is_symlink() {
+        return Err(absent());
+    }
+    let system = |error: io::Error| {
+        let what = lang.pick("no se pudo escribir", "could not write");
+        let path = destination.display();
+        Failure::new(SYSTEM, format!("{what} {path}: {error}"))
+    };
+    let mut out = File::create(destination).map_err(system)?;
+    copy_at_most(entry, &mut out, LARGEST_PROJECT).map_err(|error| match error {
+        Extraction::Read => wrong("no es un ZIP que se pueda leer", "it is not a readable ZIP"),
+        Extraction::TooLarge => wrong(
+            "project.zka es demasiado grande",
+            "project.zka is too large",
+        ),
+        Extraction::Write(error) => system(error),
+    })?;
+    out.sync_all().map_err(system)
+}
+
+enum Extraction {
+    Read,
+    Write(io::Error),
+    TooLarge,
+}
+
+/// Copia hasta `limit` bytes; si hay más, falla sin escribirlos.
+fn copy_at_most(mut source: impl Read, out: &mut impl Write, limit: u64) -> Result<(), Extraction> {
+    let mut buffer = vec![0; 1 << 16];
+    let mut copied = 0_u64;
+    loop {
+        let found = match source.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(found) => found,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => return Err(Extraction::Read),
+        };
+        copied = copied.saturating_add(found as u64);
+        if copied > limit {
+            return Err(Extraction::TooLarge);
+        }
+        out.write_all(&buffer[..found]).map_err(Extraction::Write)?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! El límite real no se puede alcanzar en una prueba.
+    use super::*;
+
+    #[test]
+    fn extraction_stops_at_the_real_decompressed_size() {
+        let source = [7_u8; 100_000];
+        let mut out = Vec::new();
+        assert!(copy_at_most(&source[..], &mut out, 100_000).is_ok());
+        assert_eq!(out, source);
+        out.clear();
+        let stopped = copy_at_most(&source[..], &mut out, 99_999);
+        assert!(matches!(stopped, Err(Extraction::TooLarge)));
+        assert!(out.len() < source.len());
+        // Sin fin.
+        let endless = copy_at_most(io::repeat(0), &mut io::sink(), 1 << 20);
+        assert!(matches!(endless, Err(Extraction::TooLarge)));
+    }
 }

@@ -69,6 +69,10 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             args.allow(&["--overwrite"], lang)?;
             archive::export(&project, Path::new(destination), &args, lang)
         }
+        ("project", "import", [source]) => {
+            args.allow(&[], lang)?;
+            archive::import(&project, Path::new(source), lang)
+        }
         ("corpus", "text", [name, text]) => {
             let (name, text) = (unicode(name, lang)?, unicode(text, lang)?);
             args.allow(&[settings::OPTIONS, &["--new-version"]].concat(), lang)?;
