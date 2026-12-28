@@ -561,3 +561,36 @@ fn a_keyboard_is_exported_to_kle_or_drawn() {
     dir.fails(1, &["keyboard", "export", "no.json", "x.svg"]);
     dir.fails(1, &["keyboard", "export", "k.json", "no existe/x.svg"]);
 }
+
+#[test]
+fn the_help_covers_the_group_and_its_options() {
+    let dir = Dir::new("ayuda de teclados");
+    let group = dir.ok(&["keyboard"]);
+    assert_eq!(dir.ok(&["keyboard", "help"]), group);
+    for command in [
+        "presets", "new", "show", "set", "swap", "finger", "import", "export",
+    ] {
+        assert!(group.contains(command), "{command}: {group}");
+    }
+    assert!(!group.contains("strip-fingerprints"), "{group}");
+    let english = dir.ok(&["--lang", "en", "keyboard"]);
+    assert!(english.starts_with("Usage:"), "{english}");
+    assert_english(&english.replace("es|en", ""));
+    for lang in ["es", "en"] {
+        let help = dir.ok(&["--lang", lang, "--help"]);
+        for word in [
+            "keyboard",
+            "--preset",
+            "--letters",
+            "--fingering",
+            "--label",
+            "--clear",
+            "--rest",
+            "--shared-thumb",
+            "--with-fingers",
+        ] {
+            assert!(help.contains(word), "{lang} {word}");
+        }
+    }
+    dir.fails(2, &["keyboard", "nothing"]);
+}

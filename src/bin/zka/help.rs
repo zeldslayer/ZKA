@@ -43,6 +43,11 @@ Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
            delete NOMBRE@VERSIÓN --yes   (tablas de frecuencias externas)
   compose  mix NOMBRE CORPUS=PESO... | sum NOMBRE CORPUS... | list
            rename NOMBRE NUEVO | delete NOMBRE@VERSIÓN --yes
+  keyboard presets | new ARCHIVO --preset P | show ARCHIVO
+           set ARCHIVO TECLA TEXTO|--label R|--clear | swap ARCHIVO TECLA TECLA
+           finger ARCHIVO TECLA DEDO|--clear
+           import KLE ARCHIVO | export ARCHIVO DESTINO
+           (ARCHIVO es un teclado; no usan el proyecto)
 
 OBJETIVO: NOMBRE, NOMBRE@3, corpus:NOMBRE, compose:NOMBRE o external:NOMBRE.
 
@@ -68,6 +73,12 @@ Estadística: --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
 Exportar:    --format csv|tsv|html (si no, la extensión)  --overwrite
              --literal  --delimiter comma|semicolon  (CSV y TSV)
              Las de estadística salvo --plain; sin --family, todas; sin --limit, todo (html: 100).
+Teclados:    --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
+             --letters spanish|us|japanese|none  --fingering traditional|symmetric
+             --name NOMBRE  --overwrite  (new, import)
+             TECLA: su id (C01) o lo que escribe. TEXTO admite U+00F1.
+             DEDO: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
+             --format kle|svg (si no, .json o .svg)  --with-fingers (SVG)  --overwrite  (export)
 ";
 
 pub const EN: &str = "\
@@ -85,6 +96,11 @@ Usage: zka [--project FILE] [--lang es|en] GROUP COMMAND ...
            delete NAME@VERSION --yes   (external frequency tables)
   compose  mix NAME CORPUS=WEIGHT... | sum NAME CORPUS... | list
            rename NAME NEW | delete NAME@VERSION --yes
+  keyboard presets | new FILE --preset P | show FILE
+           set FILE KEY TEXT|--label L|--clear | swap FILE KEY KEY
+           finger FILE KEY FINGER|--clear
+           import KLE FILE | export FILE DESTINATION
+           (FILE is a keyboard; the project is not used)
 
 TARGET: NAME, NAME@3, corpus:NAME, compose:NAME or external:NAME.
 
@@ -110,4 +126,10 @@ Statistics:  --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
 Exporting:   --format csv|tsv|html (else the extension)  --overwrite
              --literal  --delimiter comma|semicolon  (CSV and TSV)
              Statistics options except --plain; no --family: all; no --limit: all (html: 100).
+Keyboards:   --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
+             --letters spanish|us|japanese|none  --fingering traditional|symmetric
+             --name NAME  --overwrite  (new, import)
+             KEY: its id (C01) or what it writes. TEXT also takes U+00F1.
+             FINGER: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
+             --format kle|svg (else .json or .svg)  --with-fingers (SVG)  --overwrite  (export)
 ";
