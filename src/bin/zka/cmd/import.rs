@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::fs::File;
+use std::io::Stderr;
 use std::path::PathBuf;
 
 use zka_core::import::{Encoding, EncodingChoice, InvalidPolicy, Options};
@@ -10,6 +11,7 @@ use zka_core::profile::{CorpusProfile, ProfileBuilder, Source};
 use crate::args::Args;
 use crate::fail::Failure;
 use crate::input;
+use crate::progress::Meter;
 use crate::text::{self, Lang};
 
 /// Las opciones que dicen cómo leer los archivos.
@@ -51,27 +53,39 @@ impl Reading {
 /// Añade las rutas al perfil en construcción. El fallo dice qué ruta y, por
 /// líneas, qué línea.
 pub fn add(
-    mut builder: ProfileBuilder,
+    builder: ProfileBuilder,
     paths: &[OsString],
     args: &Args,
     lang: Lang,
 ) -> Result<CorpusProfile, Failure> {
     let reading = Reading::from(args, lang)?;
     let files = input::expand(paths, lang)?;
+    let meter = Meter::on_stderr(lang);
+    let profile = read(builder, &files, &reading, &meter);
+    meter.end();
+    profile
+}
+
+fn read(
+    mut builder: ProfileBuilder,
+    files: &[PathBuf],
+    reading: &Reading,
+    meter: &Meter<Stderr>,
+) -> Result<CorpusProfile, Failure> {
     for (at, path) in files.iter().enumerate() {
         builder = if reading.lines {
             let file = File::open(path).map_err(|error| Failure::read(path, error))?;
-            let added = builder.add_lines(file, reading.options);
+            let added = builder.add_lines(meter.reader(file, 2), reading.options);
             added.map_err(|error| {
                 let read = &files[..=at];
                 let line = input::line_of(read, error.document, reading.options.encoding);
                 Failure::reading(path.clone(), line, error.cause)
             })?
         } else {
-            let open = || File::open(path);
+            let open = || Ok(meter.reader(File::open(path)?, 1));
             let options = reading.options;
             let added = builder.add_file(Source { open, options });
-            added.map_err(|error| Failure::reading(PathBuf::from(path), None, error.cause))?
+            added.map_err(|error| Failure::reading(path.clone(), None, error.cause))?
         };
     }
     Ok(builder.finish())

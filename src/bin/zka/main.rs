@@ -10,6 +10,7 @@ mod fail;
 mod help;
 mod input;
 mod number;
+mod progress;
 mod project;
 mod query;
 mod rules;
