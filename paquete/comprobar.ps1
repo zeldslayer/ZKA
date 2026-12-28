@@ -94,7 +94,7 @@ try {
 
     $first = "family`tpattern`tcount`twindows`tshare_percent`tper_100_graphemes"
     Check "SHA-256 igual al del paquete" {
-        $expected = (Get-Content -LiteralPath (Join-Path $here "SHA256.txt"))[0].Split(" ")[0]
+        $expected = @(Get-Content -LiteralPath (Join-Path $here "SHA256.txt"))[0].Split(" ")[0]
         Expect ((Get-FileHash -LiteralPath $original -Algorithm SHA256).Hash -eq $expected) "no coincide"
     }
     Check "el proyecto se guarda junto al programa" {

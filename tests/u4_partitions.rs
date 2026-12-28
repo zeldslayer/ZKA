@@ -272,3 +272,25 @@ fn the_partition_does_not_depend_on_processing_or_encoding_forms() {
     assert_eq!(occupied("\u{e9},\r\n", Action::Preserve), expected);
     assert_eq!(occupied("e\u{301},\n", Action::Preserve), expected);
 }
+
+/// T-095.4 y T-104.3. Particiones de otra implementación de la huella (Python, hashlib):
+/// uno 234, dos 163, tres 227, cuatro 116, cinco 117; con F=10, «tres» y «cinco» comparten el 7.
+#[test]
+fn five_documents_report_their_real_occupation_and_one_is_not_enough() {
+    let five = build(&["uno", "dos", "tres", "cuatro", "cinco"]);
+    let occupied: Vec<_> = (0..256)
+        .filter(|k| five.partition(*k).unwrap().graphemes > 0)
+        .collect();
+    assert_eq!(occupied, [116, 117, 163, 227, 234]);
+    assert_eq!(five.occupied_partitions(), 5);
+    assert_eq!(five.uncertainty(), Uncertainty::Exploratory);
+    let folds = five.folds(10).unwrap();
+    let sizes: Vec<_> = folds.iter().map(|fold| fold.summary.graphemes).collect();
+    assert_eq!(sizes, [0, 0, 0, 3, 3, 0, 6, 9, 0, 0]);
+    assert!(supports_cross_validation(&folds));
+
+    let one = build(&["uno"]);
+    assert_eq!(one.occupied_partitions(), 1);
+    assert_eq!(one.uncertainty(), Uncertainty::Unavailable);
+    assert!(!supports_cross_validation(&one.folds(10).unwrap()));
+}
