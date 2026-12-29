@@ -18,7 +18,7 @@ pub(crate) fn shown(path: &Path) -> String {
     visible(&path.display().to_string())
 }
 
-fn said(error: WriteError) -> Problem {
+pub(crate) fn said(error: WriteError) -> Problem {
     let refused = |what: &str, path: &Path| Problem::refused(format!("{what}: {}", shown(path)));
     match error {
         WriteError::IsProject(path) => refused("el destino es el proyecto", &path),
@@ -71,6 +71,10 @@ pub(crate) fn publish_with<E>(
     project: Option<&Path>,
     fill: impl FnOnce(&mut dyn Write) -> io::Result<Result<(), E>>,
 ) -> Result<Result<(), E>, Problem> {
+    // Ni mirarlo: se soltarían los bloqueos de quien escribe.
+    if let Some(what) = crate::project::being_written(path) {
+        return Err(Problem::refused(what));
+    }
     // Un enlace que lleve a un diario del proyecto también lo es.
     zka_core::files::protect(path, project, Links::Followed).map_err(said)?;
     if !overwrite && fs::symlink_metadata(path).is_ok() {

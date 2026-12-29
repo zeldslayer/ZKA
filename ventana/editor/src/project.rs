@@ -1,6 +1,7 @@
 //! El proyecto, abierto solo para leer: nunca se crea, se migra ni se cambia.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
 use zka_core::composite::Composite;
@@ -72,23 +73,61 @@ impl Loaded {
     }
 }
 
-fn words(path: &Path, error: StoreError) -> Problem {
+pub(crate) fn words(path: &Path, error: StoreError) -> Problem {
     let what = match error {
         StoreError::NotFound => "el proyecto no existe".to_owned(),
         StoreError::NotAStore => "el archivo no es un proyecto de ZKA".to_owned(),
         StoreError::Outdated => "el proyecto es de una versión anterior y habría que migrarlo; \
-             la ventana no lo cambia. Se migra al usarlo con la consola de ZKA"
+             solo se hace al importar en él, si se permite"
             .to_owned(),
         StoreError::UnknownProfile => "no existe ese nombre o esa versión".to_owned(),
+        StoreError::NameTaken => "ese nombre ya está en uso".to_owned(),
         StoreError::Busy => "el proyecto está ocupado".to_owned(),
         other => cited(&other.to_string()),
     };
     Problem::refused(format!("{what}: {}", shown(path)))
 }
 
-/// Abre el almacén si abrirlo no lo cambia: con un diario a un lado, SQLite lo
-/// aplicaría, y en modo WAL lo cambiaría `Store::open`.
-fn store(path: &Path) -> Result<Store, Problem> {
+/// Los proyectos en los que esta ventana está escribiendo.
+static WRITING: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+
+fn whole(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
+/// Mientras vive, la ventana puede abrir ese proyecto aunque tenga el diario de
+/// su propia escritura.
+pub(crate) struct Writing(PathBuf);
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        let mut writing = WRITING.write().unwrap_or_else(|it| it.into_inner());
+        if let Some(at) = writing.iter().position(|it| *it == self.0) {
+            writing.remove(at);
+        }
+    }
+}
+
+/// Anuncia que se va a escribir en `path`, si ahora se puede abrir sin
+/// cambiarlo.
+pub(crate) fn writing(path: &Path) -> Result<Writing, String> {
+    unchanged(path).map_err(|problem| problem.message)?;
+    let whole = whole(path);
+    let mut writing = WRITING.write().unwrap_or_else(|it| it.into_inner());
+    writing.push(whole.clone());
+    Ok(Writing(whole))
+}
+
+/// Por qué no se puede tocar `path`: esta ventana está escribiendo en él.
+pub(crate) fn being_written(path: &Path) -> Option<String> {
+    let writing = WRITING.read().unwrap_or_else(|it| it.into_inner());
+    let found = writing.contains(&whole(path));
+    found.then(|| format!("se está importando en ese archivo: {}", shown(path)))
+}
+
+/// Abrir `path` no lo cambiaría: con un diario a un lado, SQLite lo aplicaría,
+/// y en modo WAL lo cambiaría `Store::open`.
+fn unchanged(path: &Path) -> Result<(), Problem> {
     let pending = SIDECARS
         .iter()
         .any(|suffix| std::fs::symlink_metadata(with_suffix(path, suffix)).is_ok());
@@ -101,7 +140,31 @@ fn store(path: &Path) -> Result<Store, Problem> {
             shown(path)
         )));
     }
-    Store::open(path).map_err(|error| words(path, error))
+    Ok(())
+}
+
+/// Abre el almacén si abrirlo no lo cambia.
+fn opened(path: &Path) -> Result<Result<Store, StoreError>, Problem> {
+    let writing = WRITING.read().unwrap_or_else(|it| it.into_inner());
+    // Si escribe esta ventana, el diario es suyo, y además no se puede mirar el
+    // archivo: en Linux, cerrar otro descriptor suelta los bloqueos de SQLite.
+    if !writing.contains(&whole(path)) {
+        unchanged(path)?;
+    }
+    Ok(Store::open(path))
+}
+
+pub(crate) fn store(path: &Path) -> Result<Store, Problem> {
+    opened(path)?.map_err(|error| words(path, error))
+}
+
+/// Es de una versión anterior; cualquier otro problema al abrirlo es un error.
+pub(crate) fn outdated(path: &Path) -> Result<bool, Problem> {
+    match opened(path)? {
+        Ok(_) => Ok(false),
+        Err(StoreError::Outdated) => Ok(true),
+        Err(error) => Err(words(path, error)),
+    }
 }
 
 /// Los corpus y compuestos del proyecto.
@@ -151,4 +214,54 @@ pub(crate) fn load(path: &Path, target: &Target) -> Result<Loaded, Problem> {
         }
     };
     loaded.map_err(|error| words(path, error))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Lo que pasa a mitad de una publicación solo se ve desde dentro de ella.
+    use super::*;
+    use zka_core::files::DEFAULT_LIMITS;
+    use zka_core::profile::{Configuration, PartitionCount, ProfileBuilder};
+    use zka_core::store::Publication;
+
+    #[test]
+    fn what_this_window_is_writing_can_still_be_read() {
+        let folder = std::env::temp_dir().join(format!("zka-escribe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("p.zka");
+        let configuration = Configuration {
+            processing: Default::default(),
+            families: vec![zka_core::statistics::Family::Unigrams],
+        };
+        let builder = ProfileBuilder::new(configuration, PartitionCount::default(), DEFAULT_LIMITS);
+        let profile = builder.add_text(&["ab"]).unwrap().finish();
+        Store::create(&path)
+            .unwrap()
+            .publish("t", &profile)
+            .unwrap();
+        let publication = Publication {
+            corpus: "u",
+            unused: true,
+            migrate: false,
+        };
+        let guard = writing(&path).unwrap();
+        let mut seen = 0;
+        let added = Store::publish_at(&path, publication, &profile, || {
+            // Hay diario, el de esta escritura: se lee lo confirmado.
+            assert!(with_suffix(&path, "-journal").exists());
+            seen = targets(&path).unwrap().len();
+            let over = crate::files::publish_file(&path, b"x", true, None);
+            assert_eq!(over.unwrap_err().message, being_written(&path).unwrap());
+            load(&path, &Target::new(TargetKind::Corpus, "t", 1)).unwrap();
+            true
+        });
+        assert!(added.unwrap().is_some());
+        assert_eq!((seen, targets(&path).unwrap().len()), (1, 2));
+        drop(guard);
+        // Sin anunciarlo, un diario sigue siendo motivo para no abrirlo.
+        std::fs::write(with_suffix(&path, "-journal"), b"x").unwrap();
+        assert!(targets(&path).is_err());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

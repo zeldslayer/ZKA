@@ -16,6 +16,8 @@ pub enum ProblemKind {
     Exists,
     /// No tiene archivo propio: pedir la ruta.
     NeedsPath,
+    /// El proyecto es de una versión anterior y hay que permitir convertirlo.
+    Outdated,
 }
 
 /// Algo que no se hizo, con su frase. No ha cambiado nada.

@@ -10,6 +10,7 @@ use zka_core::presentation::keyboard_error;
 
 use compute::{Computer, Request};
 use explorer::Explorer;
+use importer::Importer;
 use open::Saved;
 use recovery::{Copy, Keeper};
 use view::loads;
@@ -19,6 +20,7 @@ mod edit;
 mod explorer;
 mod export;
 mod files;
+mod importer;
 mod open;
 mod problem;
 mod project;
@@ -33,6 +35,7 @@ mod words;
 pub use edit::Edit;
 pub use explorer::{Column, Table, TableRequest, TableRow, TableState};
 pub use export::Export;
+pub use importer::{ImportInto, ImportProgress, ImportProject, ImportRequest, ImportState, Unit};
 pub use open::{presets, Origin, PresetChoice};
 pub use problem::{Problem, ProblemKind};
 pub use project::{Target, TargetKind};
@@ -109,6 +112,7 @@ pub struct Session {
     explorer: Explorer,
     /// Lo último pedido al explorador, que se repite si cambia el texto.
     asked: Option<TableRequest>,
+    importer: Importer,
     keeper: Keeper,
     /// Las copias que se han ofrecido recuperar.
     offered: Vec<String>,
@@ -129,6 +133,7 @@ impl Session {
             computer: Computer::new(),
             explorer: Explorer::new(),
             asked: None,
+            importer: Importer::default(),
         }
     }
 
@@ -203,6 +208,7 @@ impl Session {
         self.project = Some(path);
         self.opened += 1;
         self.target = None;
+        self.not_compared();
         self.computer.stop();
         self.explorer.stop();
         Ok(targets)
@@ -225,6 +231,49 @@ impl Session {
         }
         self.recompute();
         self.reexplore();
+    }
+
+    /// Importa en otro hilo. Lo que se puede saber sin leer los textos se
+    /// comprueba antes, y no se escribe nada hasta el final.
+    pub fn import(&mut self, request: ImportRequest) -> Result<(), Problem> {
+        self.importer.busy()?;
+        let job = importer::check(request, self.project.as_deref(), self.opened)?;
+        self.importer.start(job)
+    }
+
+    /// Cómo va la importación. Al acabar bien, la sesión pasa a ese proyecto y
+    /// elige el texto nuevo, salvo que entretanto se haya abierto otro.
+    pub fn import_progress(&mut self) -> ImportProgress {
+        let progress = self.importer.progress();
+        if let Some(done) = self.importer.take() {
+            if done.opened == self.opened {
+                let whole = std::path::absolute(&done.project);
+                let whole = whole.unwrap_or_else(|_| done.project.clone());
+                recovery::remember(&self.home, |recent| recent.project = Some(whole));
+                if self.project.as_ref() != Some(&done.project) {
+                    self.not_compared();
+                }
+                self.project = Some(done.project);
+                self.opened += 1;
+                self.computer.stop();
+                self.explorer.stop();
+                self.choose(Some(done.target));
+            }
+        }
+        progress
+    }
+
+    /// Cancela la importación; `false` si no hay o ya se está guardando. Desde
+    /// que dice que sí, el proyecto no se toca.
+    pub fn cancel_import(&mut self) -> bool {
+        self.importer.cancel()
+    }
+
+    /// El texto con que se comparaba era de otro proyecto.
+    fn not_compared(&mut self) {
+        if let Some(asked) = &mut self.asked {
+            asked.compare = None;
+        }
     }
 
     /// Pide la tabla de patrones del texto elegido; las filas se piden después.
@@ -302,11 +351,13 @@ impl Session {
         };
         self.computer.on_change(tell());
         self.explorer.on_change(tell());
+        self.importer.on_change(tell());
         self.keeper.on_change(tell());
     }
 
     /// Espera a que termine todo lo pedido.
     pub fn wait(&self) {
+        self.importer.wait();
         self.computer.wait();
         self.explorer.wait();
     }
