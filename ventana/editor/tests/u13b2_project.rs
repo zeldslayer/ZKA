@@ -202,3 +202,32 @@ fn if_the_imported_project_cannot_be_opened_the_session_stays_where_it_was() {
     // Una sola vez.
     assert!(session.import_progress().project.is_none());
 }
+
+#[test]
+fn with_one_file_one_document_a_failure_also_says_the_line() {
+    let (mut session, _home) = session("linea");
+    let folder = Folder::new("linea-textos");
+    // Tres finales de línea distintos antes del byte que no vale.
+    let eight = folder.join("b.txt");
+    std::fs::write(&eight, b"a\r\nb\rc\nd\xff\n").unwrap();
+    // UTF-16 con su marca: un sustituto suelto en la tercera línea.
+    let sixteen = folder.join("c.txt");
+    let units = [
+        0xfeff, 'a' as u16, 10, 'b' as u16, 13, 10, 'c' as u16, 0xd800, 'd' as u16,
+    ];
+    let bytes: Vec<u8> = units
+        .iter()
+        .flat_map(|unit: &u16| unit.to_le_bytes())
+        .collect();
+    std::fs::write(&sixteen, bytes).unwrap();
+    for (path, line) in [(eight, 4), (sixteen, 3)] {
+        let new = ImportProject::New(folder.join("p.zka"));
+        session.import(asked(new, path.clone(), "t")).unwrap();
+        session.wait();
+        let progress = session.import_progress();
+        assert_eq!(progress.state, ImportState::Failed);
+        let message = progress.message.unwrap();
+        let start = format!("{}, línea {line}: ", path.display());
+        assert!(message.starts_with(&start), "{message}");
+    }
+}

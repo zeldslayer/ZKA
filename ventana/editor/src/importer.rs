@@ -17,7 +17,7 @@ use zka_core::explore::{family, reads_as_target};
 use zka_core::files::{
     self, Destination, Draft, ExpandError, Reading, DEFAULT_FAMILIES, DEFAULT_LIMITS, SIDECARS,
 };
-use zka_core::import::{Encoding, EncodingChoice, InvalidPolicy};
+use zka_core::import::{Encoding, EncodingChoice, ImportError, InvalidPolicy};
 use zka_core::presentation::notes;
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::representativeness::Thresholds;
@@ -642,7 +642,9 @@ fn count(shared: &Arc<Shared>, told: &Told, job: &Job) -> Result<CorpusProfile, 
     };
     let added = files::add(builder, &files, job.reading, wrap);
     let builder = added.map_err(|failed| {
-        let line = failed.line.map(|line| format!(", línea {line}"));
+        // Por archivo, la línea se busca aquí; la consola no la dice.
+        let line = failed.line.or_else(|| line_at(&failed.path, &failed.cause));
+        let line = line.map(|line| format!(", línea {line}"));
         let what = notes::import_error(&failed.cause, LANG);
         format!(
             "{}{}: {what}",
@@ -658,6 +660,37 @@ fn count(shared: &Arc<Shared>, told: &Told, job: &Job) -> Result<CorpusProfile, 
         } => profile.without_fingerprints(),
         _ => profile,
     })
+}
+
+/// La línea, desde 1, del byte en que falla la lectura de un archivo, con los
+/// finales de línea que se cuentan por líneas: LF, CR y CR LF.
+fn line_at(path: &Path, cause: &ImportError) -> Option<u64> {
+    let (encoding, offset) = match cause {
+        ImportError::Invalid { encoding, offset } | ImportError::Truncated { encoding, offset } => {
+            (*encoding, *offset)
+        }
+        _ => return None,
+    };
+    let width = match encoding {
+        Encoding::Utf16Le | Encoding::Utf16Be => 2,
+        Encoding::Utf8 | Encoding::Windows1252 => 1,
+    };
+    let mut before = io::BufReader::new(File::open(path).ok()?).take(offset);
+    let (mut line, mut after_carriage_return) = (1, false);
+    let mut unit = [0; 2];
+    while before.read_exact(&mut unit[..width]).is_ok() {
+        // La marca inicial no es ninguno de estos.
+        let code = match (encoding, &unit[..width]) {
+            (Encoding::Utf16Le, &[low, 0]) | (Encoding::Utf16Be, &[0, low]) => low,
+            (Encoding::Utf8 | Encoding::Windows1252, &[byte]) => byte,
+            _ => 0,
+        };
+        if code == b'\r' || (code == b'\n' && !after_carriage_return) {
+            line += 1;
+        }
+        after_carriage_return = code == b'\r';
+    }
+    Some(line)
 }
 
 /// La versión a la que se añade.
