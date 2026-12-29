@@ -30,6 +30,13 @@ export function NuevoTeclado(props: {
 
   const campo = (desde: Element) => desde.closest("dialog")!.querySelector<HTMLInputElement>("input[type=search]")!;
 
+  /** Con algo buscado, Esc lo quita antes, esté el foco donde esté. */
+  const salir = () => {
+    if (!busqueda) return props.alCerrar();
+    lista.busca("");
+    document.querySelector<HTMLInputElement>("dialog.nuevo input[type=search]")?.focus();
+  };
+
   /** Las flechas, Inicio y Fin recorren las opciones; por arriba se vuelve a buscar. */
   const recorre = (event: KeyboardEvent<HTMLElement>) => {
     const todas = botones(event.currentTarget);
@@ -73,17 +80,16 @@ export function NuevoTeclado(props: {
   };
 
   return (
-    <Dialogo
-      titulo={t.titulo}
-      clase="nuevo"
-      // Con algo buscado, Esc lo quita antes, esté el foco donde esté.
-      alCancelar={() => {
-        if (!busqueda) return props.alCerrar();
-        lista.busca("");
-        document.querySelector<HTMLInputElement>("dialog.nuevo input[type=search]")?.focus();
-      }}
-    >
-      <div className="columnas">
+    <Dialogo titulo={t.titulo} clase="nuevo" alCancelar={salir}>
+      <div
+        className="columnas"
+        // Aquí y no en «cancel»: el campo de búsqueda se queda a veces con Esc.
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          salir();
+        }}
+      >
         <div className="elegir">
           <input
             type="search"
@@ -101,10 +107,6 @@ export function NuevoTeclado(props: {
                 // Lo primero encontrado que se pueda elegir.
                 const primera = vista.found?.find((opcion) => opcion.refusal === null);
                 if (primera) lista.elige({ kind: primera.kind, name: primera.name });
-              } else if (event.key === "Escape" && busqueda) {
-                // El primer Esc quita lo buscado; el segundo cierra.
-                event.preventDefault();
-                lista.busca("");
               }
             }}
           />
