@@ -1,0 +1,24 @@
+ZKA (Zeldslayer Keyboard Analyzer) con ventana
+
+1. Extrae el ZIP completo en una carpeta de tu disco. No funciona desde una carpeta de red.
+2. Abre "ZKA Ventana.exe". Windows puede avisar de que es desconocido: no está firmado.
+3. "zka.exe" es la consola de siempre. Su guía es USO.md.
+
+Para ver métricas hace falta un proyecto .zka con algún texto. Se crea con la consola:
+   zka corpus import mitexto "C:\ruta\texto.txt"
+Después, en la ventana, abre ese proyecto y elige el texto.
+
+La ventana no modifica tus proyectos. Guarda en la carpeta "datos", junto al programa, los
+últimos archivos abiertos (con su ruta) y una copia de lo que no hayas guardado. Bórrala o usa
+"Olvidar" si vas a compartir la carpeta. No se conecta a internet.
+
+ZIP completo: lleva en "motor" el Microsoft Edge WebView2 Runtime, tal como lo da Microsoft.
+ZIP ligero: usa el que ya trae Windows; si falta, la ventana lo dice.
+WebView2 es de Microsoft y tiene sus condiciones, que aceptas al usar la ventana:
+   https://developer.microsoft.com/microsoft-edge/webview2/
+No se puede repartir suelto. ZKA no es de Microsoft ni está avalado por Microsoft. ZKA desactiva
+en él SmartScreen y sus conexiones propias.
+
+Licencias de lo demás: LICENCIAS.txt y LICENCIAS-RUST.html (consola); LICENCIAS-VENTANA.txt y
+LICENCIAS-RUST.html (ventana).
+Todos los derechos reservados sobre ZKA. Copia privada de su propietario.
