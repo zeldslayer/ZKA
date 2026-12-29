@@ -1,6 +1,8 @@
 //! Las cifras ya escritas. Las calcula `zka_core::evaluation` y las escribe
 //! `zka_core::presentation`; aquí solo se restan para la diferencia.
 
+use std::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
 use zka_core::evaluation::{
     Amount, Analysis, AnalysisError, Fraction, Metric, Options as Core, Scope, ShiftHand, Thumbs,
@@ -196,12 +198,21 @@ fn delta(now: Option<Fraction>, saved: Option<Fraction>) -> Option<String> {
             (points.total_cmp(&0.0), Value::Float(points.abs()))
         }
     };
+    Some(points_written(sign, value))
+}
+
+fn points_written(sign: Ordering, value: Value) -> String {
     let sign = match sign {
-        std::cmp::Ordering::Greater => "+",
-        std::cmp::Ordering::Less => "−",
-        std::cmp::Ordering::Equal => "",
+        Ordering::Greater => "+",
+        Ordering::Less => "−",
+        Ordering::Equal => "",
     };
-    Some(format!("{sign}{} pp", WRITER.format.percent(value)))
+    let written = WRITER.format.percent(value);
+    // «menos de +0,01», no «+<0,01».
+    match written.strip_prefix('<') {
+        Some(least) => format!("menos de {sign}{least} pp"),
+        None => format!("{sign}{written} pp"),
+    }
 }
 
 fn loads(mut found: Vec<(Figure, Option<Fraction>)>) -> Vec<Load> {
@@ -321,4 +332,20 @@ pub(crate) fn full_view(
             })
             .collect(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Una millonésima son 0,0001 pp: no llega a la última cifra que se escribe.
+    #[test]
+    fn a_tiny_difference_is_said_as_less_than() {
+        let millionths = |part| Value::Exact(part, 1_000_000);
+        let said = |sign, part| points_written(sign, millionths(part));
+        assert_eq!(said(Ordering::Greater, 1), "menos de +0,01 pp");
+        assert_eq!(said(Ordering::Less, 1), "menos de −0,01 pp");
+        assert_eq!(said(Ordering::Greater, 100), "+0,01 pp");
+        assert_eq!(said(Ordering::Equal, 0), "0 pp");
+    }
 }
