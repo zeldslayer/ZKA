@@ -1,0 +1,49 @@
+id	plain	shift	altgr	shift-altgr
+E00	|	°	¬	
+E01	1	!		
+E02	2	"		
+E03	3	#		
+E04	4	$		
+E05	5	%		
+E06	6	&		
+E07	7	/		
+E08	8	(		
+E09	9	)		
+E10	0	=		
+E11	'	?	\	
+E12	¿	¡		
+D01	q		@	
+D02	w			
+D03	e			
+D04	r			
+D05	t			
+D06	y			
+D07	u			
+D08	i			
+D09	o			
+D10	p			
+D11	dead:´	dead:¨		
+D12	+	*	~	
+C01	a			
+C02	s			
+C03	d			
+C04	f			
+C05	g			
+C06	h			
+C07	j			
+C08	k			
+C09	l			
+C10	ñ			
+C11	{	[	dead:^	
+C12	}	]	dead:`	
+B00	<	>		
+B01	z			
+B02	x			
+B03	c			
+B04	v			
+B05	b			
+B06	n			
+B07	m			
+B08	,	;		
+B09	.	:		
+B10	-	_		
