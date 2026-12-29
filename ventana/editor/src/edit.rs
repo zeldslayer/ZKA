@@ -253,38 +253,11 @@ impl Edit {
                         "solo una tecla de un pulgar se puede compartir",
                     ));
                 }
-                give(&mut changed, key, *finger, *rest, *shared).map_err(refused)?;
+                changed
+                    .give(key, *finger, *rest, *shared)
+                    .map_err(refused)?;
             }
         }
         Ok(changed)
     }
-}
-
-/// Como `zka keyboard finger`: solo un pulgar comparte la tecla, y el reposo
-/// del dedo que la pierde se retira, salvo que se declare compartida al pasarla
-/// al otro pulgar.
-fn give(
-    keyboard: &mut Keyboard,
-    id: &str,
-    chosen: Option<Finger>,
-    rest: bool,
-    shared: bool,
-) -> Result<(), KeyboardError> {
-    let previous = keyboard.finger(id);
-    if shared || !chosen.is_some_and(Finger::is_thumb) {
-        keyboard.set_shared_thumb(id, shared)?;
-    }
-    keyboard.assign(id, chosen)?;
-    let lost = previous.filter(|previous| {
-        chosen != Some(*previous)
-            && !(shared && previous.is_thumb())
-            && keyboard.rest(*previous) == Some(id)
-    });
-    if let Some(previous) = lost {
-        keyboard.set_rest(previous, None)?;
-    }
-    if let Some(finger) = chosen.filter(|_| rest) {
-        keyboard.set_rest(finger, Some(id))?;
-    }
-    Ok(())
 }
