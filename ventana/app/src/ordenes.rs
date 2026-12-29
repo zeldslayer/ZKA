@@ -228,7 +228,14 @@ fn save(app: AppHandle, over_changes: bool) -> Answer<()> {
 /// El nombre que se propone, sin lo que un archivo no admite.
 fn file_name(app: &AppHandle, extension: &str) -> Answer<String> {
     let name = look(app, |session| session.view(None, Level::Plain).name)?;
-    Ok(safe_name(&name, textos::DEFAULT_NAME, extension))
+    Ok(keyboard_file(&name, textos::DEFAULT_NAME, extension))
+}
+
+/// El archivo de un teclado: sus palabras y cifras, sin los signos.
+fn keyboard_file(name: &str, otherwise: &str, extension: &str) -> String {
+    let kept = |c: char| c.is_alphanumeric() || "-_".contains(c);
+    let words: Vec<&str> = name.split(|c| !kept(c)).filter(|w| !w.is_empty()).collect();
+    safe_name(&words.join(" "), otherwise, extension)
 }
 
 fn safe_name(name: &str, otherwise: &str, extension: &str) -> String {
@@ -650,4 +657,26 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         stop_import,
         import_corpora
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Encargo U13-C, revisión 10.
+    #[test]
+    fn the_proposed_file_name_has_no_signs() {
+        for (name, proposed) in [
+            (
+                "ISO · 100 % · Dvorak latinoamericano",
+                "ISO 100 Dvorak latinoamericano.json",
+            ),
+            ("ErgoDox · Maltron (inglés)", "ErgoDox Maltron inglés.json"),
+            ("Cuadrícula 4 × 12", "Cuadrícula 4 12.json"),
+            ("mi-teclado_2", "mi-teclado_2.json"),
+            ("···", "teclado.json"),
+        ] {
+            assert_eq!(keyboard_file(name, "teclado", "json"), proposed);
+        }
+    }
 }
