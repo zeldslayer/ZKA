@@ -7,8 +7,8 @@ use std::path::Path;
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::keyboard::{
-    kle, search, svg, Finger, Fingering, Function, Item, Key, Keyboard, KeyboardError, Legend, Letters, Level,
-    Preset, Recipe, Size, Slot, Stagger, DEAD_KEYS, MAX_BYTES,
+    kle, search, svg, Finger, Fingering, Function, Item, Key, Keyboard, KeyboardError, Legend,
+    Letters, Level, Preset, Recipe, Size, Slot, Stagger, DEAD_KEYS, MAX_BYTES,
 };
 
 use crate::args::Args;
@@ -743,10 +743,7 @@ fn layouts(text: &str, lang: Lang) -> Result<(), Failure> {
         )?;
     }
     if rows.is_empty() {
-        let what = lang.pick(
-            "ninguna distribución contiene",
-            "no distribution contains",
-        );
+        let what = lang.pick("ninguna distribución contiene", "no distribution contains");
         note(&format!("{what}: {}", table::cited(text)));
     }
     Ok(())

@@ -39,7 +39,10 @@ fn by_default_what_only_the_numeric_pad_writes_is_missing() {
     let found = evaluate(&board, "№", &Options::default());
     assert!(found.route("№").is_none());
     assert!(found.missing().unwrap().contains_key("№"));
-    assert_eq!(evaluate(&board, "№", &numpad()).route("№").unwrap(), ["NUM1"]);
+    assert_eq!(
+        evaluate(&board, "№", &numpad()).route("№").unwrap(),
+        ["NUM1"]
+    );
 }
 
 #[test]
@@ -55,7 +58,10 @@ fn when_asked_what_the_numeric_pad_writes_is_typed_with_it() {
 fn a_chosen_key_prevails_over_the_numeric_pad() {
     let mut options = numpad();
     options.chosen.insert("1".to_owned(), "E01".to_owned());
-    assert_eq!(evaluate(&full(), "1", &options).route("1").unwrap(), ["E01"]);
+    assert_eq!(
+        evaluate(&full(), "1", &options).route("1").unwrap(),
+        ["E01"]
+    );
 }
 
 #[test]

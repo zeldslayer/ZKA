@@ -12,7 +12,7 @@ use crate::evaluation::{
     analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Metric, Options, Scope,
     ShiftHand, Thumbs,
 };
-use crate::keyboard::{Finger, Hand, Keyboard, Key};
+use crate::keyboard::{Finger, Hand, Key, Keyboard};
 use crate::profile::CorpusProfile;
 use crate::statistics::Family;
 

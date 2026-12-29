@@ -249,7 +249,12 @@ fn maltron_only_goes_with_the_split_thumb_keyboards() {
             letters: Letters::from_name("maltron").unwrap(),
             ..Recipe::of(shape)
         };
-        let allowed = [Preset::Ergodox, Preset::Corne, Preset::Sofle, Preset::Ferris];
+        let allowed = [
+            Preset::Ergodox,
+            Preset::Corne,
+            Preset::Sofle,
+            Preset::Ferris,
+        ];
         assert_eq!(
             recipe.build().is_ok(),
             allowed.contains(&shape),

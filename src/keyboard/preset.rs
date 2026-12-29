@@ -386,9 +386,8 @@ impl Preset {
         let last = |keyboard: &Keyboard, row: char| {
             let mut ids = keyboard.keys().iter().rev().map(|key| &key.id);
             // Solo las de fila: `END` no es de la fila E.
-            let in_row = |id: &&String| {
-                id.starts_with(row) && id[1..].bytes().all(|b| b.is_ascii_digit())
-            };
+            let in_row =
+                |id: &&String| id.starts_with(row) && id[1..].bytes().all(|b| b.is_ascii_digit());
             ids.find(in_row).cloned()
         };
         let bottom: &[&str] = match self {
