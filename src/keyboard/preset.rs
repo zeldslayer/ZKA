@@ -12,6 +12,8 @@ pub enum Preset {
     Ansi,
     /// Bloque principal ISO.
     Iso,
+    /// Bloque principal ABNT2, el de Brasil: el ISO con una tecla más.
+    Abnt2,
     /// Bloque principal JIS.
     Jis,
     /// Corne de 42 teclas.
@@ -64,10 +66,11 @@ impl Letters {
 }
 
 impl Preset {
-    /// Los ocho.
-    pub const ALL: [Self; 8] = [
+    /// Los nueve.
+    pub const ALL: [Self; 9] = [
         Self::Ansi,
         Self::Iso,
+        Self::Abnt2,
         Self::Jis,
         Self::Corne,
         Self::Sofle,
@@ -78,9 +81,10 @@ impl Preset {
 
     /// El nombre con que se pide.
     pub fn name(self) -> &'static str {
-        const NAMES: [&str; 8] = [
+        const NAMES: [&str; 9] = [
             "ansi",
             "iso",
+            "abnt2",
             "jis",
             "corne",
             "sofle",
@@ -100,6 +104,7 @@ impl Preset {
         match self {
             Self::Ansi => include_str!("presets/ansi.tsv"),
             Self::Iso => include_str!("presets/iso.tsv"),
+            Self::Abnt2 => include_str!("presets/abnt2.tsv"),
             Self::Jis => include_str!("presets/jis.tsv"),
             Self::Corne => include_str!("presets/corne.tsv"),
             Self::Sofle => include_str!("presets/sofle.tsv"),
@@ -109,15 +114,15 @@ impl Preset {
         }
     }
 
-    /// ANSI, ISO o JIS.
+    /// ANSI, ISO, ABNT2 o JIS: el bloque de una máquina de escribir.
     fn classic(self) -> bool {
-        matches!(self, Self::Ansi | Self::Iso | Self::Jis)
+        matches!(self, Self::Ansi | Self::Iso | Self::Abnt2 | Self::Jis)
     }
 
     /// Hacia dónde se escalona.
     pub fn stagger(self) -> Stagger {
         match self {
-            Self::Ansi | Self::Iso | Self::Jis => Stagger::Row,
+            Self::Ansi | Self::Iso | Self::Abnt2 | Self::Jis => Stagger::Row,
             Self::Ortho4x12 => Stagger::None,
             _ => Stagger::Column,
         }
@@ -144,7 +149,8 @@ impl Preset {
         letters: Letters,
         fingering: Fingering,
     ) -> Result<(Keyboard, Vec<Legend>), KeyboardError> {
-        if fingering == Fingering::Symmetric && !self.classic() {
+        // Solo ansi, iso y jis (U10); no abnt2.
+        if fingering == Fingering::Symmetric && (!self.classic() || self == Self::Abnt2) {
             return Err(KeyboardError::NoSymmetric);
         }
         // Las tablas son del programa: las pruebas las recorren todas.
@@ -213,7 +219,7 @@ impl Preset {
     /// La tecla de la barra espaciadora.
     fn space(self) -> &'static str {
         match self {
-            Self::Ansi | Self::Iso => "A03",
+            Self::Ansi | Self::Iso | Self::Abnt2 => "A03",
             Self::Jis => "A04",
             Self::Ortho4x12 => "A06",
             Self::Corne => "RT3",
@@ -248,9 +254,9 @@ impl Preset {
             let id = format!("{row}{:02}", first + at);
             wanted.push((Level::Shift, id, text(c)));
         }
-        // Solo ansi e iso tienen tecla AltGr.
+        // Solo ansi, iso y abnt2 tienen tecla AltGr.
         let altgr = match self {
-            Self::Ansi | Self::Iso => altgr,
+            Self::Ansi | Self::Iso | Self::Abnt2 => altgr,
             _ => NONE,
         };
         for (level, set) in [
@@ -263,11 +269,13 @@ impl Preset {
             }
         }
         for (level, ids, legend) in wanted {
-            // `¥` y `\` son teclas que solo tiene JIS: en otro, E13 y B11 son
-            // Retroceso y Shift.
-            let only_jis = letters == Letters::Japanese && ["E13", "B11"].contains(&&*ids);
-            let exists =
-                |id: &&str| !(only_jis && self != Self::Jis) && keyboard.position(id).is_some();
+            // B11 solo escribe en ABNT2 y JIS, y E13 solo en JIS: en otro son
+            // Shift y Retroceso.
+            let exists = |id: &&str| {
+                let shift = *id == "B11" && !matches!(self, Self::Abnt2 | Self::Jis);
+                let back = *id == "E13" && self != Self::Jis;
+                !shift && !back && keyboard.position(id).is_some()
+            };
             // La primera de las alternativas que exista.
             let found = ids.split('/').find(exists);
             if let Some(id) = found.filter(|id| !held.contains(id)) {
@@ -291,7 +299,7 @@ impl Preset {
     /// Dónde van la capa de signos y las funciones de un teclado pequeño.
     fn small(self) -> Option<Small> {
         let (signs, enter, shifts): (_, _, &[&str]) = match self {
-            Self::Ansi | Self::Iso | Self::Jis => return None,
+            Self::Ansi | Self::Iso | Self::Abnt2 | Self::Jis => return None,
             Self::Corne => ("LT3", "RT2", &["B00", "B11"]),
             Self::Sofle => ("LT5", "RT4", &["B00", "B11"]),
             Self::Ferris => ("LT1", "LT2", &["RT2"]),
