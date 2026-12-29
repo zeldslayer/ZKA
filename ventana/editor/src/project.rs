@@ -21,6 +21,8 @@ pub enum TargetKind {
     Corpus,
     /// Una mezcla o una suma.
     Composite,
+    /// Una tabla de frecuencias ajena.
+    External,
 }
 
 /// Un texto de un proyecto con el que analizar.
@@ -44,6 +46,7 @@ impl Target {
         let prefix = match kind {
             TargetKind::Corpus => "",
             TargetKind::Composite => "compose:",
+            TargetKind::External => "external:",
         };
         Self {
             kind,
@@ -114,7 +117,11 @@ pub(crate) fn targets(path: &Path) -> Result<Vec<Target>, Problem> {
     let composites = composites
         .iter()
         .map(|entry| Target::new(TargetKind::Composite, &entry.name, entry.version));
-    Ok(corpora.chain(composites).collect())
+    let external = store.list_external().map_err(|error| words(path, error))?;
+    let external = external
+        .iter()
+        .map(|entry| Target::new(TargetKind::External, &entry.name, entry.version));
+    Ok(corpora.chain(composites).chain(external).collect())
 }
 
 /// Un texto tal como lo carga el explorador.
@@ -123,6 +130,7 @@ pub(crate) fn source(path: &Path, target: &Target) -> Result<Source, Problem> {
     let kind = match target.kind {
         TargetKind::Corpus => Kind::Corpus,
         TargetKind::Composite => Kind::Composite,
+        TargetKind::External => Kind::External,
     };
     let found = Source::load(&store, kind, &target.name, target.version);
     found.map_err(|error| words(path, error))
@@ -136,6 +144,11 @@ pub(crate) fn load(path: &Path, target: &Target) -> Result<Loaded, Problem> {
             .load(name, version)
             .map(|profile| Loaded::Corpus(Box::new(profile))),
         TargetKind::Composite => store.load_composite(name, version).map(Loaded::Composite),
+        TargetKind::External => {
+            return Err(Problem::refused(
+                "analizar con una estadística externa aún no se puede",
+            ))
+        }
     };
     loaded.map_err(|error| words(path, error))
 }

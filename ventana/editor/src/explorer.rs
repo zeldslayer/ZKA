@@ -8,11 +8,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
-use zka_core::explore::{family as named, graphemes, Listing, Query, Source};
+use zka_core::corpus::Profile;
+use zka_core::explore::{
+    family as named, graphemes, shares, By, Data, Listing, NotCounted, Query, Source,
+};
 use zka_core::presentation::foreign::readable;
 use zka_core::presentation::notes;
 use zka_core::presentation::number::Format;
-use zka_core::presentation::table::figures;
+use zka_core::presentation::table::{compared, figures};
 use zka_core::statistics::{Family, Pattern};
 
 use crate::project::{self, Target};
@@ -31,6 +34,12 @@ pub enum Column {
     Share,
     /// Veces por cada 100 grafemas.
     PerHundred,
+    /// Al comparar, el porcentaje en A.
+    ShareA,
+    /// Al comparar, el porcentaje en B.
+    ShareB,
+    /// Al comparar, el tamaño de B−A, como en la consola.
+    Difference,
 }
 
 /// Qué se quiere ver.
@@ -39,6 +48,8 @@ pub enum Column {
 pub struct TableRequest {
     /// `n1`, `n2`, `n3` o `sD`.
     pub family: String,
+    /// El texto B con que comparar; A es el elegido.
+    pub compare: Option<Target>,
     /// Los grafemas buscados, seguidos; vacío es no buscar. El espacio se puede
     /// escribir como `␠`, y todo como `U+0020`, como en la consola.
     pub search: String,
@@ -56,6 +67,7 @@ impl Default for TableRequest {
     fn default() -> Self {
         Self {
             family: "n1".to_owned(),
+            compare: None,
             search: String::new(),
             invisible: false,
             column: Column::default(),
@@ -95,6 +107,8 @@ pub struct Table {
     pub revision: u64,
     /// El texto, como se escribe en las órdenes.
     pub label: Option<String>,
+    /// El texto B, si se compara.
+    pub compared: Option<String>,
     /// La familia.
     pub family: String,
     /// Las que se pueden pedir.
@@ -134,6 +148,10 @@ pub(crate) struct Job {
     pub request: TableRequest,
 }
 
+/// La familia, qué parte lista de ella una tabla externa y si sus porcentajes
+/// son de lo listado.
+type Coverage = (Family, Option<(u128, u128)>, bool);
+
 /// Un texto cargado: lo que hace falta de él, sin el corpus.
 struct Text {
     opened: u64,
@@ -141,6 +159,10 @@ struct Text {
     label: String,
     families: Vec<Family>,
     lists: Vec<(Family, Arc<Listing>)>,
+    /// Las reglas con que se procesó.
+    rules: Vec<Profile>,
+    /// De una tabla externa, lo que dice su cobertura en cada familia.
+    coverage: Vec<Coverage>,
 }
 
 impl Text {
@@ -151,7 +173,18 @@ impl Text {
             let distribution = source.distribution(*family).ok()?;
             Some((*family, Arc::new(distribution.listing())))
         });
+        let coverage = match &source.data {
+            Data::External(profile) => {
+                let tables = profile.tables().iter();
+                tables
+                    .map(|table| (table.family(), table.coverage(), table.of_listed()))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
         Ok(Self {
+            coverage,
+            rules: source.rules().into_iter().cloned().collect(),
             opened: job.opened,
             target: target.clone(),
             lists: lists.collect(),
@@ -163,12 +196,19 @@ impl Text {
     fn list(&self, family: Family) -> Result<Arc<Listing>, String> {
         let found = self.lists.iter().find(|(it, _)| *it == family);
         found.map(|(_, list)| list.clone()).ok_or_else(|| {
-            let missing = zka_core::explore::NotCounted {
+            let missing = NotCounted {
                 family,
                 lacking: vec![self.label.clone()],
             };
             notes::not_counted(&missing, LANG)
         })
+    }
+
+    /// Que es una tabla ajena y cuánto cubre; nada de lo demás.
+    fn external(&self, family: Family, format: Format) -> Option<String> {
+        let (_, listed, of_listed) = self.coverage.iter().find(|it| it.0 == family)?;
+        let coverage = notes::coverage_of(*listed, *of_listed, format, LANG);
+        Some(notes::external_line(&coverage, LANG))
     }
 }
 
@@ -177,28 +217,59 @@ struct Shown {
     table: Table,
     family: Family,
     format: Format,
-    list: Arc<Listing>,
-    index: Vec<Option<u32>>,
+    lines: Lines,
     /// El patrón entero que se buscó.
     wanted: Option<Pattern>,
     target: (u64, Target),
 }
 
+/// De qué salen las filas: posiciones en las listas, no textos.
+enum Lines {
+    One(Arc<Listing>, Vec<Option<u32>>),
+    Two([Arc<Listing>; 2], Vec<[Option<u32>; 2]>),
+}
+
 impl Shown {
+    fn len(&self) -> usize {
+        match &self.lines {
+            Lines::One(_, index) => index.len(),
+            Lines::Two(_, index) => index.len(),
+        }
+    }
+
     fn row(&self, at: usize) -> TableRow {
-        let found = self.index[at];
         // Sin posición solo está el patrón buscado, que no se observó.
-        let pattern = found
-            .map(|at| self.list.pattern(at))
-            .or(self.wanted.as_ref());
-        let pattern = pattern.map_or_else(String::new, |it| readable(it, self.family));
-        let cells = self.list.raw(found).map_or_else(Vec::new, |raw| {
-            let [count, _, share, per_100] = figures(self.list.figures(), raw, self.format);
-            [count, share, per_100]
-                .map(|cell| if cell.is_empty() { "—".into() } else { cell })
-                .to_vec()
-        });
-        TableRow { pattern, cells }
+        let written = |pattern: Option<&Pattern>| {
+            let pattern = pattern.or(self.wanted.as_ref());
+            pattern.map_or_else(String::new, |it| readable(it, self.family))
+        };
+        match &self.lines {
+            Lines::One(list, index) => {
+                let found = index[at];
+                let cells = list.raw(found).map_or_else(Vec::new, |raw| {
+                    let [count, _, share, per_100] = figures(list.figures(), raw, self.format);
+                    [count, share, per_100]
+                        .map(|cell| if cell.is_empty() { "—".into() } else { cell })
+                        .to_vec()
+                });
+                TableRow {
+                    pattern: written(found.map(|at| list.pattern(at))),
+                    cells,
+                }
+            }
+            Lines::Two([a, b], index) => {
+                let [one, other] = index[at];
+                let row = [a.raw(one), b.raw(other)];
+                let found = shares(a.figures(), b.figures(), &row);
+                let pattern = one
+                    .map(|at| a.pattern(at))
+                    .or_else(|| other.map(|at| b.pattern(at)));
+                TableRow {
+                    pattern: written(pattern),
+                    cells: compared(found, self.format, "—").to_vec(),
+                }
+            }
+        }
     }
 }
 
@@ -223,54 +294,101 @@ fn query(request: &TableRequest, family: Family) -> Result<Query, String> {
     Ok(query)
 }
 
-/// La tabla de un pedido.
-fn shown(job: &Job, text: &Text) -> Result<Shown, String> {
+/// La tabla de un pedido sobre un texto, o sobre dos.
+fn shown(job: &Job, a: &Text, b: Option<&Text>) -> Result<Shown, String> {
     let request = &job.request;
     let family = named(&request.family).ok_or("esa familia no existe")?;
     if request.decimals > 8 {
         return Err("los decimales van de 0 a 8".to_owned());
     }
-    let list = text.list(family)?;
-    let mut query = query(request, family)?;
-    query.by_pattern = request.column == Column::Pattern;
-    query.ascending = request.ascending;
-    let index = query.select(&list);
     let format = Format {
         decimals: usize::from(request.decimals),
         ..WRITER.format
     };
-    let windows = list.figures().windows;
-    let table = Table {
+    let mut query = query(request, family)?;
+    query.by_pattern = request.column == Column::Pattern;
+    query.ascending = request.ascending;
+    let mut table = Table {
         state: TableState::Current,
-        label: Some(text.label.clone()),
+        label: Some(a.label.clone()),
+        compared: b.map(|b| b.label.clone()),
         family: request.family.clone(),
-        families: text
-            .families
-            .iter()
-            .map(|f| notes::family_code(*f))
-            .collect(),
-        columns: vec![
-            Column::Pattern,
-            Column::Count,
-            Column::Share,
-            Column::PerHundred,
-        ],
-        sorted: request.column,
+        families: families(a, b),
         ascending: request.ascending,
-        windows: Some(windows.map_or_else(|| "—".to_owned(), |it| it.to_string())),
-        distinct: Some(list.distinct()),
-        total: index.len(),
         ..Table::default()
+    };
+    let list = a.list(family)?;
+    let lines = match b {
+        None => {
+            table.columns = vec![
+                Column::Pattern,
+                Column::Count,
+                Column::Share,
+                Column::PerHundred,
+            ];
+            table.sorted = match request.column {
+                Column::ShareA | Column::ShareB | Column::Difference => Column::Share,
+                column => column,
+            };
+            let windows = list.figures().windows;
+            table.windows = Some(windows.map_or_else(|| "—".to_owned(), |it| it.to_string()));
+            table.distinct = Some(list.distinct());
+            table.notes.extend(a.external(family, format));
+            let index = query.select(&list);
+            table.total = index.len();
+            Lines::One(list, index)
+        }
+        Some(b) => {
+            table.columns = vec![
+                Column::Pattern,
+                Column::ShareA,
+                Column::ShareB,
+                Column::Difference,
+            ];
+            table.sorted = match request.column {
+                Column::Count | Column::Share | Column::PerHundred => Column::Difference,
+                column => column,
+            };
+            let by = match table.sorted {
+                Column::ShareA => By::A,
+                Column::ShareB => By::B,
+                _ => By::Difference,
+            };
+            let other = b.list(family)?;
+            let selected = query.select_compared(&list, &other, by);
+            let mut rules = a.rules.iter().chain(&b.rules);
+            let first = rules.next();
+            if rules.any(|rule| Some(rule) != first) {
+                table.notes.push(notes::different_rules(LANG).to_owned());
+            }
+            if selected.approximate {
+                let note = notes::approximate_difference(LANG);
+                table.notes.push(note.to_owned());
+            }
+            let external = [a, b].into_iter().filter_map(|text| {
+                let found = text.external(family, format)?;
+                Some(format!("{}: {found}", text.label))
+            });
+            table.notes.extend(external);
+            table.total = selected.rows.len();
+            Lines::Two([list, other], selected.rows)
+        }
     };
     Ok(Shown {
         table,
         family,
         format,
-        list,
-        index,
+        lines,
         wanted: query.pattern,
         target: (job.opened, job.target.clone()),
     })
+}
+
+/// Las familias que se pueden pedir: al comparar, las de los dos.
+fn families(a: &Text, b: Option<&Text>) -> Vec<String> {
+    let shared = a.families.iter();
+    let shared = shared.filter(|family| b.is_none_or(|b| b.families.contains(family)));
+    shared.map(|family| notes::family_code(*family)).collect()
 }
 
 #[derive(Default)]
@@ -381,7 +499,7 @@ impl Explorer {
         let Some(shown) = shown else {
             return Vec::new();
         };
-        let end = range.end.min(shown.index.len());
+        let end = range.end.min(shown.len());
         (range.start.min(end)..end)
             .map(|at| shown.row(at))
             .collect()
@@ -475,19 +593,28 @@ fn text(job: &Job, target: &Target, texts: &mut Vec<Arc<Text>>) -> Result<Arc<Te
 
 /// `None` si por el camino ha llegado otro pedido.
 fn compute(shared: &Shared, number: u64, job: &Job, texts: &mut Vec<Arc<Text>>) -> Option<Done> {
-    texts.retain(|text| text.opened == job.opened && text.target == job.target);
-    let loaded = match text(job, &job.target, texts) {
+    let compare = job.request.compare.as_ref();
+    let asked = |it: &Target| *it == job.target || Some(it) == compare;
+    texts.retain(|text| text.opened == job.opened && asked(&text.target));
+    let failed = |error| Some(Done::Failed(error, Vec::new()));
+    let a = match text(job, &job.target, texts) {
         Ok(loaded) => loaded,
-        Err(error) => return Some(Done::Failed(error, Vec::new())),
+        Err(error) => return failed(error),
     };
     if shared.superseded(number) {
         return None;
     }
-    Some(match shown(job, &loaded) {
+    let b = match compare.map(|b| text(job, b, texts)) {
+        Some(Ok(loaded)) => Some(loaded),
+        Some(Err(error)) => return failed(error),
+        None => None,
+    };
+    if shared.superseded(number) {
+        return None;
+    }
+    let b = b.as_deref();
+    Some(match shown(job, &a, b) {
         Ok(found) => Done::Shown(Box::new(found)),
-        Err(error) => {
-            let families = loaded.families.iter().map(|f| notes::family_code(*f));
-            Done::Failed(error, families.collect())
-        }
+        Err(error) => Done::Failed(error, families(&a, b)),
     })
 }
