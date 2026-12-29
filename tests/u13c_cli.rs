@@ -129,7 +129,7 @@ fn the_analysis_uses_the_numeric_pad_only_when_asked() {
     let without = dir.ok(&analyze);
     contains(&without, &["Teclado numérico", "no se usa"]);
     let with = dir.ok(&[&analyze[..], &["--numpad"]].concat());
-    contains(&with, &["para cifras y signos"]);
+    contains(&with, &["para las cifras"]);
     // Con el numérico, las tres cifras son de la mano derecha.
     assert_ne!(without, with);
     let asked = [&analyze[..], &["--key", "1=NUM1"]].concat();

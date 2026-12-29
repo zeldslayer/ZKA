@@ -100,7 +100,7 @@ Teclados:    --preset ansi|iso|abnt2|jis|corne|sofle|ferris|ergodox|ortho4x12
              --format kle|svg (si no, .json o .svg)  --with-fingers (SVG)  --overwrite  (export)
 Analizar:    --scope text|alphabetic  --thumbs include|exclude
              --shift opposite|left|right  --caps-lock  --key CARÁCTER=TECLA (repetible)
-             --numpad (usa el teclado numérico; sin ella no cuenta)
+             --numpad (las cifras, con el teclado numérico; sin ella no cuenta)
              --decimals 0..8  --report ARCHIVO.html  --overwrite  (keyboard analyze)
 ";
 
@@ -165,6 +165,6 @@ Keyboards:   --preset ansi|iso|abnt2|jis|corne|sofle|ferris|ergodox|ortho4x12
              --format kle|svg (else .json or .svg)  --with-fingers (SVG)  --overwrite  (export)
 Analysing:   --scope text|alphabetic  --thumbs include|exclude
              --shift opposite|left|right  --caps-lock  --key CHARACTER=KEY (repeatable)
-             --numpad (use the numeric pad; without it, it does not count)
+             --numpad (digits on the numeric pad; without it, it does not count)
              --decimals 0..8  --report FILE.html  --overwrite  (keyboard analyze)
 ";

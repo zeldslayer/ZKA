@@ -78,7 +78,8 @@ pub struct Options {
     pub caps_lock: bool,
     /// Por grafema, la tecla en que deben acabar sus rutas.
     pub chosen: BTreeMap<String, String>,
-    /// Se usa el teclado numérico: lo que escribe se escribe con él. Si no,
+    /// Se usa el teclado numérico para las cifras. Lo demás que escribe se
+    /// sigue escribiendo en el bloque principal si está en él. Si no se usa,
     /// ninguna de sus teclas cuenta (Q140).
     pub numpad: bool,
 }

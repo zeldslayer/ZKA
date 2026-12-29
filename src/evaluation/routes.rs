@@ -163,7 +163,7 @@ impl Router {
         let wanted = self.chosen.get(grapheme).copied();
         let direct = self.direct(grapheme, wanted, shift);
         let composed = composition(grapheme).and_then(|(mark, base)| {
-            let dead = self.best(self.dead.get(&mark)?, None, shift);
+            let dead = self.best(self.dead.get(&mark)?, None, shift, false);
             // La tecla pedida es la de la base, la última de la ruta.
             let base = self.direct(&base.to_string(), wanted, shift);
             let pairs = dead.iter().flat_map(|dead| {
@@ -202,7 +202,7 @@ impl Router {
             return direct;
         }
         let composed = composition(grapheme).and_then(|(mark, base)| {
-            let dead = self.best(self.dead.get(&mark)?, None, true);
+            let dead = self.best(self.dead.get(&mark)?, None, true, false);
             let base = self.direct(&base.to_string(), None, true);
             Some(dead.first()?.clone().then(base.first()?))
         });
@@ -242,15 +242,16 @@ impl Router {
 
     /// Las rutas de los sitios que escriben un grafema.
     fn direct(&self, grapheme: &str, wanted: Option<usize>, shift: bool) -> Vec<Route> {
+        let digit = grapheme.len() == 1 && grapheme.starts_with(|c: char| c.is_ascii_digit());
         self.sites
             .get(grapheme)
-            .map_or_else(Vec::new, |sites| self.best(sites, wanted, shift))
+            .map_or_else(Vec::new, |sites| self.best(sites, wanted, shift, digit))
     }
 
     /// De las rutas de unos sitios, las que pueden acabar siendo la mejor: la
     /// primera de cada número de pulsaciones y cada estado de las manos. Así no
     /// se combinan miles con miles.
-    fn best(&self, sites: &[Site], wanted: Option<usize>, shift: bool) -> Vec<Route> {
+    fn best(&self, sites: &[Site], wanted: Option<usize>, shift: bool, digit: bool) -> Vec<Route> {
         let mut found: BTreeMap<(usize, bool), Route> = BTreeMap::new();
         let sites = sites
             .iter()
@@ -259,10 +260,11 @@ impl Router {
         let mut routes: Vec<(bool, Route)> = sites
             .filter_map(|site| Some((self.numpad[site.key], self.through(site)?)))
             .collect();
-        // Con el numérico en uso, lo que él escribe se escribe con él, salvo
-        // que se pida una tecla. Sin usarlo no tiene sitios.
-        if wanted.is_none() && routes.iter().any(|(numpad, _)| *numpad) {
-            routes.retain(|(numpad, _)| *numpad);
+        // Con el numérico en uso, las cifras se escriben con él y lo demás, con
+        // el bloque principal, salvo que se pida una tecla. Lo que solo está en
+        // el otro lado se escribe allí. Sin usarlo, el numérico no tiene sitios.
+        if wanted.is_none() && routes.iter().any(|(numpad, _)| *numpad == digit) {
+            routes.retain(|(numpad, _)| *numpad == digit);
         }
         for (_, route) in routes {
             let class = (route.keys.len(), route.other);

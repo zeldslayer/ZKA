@@ -213,7 +213,7 @@ fn subject(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Section {
     // Solo si lo hay: sin él no hay nada que decir.
     if board.keys().iter().any(Key::is_numpad) {
         let numpad = if options.numpad {
-            writer.pick("para cifras y signos", "for figures and signs")
+            writer.pick("para las cifras", "for digits")
         } else {
             writer.pick("no se usa", "not used")
         };
