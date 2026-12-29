@@ -168,6 +168,7 @@ export const es = {
     cerrar: "Cerrar el aviso",
     guardado: "Guardado.",
     exportado: "Exportado.",
+    abierto: "Abierto, con avisos.",
     sinImagen: "No se ha podido hacer la imagen PNG.",
     fallo: (detalle: string) => `Algo ha fallado: ${detalle}`,
   },

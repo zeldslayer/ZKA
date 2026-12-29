@@ -18,7 +18,8 @@ export interface Ventana {
   borradores: Borradores;
   textos: Textos;
   pregunta: (titulo: string, mensaje: string, botones: Boton[], filas?: Fila[]) => Promise<string | null>;
-  avisa: (texto: string, error?: boolean) => void;
+  /** Un aviso; con `detalles`, van todos dentro de él. */
+  avisa: (texto: string, error?: boolean, detalles?: string[]) => void;
   /** Lleva el foco al campo rechazado y dice por qué. */
   ensena: (rechazado: Borrador) => void;
   /** Se ha abierto otro teclado. */
@@ -150,6 +151,13 @@ export function flujos(ventana: Ventana) {
       if (respuesta === "si") await v.api.forgetRecent();
     });
 
+  /** Que se ha exportado y, junto a ello, todo lo que se pierde. */
+  const exporta = (hacer: () => Promise<string[] | null>) =>
+    continua(async () => {
+      const perdido = await hacer();
+      if (perdido) v.avisa(v.textos.avisos.exportado, false, perdido);
+    });
+
   const abre = (abrir: () => Promise<string[] | null>) =>
     hace(() =>
       protege(async () => {
@@ -157,7 +165,7 @@ export function flujos(ventana: Ventana) {
         if (!notas) return;
         v.borradores.descarta();
         v.reinicia();
-        notas.forEach((nota) => v.avisa(nota));
+        if (notas.length > 0) v.avisa(v.textos.avisos.abierto, false, notas);
       }),
     );
 
@@ -179,7 +187,7 @@ export function flujos(ventana: Ventana) {
       if (await resuelto()) await accion();
     });
 
-  return { guarda, guardaComo, abre, recupera, olvida, cierra, continua, hace, pregunta: v.pregunta };
+  return { guarda, guardaComo, abre, exporta, recupera, olvida, cierra, continua, hace, pregunta: v.pregunta };
 }
 
 export function problema(error: unknown, textos: Textos): Problem {

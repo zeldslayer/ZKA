@@ -30,6 +30,7 @@ interface Aviso {
   id: number;
   texto: string;
   error: boolean;
+  detalles: string[];
 }
 interface Pregunta {
   titulo: string;
@@ -71,11 +72,11 @@ export function App() {
 
   const refresca = () => setVersion((v) => v + 1);
 
-  const avisa = (texto: string, error = false) => {
+  const avisa = (texto: string, error = false, detalles: string[] = []) => {
     const id = ++numeroDeAviso.current;
-    setAvisos((antes) => [...antes.filter((a) => a.texto !== texto), { id, texto, error }].slice(-4));
+    setAvisos((antes) => [...antes.filter((a) => a.texto !== texto), { id, texto, error, detalles }].slice(-4));
     // Lo que solo informa de que ha ido bien se quita solo.
-    if (!error && (texto === textos.avisos.guardado || texto === textos.avisos.exportado)) {
+    if (!error && detalles.length === 0 && (texto === textos.avisos.guardado || texto === textos.avisos.exportado)) {
       setTimeout(() => setAvisos((antes) => antes.filter((a) => a.id !== id)), 4000);
     }
   };
@@ -199,20 +200,14 @@ export function App() {
   }, [pideFoco, detalle]);
 
   const exporta = (que: "kle" | "svg" | "png") =>
-    continua(async () => {
-      let notas: string[] | null;
-      if (que === "kle") notas = await api.export({ kle: { layer: capa } });
-      else if (que === "svg") notas = await api.export({ svg: { layer: capa, fingers: colores === "dedo" } });
-      else {
-        const dibujo = await api.svg(capa, colores === "dedo");
-        const bytes = await png(dibujo).catch(() => {
-          throw { kind: "refused", message: textos.avisos.sinImagen };
-        });
-        notas = await api.export({ png: bytes });
-      }
-      if (!notas) return;
-      avisa(textos.avisos.exportado);
-      notas.forEach((nota) => avisa(nota));
+    flujo.exporta(async () => {
+      if (que === "kle") return api.export({ kle: { layer: capa } });
+      if (que === "svg") return api.export({ svg: { layer: capa, fingers: colores === "dedo" } });
+      const dibujo = await api.svg(capa, colores === "dedo");
+      const bytes = await png(dibujo).catch(() => {
+        throw { kind: "refused", message: textos.avisos.sinImagen };
+      });
+      return api.export({ png: bytes });
     });
 
   const abreProyecto = (abrir: () => Promise<Project | null>) =>
@@ -441,7 +436,16 @@ export function App() {
       <div className="avisos" aria-label={textos.avisos.nombre}>
         {avisos.map((aviso) => (
           <div key={aviso.id} className={aviso.error ? "aviso error" : "aviso"} role={aviso.error ? "alert" : "status"}>
-            <p>{aviso.texto}</p>
+            <div>
+              <p>{aviso.texto}</p>
+              {aviso.detalles.length > 0 && (
+                <ul>
+                  {aviso.detalles.map((detalle, i) => (
+                    <li key={i}>{detalle}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
             <button
               type="button"
               className="icono"

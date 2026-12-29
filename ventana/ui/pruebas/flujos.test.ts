@@ -112,3 +112,12 @@ test("olvidar avisa antes de lo que borra, y sin un sí no borra", async () => {
   await si.flujo.olvida();
   assert.ok(si.rust.ordenes.includes("forget_recent"));
 });
+
+// Punto 10: los avisos de lo que se pierde no se recortan.
+test("al exportar se ven todos los avisos, y que se ha exportado", async () => {
+  const { flujo, visto } = monta();
+  const perdidas = ["una", "dos", "tres", "cuatro", "cinco", "seis"];
+  await flujo.exporta(async () => perdidas);
+  assert.deepEqual(visto.avisos, [es.avisos.exportado]);
+  assert.deepEqual(visto.detalles, [perdidas]);
+});
