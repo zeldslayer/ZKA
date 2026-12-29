@@ -6,8 +6,11 @@ mod errors;
 pub mod foreign;
 mod lang;
 mod names;
+pub mod notes;
 pub mod number;
+pub mod report;
 pub mod rules;
+pub mod table;
 mod warnings;
 mod writer;
 

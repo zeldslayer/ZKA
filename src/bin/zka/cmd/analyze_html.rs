@@ -8,8 +8,8 @@ use zka_core::evaluation::Analysis;
 use zka_core::keyboard::{svg, Key, Keyboard, Legend};
 
 use super::{Section, Writer};
-use crate::cmd::report::{escape, HEAD, STYLE};
 use crate::table;
+use zka_core::presentation::report::{escape, HEAD, STYLE};
 
 /// Unidades del dibujo por `u`, y lo que se encoge cada lado de una tecla.
 const UNIT: f64 = 54.0;

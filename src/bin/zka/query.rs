@@ -1,36 +1,23 @@
 //! Las opciones de estadística: familia, filtros, orden y formato.
 
-use std::cmp::Ordering;
 use std::num::NonZeroUsize;
 
-use zka_core::corpus::{process, Document, Profile};
-use zka_core::import::is_invisible;
-use zka_core::statistics::{Family, Pattern};
+use zka_core::explore::{graphemes, Query};
+use zka_core::statistics::Family;
 
 use crate::args::Args;
 use crate::fail::Failure;
 use crate::number::Format;
-use crate::table;
 use crate::text::{self, Lang};
 
-pub struct Query {
-    pub family: Family,
-    /// El patrón entero que se busca.
-    pub pattern: Option<Pattern>,
-    contains: Option<String>,
-    /// Solo patrones con algún carácter invisible.
-    invisible: bool,
-    /// Se ordena por patrón y no por el valor.
-    pub by_pattern: bool,
-    ascending: bool,
-    /// Filas que se muestran como mucho; 0 es todas.
-    limit: usize,
-    offset: usize,
+/// Las filas pedidas y cómo se escriben.
+pub struct Request {
+    pub rows: Query,
     pub plain: bool,
     pub format: Format,
 }
 
-/// Opciones que entiende [`Query::read`].
+/// Opciones que entiende [`Request::read`].
 pub const OPTIONS: &[&str] = &[
     "--ascending",
     "--contains",
@@ -45,7 +32,7 @@ pub const OPTIONS: &[&str] = &[
     "--sort",
 ];
 
-impl Query {
+impl Request {
     /// `value_sort` es como se llama el orden por valor, que es el de partida.
     pub fn read(args: &Args, value_sort: &str, lang: Lang) -> Result<Self, Failure> {
         // La tabulada es para otro programa: entera salvo que se pida menos.
@@ -104,101 +91,19 @@ impl Query {
         if plain {
             format.separator = '.';
         }
+        let mut rows = Query::new(family);
+        rows.pattern = pattern;
+        rows.contains = contains;
+        rows.invisible = args.flag("--invisible");
+        rows.by_pattern = by_pattern;
+        rows.ascending = args.flag("--ascending");
+        rows.limit = number("--limit", limit)?;
+        rows.offset = number("--offset", 0)?;
         Ok(Self {
-            family,
-            pattern,
-            contains,
-            invisible: args.flag("--invisible"),
-            by_pattern,
-            ascending: args.flag("--ascending"),
-            limit: number("--limit", limit)?,
-            offset: number("--offset", 0)?,
+            rows,
             plain,
             format,
         })
-    }
-
-    /// Cómo quedan ordenadas las filas, para decirlo.
-    pub fn order_sentence(&self, lang: Lang) -> &'static str {
-        match (self.by_pattern, self.ascending) {
-            (true, _) => lang.pick("Orden: por patrón.", "Order: by pattern."),
-            (false, false) => lang.pick(
-                "Orden: de mayor a menor porcentaje.",
-                "Order: from the highest share to the lowest.",
-            ),
-            (false, true) => lang.pick(
-                "Orden: de menor a mayor porcentaje.",
-                "Order: from the lowest share to the highest.",
-            ),
-        }
-    }
-
-    /// Qué dejan fuera los filtros y `--offset`; `None` si nada.
-    pub fn selection_sentence(&self, lang: Lang) -> Option<String> {
-        let show = |pattern: &Pattern| table::readable(pattern, Family::Unigrams);
-        let mut left = Vec::new();
-        if let Some(pattern) = &self.pattern {
-            let what = lang.pick("solo el patrón", "only the pattern");
-            left.push(format!("{what} {}", show(pattern)));
-        }
-        if let Some(grapheme) = &self.contains {
-            let what = lang.pick("solo patrones que contienen", "only patterns containing");
-            left.push(format!("{what} {}", show(&vec![grapheme.clone()])));
-        }
-        if self.invisible {
-            left.push(
-                lang.pick(
-                    "solo patrones con algún carácter invisible",
-                    "only patterns with an invisible character",
-                )
-                .to_owned(),
-            );
-        }
-        if self.offset > 0 {
-            let offset = self.offset;
-            left.push(lang.pick(
-                format!("se omiten las primeras {offset} filas"),
-                format!("the first {offset} rows are skipped"),
-            ));
-        }
-        let what = lang.pick("Selección", "Selection");
-        (!left.is_empty()).then(|| format!("{what}: {}.", left.join("; ")))
-    }
-
-    /// El patrón pasa los filtros de contenido.
-    pub fn accepts(&self, pattern: &Pattern) -> bool {
-        let contains = self.contains.as_ref();
-        let visible = || !pattern.iter().any(|g| g.chars().any(is_invisible));
-        contains.is_none_or(|wanted| pattern.contains(wanted)) && !(self.invisible && visible())
-    }
-
-    /// Ordena por valor, de mayor a menor salvo `--ascending`, y los empates por
-    /// patrón. Por patrón, siempre ascendente.
-    pub fn sort<T>(&self, rows: &mut [(&Pattern, T)], value: impl Fn(&T, &T) -> Ordering) {
-        // Los patrones son distintos: el orden es total y no hace falta que sea
-        // estable, que pediría más memoria.
-        rows.sort_unstable_by(|one, other| {
-            let order = match (self.by_pattern, self.ascending) {
-                (true, _) => Ordering::Equal,
-                (false, true) => value(&one.1, &other.1),
-                (false, false) => value(&other.1, &one.1),
-            };
-            order.then_with(|| one.0.cmp(other.0))
-        });
-    }
-
-    /// Se piden todas las filas, con `--limit 0`.
-    pub fn unlimited(&self) -> bool {
-        self.limit == 0
-    }
-
-    /// Las filas pedidas de las que hay.
-    pub fn page<'a, T>(&self, rows: &'a [T]) -> &'a [T] {
-        let rest = rows.get(self.offset..).unwrap_or_default();
-        match self.limit {
-            0 => rest,
-            limit => &rest[..limit.min(rest.len())],
-        }
     }
 }
 
@@ -236,26 +141,4 @@ pub fn family(name: &str) -> Option<Family> {
             Some(Family::Skipgrams(between))
         }
     }
-}
-
-/// Las cifras de `U+0020`.
-fn code_digits(word: &str) -> Option<&str> {
-    let digits = word.strip_prefix("U+")?;
-    let hex = (4..=6).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_hexdigit());
-    hex.then_some(digits)
-}
-
-/// El argumento en NFC y dividido en grafemas; escrito entero como `U+0071
-/// U+0020`, son puntos de código. `None` si alguno no es un carácter.
-fn graphemes(written: &str) -> Option<Pattern> {
-    let codes: Option<Vec<&str>> = written.split(' ').map(code_digits).collect();
-    let literal = match codes {
-        None => written.to_owned(),
-        Some(codes) => codes
-            .into_iter()
-            .map(|digits| char::from_u32(u32::from_str_radix(digits, 16).ok()?))
-            .collect::<Option<String>>()?,
-    };
-    let corpus = process(&[Document::from_segments([literal])], &Profile::default());
-    Some(corpus.documents()[0].concat())
 }

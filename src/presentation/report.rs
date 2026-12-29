@@ -3,29 +3,30 @@
 
 use std::io::Write;
 
-use zka_core::composite::Composite;
-use zka_core::profile::Uncertainty;
-use zka_core::representativeness::Thresholds;
-use zka_core::statistics::Family;
-
-use crate::cmd::profile;
-use crate::cmd::stats::{figures, matching};
-use crate::fail::Failure;
-use crate::number::{Format, Value};
-use crate::query::Query;
-use crate::rules;
-use crate::source::{Data, Source};
-use crate::table;
-use crate::text::{self, Lang};
-use zka_core::presentation::rules::component_rules;
+use super::foreign::{readable, reference, visible};
+use super::notes::{
+    composite_warning, external_note, family_code, observations, order_sentence,
+    selection_sentence, uncertainty, warning, weights,
+};
+use super::number::{Format, Value};
+use super::rules::{component_rules, describe};
+use super::table::{figures, ExportError};
+use super::Lang;
+use crate::composite::Composite;
+use crate::explore::{Data, Query, Source};
+use crate::profile::Uncertainty;
+use crate::representativeness::Thresholds;
+use crate::statistics::Family;
 
 /// Lo que no depende de los datos. La política impide cargar o ejecutar nada.
-pub(super) const HEAD: &str = "<meta charset=\"utf-8\">
+/// La cabecera común de los informes.
+pub const HEAD: &str = "<meta charset=\"utf-8\">
 <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
 ";
 
-pub(super) const STYLE: &str = "<style>
+/// La hoja de estilo común de los informes.
+pub const STYLE: &str = "<style>
 :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --muted: #555;
   --line: #d9d9d9; --bar: #35669c; --track: #e6ebf1; }
 @media (prefers-color-scheme: dark) {
@@ -68,8 +69,8 @@ td { white-space: nowrap; }
 ";
 
 /// Un dato en HTML, sin nada que se lea como marcado. Lo oculto ya llega
-/// escrito a la vista: nombres y patrones pasan antes por [`table`].
-pub(super) fn escape(text: &str) -> String {
+/// escrito a la vista: nombres y patrones pasan antes por [`foreign`](super::foreign).
+pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -88,13 +89,17 @@ fn with_spaces(text: &str, lang: Lang) -> String {
     escape(text).replace('␠', word)
 }
 
+/// El informe entero de esas familias; devuelve cuántas filas lleva. `format`
+/// son sus cifras.
 pub fn write(
     out: &mut impl Write,
     source: &Source,
     families: &[Family],
-    query: &mut Query,
+    query: &Query,
+    format: Format,
     lang: Lang,
-) -> Result<usize, Failure> {
+) -> Result<usize, ExportError> {
+    let mut query = query.clone();
     let title = lang.pick("Informe de frecuencias", "Frequency report");
     let label = escape(&source.label);
     let language = lang.pick("es", "en");
@@ -110,11 +115,15 @@ pub fn write(
          (n-grams) can reveal parts of the texts. Think before sharing it.",
     );
     writeln!(out, "<p class=\"note\">{privacy}</p>")?;
-    measured(out, source, query.format, lang)?;
+    measured(out, source, format, lang)?;
     reliability(out, source, lang)?;
     legend(out, source, lang)?;
-    writeln!(out, "<p class=\"note\">{}</p>", query.order_sentence(lang))?;
-    if let Some(selection) = query.selection_sentence(lang) {
+    writeln!(
+        out,
+        "<p class=\"note\">{}</p>",
+        order_sentence(&query, lang)
+    )?;
+    if let Some(selection) = selection_sentence(&query, lang) {
         writeln!(
             out,
             "<p class=\"note\">{}</p>",
@@ -123,7 +132,7 @@ pub fn write(
     }
     let mut rows = 0;
     for family in families {
-        rows += table_of(out, source, *family, query, lang)?;
+        rows += table_of(out, source, *family, &mut query, format, lang)?;
     }
     let version = env!("CARGO_PKG_VERSION");
     let made = lang.pick("Hecho con", "Made with");
@@ -148,7 +157,7 @@ fn measured(
     source: &Source,
     format: Format,
     lang: Lang,
-) -> Result<(), Failure> {
+) -> Result<(), ExportError> {
     heading(out, "Qué se ha medido", "What was measured", lang)?;
     writeln!(out, "<dl>")?;
     let distinct = lang.pick("distintos", "distinct");
@@ -159,7 +168,7 @@ fn measured(
             let unknown = || lang.pick("no disponible", "not available").to_owned();
             let given = external
                 .source()
-                .map_or_else(unknown, |source| escape(&table::visible(source)));
+                .map_or_else(unknown, |source| escape(&visible(source)));
             term(out, "Procedencia", "Source", &given, lang)?;
             (unknown(), unknown(), unknown())
         }
@@ -170,7 +179,7 @@ fn measured(
                 profile.unique_documents()
             ),
             profile.counts().graphemes().to_string(),
-            rules::describe(&profile.configuration().processing, lang),
+            describe(&profile.configuration().processing, lang),
         ),
         Data::Composite(composite) => {
             let mode = match composite.counts() {
@@ -204,10 +213,10 @@ fn measured(
     let mixed = matches!(&source.data, Data::Composite(c) if c.counts().is_none());
     let mut counted = Vec::new();
     for family in source.families() {
-        let name = text::family(family);
+        let name = family_code(family);
         let windows = match mixed {
             true => None,
-            false => source.distribution(family, lang)?.windows,
+            false => source.distribution(family)?.windows,
         };
         counted.push(match windows {
             Some(windows) => format!("{name} ({windows} {})", lang.pick("ventanas", "windows")),
@@ -257,8 +266,8 @@ fn components(
     }
     writeln!(out, "</tr></thead>\n<tbody>")?;
     for member in composite.members() {
-        let reference = escape(&text::reference(&member.component().reference));
-        let (given, _) = profile::weights(member, lang);
+        let reference = escape(&reference(&member.component().reference));
+        let (given, _) = weights(member, lang);
         let percent = lang.pick(" %", "%");
         let normalized = member.weight().map_or_else(
             || "—".to_owned(),
@@ -300,10 +309,10 @@ fn reliability(out: &mut impl Write, source: &Source, lang: Lang) -> std::io::Re
         Data::Corpus(found) => {
             let thresholds = Thresholds::default();
             let warnings = found.warnings(&thresholds);
-            let warnings = warnings.iter().map(|w| text::warning(w, lang));
-            let observed = text::observations(found.observations(), lang);
+            let warnings = warnings.iter().map(|w| warning(w, lang));
+            let observed = observations(found.observations(), lang);
             (
-                profile::uncertainty(found.uncertainty(), found.occupied_partitions(), lang),
+                uncertainty(found.uncertainty(), found.occupied_partitions(), lang),
                 warnings.chain(observed).collect::<Vec<_>>(),
             )
         }
@@ -312,7 +321,7 @@ fn reliability(out: &mut impl Write, source: &Source, lang: Lang) -> std::io::Re
             let warnings = warnings.iter();
             (
                 composite_uncertainty(composite.uncertainty(), lang).to_owned(),
-                warnings.map(|w| text::composite_warning(w, lang)).collect(),
+                warnings.map(|w| composite_warning(w, lang)).collect(),
             )
         }
     };
@@ -414,7 +423,7 @@ fn columns(lang: Lang) -> [&'static str; 4] {
 
 /// El nombre de una familia para quien no sabe qué es `n2`.
 fn family_name(family: Family, lang: Lang) -> String {
-    let code = text::family(family);
+    let code = family_code(family);
     let name = match family {
         Family::Unigrams => lang.pick("Grafemas sueltos", "Single graphemes").to_owned(),
         Family::Bigrams => lang.pick("Pares seguidos", "Adjacent pairs").to_owned(),
@@ -433,11 +442,12 @@ fn table_of(
     source: &Source,
     family: Family,
     query: &mut Query,
+    format: Format,
     lang: Lang,
-) -> Result<usize, Failure> {
+) -> Result<usize, ExportError> {
     query.family = family;
-    let distribution = source.distribution(family, lang)?;
-    let rows = matching(query, &distribution);
+    let distribution = source.distribution(family)?;
+    let rows = query.rows(&distribution);
     let shown = query.page(&rows);
     writeln!(out, "<section>\n<h2>{}</h2>", family_name(family, lang))?;
     let (distinct, shown_rows, matched) = (distribution.len(), shown.len(), rows.len());
@@ -446,7 +456,7 @@ fn table_of(
         format!("Distinct patterns: {distinct}; shown {shown_rows} of {matched}."),
     );
     writeln!(out, "<p class=\"note\">{line}</p>")?;
-    if let Some(found) = source.external_note(family, query.format, lang) {
+    if let Some(found) = external_note(source, family, format, lang) {
         writeln!(out, "<p class=\"note\">{}</p>", escape(&found))?;
     }
     write!(out, "<div class=\"scroll\"><table>\n<thead><tr>")?;
@@ -459,8 +469,8 @@ fn table_of(
             "" => "—".to_owned(),
             _ => escape(&cell),
         };
-        let [count, _, share, per] = figures(&distribution, raw, query.format).map(unknown);
-        let pattern = with_spaces(&table::readable(pattern, family), lang);
+        let [count, _, share, per] = figures(&distribution, raw, format).map(unknown);
+        let pattern = with_spaces(&readable(pattern, family), lang);
         // La barra repite el número de al lado: no se lee en voz alta. Lo que no
         // está disponible no tiene barra.
         let bar = distribution

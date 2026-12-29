@@ -7,12 +7,13 @@ use zka_core::corpus::ProfileError;
 use zka_core::exchange::{ExchangeError, Reason};
 use zka_core::external::{Problem, TableError};
 use zka_core::import::ImportError;
-use zka_core::profile::Observations;
-use zka_core::representativeness::{CompositeWarning, Warning};
-use zka_core::statistics::Family;
+use zka_core::presentation::notes;
 use zka_core::store::StoreError;
 
 pub use zka_core::presentation::foreign::reference;
+pub use zka_core::presentation::notes::{
+    composite_warning, family_code as family, observations, warning, weight,
+};
 pub use zka_core::presentation::Lang;
 pub use zka_core::presentation::{keyboard_error, read_error};
 
@@ -340,88 +341,9 @@ fn name_taken(what: &str, name: &str, lang: Lang) -> String {
     format!("{what} {} {taken}", table::cited(name))
 }
 
-pub fn import_error(error: &ImportError, lang: Lang) -> String {
-    let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();
-    match error {
-        ImportError::Read(error) => {
-            let text = lang.pick("no se pudo leer", "could not read");
-            format!("{text}: {error}")
-        }
-        ImportError::SourceChanged => fixed(
-            "el archivo cambió mientras se leía",
-            "the file changed while it was being read",
-        ),
-        ImportError::Invalid { encoding, offset } => {
-            let text = lang.pick("secuencia no válida en", "invalid sequence in");
-            format!("{text} {encoding} (byte {offset})")
-        }
-        ImportError::Truncated { encoding, offset } => {
-            let text = lang.pick(
-                "carácter incompleto al final en",
-                "incomplete character at the end in",
-            );
-            format!("{text} {encoding} (byte {offset})")
-        }
-        ImportError::NoSegments => fixed("falta el texto", "there is no text"),
-        ImportError::UnsupportedUtf32 => fixed("UTF-32 no se admite", "UTF-32 is not supported"),
-        ImportError::AmbiguousMark => fixed(
-            "la marca inicial puede ser UTF-32 o UTF-16 LE; indica --encoding",
-            "the initial mark may be UTF-32 or UTF-16 LE; use --encoding",
-        ),
-        ImportError::ContradictoryMark { chosen, marked } => lang.pick(
-            format!("se eligió {chosen}, pero la marca inicial indica {marked}"),
-            format!("{chosen} was chosen, but the initial mark says {marked}"),
-        ),
-        ImportError::TooLarge { max_text_bytes } => lang.pick(
-            format!("el texto supera el límite de {max_text_bytes} bytes"),
-            format!("the text exceeds the limit of {max_text_bytes} bytes"),
-        ),
-        ImportError::TooManyEntries { max_entries } => lang.pick(
-            format!("hay más de {max_entries} patrones distintos (--max-patterns)"),
-            format!("there are more than {max_entries} distinct patterns (--max-patterns)"),
-        ),
-        ImportError::CountOverflow => fixed(
-            "un conteo supera el máximo de 64 bits",
-            "a count exceeds the 64-bit maximum",
-        ),
-        ImportError::NoFingerprints => fixed(
-            "el corpus no conserva las huellas de sus documentos y no admite más",
-            "the corpus keeps no document fingerprints and accepts no more documents",
-        ),
-        ImportError::GraphemeTooLong { max_grapheme_bytes } => lang.pick(
-            format!("un grafema supera el límite de {max_grapheme_bytes} bytes"),
-            format!("a grapheme exceeds the limit of {max_grapheme_bytes} bytes"),
-        ),
-    }
-}
-
-pub fn warning(warning: &Warning, lang: Lang) -> String {
-    match *warning {
-        Warning::SmallSample { graphemes } => lang.pick(
-            format!("muestra pequeña: {graphemes} grafemas"),
-            format!("small sample: {graphemes} graphemes"),
-        ),
-        Warning::HighConcentration { largest, graphemes } => lang.pick(
-            format!("una partición reúne {largest} de {graphemes} grafemas"),
-            format!("one partition holds {largest} of {graphemes} graphemes"),
-        ),
-        Warning::RepeatedDocuments { documents, unique } => lang.pick(
-            format!("documentos repetidos: {documents}, distintos {unique}"),
-            format!("repeated documents: {documents}, distinct {unique}"),
-        ),
-    }
-}
-
 pub fn invalid(option: &str, lang: Lang) -> Failure {
     let what = lang.pick("valor no válido de", "invalid value of");
     Failure::usage(format!("{what} {option}"))
-}
-
-pub fn family(family: Family) -> String {
-    match family {
-        Family::Skipgrams(between) => format!("s{between}"),
-        _ => format!("n{}", family.pattern_length()),
-    }
 }
 
 pub fn needs_version(written: &str, lang: Lang) -> Failure {
@@ -438,36 +360,6 @@ pub fn unconfirmed(reference: &str, content: &str, lang: Lang) -> Failure {
         format!("se borraría {reference} ({content}); para borrarlo, añade --yes"),
         format!("this would delete {reference} ({content}); to delete it, add --yes"),
     ))
-}
-
-/// Lo que se cambió o conviene saber de lo leído.
-pub fn observations(observed: &Observations, lang: Lang) -> Vec<String> {
-    let mut found = Vec::new();
-    if observed.replacements > 0 {
-        let (count, documents) = (observed.replacements, observed.repaired_documents);
-        found.push(lang.pick(
-            format!("fragmentos no válidos sustituidos: {count}; documentos: {documents}"),
-            format!("invalid fragments replaced: {count}; documents: {documents}"),
-        ));
-    }
-    if !observed.invisible.is_empty() {
-        let characters: Vec<String> = observed
-            .invisible
-            .iter()
-            .map(|(c, count)| format!("U+{:04X} ×{count}", u32::from(*c)))
-            .collect();
-        let what = lang.pick(
-            "caracteres invisibles, que se conservan",
-            "invisible characters, which are kept",
-        );
-        found.push(format!("{what}: {}", characters.join(", ")));
-    }
-    found
-}
-
-/// Un peso tal como se escribiría.
-pub fn weight(weight: f64, lang: Lang) -> String {
-    weight.to_string().replace('.', lang.pick(",", "."))
 }
 
 pub fn composite_error(error: &CompositeError, lang: Lang) -> String {
@@ -507,47 +399,12 @@ pub fn composite_error(error: &CompositeError, lang: Lang) -> String {
     }
 }
 
-pub fn composite_warning(found: &CompositeWarning, lang: Lang) -> String {
-    match found {
-        CompositeWarning::Component {
-            reference: corpus,
-            warning: found,
-        } => format!("{}: {}", reference(corpus), warning(found, lang)),
-        CompositeWarning::SmallSampleHighWeight {
-            reference: corpus,
-            graphemes,
-            weight,
-        } => {
-            let corpus = reference(corpus);
-            let percent = weight * 100.0;
-            lang.pick(
-                format!("{corpus}: muestra pequeña ({graphemes} grafemas) con mucho peso ({percent:.0} %)"),
-                format!("{corpus}: small sample ({graphemes} graphemes) with high weight ({percent:.0}%)"),
-            )
-        }
-        CompositeWarning::DifferentProcessing => lang
-            .pick(
-                "se mezclan corpus procesados con reglas distintas",
-                "corpora processed with different rules are mixed",
-            )
-            .to_owned(),
-        CompositeWarning::Overlap {
-            one,
-            other,
-            documents,
-        } => {
-            let (one, other) = (reference(one), reference(other));
-            lang.pick(
-                format!("{one} y {other} tienen documentos en común: {documents}"),
-                format!("{one} and {other} have documents in common: {documents}"),
-            )
-        }
-        CompositeWarning::UnverifiableOverlap { reference: corpus } => {
-            let corpus = reference(corpus);
-            lang.pick(
-                format!("{corpus}: sin huellas, no se sabe si comparte documentos"),
-                format!("{corpus}: without fingerprints, shared documents are unknown"),
-            )
-        }
-    }
+/// La frase común y, donde una opción lo arregla, cuál.
+pub fn import_error(error: &ImportError, lang: Lang) -> String {
+    let option = match error {
+        ImportError::AmbiguousMark => lang.pick("; indica --encoding", "; use --encoding"),
+        ImportError::TooManyEntries { .. } => " (--max-patterns)",
+        _ => "",
+    };
+    format!("{}{option}", notes::import_error(error, lang))
 }

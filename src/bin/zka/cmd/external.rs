@@ -6,6 +6,7 @@ use std::path::Path;
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::external::{read_with_header, ExternalProfile, Kind, Read, ReadOptions};
+use zka_core::presentation::notes::coverage;
 use zka_core::store::StoreError;
 
 use crate::args::Args;
@@ -15,7 +16,6 @@ use crate::fail::{Failure, Owner};
 use crate::number::Format;
 use crate::project::{missing, Project};
 use crate::query;
-use crate::source;
 use crate::table;
 use crate::target::{check_new_name, Target};
 use crate::text::{self, Lang};
@@ -160,7 +160,7 @@ pub fn import(
     for table in published.tables() {
         let family = text::family(table.family());
         if listed.contains(&family) {
-            let coverage = source::coverage(table, format, lang);
+            let coverage = coverage(table, format, lang);
             note(&format!("{warning}: {family} · {coverage}"));
         }
     }

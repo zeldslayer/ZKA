@@ -24,7 +24,6 @@ mod import;
 mod keyboard;
 mod profile;
 mod project;
-mod report;
 mod stats;
 
 pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {

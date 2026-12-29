@@ -19,9 +19,10 @@ use crate::note;
 use crate::number::Format;
 use crate::output::{self, Destination};
 use crate::project::Project;
-use crate::source::{Data, Source};
+use crate::source;
 use crate::table;
 use crate::text::Lang;
+use zka_core::explore::{Data, Source};
 
 #[path = "analyze_html.rs"]
 mod html;
@@ -71,7 +72,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     for key in options.chosen.values_mut() {
         *key = keyboard::key_of(&board, key, lang)?;
     }
-    let source = Source::load(&project, target)?;
+    let source = source::load(&project, target)?;
     let text = text(&source, lang)?;
     let frequencies = text.frequencies();
     let found = analyzed(&board, &frequencies, &options, lang)?;

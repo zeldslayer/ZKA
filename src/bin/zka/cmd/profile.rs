@@ -2,18 +2,18 @@
 
 use std::io::{self, Write};
 
-use zka_core::composite::{Composite, Member};
+use zka_core::composite::Composite;
+use zka_core::explore::Data;
 use zka_core::external::{ExternalProfile, Values};
-use zka_core::profile::{
-    supports_cross_validation, CorpusProfile, DocumentComparison, Fold, Uncertainty,
-};
+use zka_core::presentation::notes::{coverage, uncertainty, weights};
+use zka_core::profile::{supports_cross_validation, CorpusProfile, DocumentComparison, Fold};
 use zka_core::representativeness::Thresholds;
 
 use crate::fail::Failure;
 use crate::number::Format;
 use crate::project::Project;
 use crate::rules;
-use crate::source::{self, Data, Source};
+use crate::source;
 use crate::table;
 use crate::text::{self, Lang};
 
@@ -26,7 +26,7 @@ pub fn show(
     written: Option<&str>,
     lang: Lang,
 ) -> Result<(), Failure> {
-    let source = Source::load(project, target)?;
+    let source = source::load(project, target)?;
     let folds = match (&source.data, written) {
         (Data::Corpus(profile), None) => profile.folds(FOLDS.min(profile.partition_count().get())),
         (Data::Corpus(profile), Some(number)) => {
@@ -256,7 +256,7 @@ fn external(
             false => "no",
         };
         let (family, rows) = (text::family(table.family()), table.len());
-        let coverage = source::coverage(table, format, lang);
+        let coverage = coverage(table, format, lang);
         let line = lang.pick(
             format!(
                 "{family}: {values} · patrones {rows} · completa: {complete} · \
@@ -270,25 +270,6 @@ fn external(
         writeln!(out, "{line}")?;
     }
     Ok(())
-}
-
-/// Qué se puede decir de la variación entre documentos.
-pub fn uncertainty(found: Uncertainty, occupied: u32, lang: Lang) -> String {
-    match found {
-        Uncertainty::Unavailable => lang.pick(
-            "no disponible: hacen falta dos particiones con texto, y un solo documento ocupa una",
-            "unavailable: it takes two partitions with text, and a single document fills one",
-        )
-        .to_owned(),
-        Uncertainty::Exploratory => lang.pick(
-            format!("exploratoria: solo hay {occupied} particiones con texto, menos de 6"),
-            format!("exploratory: only {occupied} partitions have text, fewer than 6"),
-        ),
-        Uncertainty::Available => lang.pick(
-            format!("disponible: hay {occupied} particiones con texto"),
-            format!("available: {occupied} partitions have text"),
-        ),
-    }
 }
 
 fn composed(
@@ -317,25 +298,6 @@ fn composed(
         writeln!(out, "{warning}: {}", text::composite_warning(&found, lang))?;
     }
     Ok(())
-}
-
-/// El peso dado y el normalizado de un componente; `—` si no los hay.
-pub fn weights(member: &Member, lang: Lang) -> (String, String) {
-    let given = member.given().map(|w| text::weight(w, lang));
-    let normalized = member.weight().map(|w| {
-        let rounded = format!("{w:.8}");
-        if w > 0.0 && rounded.bytes().all(|b| matches!(b, b'0' | b'.')) {
-            "<0.00000001".to_owned()
-        } else {
-            rounded
-        }
-    });
-    let normalized = normalized.map(|w| w.replace('.', lang.pick(",", ".")));
-    let unknown = || "—".to_owned();
-    (
-        given.unwrap_or_else(unknown),
-        normalized.unwrap_or_else(unknown),
-    )
 }
 
 pub fn compare(project: &Project, names: (&str, &str), lang: Lang) -> Result<(), Failure> {
