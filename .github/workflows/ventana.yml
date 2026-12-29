@@ -118,6 +118,7 @@ jobs:
             if ((Get-Content C:\salida.txt -Raw) -notmatch "administrador: False\s+sin internet") { throw "no era la prueba pedida" }
             foreach ($n in 1..2) { "MEDIDA $cual, arranque ${n}: " + (Get-Content "$destino\r$n.json" -Raw) }
             $r = Get-Content "$destino\r2.json" -Raw
+            if ((Get-Content C:\salida.txt -Raw) -match "termina: False|salida: [1-9]") { throw "no ha llegado a verse" }
             if ($cual -eq "completo" -and $r -match "Program Files") { throw "usa el motor del sistema" }
           }
       - name: Conexiones por su cuenta en un minuto, completo

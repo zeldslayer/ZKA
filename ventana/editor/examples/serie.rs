@@ -81,6 +81,7 @@ enum Order {
     ForgetRecent,
     Recovery,
     Recover(String),
+    RecoverProject(PathBuf),
     DiscardRecovery(String),
     Explore(TableRequest),
     Table,
@@ -167,6 +168,7 @@ fn run(session: &mut Session, order: Order) -> Result<Result<Value, Problem>, St
         }
         Order::Recovery => Ok(value(session.recovery())?),
         Order::Recover(id) => session.recover(&id).map(done),
+        Order::RecoverProject(path) => session.recover_project(&path).map(done),
         Order::DiscardRecovery(id) => {
             session.discard_recovery(&id);
             Ok(Value::Null)

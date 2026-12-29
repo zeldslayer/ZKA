@@ -94,16 +94,50 @@ fn processes() -> Vec<Process> {
     found
 }
 
-/// Si se prueba y la ventana no llega a verse, se sale con fallo.
+/// Lo que se le pregunta a la página que no llega a verse.
+const STATE: &str = "JSON.stringify({estado: document.readyState, visible: \
+    document.visibilityState, ms: performance.now(), recursos: performance\
+    .getEntriesByType('resource').map((r) => [r.name, r.duration]), raiz: \
+    document.getElementById('raiz')?.innerHTML.length})";
+
+/// Si se prueba y la ventana no llega a verse, se escribe hasta dónde ha
+/// llegado y se sale con fallo.
 pub fn watch(app: &AppHandle) {
-    if app.state::<App>().probe.file.is_some() {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(PATIENCE);
-            eprintln!("{}", textos::said(textos::NEVER_SEEN));
-            app.exit(1);
-        });
-    }
+    let Some(file) = app.state::<App>().probe.file.clone() else {
+        return;
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(PATIENCE);
+        eprintln!("{}", textos::said(textos::NEVER_SEEN));
+        let _ = std::fs::write(file, stuck(&app).to_string());
+        app.exit(1);
+    });
+}
+
+/// Qué responde y qué no: el hilo principal, la sesión, la página y su motor.
+fn stuck(app: &AppHandle) -> serde_json::Value {
+    let answers = Duration::from_secs(5);
+    let (tell, told) = std::sync::mpsc::channel();
+    let _ = app.run_on_main_thread(move || {
+        let _ = tell.send(());
+    });
+    let main = told.recv_timeout(answers).is_ok();
+    let (tell, told) = std::sync::mpsc::channel();
+    let window = app.get_webview_window(crate::WINDOW);
+    let asked = window.map(|window| {
+        window.eval_with_callback(STATE, move |said| {
+            let _ = tell.send(said);
+        })
+    });
+    serde_json::json!({
+        "fallo": textos::NEVER_SEEN,
+        "hilo_principal": main,
+        "sesion_libre": app.state::<App>().session.try_lock().is_ok(),
+        "preguntada": format!("{asked:?}"),
+        "pagina": told.recv_timeout(answers).ok(),
+        "procesos": processes(),
+    })
 }
 
 /// La ventana ya se ve: si se prueba, se escribe lo medido y se cierra.
