@@ -277,3 +277,27 @@ fn the_colemak_distributions_are_listed_together() {
         ["colemak", "colemak-es", "colemak-latam"]
     );
 }
+
+/// Encargo U13-C, revisión 5: por lo que escribe se nombra la tecla del bloque
+/// principal; la del numérico, si es la única o por su id.
+#[test]
+fn a_key_named_by_what_it_writes_is_the_one_of_the_main_block() {
+    let dir = Dir::new("principal");
+    new(
+        &dir,
+        &["--preset", "iso", "--letters", "french", "--size", "100"],
+    );
+    let said = dir.ok(&["keyboard", "finger", "k.json", "1", "LI"]);
+    assert!(said.contains("E01"), "{said}");
+    dir.ok(&["corpus", "text", "uno", "1"]);
+    let found = dir.ok(&["keyboard", "analyze", "k.json", "uno", "--key", "1=1"]);
+    assert!(found.contains("1=E01"), "{found}");
+
+    dir.ok(&[
+        "keyboard", "new", "es.json", "--preset", "iso", "--size", "100",
+    ]);
+    for (written, id) in [("*", "D12"), ("/", "E07"), ("NUMMUL", "NUMMUL")] {
+        let said = dir.ok(&["keyboard", "finger", "es.json", written, "LI"]);
+        assert!(said.contains(id), "{written}: {said}");
+    }
+}

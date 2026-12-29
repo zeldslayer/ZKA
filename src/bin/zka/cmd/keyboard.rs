@@ -424,23 +424,23 @@ pub(super) fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<S
         return Ok(id);
     }
     let text = Legend::Text(typed(written, lang)?);
-    let ids = keyboard.keys().iter().map(|key| &key.id);
-    // Primero en `base`/`plain` y, si ninguna, en el resto.
-    let mut found: Vec<&String> = ids
-        .clone()
-        .filter(|id| keyboard.legend(id) == Some(&text))
-        .collect();
-    if found.is_empty() {
+    // Las del bloque principal, en cualquiera de sus niveles, antes que las del
+    // numérico; y en cada bloque, primero en `base`/`plain`.
+    let written_by = |numpad: bool| {
+        let block = keyboard.keys().iter();
+        let block = block.filter(move |key| key.is_numpad() == numpad);
+        let ids = block.map(|key| &key.id);
+        let plain = ids.clone().filter(|id| keyboard.legend(id) == Some(&text));
+        let plain: Vec<&String> = plain.collect();
+        if !plain.is_empty() {
+            return plain;
+        }
         let anywhere = |id: &&String| keyboard.slots(id).iter().any(|(_, one)| *one == text);
-        found = ids.filter(anywhere).collect();
-    }
-    // Lo que también está en el numérico se nombra por la otra tecla.
-    let numpad = |id: &&String| {
-        let at = keyboard.position(id);
-        at.is_some_and(|at| keyboard.keys()[at].is_numpad())
+        ids.filter(anywhere).collect()
     };
-    if !found.iter().all(numpad) {
-        found.retain(|id| !numpad(id));
+    let mut found = written_by(false);
+    if found.is_empty() {
+        found = written_by(true);
     }
     match found.as_slice() {
         [only] => Ok((*only).clone()),
