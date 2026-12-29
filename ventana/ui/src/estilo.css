@@ -1114,3 +1114,9 @@ dialog.importar .botones {
 .franja-importar button:first-of-type {
   margin-left: auto;
 }
+
+/* Sobre la tabla, arriba: abajo taparían su última fila. */
+.avisos.arriba {
+  top: 6.5rem;
+  bottom: auto;
+}

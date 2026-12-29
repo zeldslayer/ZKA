@@ -21,6 +21,7 @@ import { Panel } from "./componentes/Panel.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
 import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts";
+import { focoDePestanas } from "./foco.ts";
 import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
 import { png } from "./imagen.ts";
 import { importador as creaImportador, type Avance } from "./importacion.ts";
@@ -76,11 +77,20 @@ export function App() {
   const visitado = useRef(0);
   const [pestana, setPestana] = useState<Pestana>("teclado");
   const [estadisticaVisitada, setEstadisticaVisitada] = useState(false);
+  const [foco] = useState(focoDePestanas);
+  const tablaDe = () => document.querySelector<HTMLElement>("#panel-estadistica .tabla .cuerpo");
   const cambiaPestana = (nueva: Pestana) => {
     setMenuAbrir(false);
+    if (nueva !== pestana) {
+      const saliente = document.getElementById(`panel-${pestana}`);
+      foco.antes(document.activeElement, saliente, document.getElementById(`pestana-${nueva}`));
+    }
     setPestana(nueva);
     if (nueva === "estadistica") setEstadisticaVisitada(true);
   };
+
+  // Ya a la vista: el foco vuelve a la tabla, si era suyo.
+  useEffect(() => foco.despues(pestana, tablaDe()), [pestana]);
 
   const refresca = () => setVersion((v) => v + 1);
 
@@ -114,7 +124,7 @@ export function App() {
       convertir: async (mensaje) =>
         (await pregunto(textos.importar.convertirTitulo, mensaje, [
           { id: "si", texto: textos.importar.convertir },
-          { id: "no", texto: textos.dialogo.cancelar },
+          { id: "no", texto: textos.dialogo.cancelar, foco: true },
         ])) === "si",
       recuperar: async (mensaje) => {
         if (!(await flujo.preguntaRecuperar(mensaje))) return false;
@@ -552,7 +562,7 @@ export function App() {
           }}
           alDejar={() => setPendiente(null)}
         />
-        <Leyenda vista={vista} colores={colores} tema={tema} textos={textos.leyenda} />
+        <Leyenda vista={vista} colores={colores} tema={tema} textos={textos.leyenda} hayProyecto={proyecto !== null} hayTexto={elegido !== null} />
         <Panel
           detalle={detalle}
           dedos={inicio.fingers}
@@ -590,7 +600,7 @@ export function App() {
         alVerTodas={() => setTodas(true)}
       />
         </div>
-        <div role="tabpanel" id="panel-estadistica" aria-labelledby="pestana-estadistica" className={pestana === "estadistica" ? "panel-estadistica" : "panel-estadistica oculto"}>
+        <div role="tabpanel" id="panel-estadistica" aria-labelledby="pestana-estadistica" onFocus={(e) => foco.entra(e.target, tablaDe())} className={pestana === "estadistica" ? "panel-estadistica" : "panel-estadistica oculto"}>
           <Estadistica
             visitada={estadisticaVisitada}
             version={version}
@@ -621,7 +631,7 @@ export function App() {
           alCerrar={() => setTodas(false)}
         />
       )}
-      <div className="avisos" aria-label={textos.avisos.nombre}>
+      <div className={pestana === "estadistica" ? "avisos arriba" : "avisos"} aria-label={textos.avisos.nombre}>
         {avisos.map((aviso) => (
           <div key={aviso.id} className={aviso.error ? "aviso error" : "aviso"} role={aviso.error ? "alert" : "status"}>
             <div>
@@ -664,7 +674,12 @@ export function App() {
           )}
           <div className="botones">
             {pregunta.botones.map((boton, i) => (
-              <button type="button" key={boton.id} className={i === 0 && !pregunta.filas ? "principal" : ""} onClick={() => pregunta.responde(boton.id)}>
+              <button
+                type="button"
+                key={boton.id}
+                data-foco={boton.foco || undefined}
+                className={i === 0 && !pregunta.filas ? "principal" : ""}
+                onClick={() => pregunta.responde(boton.id)}>
                 {boton.texto}
               </button>
             ))}

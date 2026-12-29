@@ -181,6 +181,8 @@ export const es = {
     dedos: "Color por dedo",
     carga: "Color por carga, en % de las pulsaciones",
     sinCifras: "Sin cifras de carga: abre un proyecto y elige un texto.",
+    sinTexto: "Sin cifras de carga: elige un texto.",
+    sinCifrasAun: "Sin cifras de carga todavía.",
     deAntes: "de antes",
     meniques: "Meñiques",
     anulares: "Anulares",

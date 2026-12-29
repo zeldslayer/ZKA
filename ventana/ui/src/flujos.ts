@@ -6,6 +6,8 @@ import type { Textos } from "./textos/es.ts";
 export interface Boton {
   id: string;
   texto: string;
+  /** El foco empieza aquí, y no en el primero. */
+  foco?: boolean;
 }
 /** Una línea de una pregunta con sus propios botones. */
 export interface Fila {

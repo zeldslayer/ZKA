@@ -1,9 +1,10 @@
 import type { View } from "../api.ts";
 import { esquema, type Dedo, type Tema } from "../colores.ts";
+import { sinCarga } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import type { Colores } from "./Teclado.tsx";
 
-export function Leyenda(props: { vista: View; colores: Colores; tema: Tema; textos: Textos["leyenda"] }) {
+export function Leyenda(props: { vista: View; colores: Colores; tema: Tema; textos: Textos["leyenda"]; hayProyecto: boolean; hayTexto: boolean }) {
   const { textos, tema, vista } = props;
   if (props.colores === "dedo") {
     const de = esquema.dedos[tema];
@@ -27,7 +28,7 @@ export function Leyenda(props: { vista: View; colores: Colores; tema: Tema; text
       </ul>
     );
   }
-  if (!vista.scale.length) return <p className="leyenda">{textos.sinCifras}</p>;
+  if (!vista.scale.length) return <p className="leyenda">{sinCarga(props.hayProyecto, props.hayTexto, textos)}</p>;
   return (
     <div className="leyenda carga">
       <span>

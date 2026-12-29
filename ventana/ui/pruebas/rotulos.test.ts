@@ -43,3 +43,11 @@ test("el porcentaje de una tecla estrecha se encoge hasta caber entero", async (
   }
   assert.equal(cuerpoDeParte("100,00 %", 1, 1), 10);
 });
+
+test("sin cifras de carga se pide solo lo que falta", async () => {
+  const { sinCarga } = await import("../src/rotulos.ts");
+  const { es } = await import("../src/textos/es.ts");
+  assert.equal(sinCarga(false, false, es.leyenda), "Sin cifras de carga: abre un proyecto y elige un texto.");
+  assert.equal(sinCarga(true, false, es.leyenda), "Sin cifras de carga: elige un texto.");
+  assert.equal(sinCarga(true, true, es.leyenda), "Sin cifras de carga todavía.");
+});

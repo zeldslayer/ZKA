@@ -38,3 +38,9 @@ export function cuerpoDeParte(texto: string, w: number, h: number): number {
   const em = [...texto].reduce((suma, c) => suma + avance(c), 0);
   return Math.min(10, (w * 60 - 6) / em, h * 60 * 0.2);
 }
+
+/** Por qué no hay escala de carga, pidiendo solo lo que falta. */
+export function sinCarga(hayProyecto: boolean, hayTexto: boolean, textos: Textos["leyenda"]): string {
+  if (!hayProyecto) return textos.sinCifras;
+  return hayTexto ? textos.sinCifrasAun : textos.sinTexto;
+}
