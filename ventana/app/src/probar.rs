@@ -11,7 +11,15 @@ use tauri::{AppHandle, Manager};
 use crate::{textos, App};
 
 /// Cuánto se espera a que la ventana se vea.
-const PATIENCE: Duration = Duration::from_secs(60);
+const PATIENCE: Duration = Duration::from_secs(20);
+
+static NOTES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static BORN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+pub fn note(what: String) {
+    let at = BORN.get_or_init(Instant::now).elapsed().as_millis();
+    NOTES.lock().unwrap().push(format!("{at} {what}"));
+}
 
 pub struct Probe {
     /// Dónde escribir; `None` si no se ha pedido probar.
@@ -100,7 +108,17 @@ pub fn watch(app: &AppHandle) {
         let app = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(PATIENCE);
-            eprintln!("{}", textos::said(textos::NEVER_SEEN));
+            let state = app.state::<App>();
+            let locked = state.session.try_lock().is_err();
+            let (tell, told) = std::sync::mpsc::channel();
+            let _ = app.run_on_main_thread(move || drop(tell.send(())));
+            let alive = told.recv_timeout(Duration::from_secs(3)).is_ok();
+            let text = format!(
+                "FALLO sesion ocupada: {locked}; hilo principal vivo: {alive}; notas: {:?}; procesos: {}",
+                NOTES.lock().unwrap(),
+                serde_json::to_string(&processes()).unwrap_or_default(),
+            );
+            let _ = std::fs::write(state.probe.file.as_ref().unwrap(), text);
             app.exit(1);
         });
     }

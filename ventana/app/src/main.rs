@@ -94,7 +94,14 @@ fn main() {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(app)
-        .invoke_handler(ordenes::handler())
+        .invoke_handler({
+            let orders = ordenes::handler();
+            move |invoke| {
+                probar::note(format!("orden {}", invoke.message.command()));
+                orders(invoke)
+            }
+        })
+        .on_page_load(|_, load| probar::note(format!("pagina {:?} {}", load.event(), load.url())))
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 // Cerrar es cosa de la página, que sabe lo que hay a medio
@@ -123,6 +130,7 @@ fn main() {
                     let _ = session.open(origin);
                 }
             });
+            probar::note("preparando".into());
             probar::watch(app.handle());
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .title("ZKA")
@@ -136,6 +144,7 @@ fn main() {
                     matches!(url.scheme(), "tauri") || url.host_str() == Some("tauri.localhost")
                 })
                 .build()?;
+            probar::note("ventana creada".into());
             Ok(())
         })
         .build(tauri::generate_context!());

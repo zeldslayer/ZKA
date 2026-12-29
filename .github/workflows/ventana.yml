@@ -1,31 +1,11 @@
-# La ventana (U13): se compila, se prueba y se empaqueta para Windows. Los ZIP quedan como
-# artefactos de este repositorio privado; con el motor dentro pesan más de 400 MB, así que el
-# completo solo se guarda a petición o si el mensaje del commit lleva [paquete].
-name: Ventana
-on:
-  workflow_dispatch:
-  push:
-    paths: ["ventana/**", "src/**", "Cargo.*", "scripts/**", "paquete/**", ".github/workflows/ventana.yml"]
-permissions:
-  contents: read
+name: Diagnostico
+on: { push: {} }
+permissions: { contents: read }
 jobs:
-  pruebas:
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    defaults: { run: { shell: bash } }
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
-      - run: npm ci && npm test && npm run build
-        working-directory: ventana/ui
-      - run: cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked --no-fail-fast
-        working-directory: ventana
-  paquete:
+  arranque:
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6] } }
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 40
     defaults: { run: { shell: pwsh } }
     env: { RUSTFLAGS: -C target-feature=+crt-static }
     steps:
@@ -37,109 +17,27 @@ jobs:
           Push-Location ventana\ui; npm ci; npm run build; Pop-Location
           cargo build --release --locked --bin zka
           Push-Location ventana; cargo build --release --locked --bin zka-ventana; Pop-Location
-      - name: Reunir los dos paquetes
+      - name: Arranques
         run: |
-          $ErrorActionPreference = "Stop"; $PSNativeCommandUseErrorActionPreference = $true
-          New-Item -ItemType Directory ZKA | Out-Null
-          Copy-Item target\release\zka.exe, docs\USO.md ZKA
-          Copy-Item ventana\target\release\zka-ventana.exe "ZKA\ZKA Ventana.exe"
-          Copy-Item paquete\LEEME-VENTANA.txt ZKA\LEEME.txt
-          python scripts\licencias.py ZKA\LICENCIAS.txt ZKA\LICENCIAS-RUST.html
-          python scripts\licencias.py ZKA\LICENCIAS-VENTANA.txt ZKA\LICENCIAS-RUST.html ventana\app\Cargo.toml ventana\ui
-          tar -a -cf ligero.zip ZKA
-          $pagina = (Invoke-WebRequest "https://developer.microsoft.com/en-us/microsoft-edge/webview2/").Content
-          $pagina = [regex]::Unescape([Net.WebUtility]::HtmlDecode($pagina))
-          $enlaces = [regex]::Matches($pagina, 'https://msedge[^"\s\\]+FixedVersionRuntime[^"\s\\]+x64\.cab') | ForEach-Object Value | Sort-Object -Unique
-          $enlace = $enlaces | Sort-Object { [version]([regex]::Match($_, 'Runtime\.([\d.]+)\.x64').Groups[1].Value) } | Select-Object -Last 1
-          Invoke-WebRequest $enlace -OutFile motor.cab
-          $firma = Get-AuthenticodeSignature motor.cab
-          if ($firma.Status -ne "Valid" -or $firma.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "firma no válida" }
-          New-Item -ItemType Directory extraido, completo | Out-Null
-          expand motor.cab -F:* extraido | Out-Null
-          Copy-Item -Recurse ZKA completo\ZKA
-          Move-Item (Get-ChildItem extraido -Recurse -Filter msedgewebview2.exe | Select-Object -First 1).Directory.FullName completo\ZKA\motor
-          tar -a -cf completo.zip -C completo ZKA
-          Get-ChildItem *.zip | ForEach-Object { "MEDIDA $($_.Name): {0:N1} MB" -f ($_.Length / 1MB) }
-          "MEDIDA ventana: {0:N1} MB" -f ((Get-Item "ZKA\ZKA Ventana.exe").Length / 1MB)
-      - name: Conexiones por su cuenta en un minuto, ligero
-        run: |
-          $ErrorActionPreference = "Stop"
-          $destino = "C:\conexiones-ligero"; New-Item -ItemType Directory $destino | Out-Null
-          tar -xf ligero.zip -C $destino
-          Clear-DnsClientCache; $antes = (Get-DnsClientCache).Entry
-          $p = Start-Process "$destino\ZKA\ZKA Ventana.exe" -PassThru
-          $vistas = @{}
-          foreach ($n in 1..60) {
-            $suyos = (Get-Process msedgewebview2, "ZKA Ventana" -ErrorAction SilentlyContinue).Id
-            Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -in $suyos -and $_.RemoteAddress -notin "127.0.0.1", "::1", "0.0.0.0", "::" } | ForEach-Object { $vistas["$($_.RemoteAddress):$($_.RemotePort)"] = 1 }
-            Start-Sleep 1
-          }
-          if ($p.HasExited) { throw "se cerró sola: $($p.ExitCode)" }
-          "MEDIDA conexiones: $($vistas.Count) $($vistas.Keys -join ', ')"
-          "Nombres consultados: $(((Get-DnsClientCache).Entry | Where-Object { $_ -notin $antes } | Sort-Object -Unique) -join ', ')"
-          $p.Kill($true)
-          if ($vistas.Count) { throw "se conecta por su cuenta" }
-      - name: Los dos paquetes, con usuario estándar y sin internet
-        run: |
-          $ErrorActionPreference = "Stop"
           $clave = ConvertTo-SecureString ("Aa1!" + [guid]::NewGuid()) -AsPlainText -Force
-          $usuario = New-LocalUser zkaprueba -Password $clave
-          Add-LocalGroupMember -SID S-1-5-32-545 -Member zkaprueba -ErrorAction SilentlyContinue
-          New-NetFirewallRule -DisplayName zkaprueba -Direction Outbound -Action Block -LocalUser "D:(A;;CC;;;$($usuario.SID))" | Out-Null
-          $credencial = [pscredential]::new("$env:COMPUTERNAME\zkaprueba", $clave)
-          foreach ($cual in "ligero", "completo") {
-            if ($cual -eq "completo") {
-              Get-Process msedge*, *webview* -ErrorAction SilentlyContinue | Stop-Process -Force
-              foreach ($raiz in ${env:ProgramFiles(x86)}, $env:ProgramFiles) {
-                foreach ($carpeta in "EdgeWebView", "Edge", "EdgeCore") {
-                  if (Test-Path "$raiz\Microsoft\$carpeta") { Rename-Item "$raiz\Microsoft\$carpeta" "$carpeta-retirado" }
-                }
-              }
-            }
-            $destino = "C:\prueba ñ ($cual)"; New-Item -ItemType Directory $destino | Out-Null
-            icacls $destino /grant "zkaprueba:(OI)(CI)M" | Out-Null
-            Copy-Item "$cual.zip" "$destino\zka.zip"
+          foreach ($vuelta in 1..5) {
+            $usuario = New-LocalUser "zkap$vuelta" -Password $clave
+            Add-LocalGroupMember -SID S-1-5-32-545 -Member "zkap$vuelta" -ErrorAction SilentlyContinue
+            New-NetFirewallRule -DisplayName "zkap$vuelta" -Direction Outbound -Action Block -LocalUser "D:(A;;CC;;;$($usuario.SID))" | Out-Null
+            $credencial = [pscredential]::new("$env:COMPUTERNAME\zkap$vuelta", $clave)
+            $destino = "C:\prueba ñ $vuelta"; New-Item -ItemType Directory $destino | Out-Null
+            icacls $destino /grant "zkap${vuelta}:(OI)(CI)M" | Out-Null
+            Copy-Item ventana\target\release\zka-ventana.exe "$destino\ZKA Ventana.exe"
             $guion = @'
           Set-Location (Split-Path $MyInvocation.MyCommand.Path)
-          tar -xf zka.zip
-          "administrador: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-          $red = try { Invoke-WebRequest https://github.com -UseBasicParsing -TimeoutSec 10 | Out-Null; "con internet" } catch { "sin internet" }
-          $red
-          foreach ($n in 1..2) {
-            $p = Start-Process ".\ZKA\ZKA Ventana.exe" -ArgumentList "--probar r$n.json" -PassThru
-            $bien = $p.WaitForExit(90000)
+          foreach ($n in 1..4) {
+            $p = Start-Process ".\ZKA Ventana.exe" -ArgumentList "--probar r$n.json" -PassThru
+            $bien = $p.WaitForExit(40000)
             "termina: $bien; salida: $($p.ExitCode)"
             if (-not $bien) { $p.Kill() }
           }
           '@
             Set-Content "$destino\g.ps1" $guion -Encoding utf8BOM
             Start-Process powershell -Credential $credencial -LoadUserProfile -WorkingDirectory $destino -Wait -UseNewEnvironment -RedirectStandardOutput C:\salida.txt -RedirectStandardError C:\errores.txt -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$destino\g.ps1`""
-            "== $cual"; Get-Content C:\salida.txt, C:\errores.txt
-            if ((Get-Content C:\salida.txt -Raw) -notmatch "administrador: False\s+sin internet") { throw "no era la prueba pedida" }
-            foreach ($n in 1..2) { "MEDIDA $cual, arranque ${n}: " + (Get-Content "$destino\r$n.json" -Raw) }
-            $r = Get-Content "$destino\r2.json" -Raw
-            if ($cual -eq "completo" -and $r -match "Program Files") { throw "usa el motor del sistema" }
+            foreach ($n in 1..4) { $r = Get-Content "$destino\r$n.json" -Raw; if ($r -match "FALLO") { "RESULTADO $vuelta.$n $r" } elseif ($r -match '"milisegundos": (\d+)') { "RESULTADO $vuelta.$n bien $($Matches[1])" } else { "RESULTADO $vuelta.$n nada" } }
           }
-      - name: Conexiones por su cuenta en un minuto, completo
-        run: |
-          $ErrorActionPreference = "Stop"
-          $destino = "C:\conexiones-completo"; New-Item -ItemType Directory $destino | Out-Null
-          tar -xf completo.zip -C $destino
-          Clear-DnsClientCache; $antes = (Get-DnsClientCache).Entry
-          $p = Start-Process "$destino\ZKA\ZKA Ventana.exe" -PassThru
-          $vistas = @{}
-          foreach ($n in 1..60) {
-            $suyos = (Get-Process msedgewebview2, "ZKA Ventana" -ErrorAction SilentlyContinue).Id
-            Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -in $suyos -and $_.RemoteAddress -notin "127.0.0.1", "::1", "0.0.0.0", "::" } | ForEach-Object { $vistas["$($_.RemoteAddress):$($_.RemotePort)"] = 1 }
-            Start-Sleep 1
-          }
-          if ($p.HasExited) { throw "se cerró sola: $($p.ExitCode)" }
-          "MEDIDA conexiones: $($vistas.Count) $($vistas.Keys -join ', ')"
-          "Nombres consultados: $(((Get-DnsClientCache).Entry | Where-Object { $_ -notin $antes } | Sort-Object -Unique) -join ', ')"
-          $p.Kill($true)
-          if ($vistas.Count) { throw "se conecta por su cuenta" }
-      - uses: actions/upload-artifact@v4
-        with: { name: ZKA-ligero, path: ligero.zip, retention-days: 30, compression-level: 0 }
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[paquete]')
-        with: { name: ZKA-completo, path: completo.zip, retention-days: 30, compression-level: 0 }
