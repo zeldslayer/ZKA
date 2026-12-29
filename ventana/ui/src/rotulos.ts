@@ -44,3 +44,19 @@ export function sinCarga(hayProyecto: boolean, hayTexto: boolean, textos: Textos
   if (!hayProyecto) return textos.sinCifras;
   return hayTexto ? textos.sinCifrasAun : textos.sinTexto;
 }
+
+/**
+ * El rótulo de una tecla de `w` de ancho: su cuerpo y, si son dos palabras que
+ * en una línea quedarían pequeñas, los dos renglones.
+ */
+export function renglones(texto: string, w: number): { lineas: string[]; cuerpo: number } {
+  const largo = (linea: string) => [...linea].length;
+  const cabe = (lineas: string[]) => {
+    const mayor = Math.max(...lineas.map(largo), 1);
+    return Math.max(8, Math.min(mayor <= 2 && lineas.length === 1 ? 23 : 15, (w * 60 - 12) / (0.6 * mayor)));
+  };
+  const una = cabe([texto]);
+  const palabras = texto.split(" ");
+  if (una >= 13 || palabras.length !== 2) return { lineas: [texto], cuerpo: una };
+  return { lineas: palabras, cuerpo: cabe(palabras) };
+}

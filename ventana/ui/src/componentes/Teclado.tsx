@@ -3,7 +3,7 @@ import type { KeyView, View } from "../api.ts";
 import { along, letterOn } from "../color.ts";
 import { esquema, type Tema } from "../colores.ts";
 import { keyAt, neighbour, type Direccion } from "../geometria.ts";
-import { cuerpoDeParte, mapaDeAntes } from "../rotulos.ts";
+import { cuerpoDeParte, mapaDeAntes, renglones } from "../rotulos.ts";
 import { nombreDeTecla } from "../nombres.ts";
 import type { Textos } from "../textos/es.ts";
 
@@ -65,9 +65,7 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
   const { fondo, letra } = pinta(tecla, colores, tema);
   // El espacio, con su nombre: el signo ␠ no se lee.
   const escrito = tecla.label === "␠" ? textos.espacio : tecla.label;
-  const largo = [...escrito].length;
-  const grande = largo <= 2 ? 23 : 15;
-  const cuerpo = Math.max(8, Math.min(grande, (tecla.w * U - 12) / (0.6 * Math.max(largo, 1))));
+  const { lineas, cuerpo } = renglones(escrito, tecla.w);
   const x = tecla.x * U;
   const y = tecla.y * U;
   const carga = colores === "carga" && tecla.load;
@@ -81,7 +79,13 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
         fontSize={cuerpo}
         fill={letra}
       >
-        {escrito}
+        {lineas.length === 1
+          ? escrito
+          : lineas.map((linea, i) => (
+              <tspan key={i} x={x} dy={(i === 0 ? -0.5 : 1) * cuerpo}>
+                {linea}
+              </tspan>
+            ))}
       </text>
       {tecla.kind === "dead" && (
         <text className="menudo" x={x} y={y - tecla.h * U * 0.31} fill={letra}>

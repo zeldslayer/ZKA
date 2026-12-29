@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones } from "../src/rotulos.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -50,4 +50,14 @@ test("sin cifras de carga se pide solo lo que falta", async () => {
   assert.equal(sinCarga(false, false, es.leyenda), "Sin cifras de carga: abre un proyecto y elige un texto.");
   assert.equal(sinCarga(true, false, es.leyenda), "Sin cifras de carga: elige un texto.");
   assert.equal(sinCarga(true, true, es.leyenda), "Sin cifras de carga todavía.");
+});
+
+// U13-C: en un 100 % a 1280×720, «Bloq Despl» en una línea no se lee.
+test("un rótulo de dos palabras que quedaría pequeño va en dos líneas", () => {
+  assert.deepEqual(renglones("Bloq Despl", 1), { lineas: ["Bloq", "Despl"], cuerpo: 15 });
+  assert.deepEqual(renglones("Bloq Num", 1), { lineas: ["Bloq", "Num"], cuerpo: 15 });
+  // Lo que cabe bien se queda como estaba.
+  assert.deepEqual(renglones("Re Pág", 1), { lineas: ["Re Pág"], cuerpo: 48 / (0.6 * 6) });
+  assert.deepEqual(renglones("Backspace", 2), { lineas: ["Backspace"], cuerpo: 15 });
+  assert.deepEqual(renglones("a", 1), { lineas: ["a"], cuerpo: 23 });
 });

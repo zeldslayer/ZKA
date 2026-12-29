@@ -1189,11 +1189,11 @@ dialog.nuevo[open] {
   padding: 0.25rem 0.55rem;
   text-align: left;
 }
-.nuevo .lista .nombre,
+.nuevo .lista .clave,
 .nuevo .lista .porque {
   font-size: 0.85rem;
 }
-.nuevo .lista button:not([aria-pressed="true"]) .nombre {
+.nuevo .lista button:not([aria-pressed="true"]) .clave {
   color: var(--suave);
 }
 .nuevo .lista button[aria-disabled="true"] {

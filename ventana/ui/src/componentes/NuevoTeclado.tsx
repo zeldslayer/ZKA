@@ -51,7 +51,7 @@ export function NuevoTeclado(props: {
           onClick={() => opcion.refusal === null && lista.elige({ kind: opcion.kind, name: opcion.name })}
         >
           <span className="titulo">{opcion.title}</span>
-          <span className="nombre">
+          <span className="clave">
             {conGrupo && `${[t[PESTANA_DE[opcion.kind]], opcion.group].filter((x, i, todos) => todos.indexOf(x) === i).join(" · ")} · `}
             {opcion.name}
           </span>
@@ -73,7 +73,16 @@ export function NuevoTeclado(props: {
   };
 
   return (
-    <Dialogo titulo={t.titulo} clase="nuevo" alCancelar={props.alCerrar}>
+    <Dialogo
+      titulo={t.titulo}
+      clase="nuevo"
+      // Con algo buscado, Esc lo quita antes, esté el foco donde esté.
+      alCancelar={() => {
+        if (!busqueda) return props.alCerrar();
+        lista.busca("");
+        document.querySelector<HTMLInputElement>("dialog.nuevo input[type=search]")?.focus();
+      }}
+    >
       <div className="columnas">
         <div className="elegir">
           <input
