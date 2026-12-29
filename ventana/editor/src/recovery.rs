@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::files::{read, write_atomic};
 
@@ -380,7 +380,14 @@ pub struct Recent {
     /// El último proyecto abierto.
     pub project: Option<PathBuf>,
     /// Lo elegido la última vez al crear un teclado.
+    #[serde(deserialize_with = "readable")]
     pub choice: Option<crate::Choice>,
+}
+
+/// Una elección que no se entiende se olvida sola, sin llevarse las rutas.
+fn readable<'de, D: Deserializer<'de>>(from: D) -> Result<Option<crate::Choice>, D::Error> {
+    let written = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(written).ok())
 }
 
 fn recent_file(home: &Path) -> PathBuf {

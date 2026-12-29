@@ -252,3 +252,22 @@ fn the_inner_name_is_not_said_twice() {
         assert_eq!(option(&found, kind, name).hint, hint, "{name}");
     }
 }
+
+/// Encargo U13-C, revisión 9: una elección dañada no se lleva lo demás.
+#[test]
+fn a_damaged_choice_is_lost_alone() {
+    for damaged in ["5", "\"iso\"", "{\"shape\": \"iso\"}", "[]", "{}"] {
+        let (mut session, home) = common::session("u13c-danada");
+        let written = format!(
+            "{{\"keyboard\": \"/a.json\", \"project\": \"/p.zka\", \"choice\": {damaged}}}"
+        );
+        std::fs::write(home.join("recientes.json"), written).unwrap();
+        let recent = session.recent();
+        assert_eq!(recent.choice, None, "{damaged}");
+        assert_eq!(recent.keyboard, Some("/a.json".into()), "{damaged}");
+        assert_eq!(recent.project, Some("/p.zka".into()), "{damaged}");
+        // Y al elegir otra vez, lo demás sigue.
+        session.create(&choice("iso", "60", "spanish")).unwrap();
+        assert_eq!(session.recent().keyboard, Some("/a.json".into()));
+    }
+}
