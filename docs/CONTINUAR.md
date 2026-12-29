@@ -10,7 +10,7 @@ Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Sigue U13-C: con sus preguntas respondidas, escribe el encargo (`PLAN-V2.md`). La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-Preguntada y sin respuesta: Q143 (aceptar U13-B y fusionarla). La siguiente libre es la **Q144**.
+Preguntadas y sin respuesta: Q144 (licencia) y Q145 a Q149 (U13-C), con lo recomendado en `PLAN-V2.md`. La siguiente libre es la **Q150**.
 
 ## Cómo se trabaja
 

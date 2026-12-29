@@ -31,7 +31,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **Aceptada (Q115). Decidido: Q106 a Q114** (`APROBACIONES.md`). El propietario prefiere Tauri (Q105), pero se hacen los dos prototipos, Tauri + React y egui; primero, Tauri en Windows 10. Encargo: `ENCARGO-U12.md`. Código en la rama `prototipo/u12`. Elegido Tauri + React (Q113): `U12.md` y `adr/0025-ventana-tauri-react.md`.
 
-**Licencia (Q111):** se decide antes de publicar, como pide TP-013. Mientras tanto, todos los derechos reservados y sin dependencias que obliguen a abrir ZKA (GPL y parecidas).
+**Licencia:** el propietario elige la GPL 3 (2026-12-29); se confirma en Q144, porque permite vender. Hasta entonces, todos los derechos reservados. Al ponerla: `LICENSE`, permiso adicional de su sección 7 para repartir ZKA con WebView2, avisos en el paquete y en el código.
 
 **Averiguado el 2026-12-28:**
 
@@ -54,7 +54,21 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 - Distribuciones: Dvorak, Colemak, Norman, Minimak, QWPR y Maltron. Maltron pone la E en un pulgar: decidir cómo se adapta. Minimak tiene varios grados: decidir cuáles.
 - Formas: 100 %, TKL, 75 % y otros porcentajes por concretar. El teclado numérico se dibuja y solo cuenta si se pide.
 
-Averiguado: CLDR hasta la versión 43.1 trae los teclados de Windows en XML, con `es-419`, `es`, `en`, `de`, `fr`…; falta leer su licencia y contrastar cada uno con otra fuente (xkeyboard-config). El de Brasil (ABNT2) tiene una tecla más que ISO: es otra forma.
+**Averiguado el 2026-12-29:**
+
+- CLDR 43.1 trae en XML los teclados de Windows de todos los idiomas pedidos y Dvorak. xkeyboard-config trae además Colemak, Norman y las versiones españolas de Dvorak y Colemak. Las dos licencias son permisivas y piden conservar su aviso. Con las dos se contrasta cada teclado.
+- En las versiones españolas de Dvorak y Colemak, la ñ ocupa el sitio del `;` inglés.
+- Minimak tiene versiones de 4, 8 y 12 teclas; su autor recomienda la de 8. QWPR mueve 11 teclas. Falta leer en su origen la posición de cada una.
+- Maltron: `QPYCB VMUZL / ANISF DTHOR / ,.JG; /WK-X`, con la E en un pulgar (deskthority). Falta una segunda fuente.
+- Brasil (ABNT2) tiene una tecla más que ISO: es otra forma.
+
+**Preguntado, con lo recomendado:**
+
+- **Q145.** Dvorak, Colemak, Norman, Minimak y QWPR, cada una en inglés y en español, con la ñ en el sitio del `;`.
+- **Q146.** Minimak en sus tres versiones.
+- **Q147.** Maltron solo en teclados con varias teclas de pulgar (ErgoDox, Corne, Sofle, Ferris).
+- **Q148.** ANSI, ISO y ABNT2 en 60 % (lo de ahora), 65 %, 75 %, TKL y 100 %.
+- **Q149.** «Nuevo teclado» con forma, tamaño y distribución por separado, en la ventana y en la consola.
 
 **Pedido para más adelante:** elegir el esquema de colores desde la ventana.
 
