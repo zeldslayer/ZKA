@@ -241,6 +241,10 @@ fn refused(error: AnalysisError, lang: Lang) -> Failure {
                  zka keyboard finger FILE KEY FINGER",
             ),
         ),
+        AnalysisError::NumpadKey(id) => Failure::usage(lang.pick(
+            format!("la tecla {id} es del teclado numérico: pide usarlo con --numpad"),
+            format!("key {id} is on the numeric pad: ask to use it with --numpad"),
+        )),
         AnalysisError::UnknownKey(id) => {
             let what = lang.pick("no hay ninguna tecla", "there is no key");
             Failure::new(MISSING, format!("{what}: {}", table::cited(&id)))

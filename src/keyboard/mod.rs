@@ -70,6 +70,11 @@ pub struct Key {
 }
 
 impl Key {
+    /// Es del teclado numérico: su id empieza por `NUM`.
+    pub fn is_numpad(&self) -> bool {
+        self.id.starts_with("NUM")
+    }
+
     /// Su contorno: `[x, y, ancho, alto]` de cada uno de sus rectángulos, sin
     /// girar, en unidades de `unit` por `u`.
     pub fn rectangles(&self, unit: f64) -> Vec<[f64; 4]> {

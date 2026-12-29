@@ -62,6 +62,8 @@ impl Options {
             shift: self.shift,
             caps_lock: self.caps_lock,
             chosen: Default::default(),
+            // La opción llega con la ventana de U13-C.
+            numpad: false,
         }
     }
 }

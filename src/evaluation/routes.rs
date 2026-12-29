@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::keyboard::{Finger, Function, Hand, Keyboard, Legend, Level, DEAD_KEYS};
+use crate::keyboard::{Finger, Function, Hand, Key, Keyboard, Legend, Level, DEAD_KEYS};
 
 use super::{Options, ShiftHand, Unreachable};
 
@@ -28,6 +28,8 @@ pub(super) struct Route {
 /// Lo que hace falta de un teclado para buscar rutas.
 pub(super) struct Router {
     fingers: Vec<Option<Finger>>,
+    /// Qué teclas son del numérico.
+    numpad: Vec<bool>,
     /// Las teclas que se mantienen para Shift.
     shifts: Vec<usize>,
     altgrs: Vec<usize>,
@@ -59,7 +61,9 @@ impl Router {
         let mut sites: HashMap<String, Vec<Site>> = HashMap::new();
         let mut dead: HashMap<char, Vec<Site>> = HashMap::new();
         let mut caps = None;
-        for (at, key) in keyboard.keys().iter().enumerate() {
+        let used = |key: &Key| options.numpad || !key.is_numpad();
+        let keys = keyboard.keys().iter().enumerate();
+        for (at, key) in keys.filter(|(_, key)| used(key)) {
             for (slot, legend) in keyboard.slots(&key.id) {
                 let site = Site {
                     key: at,
@@ -84,7 +88,9 @@ impl Router {
             }
         }
         let fingers = keyboard.keys().iter().map(|key| keyboard.finger(&key.id));
+        let numpad = keyboard.keys().iter().map(Key::is_numpad);
         Self {
+            numpad: numpad.collect(),
             fingers: fingers.collect(),
             shifts,
             altgrs,
@@ -250,7 +256,15 @@ impl Router {
             .iter()
             .filter(|site| wanted.is_none_or(|key| site.key == key))
             .filter(|site| shift || !site.shifted());
-        for route in sites.filter_map(|site| self.through(site)) {
+        let mut routes: Vec<(bool, Route)> = sites
+            .filter_map(|site| Some((self.numpad[site.key], self.through(site)?)))
+            .collect();
+        // Con el numérico en uso, lo que él escribe se escribe con él, salvo
+        // que se pida una tecla. Sin usarlo no tiene sitios.
+        if wanted.is_none() && routes.iter().any(|(numpad, _)| *numpad) {
+            routes.retain(|(numpad, _)| *numpad);
+        }
+        for (_, route) in routes {
             let class = (route.keys.len(), route.other);
             match found.get(&class) {
                 Some(kept) if kept.preference() <= route.preference() => {}

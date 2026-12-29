@@ -78,6 +78,9 @@ pub struct Options {
     pub caps_lock: bool,
     /// Por grafema, la tecla en que deben acabar sus rutas.
     pub chosen: BTreeMap<String, String>,
+    /// Se usa el teclado numérico: lo que escribe se escribe con él. Si no,
+    /// ninguna de sus teclas cuenta (Q140).
+    pub numpad: bool,
 }
 
 /// Por qué no se puede analizar.
@@ -90,6 +93,8 @@ pub enum AnalysisError {
     NoFingers,
     /// Se elige una tecla que el teclado no tiene.
     UnknownKey(String),
+    /// Se elige una tecla del numérico sin pedir que se use.
+    NumpadKey(String),
     /// La tecla elegida para un grafema no lo escribe.
     KeyDoesNotType {
         /// La tecla.
@@ -105,6 +110,9 @@ impl fmt::Display for AnalysisError {
             Self::NoCapsKey => f.write_str("no hay ninguna tecla Caps con dedo"),
             Self::NoFingers => f.write_str("ninguna ruta es posible: faltan dedos en las teclas"),
             Self::UnknownKey(id) => write!(f, "no hay ninguna tecla {id}"),
+            Self::NumpadKey(id) => {
+                write!(f, "la tecla {id} es del teclado numérico, que no se usa")
+            }
             Self::KeyDoesNotType { key, grapheme } => {
                 write!(f, "la tecla {key} no escribe {grapheme:?}")
             }
@@ -399,6 +407,13 @@ pub fn analyze(
         zero: frequencies.zero(),
         graphemes: frequencies.graphemes(),
     };
+    let unused = |id: &&String| {
+        let at = keyboard.position(id);
+        at.is_some_and(|at| !options.numpad && keyboard.keys()[at].is_numpad())
+    };
+    if let Some(id) = options.chosen.values().find(unused) {
+        return Err(AnalysisError::NumpadKey(id.clone()));
+    }
     let router = Router::new(keyboard, options);
     let idle = |(grapheme, id): &(&String, &String)| {
         let key = keyboard.position(id);
