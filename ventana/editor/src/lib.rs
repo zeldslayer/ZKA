@@ -22,6 +22,7 @@ mod project;
 mod recovery;
 mod repeats;
 mod results;
+mod separators;
 mod view;
 mod words;
 
@@ -33,6 +34,7 @@ pub use project::{Target, TargetKind};
 pub use recovery::Recent;
 pub use repeats::{KeyRepeat, Place, Repeat};
 pub use results::{Figure, Load, Options, Results, SectionView, State};
+pub use separators::{csv_layout, system_separators, CsvLayout, Separators};
 pub use view::{
     fingers, FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, View,
 };
