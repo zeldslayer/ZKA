@@ -115,3 +115,13 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q150 | 2026-12-29 | «Acepto los limites de U13-C.» | U13-C aceptada con los límites de `U13C.md`; desde aquí Q42 protege su código. Fusionada a `main` |
 | Probado en U13-C | 2026-12-29 | «Cuando se selecciona el cuadro de "comparten los dos pulgares" ya no se puede deseleccionar» | Fallo: se corrige en la rama `u13d` |
 | Pedido tras U13-C | 2026-12-29 | «verificar el término en español e ingles» del tercer dedo; «Hacer más intuitiva la manera de escoger otros teclados»; «Los colores usados para el mapa de calor no parecen disminuir en sentido de la luminancia»; la opción «es su reposo» «también se debe expresar en la interfase visual, dar opciones de manera antes de integrarlo» | Se le presentan opciones y decide (Q151 a Q159). Además pregunta por las cursivas de Shift, por el mapa de calor total o por capa y por la tipografía |
+| Q151 | 2026-12-29 | «sÍ» | El tercer dedo se llama «medio» en la ventana y en la consola; en inglés sigue *middle* |
+| Q152 | 2026-12-29 | «C» | Botón «Nuevo teclado» en la barra y, además, el nombre del teclado es un botón para cambiarlo |
+| Q153 | 2026-12-29 | «A, evaluar de usar el azul como más, y no un tono celeste tendiendo a blanco.» | Sigue el azul. En el tema oscuro, lo más cargado debe ser azul y no celeste: se le enseñan opciones (Q161) |
+| Q154 | 2026-12-29 | «más claro» | En el tema oscuro, más carga sigue siendo más claro |
+| Q155 | 2026-12-29 | «Sí, verifiqué de nuevo y los porcentajes no varían» | Mapa total por defecto y opción «solo lo que se ve» (capa y nivel), con porcentajes sobre todas las pulsaciones. Aclara que los porcentajes no variaban al cambiar de capa |
+| Q156 | 2026-12-29 | «A, tambien evaluar un opción de aumentar ligeramente la luminacia de esas teclas (en la ventana por dedos, solo dejar el símbolo en el mapa de calor)» | Raya bajo la letra en las dos vistas. Aclarar además la tecla, solo en la vista por dedos, se le enseña con opciones (Q162) |
+| Q157 | 2026-12-29 | «A, explicar la diferencia en el panel» | Se mantiene la cursiva y el panel de la tecla explica qué significa |
+| Q158 | 2026-12-29 | «A y E» | Segoe UI y Noto Sans. Cómo conviven se pregunta en Q163 |
+| Q159 | 2026-12-29 | «Si» | Autoriza U13-D antes de U14, con permiso para tocar el código aceptado que haga falta, sin cambiar ninguna cifra |
+| Q160 | 2026-12-29 | «Si» | Un pull request por unidad, que se fusiona a `main` solo cuando el propietario la acepta. Nada se sube directo a `main` |
