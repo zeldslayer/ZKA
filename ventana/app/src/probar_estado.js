@@ -1,0 +1,1 @@
+JSON.stringify({estado: document.readyState, visible: document.visibilityState, ms: performance.now(), recursos: performance.getEntriesByType('resource').map((r) => [r.name, r.duration]), raiz: document.getElementById('raiz')?.innerHTML.length})

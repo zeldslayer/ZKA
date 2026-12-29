@@ -95,10 +95,7 @@ fn processes() -> Vec<Process> {
 }
 
 /// Lo que se le pregunta a la página que no llega a verse.
-const STATE: &str = "JSON.stringify({estado: document.readyState, visible: \
-    document.visibilityState, ms: performance.now(), recursos: performance\
-    .getEntriesByType('resource').map((r) => [r.name, r.duration]), raiz: \
-    document.getElementById('raiz')?.innerHTML.length})";
+const STATE: &str = include_str!("probar_estado.js");
 
 /// Si se prueba y la ventana no llega a verse, se escribe hasta dónde ha
 /// llegado y se sale con fallo.
