@@ -5,7 +5,7 @@ import { contiene, cuantas, ninguna, pulsa, type Seleccion } from "../seleccion.
 import { ariaDe, comparable, ordena, pedidoInicial } from "../tabla.ts";
 import type { Textos } from "../textos/es.ts";
 import { tramos } from "../tramos.ts";
-import { alturaDe, aLaVista, filaTras, scrollDe, tramoVisible, type Lista } from "../virtual.ts";
+import { alturaDe, aLaVista, filaTras, primeraEntera, scrollDe, tramoVisible, type Lista } from "../virtual.ts";
 import { Menu } from "./Menu.tsx";
 import { archivo } from "./Metricas.tsx";
 
@@ -114,7 +114,7 @@ export function Estadistica(props: {
     }
     if (total === 0) return;
     // Sin nada elegido, se empieza por la primera a la vista.
-    const desde = elegidas ? seleccion.actual : Math.min(total - 1, Math.ceil(desplazado / lista.fila));
+    const desde = elegidas ? seleccion.actual : primeraEntera(lista, desplazado);
     const nueva = filaTras(event.key, desde, lista);
     if (nueva === null) return;
     event.preventDefault();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alturaDe, aLaVista, filaTras, scrollDe, tramoVisible } from "../src/virtual.ts";
+import { alturaDe, aLaVista, filaTras, primeraEntera, scrollDe, tramoVisible } from "../src/virtual.ts";
 
 // Diez filas de 20 px en una vista de 60: nada que comprimir.
 const poca = { total: 10, fila: 20, vista: 60, maximo: 1_000_000 };
@@ -49,4 +49,11 @@ test("la fila elegida se trae a la vista solo si está fuera", () => {
   assert.equal(aLaVista(lista, 10, 400), 200);
   // Por abajo queda la última: 30×20 − 60 + 20.
   assert.equal(aLaVista(lista, 30, 400), 560);
+});
+
+test("sin nada elegido, la flecha parte de la primera fila a la vista, también a escala", () => {
+  // 9.950 px de filas pasados: la 497 está cortada y la primera entera es la 498.
+  assert.equal(primeraEntera(mucha, 950), 498);
+  assert.equal(primeraEntera(poca, 40), 2);
+  assert.equal(primeraEntera(mucha, 1900), 995);
 });

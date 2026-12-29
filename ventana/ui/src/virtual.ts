@@ -67,3 +67,9 @@ export function aLaVista(l: Lista, fila: number, desplazado: number): number {
   const ultima = primera + l.vista / l.fila - 1;
   return fila > ultima ? scrollDe(l, fila - l.vista / l.fila + 1) : desplazado;
 }
+
+/** La primera fila que se ve entera. */
+export function primeraEntera(l: Lista, desplazado: number): number {
+  const primera = Math.ceil((desplazado * escala(l)) / l.fila - 1e-6);
+  return Math.max(0, Math.min(l.total - 1, primera));
+}
