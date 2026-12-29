@@ -1,6 +1,7 @@
 //! La sesión de edición de la ventana: el teclado abierto, su historia, lo
 //! guardado, los archivos y el cálculo. No conoce la ventana.
 
+use std::ops::Range;
 use std::path::PathBuf;
 
 use zka_core::evaluation::Analysis;
@@ -8,12 +9,14 @@ use zka_core::keyboard::{svg, Keyboard, KeyboardError, Legend, Slot, MAX_BYTES};
 use zka_core::presentation::keyboard_error;
 
 use compute::{Computer, Request};
+use explorer::Explorer;
 use open::Saved;
 use recovery::{Copy, Keeper};
 use view::loads;
 
 mod compute;
 mod edit;
+mod explorer;
 mod export;
 mod files;
 mod open;
@@ -27,6 +30,7 @@ mod view;
 mod words;
 
 pub use edit::Edit;
+pub use explorer::{Column, Table, TableRequest, TableRow, TableState};
 pub use export::Export;
 pub use open::{presets, Origin, PresetChoice};
 pub use problem::{Problem, ProblemKind};
@@ -100,6 +104,9 @@ pub struct Session {
     target: Option<Target>,
     options: Options,
     computer: Computer,
+    explorer: Explorer,
+    /// Lo último pedido al explorador, que se repite si cambia el texto.
+    asked: Option<TableRequest>,
     keeper: Keeper,
     /// Las copias que se han ofrecido recuperar.
     offered: Vec<String>,
@@ -118,6 +125,8 @@ impl Session {
             target: None,
             options: Options::default(),
             computer: Computer::new(),
+            explorer: Explorer::new(),
+            asked: None,
         }
     }
 
@@ -193,6 +202,7 @@ impl Session {
         self.opened += 1;
         self.target = None;
         self.computer.stop();
+        self.explorer.stop();
         Ok(targets)
     }
 
@@ -201,6 +211,7 @@ impl Session {
         self.project = None;
         self.target = None;
         self.computer.stop();
+        self.explorer.stop();
     }
 
     /// Con qué texto calcular.
@@ -208,8 +219,48 @@ impl Session {
         self.target = target.map(|target| Target::new(target.kind, &target.name, target.version));
         if self.target.is_none() {
             self.computer.stop();
+            self.explorer.stop();
         }
         self.recompute();
+        self.reexplore();
+    }
+
+    /// Pide la tabla de patrones del texto elegido; las filas se piden después.
+    pub fn explore(&mut self, request: TableRequest) {
+        self.asked = Some(request);
+        self.reexplore();
+    }
+
+    /// En qué está la tabla de lo último pedido.
+    pub fn table(&self) -> Table {
+        let without = |state| Table {
+            state,
+            ..Table::default()
+        };
+        match (&self.project, &self.target) {
+            (None, _) => without(TableState::NoProject),
+            (_, None) => without(TableState::NoText),
+            _ => self.explorer.table(),
+        }
+    }
+
+    /// Las filas de ese tramo del resultado que hay.
+    pub fn rows(&self, range: Range<usize>) -> Vec<TableRow> {
+        self.explorer.rows(range)
+    }
+
+    fn reexplore(&self) {
+        let (Some(project), Some(target), Some(request)) =
+            (&self.project, &self.target, &self.asked)
+        else {
+            return;
+        };
+        self.explorer.ask(explorer::Job {
+            project: project.clone(),
+            opened: self.opened,
+            target: target.clone(),
+            request: request.clone(),
+        });
     }
 
     /// Cambia las opciones del cálculo.
@@ -234,12 +285,14 @@ impl Session {
             Box::new(move || (told.lock().unwrap_or_else(|it| it.into_inner()))())
         };
         self.computer.on_change(tell());
+        self.explorer.on_change(tell());
         self.keeper.on_change(tell());
     }
 
     /// Espera a que termine todo lo pedido.
     pub fn wait(&self) {
         self.computer.wait();
+        self.explorer.wait();
     }
 
     /// Los cuatro niveles de una tecla en una capa, su dedo y sus repetidos.

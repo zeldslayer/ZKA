@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use zka_core::composite::Composite;
+use zka_core::explore::{Kind, Source};
 use zka_core::presentation::foreign::{cited, visible};
 use zka_core::presentation::Text;
 use zka_core::profile::CorpusProfile;
@@ -114,6 +115,17 @@ pub(crate) fn targets(path: &Path) -> Result<Vec<Target>, Problem> {
         .iter()
         .map(|entry| Target::new(TargetKind::Composite, &entry.name, entry.version));
     Ok(corpora.chain(composites).collect())
+}
+
+/// Un texto tal como lo carga el explorador.
+pub(crate) fn source(path: &Path, target: &Target) -> Result<Source, Problem> {
+    let store = store(path)?;
+    let kind = match target.kind {
+        TargetKind::Corpus => Kind::Corpus,
+        TargetKind::Composite => Kind::Composite,
+    };
+    let found = Source::load(&store, kind, &target.name, target.version);
+    found.map_err(|error| words(path, error))
 }
 
 pub(crate) fn load(path: &Path, target: &Target) -> Result<Loaded, Problem> {
