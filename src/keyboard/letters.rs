@@ -417,10 +417,7 @@ impl Letters {
                 "castellano",
             ),
             Self::ColemakLatam => (
-                words(
-                    "Colemak latinoamericano",
-                    "Latin American Colemak",
-                ),
+                words("Colemak latinoamericano", "Latin American Colemak"),
                 Alternatives,
                 "latinoamérica, español",
             ),
