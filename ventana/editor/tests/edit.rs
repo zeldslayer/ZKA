@@ -3,7 +3,7 @@
 mod common;
 
 use common::{iso, key, session};
-use zka_editor::{Edit, LegendKind, Level, ProblemKind};
+use zka_editor::{Edit, Finger, LegendKind, Level, ProblemKind, Session};
 
 fn swap(one: &str, other: &str, only: Option<Level>) -> Edit {
     Edit::Swap {
@@ -192,4 +192,32 @@ fn levels_fingers_functions_and_layers_are_edited() {
     assert!(key(&session.view(None, Level::Plain), "A03")
         .finger
         .is_none());
+}
+
+/// U13-D: la casilla «La comparten los dos pulgares» se puede quitar.
+#[test]
+fn a_shared_key_can_stop_being_shared() {
+    let (mut session, _folder) = session("compartida");
+    session.open(iso()).unwrap();
+    let shared = |session: &Session| {
+        let detail = session.key("A03", None).unwrap();
+        let mut rests = detail.rests.clone();
+        rests.sort();
+        (detail.shared_thumb, rests)
+    };
+    let give = |shared| Edit::SetFinger {
+        key: "A03".into(),
+        finger: Some(Finger::Rt),
+        rest: false,
+        shared,
+    };
+    assert_eq!(shared(&session), (true, vec!["LT", "RT"]));
+    // Deja de compartirse: el otro pulgar ya no puede reposar ahí.
+    session.edit(give(false)).unwrap();
+    assert_eq!(shared(&session), (false, vec!["RT"]));
+    assert!(session.undo());
+    assert_eq!(shared(&session), (true, vec!["LT", "RT"]));
+    session.edit(give(false)).unwrap();
+    session.edit(give(true)).unwrap();
+    assert_eq!(shared(&session), (true, vec!["RT"]));
 }

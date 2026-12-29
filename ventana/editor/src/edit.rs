@@ -103,7 +103,7 @@ pub enum Edit {
         /// Es además su reposo (`--rest`).
         #[serde(default)]
         rest: bool,
-        /// La comparten los dos pulgares (`--shared-thumb`).
+        /// La comparten los dos pulgares; sin ello, deja de compartirse.
         #[serde(default)]
         shared: bool,
     },
@@ -256,6 +256,10 @@ impl Edit {
                 changed
                     .give(key, *finger, *rest, *shared)
                     .map_err(refused)?;
+                // `give` no deja de compartir la tecla de un pulgar; aquí se pide.
+                if !*shared {
+                    changed.set_shared_thumb(key, false).map_err(refused)?;
+                }
             }
         }
         Ok(changed)
