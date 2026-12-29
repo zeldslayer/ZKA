@@ -46,13 +46,13 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`U13A.md`), aceptada (Q131); U13-B, estadística e importar textos.
 
-**U13-B. Decidido: Q130 y Q132 a Q137.** Falta el encargo.
+**U13-B. Decidido: Q130, Q132 a Q137 y Q141.** Encargo: `ENCARGO-U13B.md`, en marcha.
 
-**U13-C, propuesta: variantes de ISO y ANSI.** Preguntado y sin respuesta, con lo recomendado:
+**U13-C, variantes de ISO y ANSI, autorizada entre U13-B y U14 (Q138).** Sin encargo. Decidido: Q139, Q140 y Q142.
 
-- **Q138.** Hacerla entre U13-B y U14. Amplía U10, ya aceptada, sin cambiar los teclados que hay.
-- **Q139.** Idiomas: latinoamericano, inglés del Reino Unido, inglés internacional, francés, alemán, italiano, portugués de Portugal y de Brasil. Formas: con fila de funciones y flechas (75 % y TKL) y completa con teclado numérico.
-- **Q140.** El teclado numérico se dibuja, pero no cuenta para escribir las cifras salvo que se pida.
+- Idiomas: latinoamericano, inglés del Reino Unido e internacional, francés (AZERTY), alemán (QWERTZ), italiano, portugués de Portugal y de Brasil.
+- Distribuciones: Dvorak, Colemak, Norman, Minimak, QWPR y Maltron. Maltron pone la E en un pulgar: decidir cómo se adapta. Minimak tiene varios grados: decidir cuáles.
+- Formas: 100 %, TKL, 75 % y otros porcentajes por concretar. El teclado numérico se dibuja y solo cuenta si se pide.
 
 Averiguado: CLDR hasta la versión 43.1 trae los teclados de Windows en XML, con `es-419`, `es`, `en`, `de`, `fr`…; falta leer su licencia y contrastar cada uno con otra fuente (xkeyboard-config). El de Brasil (ABNT2) tiene una tecla más que ISO: es otra forma.
 

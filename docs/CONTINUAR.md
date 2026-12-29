@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B en la rama `u13b`, con Q132 a Q137 respondidas y sin encargo todavía; Q130 hecha ahí. Q138 a Q140, sobre variantes de ISO y ANSI, preguntadas; no bloquean U13-B.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B en la rama `u13b`, en marcha con `ENCARGO-U13B.md`; Q130 hecha. U13-C, variantes de ISO y ANSI, autorizada para después (Q138 a Q142).** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -10,7 +10,7 @@ Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Sigue U13-B en la rama `u13b` (`PLAN-V2.md`). La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-La siguiente pregunta libre es la **Q141**.
+La siguiente pregunta libre es la **Q143**.
 
 ## Cómo se trabaja
 

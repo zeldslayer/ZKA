@@ -100,3 +100,5 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q138 | 2026-12-28 | «Sí» | U13-C, variantes de ISO y ANSI, entre U13-B y U14. Amplía U10 sin cambiar los teclados que hay |
 | Q139 | 2026-12-28 | «Sí, también añadir Dvorak, Colemak, Norman, minimak, malt, Qwpr, también la distribuciones QWERTZ o AZERTY.» | Los idiomas y formas propuestos, y además Dvorak, Colemak, Norman, Minimak, Maltron («malt», por confirmar) y QWPR. QWERTZ y AZERTY entran con alemán y francés |
 | Q140 | 2026-12-28 | «Sí, evaluar contemplar teclados 100%, TKL u otros porcentajes.» | El teclado numérico se dibuja y solo cuenta si se pide. Formas: 100 %, TKL y otros porcentajes; cuáles (65, 75, 96…) se concreta en U13-C |
+| Q141 | 2026-12-28 | «Sí, moverlo» | Permiso para llevar a una parte común el código aceptado de la consola que filtra, ordena, compara, importa y exporta estadística y el que escribe archivos con seguridad, sin cambiar nada de lo que escribe `zka` |
+| Q142 | 2026-12-28 | «Sí, Maltron» | «malt» es Maltron. Pone la E en un pulgar: en ISO y ANSI solo cabe una adaptación, que se decide en U13-C |
