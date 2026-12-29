@@ -261,3 +261,28 @@ fn the_project_is_never_told_before_the_import_is_done() {
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn through_a_link_it_is_asked_about_too() {
+    let (mut session, _home) = session("enlace");
+    let folder = Folder::new("enlace-textos");
+    let path = halfway(&mut session, &folder);
+    let link = folder.join("enlace.zka");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    let before = std::fs::read(&path).unwrap();
+
+    let refused = session.open_project(link.clone()).unwrap_err();
+    assert_eq!(refused.kind, ProblemKind::Interrupted);
+    // El diario que no hay que borrar es el del archivo de verdad.
+    assert!(
+        refused.message.contains("«p.zka-journal»"),
+        "{}",
+        refused.message
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+
+    session.recover_project(&link).unwrap();
+    assert!(!journal(&path).exists());
+    assert_eq!(session.open_project(link).unwrap().len(), 1);
+}

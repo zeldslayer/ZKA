@@ -133,7 +133,9 @@ pub(crate) fn being_written(path: &Path) -> Option<String> {
 /// modo WAL lo cambiaría `Store::open`. Un diario que no hay que deshacer no
 /// impide abrirlo.
 fn unchanged(path: &Path) -> Result<(), Problem> {
-    let beside = |suffix: &str| std::fs::symlink_metadata(with_suffix(path, suffix)).is_ok();
+    // Lo de al lado está junto al archivo de verdad, no junto a un enlace a él.
+    let real = whole(path);
+    let beside = |suffix: &str| std::fs::symlink_metadata(with_suffix(&real, suffix)).is_ok();
     let head = read(path, 20).unwrap_or_default();
     // Los bytes 18 y 19 de la cabecera son 2 en modo WAL.
     let wal = head.starts_with(SQLITE) && head.get(18..20).is_some_and(|it| it.contains(&2));
@@ -145,7 +147,7 @@ fn unchanged(path: &Path) -> Result<(), Problem> {
         )));
     }
     if beside(JOURNAL) && Store::interrupted_at(path).map_err(|error| words(path, error))? {
-        let mut journal = path.file_name().unwrap_or_default().to_owned();
+        let mut journal = real.file_name().unwrap_or_default().to_owned();
         journal.push(JOURNAL);
         let what = format!(
             "el proyecto quedó a medias al guardar. No borres «{}»: dañaría el proyecto. \
