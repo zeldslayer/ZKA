@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { api, type Column, type Project, type Table, type TableExport, type TableRow, type Target } from "../api.ts";
 import { comoTexto } from "../rotulos.ts";
 import { contiene, cuantas, ninguna, pulsa, type Seleccion } from "../seleccion.ts";
-import { ariaDe, ordena, pedidoInicial } from "../tabla.ts";
+import { ariaDe, comparable, ordena, pedidoInicial } from "../tabla.ts";
 import type { Textos } from "../textos/es.ts";
 import { tramos } from "../tramos.ts";
 import { alturaDe, aLaVista, filaTras, scrollDe, tramoVisible, type Lista } from "../virtual.ts";
@@ -37,8 +37,13 @@ export function Estadistica(props: {
   const [familias, setFamilias] = useState<string[]>([]);
   const [alcance, setAlcance] = useState<TableExport["what"]>("view");
 
-  // El texto con que se comparaba era del otro proyecto.
-  useEffect(() => setPedido((p) => (p.compare ? { ...p, compare: null } : p)), [proyecto?.path]);
+  // En otro proyecto no se compara con nada; en el mismo, si el texto sigue.
+  const ruta = useRef(proyecto?.path);
+  useEffect(() => {
+    const textos = ruta.current === proyecto?.path ? (proyecto?.targets ?? []) : [];
+    ruta.current = proyecto?.path;
+    setPedido((p) => comparable(p, textos, elegido));
+  }, [proyecto, elegido]);
 
   // Se espera un poco antes de buscar lo que se está escribiendo.
   useEffect(() => {
@@ -48,7 +53,7 @@ export function Estadistica(props: {
 
   useEffect(() => {
     if (props.visitada) void hace(() => api.explore(pedido));
-  }, [props.visitada, pedido, proyecto?.path]);
+  }, [props.visitada, pedido, proyecto]);
 
   useEffect(() => {
     if (!props.visitada) return;

@@ -235,6 +235,12 @@ impl Session {
             self.computer.stop();
             self.explorer.stop();
         }
+        // Un texto no se compara consigo mismo.
+        if let Some(asked) = &mut self.asked {
+            if asked.compare.is_some() && asked.compare == self.target {
+                asked.compare = None;
+            }
+        }
         self.recompute();
         self.reexplore();
     }

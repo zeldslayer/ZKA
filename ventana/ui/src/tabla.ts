@@ -1,5 +1,5 @@
 /** Lo que se pide al explorador y cómo se ordena desde las cabeceras. */
-import type { Column, TableRequest } from "./api.ts";
+import type { Column, TableRequest, Target } from "./api.ts";
 
 export const pedidoInicial: TableRequest = {
   family: "n1",
@@ -25,4 +25,12 @@ export function ordena(pedido: TableRequest, orden: Orden, column: Column): Tabl
 export function ariaDe(orden: Orden, column: Column): "ascending" | "descending" | "none" {
   if (column !== orden.sorted) return "none";
   return column === "pattern" || orden.ascending ? "ascending" : "descending";
+}
+
+/** La comparación se mantiene mientras ese texto esté y no sea el elegido arriba. */
+export function comparable(pedido: TableRequest, textos: Target[], elegido: Target | null): TableRequest {
+  const { compare } = pedido;
+  if (!compare) return pedido;
+  const es = (x: Target | null) => x?.kind === compare.kind && x.label === compare.label;
+  return textos.some(es) && !es(elegido) ? pedido : { ...pedido, compare: null };
 }

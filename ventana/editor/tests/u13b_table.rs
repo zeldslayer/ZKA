@@ -316,3 +316,23 @@ fn an_external_table_says_its_coverage_and_what_it_does_not_know() {
         "analizar con una estadística externa aún no se puede"
     );
 }
+
+#[test]
+fn choosing_the_compared_text_takes_the_comparison_away() {
+    let (mut session, _home) = opened("compara-elegido");
+    shown(
+        &mut session,
+        TableRequest {
+            compare: Some(corpus("u")),
+            ..request("n1")
+        },
+    );
+    session.choose(Some(corpus("u")));
+    session.wait();
+    let table = session.table();
+    assert_eq!((table.label.as_deref(), table.compared), (Some("u@1"), None));
+    // Y no vuelve sola al elegir otro.
+    session.choose(Some(corpus("t")));
+    session.wait();
+    assert_eq!(session.table().compared, None);
+}
