@@ -818,7 +818,7 @@ mod tests {
         std::thread::sleep(Duration::from_secs(7));
         assert_eq!(importer.progress().state, ImportState::Writing);
         connection.execute_batch("COMMIT").unwrap();
-        drop(reader);
+        drop((connection, reader));
         importer.wait();
         let progress = importer.progress();
         assert_eq!(progress.state, ImportState::Done, "{:?}", progress.message);
