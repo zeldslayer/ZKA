@@ -196,15 +196,18 @@ impl Preset {
             split: Some(self.split()),
             left_angle: 0.0,
             right_angle: 0.0,
-            keys: rows
-                .iter()
-                .map(key)
-                .chain(added.iter().map(Extra::key))
-                .collect(),
+            keys: rows.iter().map(key).collect(),
         };
+        let mut geometry = geometry;
+        size::narrowed(size, &mut geometry.keys);
+        geometry.keys.extend(added.iter().map(Extra::key));
         let mut built = Keyboard::new(self.name(), geometry)?;
         for row in &rows {
             let id = row[0];
+            // El tamaño puede haberla quitado.
+            if built.position(id).is_none() {
+                continue;
+            }
             let moved = match (fingering, id) {
                 (Fingering::Symmetric, "B01") => "LR",
                 (Fingering::Symmetric, "B02") => "LM",
@@ -222,7 +225,7 @@ impl Preset {
                 }
             }
         }
-        self.write(&mut built, letters)?;
+        self.write(&mut built, size, letters)?;
         if letters != Letters::None {
             for extra in &added {
                 built.set_legend(&extra.id, Some(extra.legend.clone()))?;
@@ -259,7 +262,12 @@ impl Preset {
 
     /// Pone las letras, las funciones y, en los teclados pequeños, la capa de
     /// signos.
-    fn write(self, keyboard: &mut Keyboard, letters: Letters) -> Result<(), KeyboardError> {
+    fn write(
+        self,
+        keyboard: &mut Keyboard,
+        size: Size,
+        letters: Letters,
+    ) -> Result<(), KeyboardError> {
         let (own, shifts, altgr) = match letters {
             Letters::Spanish => (SPANISH, SPANISH_SHIFT, SPANISH_ALTGR),
             Letters::Us => (US, US_SHIFT, NONE),
@@ -312,7 +320,7 @@ impl Preset {
             }
         }
         if self.classic() {
-            self.label_functions(keyboard)?;
+            self.label_functions(keyboard, size)?;
         }
         if let Some(small) = small {
             small.write(keyboard, letters)?;
@@ -343,7 +351,7 @@ impl Preset {
     }
 
     /// Las funciones y los rótulos de las teclas que las letras no usan.
-    fn label_functions(self, keyboard: &mut Keyboard) -> Result<(), KeyboardError> {
+    fn label_functions(self, keyboard: &mut Keyboard, size: Size) -> Result<(), KeyboardError> {
         let last = |keyboard: &Keyboard, row: char| {
             let mut ids = keyboard.keys().iter().rev().map(|key| &key.id);
             // Solo las de fila: `END` no es de la fila E.
@@ -365,6 +373,9 @@ impl Preset {
                 "Menu",
                 "Ctrl",
             ],
+            _ if matches!(size, Size::S65 | Size::S75) => {
+                &["Ctrl", "Win", "Alt", "", "AltGr", "Fn", "Ctrl"]
+            }
             _ => &["Ctrl", "Win", "Alt", "", "AltGr", "Win", "Menu", "Ctrl"],
         };
         let mut labels = vec![

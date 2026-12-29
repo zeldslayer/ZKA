@@ -78,13 +78,65 @@ impl Extra {
     }
 }
 
+/// Lo que 65 y 75 cambian del bloque principal: su esquina de abajo a la
+/// derecha, para que quepan las flechas. A07 desaparece.
+pub(super) fn narrowed(size: Size, keys: &mut Vec<Key>) {
+    if !matches!(size, Size::S65 | Size::S75) {
+        return;
+    }
+    keys.retain(|key| key.id != "A07");
+    for key in keys {
+        (key.x, key.w) = match key.id.as_str() {
+            "B11" => (13.125, 1.75),
+            "A04" => (10.5, 1.0),
+            "A05" => (11.5, 1.0),
+            "A06" => (12.5, 1.0),
+            _ => (key.x, key.w),
+        };
+    }
+}
+
 /// Las teclas que un tamaño añade a una forma.
 pub(super) fn added(size: Size, shape: Preset) -> Vec<Extra> {
     match size {
+        Size::S65 => compact(false),
+        Size::S75 => compact(true),
         Size::Tkl => tenkeyless(),
         Size::Full => tenkeyless().into_iter().chain(numpad(shape)).collect(),
-        _ => Vec::new(),
+        Size::S60 => Vec::new(),
     }
+}
+
+/// Las flechas y la columna de la derecha del 65 y, en el 75, la fila de
+/// funciones: entonces Supr sube a ella y su sitio es el de Inicio.
+fn compact(functions: bool) -> Vec<Extra> {
+    let mut keys = Vec::new();
+    let top = if functions { "HOME" } else { "DEL" };
+    if functions {
+        keys.push(Extra::new("F00", 0.5, -0.5, "Esc"));
+        for number in 1..=12 {
+            let label = format!("F{number}");
+            let id = format!("F{number:02}");
+            keys.push(Extra::new(&id, 0.5 + f64::from(number), -0.5, &label));
+        }
+        keys.push(Extra::new("PSCR", 13.5, -0.5, "Impr"));
+        keys.push(Extra::new("INS", 14.5, -0.5, "Insert"));
+        keys.push(Extra::new("DEL", 15.5, -0.5, "Supr"));
+    }
+    let label = if functions { "Inicio" } else { "Supr" };
+    for (id, x, y, label) in [
+        (top, 15.5, 0.5, label),
+        ("PGUP", 15.5, 1.5, "Re Pág"),
+        ("PGDN", 15.5, 2.5, "Av Pág"),
+        ("END", 15.5, 3.5, "Fin"),
+        ("UP", 14.5, 3.5, "↑"),
+        ("LEFT", 13.5, 4.5, "←"),
+        ("DOWN", 14.5, 4.5, "↓"),
+        ("RGHT", 15.5, 4.5, "→"),
+    ] {
+        keys.push(Extra::new(id, x, y, label));
+    }
+    keys
 }
 
 /// El teclado numérico, en las columnas 19 a 22.

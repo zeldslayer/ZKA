@@ -156,3 +156,49 @@ fn abnt2_full_size_has_a_separator_and_a_shorter_plus() {
     assert_eq!(full.finger("NUMSEP"), Some(Finger::Rp));
     assert_eq!(full.legend("NUMSEP"), Some(&text(".")));
 }
+
+#[test]
+fn the_65_size_moves_the_bottom_right_and_adds_arrows_and_a_column() {
+    let ansi = sized(Preset::Ansi, Size::from_name("65").unwrap());
+    assert_eq!(ansi.keys().len(), 68);
+    assert_eq!(sized(Preset::Iso, Size::S65).keys().len(), 69);
+    assert_eq!(placed(&ansi, "B11"), [13.125, 3.5, 1.75, 1.0]);
+    for (id, x) in [("A04", 10.5), ("A05", 11.5), ("A06", 12.5)] {
+        assert_eq!(placed(&ansi, id), [x, 4.5, 1.0, 1.0], "{id}");
+    }
+    assert_eq!(ansi.position("A07"), None);
+    let altgr = Legend::Function(zka_core::keyboard::Function::AltGr);
+    assert_eq!(ansi.legend("A04"), Some(&altgr));
+    assert_eq!(label(&ansi, "A05"), "Fn");
+    assert_eq!(label(&ansi, "A06"), "Ctrl");
+    for (id, x, y, rotulo) in [
+        ("UP", 14.5, 3.5, "↑"),
+        ("LEFT", 13.5, 4.5, "←"),
+        ("DOWN", 14.5, 4.5, "↓"),
+        ("RGHT", 15.5, 4.5, "→"),
+        ("DEL", 15.5, 0.5, "Supr"),
+        ("PGUP", 15.5, 1.5, "Re Pág"),
+        ("PGDN", 15.5, 2.5, "Av Pág"),
+        ("END", 15.5, 3.5, "Fin"),
+    ] {
+        assert_eq!(placed(&ansi, id), [x, y, 1.0, 1.0], "{id}");
+        assert_eq!(label(&ansi, id), rotulo, "{id}");
+        assert_eq!(ansi.finger(id), None, "{id}");
+    }
+}
+
+#[test]
+fn the_75_size_is_the_65_with_a_function_row() {
+    let ansi = sized(Preset::Ansi, Size::from_name("75").unwrap());
+    assert_eq!(ansi.keys().len(), 84);
+    assert_eq!(sized(Preset::Iso, Size::S75).keys().len(), 85);
+    assert_eq!(placed(&ansi, "F00"), [0.5, -0.5, 1.0, 1.0]);
+    assert_eq!(placed(&ansi, "F12"), [12.5, -0.5, 1.0, 1.0]);
+    assert_eq!(placed(&ansi, "PSCR"), [13.5, -0.5, 1.0, 1.0]);
+    assert_eq!(placed(&ansi, "INS"), [14.5, -0.5, 1.0, 1.0]);
+    assert_eq!(placed(&ansi, "DEL"), [15.5, -0.5, 1.0, 1.0]);
+    assert_eq!(placed(&ansi, "HOME"), [15.5, 0.5, 1.0, 1.0]);
+    assert_eq!(placed(&ansi, "B11"), [13.125, 3.5, 1.75, 1.0]);
+    assert_eq!(label(&ansi, "HOME"), "Inicio");
+    assert_eq!(label(&ansi, "F00"), "Esc");
+}
