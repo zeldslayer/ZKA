@@ -30,10 +30,13 @@ impl Recipe {
     pub fn refusal(&self) -> Option<Refusal> {
         let Self {
             shape,
+            size,
             letters,
             fingering,
-            ..
         } = *self;
+        if !shape.sizes().contains(&size) {
+            return Some(Refusal::Size { shape, size });
+        }
         if !letters.shapes().contains(&shape) {
             return Some(Refusal::Letters { shape, letters });
         }

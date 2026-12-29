@@ -202,3 +202,36 @@ fn the_75_size_is_the_65_with_a_function_row() {
     assert_eq!(label(&ansi, "HOME"), "Inicio");
     assert_eq!(label(&ansi, "F00"), "Esc");
 }
+
+#[test]
+fn a_size_the_shape_does_not_have_is_refused() {
+    use zka_core::keyboard::{KeyboardError, Refusal};
+    let allowed: [(&str, &[&str]); 9] = [
+        ("ansi", &["60", "65", "75", "tkl", "100"]),
+        ("iso", &["60", "65", "75", "tkl", "100"]),
+        ("abnt2", &["60", "tkl", "100"]),
+        ("jis", &["60"]),
+        ("corne", &["60"]),
+        ("sofle", &["60"]),
+        ("ferris", &["60"]),
+        ("ergodox", &["60"]),
+        ("ortho4x12", &["60"]),
+    ];
+    for (name, sizes) in allowed {
+        let shape = Preset::from_name(name).unwrap();
+        for size in Size::ALL {
+            let recipe = Recipe {
+                size,
+                ..Recipe::of(shape)
+            };
+            let fits = sizes.contains(&size.name());
+            assert_eq!(recipe.build().is_ok(), fits, "{name} {}", size.name());
+            if !fits {
+                let refusal = Refusal::Size { shape, size };
+                assert_eq!(recipe.refusal(), Some(refusal));
+                let error = KeyboardError::Combination(refusal);
+                assert_eq!(recipe.build().unwrap_err(), error);
+            }
+        }
+    }
+}
