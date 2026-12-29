@@ -86,6 +86,11 @@ impl Shared {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Siguen queriéndose las secciones de este pedido.
+    fn sections_wanted(&self, number: u64) -> bool {
+        !self.superseded(number) && self.lock().show_all
+    }
+
     /// Ha llegado un pedido posterior.
     fn superseded(&self, number: u64) -> bool {
         let inner = self.lock();
@@ -330,10 +335,29 @@ fn sections(
         loaded,
         request.options,
         found,
-        &|| !shared.superseded(number),
+        &|| shared.sections_wanted(number),
     );
     match written {
         Ok(found) => found.map(Done::Sections),
         Err(error) => Some(Done::Failed(refused(&error))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Las secciones hacen tres análisis: si «Ver todas» se cierra por el
+    /// camino, se dejan.
+    #[test]
+    fn closing_show_all_stops_the_sections_in_progress() {
+        let shared = Shared::default();
+        shared.lock().show_all = true;
+        assert!(shared.sections_wanted(0));
+        shared.lock().show_all = false;
+        assert!(!shared.sections_wanted(0));
+        shared.lock().show_all = true;
+        shared.lock().latest = 1;
+        assert!(!shared.sections_wanted(0));
     }
 }

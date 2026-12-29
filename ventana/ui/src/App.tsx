@@ -169,6 +169,10 @@ export function App() {
     };
   }, [version, capa, nivel, elegida]);
 
+  // Las secciones solo se calculan mientras «Ver todas» está abierta, se
+  // cierre como se cierre.
+  useEffect(() => void hace(() => api.showAll(todas)), [todas]);
+
   // La primera vez que se ve el teclado.
   const hayVista = vista !== null && inicio !== null;
   useEffect(() => {
@@ -431,19 +435,13 @@ export function App() {
           setOpciones(nuevas);
           void hace(() => api.setOptions(nuevas));
         }}
-        alVerTodas={() => {
-          setTodas(true);
-          void hace(() => api.showAll(true));
-        }}
+        alVerTodas={() => setTodas(true)}
       />
       {todas && (
         <VerTodas
           resultados={resultados}
           textos={textos}
-          alCerrar={() => {
-            setTodas(false);
-            void hace(() => api.showAll(false));
-          }}
+          alCerrar={() => setTodas(false)}
         />
       )}
       <div className="avisos" aria-label={textos.avisos.nombre}>
