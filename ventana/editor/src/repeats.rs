@@ -2,9 +2,10 @@
 //! con su letra y no cuenta.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde::Serialize;
-use zka_core::keyboard::{Keyboard, Legend, Level, Preset, Recipe, Slot};
+use zka_core::keyboard::{Keyboard, Legend, Letters, Level, Preset, Recipe, Size, Slot};
 use zka_core::presentation::foreign::visible;
 
 /// Un sitio donde está puesto un grafema.
@@ -42,7 +43,7 @@ pub struct Repeat {
     pub grapheme: String,
     /// La frase que lo dice.
     pub sentence: String,
-    /// Tiene más sitios que en el teclado de fábrica de la misma forma.
+    /// Tiene más sitios que en el teclado de fábrica que más se parece.
     pub new: bool,
     /// Dónde está, en el orden de las teclas.
     pub places: Vec<Place>,
@@ -98,37 +99,95 @@ fn sentence(grapheme: &str, places: &[Place], in_use: Option<&str>) -> String {
     sentence
 }
 
-/// El teclado de fábrica de la misma forma y tamaño, con sus letras por
-/// defecto. La forma son las teclas y su sitio; el dedo y quién la comparte, no.
-fn factory(keyboard: &Keyboard) -> Option<Keyboard> {
-    let shape = |keyboard: &Keyboard| {
-        keyboard
-            .keys()
-            .iter()
-            .map(|k| (k.id.clone(), [k.x, k.y, k.w, k.h, k.angle], k.extra))
-            .collect::<Vec<_>>()
-    };
-    let wanted = shape(keyboard);
-    let sizes = |shape: Preset| shape.sizes().iter().map(move |size| (shape, *size));
-    Preset::ALL
-        .into_iter()
-        .flat_map(sizes)
-        .find_map(|(shape_of, size)| {
+/// Las teclas y su sitio: lo que hace de dos teclados la misma forma y tamaño.
+/// El dedo y quién la comparte, no.
+type Shape = Vec<(String, [f64; 5], Option<[f64; 4]>)>;
+
+fn shape(keyboard: &Keyboard) -> Shape {
+    let keys = keyboard.keys().iter();
+    keys.map(|k| (k.id.clone(), [k.x, k.y, k.w, k.h, k.angle], k.extra))
+        .collect()
+}
+
+/// Lo puesto en cada sitio: tecla, capa y nivel.
+type Sites<'a> = BTreeMap<(&'a str, Option<&'a str>, &'static str), &'a Legend>;
+
+fn sites(keyboard: &Keyboard) -> Sites<'_> {
+    let layers: Vec<Option<&str>> = std::iter::once(None)
+        .chain(keyboard.layers().into_iter().map(Some))
+        .collect();
+    let mut found = Sites::new();
+    for key in keyboard.keys() {
+        for &layer in &layers {
+            for level in Level::ALL {
+                if let Some(legend) = keyboard.explicit(&key.id, Slot { layer, level }) {
+                    found.insert((key.id.as_str(), layer, level.name()), legend);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// En cuántos sitios difieren dos teclados de la misma forma.
+fn distance(one: &Sites, other: &Sites) -> usize {
+    let shared = one.keys().filter(|site| other.contains_key(*site));
+    let shared = shared.count();
+    let same = one
+        .iter()
+        .filter(|(site, legend)| other.get(*site) == Some(legend));
+    one.len() + other.len() - shared - same.count()
+}
+
+/// Las distribuciones de fábrica de una forma y un tamaño.
+type Factories = Arc<Vec<Keyboard>>;
+
+/// Las de la forma y el tamaño de un teclado; ninguna si no es de fábrica. Se
+/// construyen una vez: al editar solo se comparan.
+fn factories(keyboard: &Keyboard) -> Factories {
+    static SHAPES: OnceLock<Vec<(Shape, Preset, Size)>> = OnceLock::new();
+    static BUILT: Mutex<BTreeMap<(&str, &str), Factories>> = Mutex::new(BTreeMap::new());
+    let built = |recipe: Recipe| recipe.build().ok().map(|(built, _)| built);
+    let shapes = SHAPES.get_or_init(|| {
+        let sizes = |of: Preset| of.sizes().iter().map(move |size| (of, *size));
+        let all = Preset::ALL.into_iter().flat_map(sizes);
+        all.filter_map(|(of, size)| {
             let recipe = Recipe {
                 size,
-                ..Recipe::of(shape_of)
+                ..Recipe::of(of)
             };
-            let (built, _) = recipe.build().ok()?;
-            (shape(&built) == wanted).then_some(built)
+            Some((shape(&built(recipe)?), of, size))
         })
+        .collect()
+    });
+    let wanted = shape(keyboard);
+    let Some(&(_, of, size)) = shapes.iter().find(|(found, ..)| *found == wanted) else {
+        return Factories::default();
+    };
+    // Lo guardado está entero aunque otro hilo haya caído con el cerrojo.
+    let mut cache = BUILT.lock().unwrap_or_else(PoisonError::into_inner);
+    let entry = cache.entry((of.name(), size.name())).or_insert_with(|| {
+        let recipes = Letters::ALL.into_iter().map(|letters| Recipe {
+            size,
+            letters,
+            ..Recipe::of(of)
+        });
+        Arc::new(recipes.filter_map(built).collect())
+    });
+    Arc::clone(entry)
 }
 
 /// Los repetidos de un teclado, los nuevos primero. `used` da la tecla que usan
 /// las rutas de un grafema.
 pub(crate) fn repeats(keyboard: &Keyboard, used: impl Fn(&str) -> Option<String>) -> Vec<Repeat> {
+    // Se compara con la distribución de fábrica que más se parece a lo que hay.
     // Sin forma de fábrica conocida, todo repetido es nuevo.
-    let factory = factory(keyboard);
-    let before = factory.as_ref().map(places).unwrap_or_default();
+    let factories = factories(keyboard);
+    let held = sites(keyboard);
+    let closest = factories
+        .iter()
+        .min_by_key(|factory| distance(&held, &sites(factory)));
+    let before = closest.map(places).unwrap_or_default();
     let mut found: Vec<Repeat> = places(keyboard)
         .into_iter()
         .filter(|(_, places)| places.len() > 1)
