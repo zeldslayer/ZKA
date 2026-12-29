@@ -4,11 +4,16 @@
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
-use rusqlite::Connection;
+use rusqlite::{ffi, Connection, OpenFlags};
 
 use super::record::Record;
-use super::{add_version, existing, schema, storage, upgrade, valid_name, Sql, Store, StoreError};
+use super::{
+    add_version, check_content, existing, schema, storage, upgrade, valid_name, Sql, Store,
+    StoreError, BUSY_TIMEOUT,
+};
 use crate::files::{Destination, Draft, WriteError};
 use crate::profile::CorpusProfile;
 
@@ -37,6 +42,44 @@ impl Store {
     /// El nombre se admitiría al publicar.
     pub fn check_name(name: &str) -> Result<(), StoreError> {
         valid_name(name).map(|_| ())
+    }
+
+    /// El almacén de `path` quedó a medias: un proceso murió escribiendo y
+    /// junto a él hay un diario que SQLite tiene que deshacer antes de leerlo.
+    /// Mirarlo no lo cambia. Si otro lo está usando se espera lo de siempre y,
+    /// si no lo suelta, es [`StoreError::Busy`].
+    pub fn interrupted_at(path: &Path) -> Result<bool, StoreError> {
+        existing(path)?;
+        let deadline = Instant::now() + BUSY_TIMEOUT;
+        loop {
+            match probe(path) {
+                Err(StoreError::Busy) if Instant::now() < deadline => {
+                    sleep(Duration::from_millis(20));
+                }
+                found => return found,
+            }
+        }
+    }
+
+    /// Deshace lo que quedó a medias y verifica lo que queda. Con otro
+    /// escribiendo no se toca nada: es [`StoreError::Busy`].
+    pub fn recover_at(path: &Path) -> Result<(), StoreError> {
+        if !Self::interrupted_at(path)? {
+            return Ok(());
+        }
+        // La primera lectura de una conexión que puede escribir lo deshace.
+        let store = Self::connect(path)?;
+        match schema::outdated(&store.connection)? {
+            false => match store.verify() {
+                Err(StoreError::Incompatible { .. }) => Ok(()),
+                found => found,
+            },
+            true => {
+                let snapshot = store.connection.unchecked_transaction().sql()?;
+                schema::check_previous(&snapshot)?;
+                check_content(&snapshot, &mut Ok(()))
+            }
+        }
     }
 
     /// Guarda el perfil en el almacén de `path` si, ya escrito todo y antes de
@@ -103,6 +146,40 @@ impl Store {
         }
         transaction.commit().sql()?;
         Ok(Some(Added { version, migrated }))
+    }
+}
+
+/// Como [`Store::interrupted_at`], sin esperar.
+fn probe(path: &Path) -> Result<bool, StoreError> {
+    let from = Path::new(".").join(path);
+    let open = |flags| {
+        let connection =
+            Connection::open_with_flags(&from, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).sql()?;
+        connection.busy_timeout(Duration::ZERO).sql()?;
+        Ok::<_, StoreError>(connection)
+    };
+    // Sin poder escribir, SQLite no deshace nada: dice que habría que hacerlo.
+    let reading = open(OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let read = reading.query_row("PRAGMA schema_version", [], |_| Ok(()));
+    if let Err(rusqlite::Error::SqliteFailure(failure, _)) = &read {
+        if failure.extended_code.get() == ffi::SQLITE_READONLY_ROLLBACK {
+            return Ok(true);
+        }
+    }
+    read.sql()?;
+    drop(reading);
+    let mut journal = from.clone().into_os_string();
+    journal.push("-journal");
+    if !Path::new(&journal).exists() {
+        return Ok(false);
+    }
+    // Hay diario y no hay que deshacerlo: o es de quien escribe ahora, o se
+    // quedó antes de llegar a la base.
+    let writing = open(OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    match writing.execute_batch("BEGIN IMMEDIATE; ROLLBACK;").sql() {
+        Err(StoreError::Busy) => Err(StoreError::Busy),
+        // En un archivo que no se puede escribir no escribe nadie.
+        _ => Ok(false),
     }
 }
 
