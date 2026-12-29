@@ -11,15 +11,7 @@ use tauri::{AppHandle, Manager};
 use crate::{textos, App};
 
 /// Cuánto se espera a que la ventana se vea.
-const PATIENCE: Duration = Duration::from_secs(20);
-
-static NOTES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-static BORN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-
-pub fn note(what: String) {
-    let at = BORN.get_or_init(Instant::now).elapsed().as_millis();
-    NOTES.lock().unwrap().push(format!("{at} {what}"));
-}
+const PATIENCE: Duration = Duration::from_secs(60);
 
 pub struct Probe {
     /// Dónde escribir; `None` si no se ha pedido probar.
@@ -108,14 +100,25 @@ pub fn watch(app: &AppHandle) {
         let app = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(PATIENCE);
+            eprintln!("{}", textos::said(textos::NEVER_SEEN));
             let state = app.state::<App>();
             let locked = state.session.try_lock().is_err();
             let (tell, told) = std::sync::mpsc::channel();
-            let _ = app.run_on_main_thread(move || drop(tell.send(())));
+            let _ = app.run_on_main_thread(move || {
+                let _ = tell.send(());
+            });
             let alive = told.recv_timeout(Duration::from_secs(3)).is_ok();
+            let (tell, told) = std::sync::mpsc::channel();
+            let page = app.get_webview_window("principal").map(|w| {
+                let sent = w.eval_with_callback(
+                    "JSON.stringify([location.href,document.readyState,document.visibilityState,document.hidden,performance.now(),performance.getEntriesByType('resource').map(r=>[r.name,r.startTime|0,r.duration|0]),document.getElementById('raiz')?.innerHTML.length,document.body?.innerText.slice(0,300)])",
+                    move |said| { let _ = tell.send(said); },
+                );
+                format!("{sent:?} visible {:?} minimizada {:?} foco {:?}", w.is_visible(), w.is_minimized(), w.is_focused())
+            });
+            let said = told.recv_timeout(Duration::from_secs(10));
             let text = format!(
-                "FALLO sesion ocupada: {locked}; hilo principal vivo: {alive}; notas: {:?}; procesos: {}",
-                NOTES.lock().unwrap(),
+                "FALLO sesion ocupada: {locked}; hilo principal vivo: {alive}; ventana: {page:?}; pagina: {said:?}; procesos: {}",
                 serde_json::to_string(&processes()).unwrap_or_default(),
             );
             let _ = std::fs::write(state.probe.file.as_ref().unwrap(), text);
