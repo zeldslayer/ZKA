@@ -7,6 +7,7 @@ use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{ffi, Connection, OpenFlags};
 
 use super::record::Record;
@@ -42,6 +43,22 @@ impl Store {
     /// El nombre se admitiría al publicar.
     pub fn check_name(name: &str) -> Result<(), StoreError> {
         valid_name(name).map(|_| ())
+    }
+
+    /// Copia `path` en `destination`, que no existe, leyéndolo a través de
+    /// SQLite: abrirlo y cerrarlo por otra vía suelta, en Linux, los bloqueos
+    /// de quien lo esté escribiendo en este mismo proceso.
+    pub fn copy_at(path: &Path, destination: &Path) -> Result<(), StoreError> {
+        existing(path)?;
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let from = Connection::open_with_flags(Path::new(".").join(path), flags).sql()?;
+        from.busy_timeout(BUSY_TIMEOUT).sql()?;
+        let mut to = Connection::open(Path::new(".").join(destination)).sql()?;
+        let backup = Backup::new(&from, &mut to).sql()?;
+        match backup.step(-1).sql()? {
+            StepResult::Done => Ok(()),
+            _ => Err(StoreError::Busy),
+        }
     }
 
     /// El almacén de `path` quedó a medias: un proceso murió escribiendo y

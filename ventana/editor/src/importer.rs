@@ -731,8 +731,10 @@ fn reading<T>(
     };
     let draft = Draft::beside(destination).map_err(|error| said(error).message)?;
     let copy = draft.path(COPY);
-    std::fs::copy(project, &copy)
-        .map_err(|error| format!("no se pudo copiar el proyecto: {error}"))?;
+    // Copiar es leer: con su turno, y a través de SQLite.
+    let turn = project::Pass::taken();
+    Store::copy_at(project, &copy).map_err(|error| project::words(project, error).message)?;
+    drop(turn);
     Store::migrate(&copy).map_err(|error| project::words(project, error).message)?;
     read(&copy)
 }
@@ -832,6 +834,71 @@ mod tests {
         assert_eq!(importer.progress().state, ImportState::Cancelled);
         drop((connection, reader));
         assert_eq!(std::fs::read(folder.join("p.zka")).unwrap(), before);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Lo que encuentra otro programa que quiere escribir: el mismo binario de
+    /// pruebas en otro proceso, que es como se ven los bloqueos de verdad.
+    #[test]
+    fn another_program() {
+        let Some(path) = std::env::var_os("ZKA_OTRO") else {
+            return;
+        };
+        let connection = rusqlite::Connection::open(path).unwrap();
+        connection.busy_timeout(Duration::ZERO).unwrap();
+        match connection.execute_batch("BEGIN IMMEDIATE; ROLLBACK;") {
+            Ok(()) => println!("ESCRIBIRIA"),
+            Err(_) => println!("OCUPADO"),
+        }
+    }
+
+    fn other_program_can_write(path: &Path) -> bool {
+        let found = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "importer::tests::another_program", "--nocapture"])
+            .env("ZKA_OTRO", path)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&found.stdout);
+        assert!(
+            said.contains("ESCRIBIRIA") || said.contains("OCUPADO"),
+            "{said}"
+        );
+        said.contains("ESCRIBIRIA")
+    }
+
+    #[test]
+    fn looking_at_an_old_project_being_converted_does_not_release_its_locks() {
+        let folder = std::env::temp_dir().join(format!("zka-suelta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("v2.zka");
+        std::fs::write(&path, include_bytes!("../../../tests/data/proyecto-v2.zka")).unwrap();
+        std::fs::write(folder.join("a.txt"), "ab").unwrap();
+        let request = ImportRequest {
+            project: ImportProject::Existing(path.clone()),
+            migrate: true,
+            sources: vec![folder.join("a.txt")],
+            unit: Some(Unit::File),
+            ..ImportRequest::new(ImportInto::new("t"))
+        };
+        let job = check(request, None, 0).unwrap();
+        // Una lectura de esta ventana deja la importación a punto de confirmar.
+        let other = folder.join("otro.zka");
+        drop(Store::create(&other).unwrap());
+        let reader = project::store(&other).unwrap();
+        let mut importer = Importer::default();
+        importer.start(job).unwrap();
+        let started = Instant::now();
+        while other_program_can_write(&path) {
+            assert!(started.elapsed() < Duration::from_secs(20));
+        }
+        // Lo que hace el diálogo al elegirlo en «Otro que ya existe».
+        assert!(!corpora(&path).unwrap().is_empty());
+        assert!(!other_program_can_write(&path));
+        drop(reader);
+        importer.wait();
+        let progress = importer.progress();
+        assert_eq!(progress.state, ImportState::Done, "{:?}", progress.message);
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

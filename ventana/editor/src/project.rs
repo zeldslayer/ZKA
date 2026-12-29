@@ -187,10 +187,10 @@ fn turns() -> std::sync::MutexGuard<'static, Turns> {
 }
 
 /// Turno de lectura, que se deja al soltarlo.
-struct Pass;
+pub(crate) struct Pass;
 
 impl Pass {
-    fn taken() -> Self {
+    pub(crate) fn taken() -> Self {
         let mut held = turns();
         while held.committing {
             held = TURNS.1.wait(held).unwrap_or_else(|it| it.into_inner());
