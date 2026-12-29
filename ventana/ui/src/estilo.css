@@ -699,6 +699,22 @@ dialog p {
   gap: 0.5rem;
   margin-top: 1rem;
 }
+.filas {
+  list-style: none;
+  padding: 0;
+  max-height: 18rem;
+  overflow: auto;
+}
+.filas li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+.filas li span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
 dialog.todas {
   width: min(62rem, 94vw);
   max-width: none;

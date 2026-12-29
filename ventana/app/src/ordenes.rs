@@ -8,8 +8,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
-    Edit, Export, FingerView, KeyDetail, Level, Notice, Options, Origin, PresetChoice, Problem,
-    ProblemKind, Recovery, Results, Session, Target, View,
+    Edit, Export, FingerView, KeyDetail, Level, Notice, Offer, Options, Origin, PresetChoice,
+    Problem, ProblemKind, Results, Session, Target, View,
 };
 
 use crate::App;
@@ -82,7 +82,7 @@ fn recent_view(session: &Session) -> RecentView {
 struct Start {
     presets: Vec<PresetChoice>,
     fingers: Vec<FingerView>,
-    recovery: Option<Recovery>,
+    recovery: Offer,
 }
 
 #[derive(Serialize)]
@@ -307,13 +307,13 @@ fn show_all(app: AppHandle, show: bool) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-fn recover(app: AppHandle) -> Answer<()> {
-    change(&app, Session::recover)
+fn recover(app: AppHandle, id: String) -> Answer<()> {
+    change(&app, |session| session.recover(&id))
 }
 
 #[tauri::command(async)]
-fn discard_recovery(app: AppHandle) -> Answer<()> {
-    look(&app, Session::discard_recovery)
+fn discard_recovery(app: AppHandle, id: String) -> Answer<()> {
+    look(&app, |session| session.discard_recovery(&id))
 }
 
 /// Cierra la ventana. Con `discard`, los cambios sin guardar se pierden.

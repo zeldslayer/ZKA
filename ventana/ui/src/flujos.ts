@@ -1,13 +1,23 @@
 /** Lo que la ventana hace en varios pasos. */
-import type { Api, Problem } from "./api.ts";
+import type { Api, Offer, Problem } from "./api.ts";
 import type { Borrador, Borradores } from "./borradores.ts";
 import type { Textos } from "./textos/es.ts";
+
+export interface Boton {
+  id: string;
+  texto: string;
+}
+/** Una línea de una pregunta con sus propios botones. */
+export interface Fila {
+  texto: string;
+  botones: Boton[];
+}
 
 export interface Ventana {
   api: Api;
   borradores: Borradores;
   textos: Textos;
-  pregunta: (titulo: string, mensaje: string, botones: { id: string; texto: string }[]) => Promise<string | null>;
+  pregunta: (titulo: string, mensaje: string, botones: Boton[], filas?: Fila[]) => Promise<string | null>;
   avisa: (texto: string, error?: boolean) => void;
   /** Lleva el foco al campo rechazado y dice por qué. */
   ensena: (rechazado: Borrador) => void;
@@ -106,6 +116,29 @@ export function flujos(ventana: Ventana) {
   const guarda = () => hace(async () => (await resuelto()) && escribeArchivo());
   const guardaComo = () => hace(async () => (await resuelto()) && preguntaRuta());
 
+  /** Ofrece lo que quedó sin guardar en sesiones que ya no están. */
+  const recupera = (oferta: Offer) =>
+    hace(async () => {
+      oferta.unreadable.forEach((frase) => v.avisa(frase, true));
+      const d = v.textos.dialogo;
+      let copias = oferta.copies;
+      while (copias.length > 0) {
+        const filas = copias.map((c) => ({
+          texto: d.copia(c.name, c.path, new Date(c.modified).toLocaleString("es-ES")),
+          botones: [
+            { id: `si:${c.id}`, texto: d.recuperarSi },
+            { id: `no:${c.id}`, texto: d.recuperarNo },
+          ],
+        }));
+        const respuesta = await v.pregunta(d.recuperarTitulo, d.recuperar, [{ id: "luego", texto: d.despues }], filas);
+        const [que, id] = respuesta?.split(/:(.*)/) ?? [];
+        if (id && que === "si") return v.api.recover(id);
+        if (!id || que !== "no") return;
+        await v.api.discardRecovery(id);
+        copias = copias.filter((c) => c.id !== id);
+      }
+    });
+
   const abre = (abrir: () => Promise<string[] | null>) =>
     hace(() =>
       protege(async () => {
@@ -135,7 +168,7 @@ export function flujos(ventana: Ventana) {
       if (await resuelto()) await accion();
     });
 
-  return { guarda, guardaComo, abre, cierra, continua, hace, pregunta: v.pregunta };
+  return { guarda, guardaComo, abre, recupera, cierra, continua, hace, pregunta: v.pregunta };
 }
 
 export function problema(error: unknown, textos: Textos): Problem {

@@ -67,8 +67,12 @@ struct Inner {
     closed: bool,
 }
 
+type Told = Arc<Mutex<Option<Box<dyn Fn() + Send>>>>;
+
 struct Shared {
     home: PathBuf,
+    /// A quién avisar cuando la copia deja de poder escribirse, o vuelve.
+    told: Told,
     id: String,
     inner: Mutex<Inner>,
     changed: Condvar,
@@ -83,14 +87,26 @@ impl Shared {
         copy_of(&self.home, &self.id)
     }
 
-    /// Escribe lo pendiente. Con el candado echado: nada lo borra a la vez.
-    fn flush(&self, inner: &mut Inner) {
+    /// Escribe lo pendiente; si no puede, queda pendiente. Con el candado
+    /// echado: nada lo borra a la vez. Verdadero si cambia que pueda o no.
+    fn flush(&self, inner: &mut Inner) -> bool {
         let Some(copy) = inner.pending.take() else {
-            return;
+            return false;
         };
-        let written = self.write(inner, &copy);
+        let failed = self.write(inner, &copy).err();
         inner.written = Some(Instant::now());
-        inner.failed = written.err().map(|error| error.to_string());
+        let changed = failed.is_some() != inner.failed.is_some();
+        if failed.is_some() {
+            inner.pending = Some(copy);
+        }
+        inner.failed = failed.map(|error| error.to_string());
+        changed
+    }
+
+    fn tell(&self) {
+        if let Some(told) = self.told.lock().unwrap_or_else(|it| it.into_inner()).as_ref() {
+            told();
+        }
     }
 
     fn write(&self, inner: &mut Inner, copy: &Copy) -> io::Result<()> {
@@ -127,11 +143,15 @@ pub(crate) struct Orphan {
     pub id: String,
     pub copy: Copy,
     home: PathBuf,
-    modified: SystemTime,
+    pub modified: SystemTime,
     _lock: File,
 }
 
 impl Orphan {
+    pub fn path(&self) -> PathBuf {
+        copy_of(&self.home, &self.id)
+    }
+
     pub fn remove(self) {
         let _ = fs::remove_file(copy_of(&self.home, &self.id));
         let lock = lock_of(&self.home, &self.id);
@@ -155,7 +175,9 @@ impl Keeper {
             since.map_or(0, |since| since.as_nanos()),
             NEXT.fetch_add(1, Ordering::Relaxed)
         );
+        clean_locks(&home);
         let shared = Arc::new(Shared {
+            told: Told::default(),
             home,
             id,
             inner: Mutex::default(),
@@ -169,6 +191,10 @@ impl Keeper {
             shared,
             thread: Some(thread),
         }
+    }
+
+    pub fn on_change(&self, told: Box<dyn Fn() + Send>) {
+        *self.shared.told.lock().unwrap_or_else(|it| it.into_inner()) = Some(told);
     }
 
     /// La copia tiene que ser esta: ya, si hace rato que no se escribe, y si
@@ -199,32 +225,77 @@ impl Keeper {
         ))
     }
 
-    /// La copia más reciente de una sesión que ya no está; con `id`, esa.
-    pub fn orphan(&self, id: Option<&str>) -> Option<Orphan> {
+    /// Las copias de sesiones que ya no están, la más reciente primero, y los
+    /// archivos de las que no se pueden leer.
+    pub fn orphans(&self) -> (Vec<Orphan>, Vec<PathBuf>) {
+        let mut found = Vec::new();
+        let mut unreadable = Vec::new();
+        for id in ids(&self.shared.home, ".json") {
+            match self.orphan(&id) {
+                Some(Ok(orphan)) => found.push(orphan),
+                Some(Err(path)) => unreadable.push(path),
+                None => {}
+            }
+        }
+        found.sort_by_key(|orphan| std::cmp::Reverse(orphan.modified));
+        unreadable.sort();
+        (found, unreadable)
+    }
+
+    /// La copia `id`, si es de una sesión que ya no está; `Err` con su archivo
+    /// si no se puede leer.
+    pub fn orphan(&self, id: &str) -> Option<Result<Orphan, PathBuf>> {
         let home = &self.shared.home;
-        let entries = fs::read_dir(home).ok()?;
-        let mut found: Vec<Orphan> = entries
-            .filter_map(|entry| {
-                let name = entry.ok()?.file_name().into_string().ok()?;
-                let other = name.strip_prefix("recuperacion-")?.strip_suffix(".json")?;
-                if other == self.shared.id || id.is_some_and(|id| id != other) {
-                    return None;
-                }
-                let lock = held(&lock_of(home, other)).ok()?;
-                let path = copy_of(home, other);
-                let modified = fs::metadata(&path).ok()?.modified().ok()?;
-                let copy: Copy = serde_json::from_slice(&read(&path, MOST).ok()?).ok()?;
-                (copy.format == FORMAT).then(|| Orphan {
-                    id: other.to_owned(),
-                    copy,
-                    home: home.clone(),
-                    modified,
-                    _lock: lock,
-                })
-            })
-            .collect();
-        found.sort_by_key(|orphan| orphan.modified);
-        found.pop()
+        let path = copy_of(home, id);
+        if id == self.shared.id || !path.is_file() {
+            return None;
+        }
+        let lock = held(&lock_of(home, id)).ok()?;
+        let read = || {
+            let modified = fs::metadata(&path).ok()?.modified().ok()?;
+            let copy: Copy = serde_json::from_slice(&read(&path, MOST).ok()?).ok()?;
+            (copy.format == FORMAT).then_some((copy, modified))
+        };
+        Some(match read() {
+            Some((copy, modified)) => Ok(Orphan {
+                id: id.to_owned(),
+                copy,
+                home: home.clone(),
+                modified,
+                _lock: lock,
+            }),
+            None => Err(path),
+        })
+    }
+}
+
+/// Los ID de las copias o de los bloqueos, según `extension`.
+fn ids(home: &Path, extension: &str) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(home) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            let id = name
+                .strip_prefix("recuperacion-")?
+                .strip_suffix(extension)?;
+            Some(id.to_owned())
+        })
+        .collect()
+}
+
+/// Quita los bloqueos que quedaron sin copia y sin nadie que los tenga.
+fn clean_locks(home: &Path) {
+    for id in ids(home, ".lock") {
+        let path = lock_of(home, &id);
+        if copy_of(home, &id).exists() {
+            continue;
+        }
+        if let Ok(free) = held(&path) {
+            drop(free);
+            let _ = fs::remove_file(&path);
+        }
     }
 }
 
@@ -263,8 +334,14 @@ fn run(shared: &Shared) {
                 .wait(inner)
                 .unwrap_or_else(|it| it.into_inner()),
             Some(Duration::ZERO) => {
-                shared.flush(&mut inner);
-                inner
+                if shared.flush(&mut inner) {
+                    // Sin el candado: quien escucha puede preguntar.
+                    drop(inner);
+                    shared.tell();
+                    shared.lock()
+                } else {
+                    inner
+                }
             }
             Some(wait) => {
                 let waited = shared.changed.wait_timeout(inner, wait);

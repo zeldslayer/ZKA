@@ -56,8 +56,8 @@ enum Order {
     Recent,
     ForgetRecent,
     Recovery,
-    Recover,
-    DiscardRecovery,
+    Recover(String),
+    DiscardRecovery(String),
 }
 
 fn value(found: impl Serialize) -> Result<Value, String> {
@@ -127,9 +127,9 @@ fn run(session: &mut Session, order: Order) -> Result<Result<Value, Problem>, St
             Ok(Value::Null)
         }
         Order::Recovery => Ok(value(session.recovery())?),
-        Order::Recover => session.recover().map(done),
-        Order::DiscardRecovery => {
-            session.discard_recovery();
+        Order::Recover(id) => session.recover(&id).map(done),
+        Order::DiscardRecovery(id) => {
+            session.discard_recovery(&id);
             Ok(Value::Null)
         }
     })

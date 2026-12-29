@@ -4,7 +4,7 @@
  */
 import { creaApi, type Edit, type Invoca } from "../src/api.ts";
 import { borradores, type Sitio } from "../src/borradores.ts";
-import { flujos } from "../src/flujos.ts";
+import { flujos, type Fila } from "../src/flujos.ts";
 import { es } from "../src/textos/es.ts";
 
 export const sitio = (tecla: string): Sitio => ({ tecla, capa: null, nivel: "plain" });
@@ -18,6 +18,7 @@ export function monta(respuestas: (string | null)[] = []) {
     cerrada: false,
     abierto: "mio",
     ordenes: [] as string[],
+    copias: [] as string[],
     /** Lo que contesta `save`, si no es que sí. */
     problema: null as { kind: string; message: string } | null,
     /** Milisegundos que tarda cada orden. */
@@ -48,6 +49,10 @@ export function monta(respuestas: (string | null)[] = []) {
         rust.abierto = "otro";
         rust.sucio = false;
         return [];
+      case "recover":
+      case "discard_recovery":
+        rust.copias.push(`${orden} ${datos.id}`);
+        return undefined;
       case "quit":
         rust.cerrada = true;
         return undefined;
@@ -69,12 +74,13 @@ export function monta(respuestas: (string | null)[] = []) {
 
   const api = creaApi(invoke);
   const lista = borradores({ envia: api.edit, motivo: (e) => (e as { message: string }).message, falta: () => "falta algo" });
-  const visto = { avisos: [] as string[], preguntas: [] as string[], ensenado: [] as string[], repintados: 0, repintadoAlPreguntar: [] as boolean[] };
+  const visto = { avisos: [] as string[], preguntas: [] as string[], ensenado: [] as string[], repintados: 0, repintadoAlPreguntar: [] as boolean[], filas: [] as Fila[][] };
   const flujo = flujos({
     api,
     borradores: lista,
     textos: es,
-    pregunta: async (titulo) => {
+    pregunta: async (titulo, _mensaje, _botones, filas) => {
+      if (filas) visto.filas.push(filas);
       visto.preguntas.push(titulo);
       visto.repintadoAlPreguntar.push(visto.repintados > 0);
       return respuestas.shift() ?? null;

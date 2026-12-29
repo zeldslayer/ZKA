@@ -129,10 +129,21 @@ export interface Recent {
   keyboard: string | null;
   project: string | null;
 }
+/** Una copia de recuperación que se ofrece. */
+export interface Recovery {
+  id: string;
+  modified: number;
+  name: string;
+  path: string | null;
+}
+export interface Offer {
+  copies: Recovery[];
+  unreadable: string[];
+}
 export interface Start {
   presets: { preset: string; name: string }[];
   fingers: FingerView[];
-  recovery: { name: string; path: string | null } | null;
+  recovery: Offer;
 }
 export type Fn = "shift" | "altgr" | "caps" | "enter" | { layer: string };
 type Slot = { key: string; layer: string | null; level: Level };
@@ -179,8 +190,8 @@ export function creaApi(directo: Invoca) {
     choose: (target: Target | null) => invoke<void>("choose", { target }),
     setOptions: (options: Options) => invoke<void>("set_options", { options }),
     showAll: (show: boolean) => invoke<void>("show_all", { show }),
-    recover: () => invoke<void>("recover"),
-    discardRecovery: () => invoke<void>("discard_recovery"),
+    recover: (id: string) => invoke<void>("recover", { id }),
+    discardRecovery: (id: string) => invoke<void>("discard_recovery", { id }),
     quit: (discard: boolean) => invoke<void>("quit", { discard }),
     ready: () => invoke<void>("ready"),
     // Fuera de la cola: hay que contestar aunque una orden tarde.

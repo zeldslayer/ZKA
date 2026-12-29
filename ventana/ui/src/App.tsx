@@ -19,7 +19,7 @@ import { Panel } from "./componentes/Panel.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
 import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts";
-import { flujos, problema } from "./flujos.ts";
+import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
 import { png } from "./imagen.ts";
 import { useTema } from "./tema.ts";
 import { es } from "./textos/es.ts";
@@ -34,7 +34,8 @@ interface Aviso {
 interface Pregunta {
   titulo: string;
   mensaje: string;
-  botones: { id: string; texto: string }[];
+  botones: Boton[];
+  filas?: Fila[];
   responde: (id: string | null) => void;
 }
 
@@ -79,12 +80,13 @@ export function App() {
     }
   };
 
-  const pregunto = (titulo: string, mensaje: string, botones: Pregunta["botones"]) =>
+  const pregunto = (titulo: string, mensaje: string, botones: Pregunta["botones"], filas?: Pregunta["filas"]) =>
     new Promise<string | null>((listo) =>
       setPregunta({
         titulo,
         mensaje,
         botones,
+        ...(filas && { filas }),
         responde: (id) => {
           setPregunta(null);
           listo(id);
@@ -132,15 +134,7 @@ export function App() {
   useEffect(() => {
     void api.start().then(async (s) => {
       setInicio(s);
-      if (!s.recovery) return;
-      const d = textos.dialogo;
-      const respuesta = await flujo.pregunta(d.recuperarTitulo, d.recuperar(s.recovery.name, s.recovery.path), [
-        { id: "si", texto: d.recuperarSi },
-        { id: "no", texto: d.recuperarNo },
-        { id: "luego", texto: d.despues },
-      ]);
-      if (respuesta === "si") await hace(api.recover);
-      if (respuesta === "no") await hace(api.discardRecovery);
+      await flujo.recupera(s.recovery);
     });
     const escucha = api.onChanged(refresca);
     // Lo que se calculase antes de estar escuchando.
@@ -462,6 +456,20 @@ export function App() {
       {pregunta && (
         <Dialogo titulo={pregunta.titulo} alCancelar={() => pregunta.responde(null)}>
           <p>{pregunta.mensaje}</p>
+          {pregunta.filas && (
+            <ul className="filas">
+              {pregunta.filas.map((fila, i) => (
+                <li key={i}>
+                  <span>{fila.texto}</span>
+                  {fila.botones.map((boton) => (
+                    <button type="button" key={boton.id} onClick={() => pregunta.responde(boton.id)}>
+                      {boton.texto}
+                    </button>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="botones">
             {pregunta.botones.map((boton, i) => (
               <button type="button" key={boton.id} className={i === 0 ? "principal" : ""} onClick={() => pregunta.responde(boton.id)}>

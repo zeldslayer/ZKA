@@ -152,12 +152,11 @@ export const es = {
     faltaTitulo: "El archivo ya no existe",
     escribir: "Guardar ahí",
     recuperarTitulo: "Quedaron cambios sin guardar",
-    recuperar: (teclado: string, archivo: string | null) =>
-      archivo
-        ? `De «${teclado}», en ${archivo}. ¿Recuperarlos?`
-        : `De «${teclado}», que no tenía archivo. ¿Recuperarlos?`,
+    recuperar: "Se puede recuperar lo que no se llegó a guardar.",
+    copia: (teclado: string, archivo: string | null, hora: string) =>
+      `«${teclado}», ${archivo ?? "sin archivo"}, del ${hora}`,
     recuperarSi: "Recuperar",
-    recuperarNo: "Borrarlos",
+    recuperarNo: "Borrar",
     despues: "Decidir después",
   },
   avisos: {

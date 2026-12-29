@@ -90,3 +90,15 @@ test("si el archivo ya no existe, se dice eso y no que ha cambiado", async () =>
   assert.equal(await flujo.guarda(), false);
   assert.deepEqual(visto.preguntas, [es.dialogo.faltaTitulo]);
 });
+
+// Punto 9: se ofrecen todas, con nombre y hora, y lo ilegible se dice.
+test("con varias copias se borra o se recupera la que se diga", async () => {
+  const { rust, flujo, visto } = monta(["no:dos", "si:uno"]);
+  const copia = (id: string, path: string | null) => ({ id, name: "iso", path, modified: Date.UTC(2026, 0, 2) });
+  await flujo.recupera({ copies: [copia("dos", null), copia("uno", "mio.json")], unreadable: ["no se puede leer una copia: x"] });
+  assert.deepEqual(rust.copias, ["discard_recovery dos", "recover uno"]);
+  assert.deepEqual(visto.avisos, ["no se puede leer una copia: x"]);
+  assert.equal(visto.filas[0]!.length, 2);
+  assert.match(visto.filas[0]![1]!.texto, /«iso».*mio\.json.*2026/);
+  assert.equal(visto.filas[1]!.length, 1);
+});

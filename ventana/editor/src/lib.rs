@@ -66,9 +66,22 @@ impl Document {
     }
 }
 
-/// Lo que se ofrece recuperar.
+/// Lo que quedó sin guardar en sesiones que ya no están.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Offer {
+    /// Las copias que se pueden recuperar, la más reciente primero.
+    pub copies: Vec<Recovery>,
+    /// Lo que hay que decir de las que no se pueden leer.
+    pub unreadable: Vec<String>,
+}
+
+/// Una copia que se ofrece recuperar.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Recovery {
+    /// Con qué pedirla.
+    pub id: String,
+    /// Cuándo se escribió, en milisegundos desde 1970.
+    pub modified: u64,
     /// El nombre del teclado.
     pub name: String,
     /// Su archivo, si tenía.
@@ -86,8 +99,8 @@ pub struct Session {
     options: Options,
     computer: Computer,
     keeper: Keeper,
-    /// La copia que se ha ofrecido recuperar.
-    offered: Option<String>,
+    /// Las copias que se han ofrecido recuperar.
+    offered: Vec<String>,
 }
 
 impl Session {
@@ -95,7 +108,7 @@ impl Session {
     pub fn new(home: PathBuf) -> Self {
         Self {
             keeper: Keeper::new(home.clone()),
-            offered: None,
+            offered: Vec::new(),
             home,
             document: None,
             project: None,
@@ -212,7 +225,14 @@ impl Session {
     /// Llama a `told`, desde otro hilo, cuando llegan cifras y, si se han
     /// pedido, otra vez cuando llegan las secciones.
     pub fn set_on_change(&mut self, told: Box<dyn Fn() + Send>) {
-        self.computer.on_change(told);
+        // También cuando la copia de recuperación deja de poder escribirse.
+        let told = std::sync::Arc::new(std::sync::Mutex::new(told));
+        let tell = move || {
+            let told = told.clone();
+            Box::new(move || (told.lock().unwrap_or_else(|it| it.into_inner()))())
+        };
+        self.computer.on_change(tell());
+        self.keeper.on_change(tell());
     }
 
     /// Espera a que termine todo lo pedido.
@@ -298,26 +318,57 @@ impl Session {
         recovery::forget(&self.home);
     }
 
-    /// Lo que quedó sin guardar en una sesión que ya no está, si lo hay.
-    pub fn recovery(&mut self) -> Option<Recovery> {
-        let orphan = self.keeper.orphan(None)?;
-        let keyboard = Keyboard::from_json(orphan.copy.keyboard.as_bytes()).ok()?;
-        self.offered = Some(orphan.id.clone());
-        Some(Recovery {
-            name: keyboard.name().to_owned(),
-            path: orphan
-                .copy
-                .file
-                .as_ref()
-                .map(|(path, _)| files::shown(path)),
-        })
+    /// Lo que quedó sin guardar en sesiones que ya no están.
+    pub fn recovery(&mut self) -> Offer {
+        let mut offer = Offer::default();
+        self.offered.clear();
+        let (orphans, mut unreadable) = self.keeper.orphans();
+        for orphan in orphans {
+            let Ok(keyboard) = Keyboard::from_json(orphan.copy.keyboard.as_bytes()) else {
+                unreadable.push(orphan.path());
+                continue;
+            };
+            if same_as_its_file(&orphan.copy, &keyboard) {
+                orphan.remove();
+                continue;
+            }
+            let since = orphan.modified.duration_since(std::time::UNIX_EPOCH);
+            self.offered.push(orphan.id.clone());
+            offer.copies.push(Recovery {
+                id: orphan.id.clone(),
+                modified: since.map_or(0, |since| since.as_millis() as u64),
+                name: keyboard.name().to_owned(),
+                path: orphan
+                    .copy
+                    .file
+                    .as_ref()
+                    .map(|(path, _)| files::shown(path)),
+            });
+        }
+        offer.unreadable = unreadable
+            .iter()
+            .map(|path| {
+                format!(
+                    "no se puede leer una copia de recuperación: {}",
+                    files::shown(path)
+                )
+            })
+            .collect();
+        offer
     }
 
-    /// Abre lo que se ofreció, con sus cambios sin guardar.
-    pub fn recover(&mut self) -> Result<(), Problem> {
+    /// Una de las que se ofrecieron.
+    fn taken(&mut self, id: &str) -> Option<recovery::Orphan> {
+        let at = self.offered.iter().position(|offered| offered == id)?;
+        let orphan = self.keeper.orphan(id)?.ok()?;
+        self.offered.remove(at);
+        Some(orphan)
+    }
+
+    /// Abre la copia `id` de las que se ofrecieron, con sus cambios sin guardar.
+    pub fn recover(&mut self, id: &str) -> Result<(), Problem> {
         let orphan = self
-            .keeper
-            .orphan(self.offered.as_deref())
+            .taken(id)
             .ok_or_else(|| Problem::refused("no hay nada que recuperar"))?;
         let read = |written: &str| {
             Keyboard::from_json(written.as_bytes()).map_err(|error| {
@@ -336,7 +387,6 @@ impl Session {
         );
         document.saved = read(&orphan.copy.saved)?;
         self.document = Some(document);
-        self.offered = None;
         // Sin esperar al turno: la de antes se borra ya.
         self.keeper.clear();
         self.computer.forget();
@@ -348,9 +398,9 @@ impl Session {
         Ok(())
     }
 
-    /// Borra lo que se ofreció recuperar.
-    pub fn discard_recovery(&mut self) {
-        if let Some(orphan) = self.keeper.orphan(self.offered.take().as_deref()) {
+    /// Borra la copia `id`, si es de las que se ofrecieron.
+    pub fn discard_recovery(&mut self, id: &str) {
+        if let Some(orphan) = self.taken(id) {
             orphan.remove();
         }
     }
@@ -537,6 +587,16 @@ impl Session {
             can_redo: !document.future.is_empty(),
         }
     }
+}
+
+/// La copia no tiene nada que su archivo no tenga.
+fn same_as_its_file(copy: &Copy, keyboard: &Keyboard) -> bool {
+    let Some((path, _)) = &copy.file else {
+        return false;
+    };
+    let file = files::read(path, MAX_BYTES).ok();
+    file.and_then(|bytes| Keyboard::from_json(&bytes).ok())
+        .is_some_and(|file| file == *keyboard)
 }
 
 /// La tecla con que las rutas escriben un grafema; ninguna si es con tecla
