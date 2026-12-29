@@ -1,4 +1,4 @@
-import type { Figure, Load, Options, Project, Recent, Results, Target } from "../api.ts";
+import type { Figure, Load, Options, Project, Recent, Results } from "../api.ts";
 import { along } from "../color.ts";
 import { esquema, type Dedo, type Tema } from "../colores.ts";
 import { columnaDeDiferencia, partesDeDiferencia } from "../rotulos.ts";
@@ -108,7 +108,6 @@ export function Metricas(props: {
   resultados: Results | null;
   archivoDelTeclado: string | null;
   proyecto: Project | null;
-  elegido: Target | null;
   opciones: Options;
   recientes: Recent;
   colores: Colores;
@@ -117,8 +116,7 @@ export function Metricas(props: {
   alAbrirProyecto: () => void;
   alAbrirUltimoProyecto: () => void;
   alAbrirUltimoTeclado: () => void;
-  alCerrarProyecto: () => void;
-  alElegir: (target: Target | null) => void;
+  alImportar: () => void;
   alCambiarOpciones: (opciones: Options) => void;
   alVerTodas: () => void;
 }) {
@@ -126,52 +124,22 @@ export function Metricas(props: {
   const t = textos.texto;
   const m = textos.metricas;
   const calculando = resultados?.state === "computing";
-  const clave = (target: Target) => `${target.kind} ${target.label}`;
 
   return (
     <aside className="metricas" aria-label={m.nombre}>
-      <section className="texto" aria-label={t.nombre}>
-        <div className="fila">
-          <button type="button" onClick={props.alAbrirProyecto}>
-            {t.abrirProyecto}
-          </button>
-          <ElegirOpciones opciones={props.opciones} textos={textos} alCambiar={props.alCambiarOpciones} />
-        </div>
-        {proyecto && (
-          <>
-            <div className="fila">
-              <span className="ruta" title={proyecto.path}>
-                {archivo(proyecto.path)}
-              </span>
-              <button type="button" className="discreto" onClick={props.alCerrarProyecto}>
-                {t.cerrar}
-              </button>
-            </div>
-            {proyecto.targets.length ? (
-              <select
-                aria-label={t.elegir}
-                value={props.elegido ? clave(props.elegido) : ""}
-                onChange={(event) => props.alElegir(proyecto.targets.find((x) => clave(x) === event.target.value) ?? null)}
-              >
-                <option value="" disabled>
-                  {t.elegir}
-                </option>
-                {proyecto.targets.map((target) => (
-                  <option key={clave(target)} value={clave(target)}>
-                    {target.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p>{t.sinTextos}</p>
-            )}
-          </>
-        )}
-      </section>
+      <div className="fila">
+        <ElegirOpciones opciones={props.opciones} textos={textos} alCambiar={props.alCambiarOpciones} />
+      </div>
 
       {!proyecto && (
         <section className="primera">
           <p>{m.primera}</p>
+          <button type="button" onClick={props.alAbrirProyecto}>
+            {t.abrirProyecto}
+          </button>
+          <button type="button" onClick={props.alImportar}>
+            {textos.importar.abrir}
+          </button>
           {recientes.project && (
             <button type="button" title={recientes.project} onClick={props.alAbrirUltimoProyecto}>
               {t.ultimoProyecto(archivo(recientes.project))}

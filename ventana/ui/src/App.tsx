@@ -13,18 +13,23 @@ import {
 } from "./api.ts";
 import { Barra, Documento } from "./componentes/Barra.tsx";
 import { Dialogo } from "./componentes/Dialogo.tsx";
+import { claveDe, Estadistica } from "./componentes/Estadistica.tsx";
+import { Franja, Importar } from "./componentes/Importar.tsx";
 import { Leyenda } from "./componentes/Leyenda.tsx";
-import { Metricas } from "./componentes/Metricas.tsx";
+import { archivo, Metricas } from "./componentes/Metricas.tsx";
 import { Panel } from "./componentes/Panel.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
 import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts";
 import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
 import { png } from "./imagen.ts";
+import { importador as creaImportador, type Avance } from "./importacion.ts";
 import { useTema } from "./tema.ts";
 import { es } from "./textos/es.ts";
 
 const textos = es;
+type Pestana = "teclado" | "estadistica";
+const PESTANAS: readonly Pestana[] = ["teclado", "estadistica"];
 
 interface Aviso {
   id: number;
@@ -69,14 +74,21 @@ export function App() {
   const [pideFoco, setPideFoco] = useState(0);
   const numeroDeAviso = useRef(0);
   const visitado = useRef(0);
+  const [pestana, setPestana] = useState<Pestana>("teclado");
+  const [estadisticaVisitada, setEstadisticaVisitada] = useState(false);
+  const cambiaPestana = (nueva: Pestana) => {
+    setMenuAbrir(false);
+    setPestana(nueva);
+    if (nueva === "estadistica") setEstadisticaVisitada(true);
+  };
 
   const refresca = () => setVersion((v) => v + 1);
 
-  const avisa = (texto: string, error = false, detalles: string[] = []) => {
+  const avisa = (texto: string, error = false, detalles: string[] = [], pasajero = false) => {
     const id = ++numeroDeAviso.current;
     setAvisos((antes) => [...antes.filter((a) => a.texto !== texto), { id, texto, error, detalles }].slice(-4));
     // Lo que solo informa de que ha ido bien se quita solo.
-    if (!error && detalles.length === 0 && (texto === textos.avisos.guardado || texto === textos.avisos.exportado)) {
+    if (!error && detalles.length === 0 && (pasajero || texto === textos.avisos.guardado || texto === textos.avisos.exportado)) {
       setTimeout(() => setAvisos((antes) => antes.filter((a) => a.id !== id)), 4000);
     }
   };
@@ -96,7 +108,16 @@ export function App() {
     );
 
   // Los borradores y los flujos viven fuera de React; se montan una vez.
-  const [{ borradores, flujo }] = useState(() => {
+  const [{ borradores, flujo, importador }] = useState(() => {
+    const importador = creaImportador({
+      empieza: api.importStart,
+      convertir: async (mensaje) =>
+        (await pregunto(textos.importar.convertirTitulo, mensaje, [
+          { id: "si", texto: textos.importar.convertir },
+          { id: "no", texto: textos.dialogo.cancelar },
+        ])) === "si",
+      motivo: (error) => problema(error, textos),
+    });
     const borradores = creaBorradores({
       envia: api.edit,
       motivo: (error) => problema(error, textos).message,
@@ -109,6 +130,7 @@ export function App() {
       pregunta: pregunto,
       avisa,
       refresca,
+      importando: importador.enMarcha,
       reinicia: () => {
         setCapa(null);
         setElegida(null);
@@ -119,6 +141,7 @@ export function App() {
       },
       ensena: (rechazado) => {
         const { sitio, error } = rechazado;
+        setPestana("teclado");
         setCapa(sitio.capa);
         setNivel(sitio.nivel);
         setElegida(sitio.tecla);
@@ -127,9 +150,10 @@ export function App() {
         avisa(error!, true);
       },
     });
-    return { borradores, flujo };
+    return { borradores, flujo, importador };
   });
   useSyncExternalStore(borradores.suscribe, borradores.foto);
+  const importacion = useSyncExternalStore(importador.suscribe, importador.estado);
   const { hace, continua } = flujo;
 
   useEffect(() => {
@@ -199,11 +223,73 @@ export function App() {
     });
   }, [pideFoco, detalle]);
 
+  const proyectoActual = useRef<Project | null>(null);
+  proyectoActual.current = proyecto;
+  const abreImportar = () => importador.abre(proyectoActual.current !== null);
+
+  const llega = (avance: Avance) => {
+    const que = importador.llega(avance);
+    if (que === "hecho") {
+      // La sesión ya ha pasado al proyecto y elegido el texto nuevo.
+      if (avance.project) {
+        setProyecto({ path: avance.project.path, targets: avance.project.targets });
+        setElegido(avance.project.chosen);
+      }
+      avisa(avance.summary ?? "", false, avance.warnings);
+      refresca();
+    }
+    // Se vuelve al diálogo, salvo que haya otro a la vista.
+    if (que === "fallo" && !document.querySelector("dialog[open]")) abreImportar();
+  };
+  const enMarcha = importador.enMarcha();
+  useEffect(() => {
+    if (!enMarcha) return;
+    let espera = 0;
+    let sigue = true;
+    const pregunta = async () => {
+      await api.importProgress().then(llega, (error) => avisa(problema(error, textos).message, true));
+      if (sigue) espera = window.setTimeout(() => void pregunta(), 200);
+    };
+    void pregunta();
+    return () => {
+      sigue = false;
+      window.clearTimeout(espera);
+    };
+  }, [enMarcha]);
+
+  const eligeArchivos = (carpeta: boolean) =>
+    void hace(async () => {
+      const fuentes = await (carpeta ? api.pickImportFolder() : api.pickImportFiles());
+      if (fuentes) importador.pon({ fuentes });
+    });
+  const eligeProyecto = (existente: boolean) =>
+    void hace(async () => {
+      const nombre = await api.pickImportProject(existente);
+      if (nombre) importador.pon(existente ? { archivoExistente: nombre } : { archivoNuevo: nombre });
+    });
+  const cancelaImportacion = () =>
+    void hace(async () => {
+      if (!(await api.cancelImport())) avisa(textos.importar.yaGuardando);
+    });
+  const cierraProyecto = () => {
+    setProyecto(null);
+    setElegido(null);
+    void hace(() => api.choose(null).then(() => api.closeProject()));
+  };
+  const eligeTexto = (target: Target | null) => {
+    setElegido(target);
+    void hace(() => api.choose(target));
+  };
+
   const exporta = (que: "kle" | "svg" | "png") =>
     flujo.exporta(async () => {
       if (que === "kle") return api.export({ kle: { layer: capa } });
-      if (que === "svg") return api.export({ svg: { layer: capa, fingers: colores === "dedo" } });
-      const dibujo = await api.svg(capa, colores === "dedo");
+      // Con la vista por carga, la imagen lleva la carga y su escala.
+      const porCarga = colores === "carga";
+      if (que === "svg") {
+        return api.export(porCarga ? { load_svg: { layer: capa } } : { svg: { layer: capa, fingers: true } });
+      }
+      const dibujo = await (porCarga ? api.svgLoad(capa) : api.svg(capa, true));
       const bytes = await png(dibujo).catch(() => {
         throw { kind: "refused", message: textos.avisos.sinImagen };
       });
@@ -242,9 +328,16 @@ export function App() {
       event.preventDefault();
     }
     if (document.querySelector("dialog[open]")) return;
+    if (control && !event.altKey && (tecla === "1" || tecla === "2")) {
+      event.preventDefault();
+      cambiaPestana(PESTANAS[Number(tecla) - 1]!);
+      return;
+    }
     if (tecla === "escape" && pendiente) setPendiente(null);
     if (!control || event.altKey) return;
-    const enCampo = event.target instanceof HTMLInputElement && event.target.type === "text";
+    const enCampo = event.target instanceof HTMLInputElement && (event.target.type === "text" || event.target.type === "search");
+    // Lo que cambia el teclado, solo viéndolo.
+    if ("zy".includes(tecla) && pestana !== "teclado") return;
     if (tecla === "o") {
       event.preventDefault();
       void flujo.abre(api.openFile);
@@ -293,6 +386,74 @@ export function App() {
 
   return (
     <div className="ventana">
+      <header className="comun">
+        <div
+          role="tablist"
+          aria-label={textos.pestanas.nombre}
+          className="pestanas"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            const otra = pestana === "teclado" ? "estadistica" : "teclado";
+            cambiaPestana(otra);
+            document.getElementById(`pestana-${otra}`)?.focus();
+          }}
+        >
+          {PESTANAS.map((p, i) => (
+            <button
+              type="button"
+              role="tab"
+              key={p}
+              id={`pestana-${p}`}
+              aria-controls={`panel-${p}`}
+              aria-selected={pestana === p}
+              tabIndex={pestana === p ? 0 : -1}
+              title={`Ctrl+${i + 1}`}
+              onClick={() => cambiaPestana(p)}
+            >
+              {textos.pestanas[p]}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => void abreProyecto(api.openProject)}>
+          {textos.texto.abrirProyecto}
+        </button>
+        {proyecto && (
+          <>
+            <span className="ruta" title={proyecto.path}>
+              {archivo(proyecto.path)}
+            </span>
+            {proyecto.targets.length ? (
+              <select
+                className="texto-elegido"
+                aria-label={textos.texto.elegir}
+                value={elegido ? claveDe(elegido) : ""}
+                onChange={(event) => eligeTexto(proyecto.targets.find((x) => claveDe(x) === event.target.value) ?? null)}
+              >
+                <option value="" disabled>
+                  {textos.texto.elegir}
+                </option>
+                {proyecto.targets.map((target) => (
+                  <option key={claveDe(target)} value={claveDe(target)}>
+                    {target.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span>{textos.texto.sinTextos}</span>
+            )}
+            <button type="button" className="discreto" onClick={cierraProyecto}>
+              {textos.texto.cerrar}
+            </button>
+          </>
+        )}
+        <button type="button" className="importar-textos" onClick={abreImportar}>
+          {textos.importar.abrir}
+        </button>
+      </header>
+      <Franja importador={importador} textos={textos} alCancelar={cancelaImportacion} alCorregir={abreImportar} />
+      <div className="paneles">
+        <div role="tabpanel" id="panel-teclado" aria-labelledby="pestana-teclado" className={pestana === "teclado" ? "panel-teclado" : "panel-teclado oculto"}>
       <Barra
         vista={vista}
         presets={inicio.presets}
@@ -403,7 +564,6 @@ export function App() {
         resultados={resultados}
         archivoDelTeclado={vista.path}
         proyecto={proyecto}
-        elegido={elegido}
         opciones={opciones}
         recientes={recientes}
         colores={colores}
@@ -412,21 +572,38 @@ export function App() {
         alAbrirProyecto={() => void abreProyecto(api.openProject)}
         alAbrirUltimoProyecto={() => void abreProyecto(api.openRecentProject)}
         alAbrirUltimoTeclado={() => void flujo.abre(api.openRecent)}
-        alCerrarProyecto={() => {
-          setProyecto(null);
-          setElegido(null);
-          void hace(() => api.choose(null).then(() => api.closeProject()));
-        }}
-        alElegir={(target) => {
-          setElegido(target);
-          void hace(() => api.choose(target));
-        }}
+        alImportar={abreImportar}
         alCambiarOpciones={(nuevas) => {
           setOpciones(nuevas);
           void hace(() => api.setOptions(nuevas));
         }}
         alVerTodas={() => setTodas(true)}
       />
+        </div>
+        <div role="tabpanel" id="panel-estadistica" aria-labelledby="pestana-estadistica" className={pestana === "estadistica" ? "panel-estadistica" : "panel-estadistica oculto"}>
+          <Estadistica
+            visitada={estadisticaVisitada}
+            version={version}
+            proyecto={proyecto}
+            elegido={elegido}
+            textos={textos}
+            hace={hace}
+            avisa={avisa}
+            alAbrirProyecto={() => void abreProyecto(api.openProject)}
+            alImportar={abreImportar}
+          />
+        </div>
+      </div>
+      {importacion.abierto && (
+        <Importar
+          importador={importador}
+          abierto={proyecto ? archivo(proyecto.path) : null}
+          corpus={proyecto?.targets.filter((x) => x.kind === "corpus") ?? []}
+          textos={textos}
+          alElegirArchivos={eligeArchivos}
+          alElegirProyecto={eligeProyecto}
+        />
+      )}
       {todas && (
         <VerTodas
           resultados={resultados}
