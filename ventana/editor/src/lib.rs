@@ -35,7 +35,9 @@ mod words;
 pub use edit::Edit;
 pub use explorer::{Column, Table, TableRequest, TableRow, TableState};
 pub use export::Export;
-pub use importer::{ImportInto, ImportProgress, ImportProject, ImportRequest, ImportState, Unit};
+pub use importer::{
+    ImportInto, ImportProgress, ImportProject, ImportRequest, ImportState, Moved, Unit,
+};
 pub use open::{presets, Origin, PresetChoice};
 pub use problem::{Problem, ProblemKind};
 pub use project::{Target, TargetKind};
@@ -259,24 +261,43 @@ impl Session {
     }
 
     /// Cómo va la importación. Al acabar bien, la sesión pasa a ese proyecto y
-    /// elige el texto nuevo, salvo que entretanto se haya abierto otro.
+    /// elige el texto nuevo, salvo que entretanto se haya abierto otro o que ya
+    /// no se pueda leer: entonces sigue donde estaba y lo dice.
     pub fn import_progress(&mut self) -> ImportProgress {
-        let progress = self.importer.progress();
-        if let Some(done) = self.importer.take() {
-            if done.opened == self.opened {
-                let whole = std::path::absolute(&done.project);
-                let whole = whole.unwrap_or_else(|_| done.project.clone());
-                recovery::remember(&self.home, |recent| recent.project = Some(whole));
-                if self.project.as_ref() != Some(&done.project) {
-                    self.not_compared();
-                }
-                self.project = Some(done.project);
-                self.opened += 1;
-                self.computer.stop();
-                self.explorer.stop();
-                self.choose(Some(done.target));
-            }
+        let mut progress = self.importer.progress();
+        let Some(done) = self.importer.take() else {
+            return progress;
+        };
+        if done.opened != self.opened {
+            return progress;
         }
+        let targets = match project::targets(&done.project) {
+            Ok(targets) => targets,
+            Err(problem) => {
+                let what = "lo importado está guardado, pero no se ha podido abrir su proyecto";
+                progress
+                    .warnings
+                    .push(format!("{what}: {}", problem.message));
+                return progress;
+            }
+        };
+        let whole = std::path::absolute(&done.project);
+        let whole = whole.unwrap_or_else(|_| done.project.clone());
+        recovery::remember(&self.home, |recent| recent.project = Some(whole));
+        if self.project.as_ref() != Some(&done.project) {
+            self.not_compared();
+        }
+        progress.project = Some(Moved {
+            path: done.project.display().to_string(),
+            file: done.project.clone(),
+            targets,
+            chosen: done.target.clone(),
+        });
+        self.project = Some(done.project);
+        self.opened += 1;
+        self.computer.stop();
+        self.explorer.stop();
+        self.choose(Some(done.target));
         progress
     }
 

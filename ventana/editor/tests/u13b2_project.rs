@@ -161,3 +161,44 @@ fn a_project_from_an_earlier_version_offers_its_corpora_without_being_touched() 
     assert_eq!(progress.state, ImportState::Done, "{:?}", progress.message);
     assert_eq!(progress.target.unwrap().label, "es@3");
 }
+
+#[test]
+fn if_the_imported_project_cannot_be_opened_the_session_stays_where_it_was() {
+    let (mut session, _home) = session("no-reabre");
+    let folder = Folder::new("no-reabre-textos");
+    let first = made(&mut session, &folder, "a.zka");
+    session.open_project(first).unwrap();
+    let text = folder.join("b.txt");
+    std::fs::write(&text, "ab").unwrap();
+    let second = folder.join("b.zka");
+    let new = ImportProject::New(second.clone());
+    session.import(asked(new, text.clone(), "u")).unwrap();
+    session.wait();
+    // Otro programa lo toma justo al acabar.
+    let other = Connection::open(&second).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+    let progress = session.import_progress();
+    assert_eq!(progress.state, ImportState::Done);
+    assert!(progress.project.is_none());
+    let expected = format!(
+        "lo importado está guardado, pero no se ha podido abrir su proyecto: \
+         el proyecto está ocupado, lo está usando otro programa: {}",
+        second.display()
+    );
+    assert_eq!(progress.warnings.last(), Some(&expected));
+    // Sigue abierto el de antes.
+    assert_eq!(session.table().state, zka_editor::TableState::NoText);
+    drop(other);
+
+    let third = folder.join("c.zka");
+    let new = ImportProject::New(third.clone());
+    session.import(asked(new, text, "u")).unwrap();
+    session.wait();
+    let progress = session.import_progress();
+    let moved = progress.project.unwrap();
+    assert_eq!(moved.path, third.display().to_string());
+    assert_eq!(moved.chosen.label, "u@1");
+    assert_eq!(moved.targets, std::slice::from_ref(&moved.chosen));
+    // Una sola vez.
+    assert!(session.import_progress().project.is_none());
+}

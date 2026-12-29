@@ -186,6 +186,22 @@ pub struct ImportProgress {
     pub warnings: Vec<String>,
     /// El texto nuevo.
     pub target: Option<Target>,
+    /// El proyecto al que ha pasado la sesión, una sola vez.
+    pub project: Option<Moved>,
+}
+
+/// Un proyecto al que se ha pasado al acabar de importar en él.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Moved {
+    /// Su archivo, para enseñarlo.
+    pub path: String,
+    /// El mismo, tal como se abre.
+    #[serde(skip)]
+    pub file: PathBuf,
+    /// Sus textos.
+    pub targets: Vec<Target>,
+    /// El nuevo, que queda elegido.
+    pub chosen: Target,
 }
 
 /// Todo comprobado: lo que hace el hilo.

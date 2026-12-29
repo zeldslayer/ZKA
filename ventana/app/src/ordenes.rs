@@ -561,51 +561,21 @@ fn import_start(app: AppHandle, request: ImportForm) -> Answer<()> {
             noted(&app, problem, path);
         }
     })?;
-    memory(&app, |memory| memory.started(path));
     app.state::<App>().importing.store(true, Ordering::SeqCst);
     Ok(())
 }
 
-/// El proyecto al que ha pasado la ventana al acabar de importar.
-#[derive(Clone, Serialize)]
-struct Moved {
-    path: String,
-    targets: Vec<Target>,
-    chosen: Target,
-}
-
-#[derive(Serialize)]
-struct Progress {
-    #[serde(flatten)]
-    progress: ImportProgress,
-    project: Option<Moved>,
-}
-
 #[tauri::command(async)]
-fn import_progress(app: AppHandle) -> Answer<Progress> {
+fn import_progress(app: AppHandle) -> Answer<ImportProgress> {
     let progress = look(&app, Session::import_progress)?;
     let running = matches!(progress.state, ImportState::Reading | ImportState::Writing);
     app.state::<App>()
         .importing
         .store(running, Ordering::SeqCst);
-    let mut moved = None;
-    if let (ImportState::Done, Some(chosen)) = (progress.state, &progress.target) {
-        if let Some(path) = memory(&app, Memory::finished) {
-            // La sesión ya ha pasado a él; se vuelve a abrir para saber sus
-            // textos, y se deja elegido el nuevo.
-            let opened = project(&app, path)?;
-            look(&app, |session| session.choose(Some(chosen.clone())))?;
-            moved = Some(Moved {
-                path: opened.path,
-                targets: opened.targets,
-                chosen: chosen.clone(),
-            });
-        }
+    if let Some(moved) = &progress.project {
+        memory(&app, |memory| memory.opened(moved.file.clone()));
     }
-    Ok(Progress {
-        progress,
-        project: moved,
-    })
+    Ok(progress)
 }
 
 /// Cancela y espera a que acabe, sin retener la sesión; `true` si ya se había
