@@ -1,7 +1,9 @@
 /** Las órdenes de `ventana/app` y lo que devuelven (tipos de `zka-editor`). */
 
 import { invoke } from "@tauri-apps/api/core";
+import type { InvokeArgs } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { cola } from "./cola.ts";
 import type { Dedo } from "./colores.ts";
 
 export type Level = "plain" | "shift" | "altgr" | "shift-altgr";
@@ -147,33 +149,44 @@ export type Export =
   | { svg: { layer: string | null; fingers: boolean } }
   | { png: number[] };
 
-export const api = {
-  start: () => invoke<Start>("start"),
-  view: (layer: string | null, level: Level) => invoke<View>("view", { layer, level }),
-  key: (id: string, layer: string | null) => invoke<KeyDetail>("key", { id, layer }),
-  results: () => invoke<Results>("results"),
-  edit: (edit: Edit) => invoke<void>("edit", { edit }),
-  undo: () => invoke<boolean>("undo"),
-  redo: () => invoke<boolean>("redo"),
-  openPreset: (preset: string) => invoke<string[]>("open_preset", { preset }),
-  openFile: () => invoke<string[] | null>("open_file"),
-  openRecent: () => invoke<string[]>("open_recent"),
-  recent: () => invoke<Recent>("recent"),
-  forgetRecent: () => invoke<void>("forget_recent"),
-  save: (overChanges: boolean) => invoke<void>("save", { overChanges }),
-  saveAs: () => invoke<boolean>("save_as"),
-  export: (what: Export) => invoke<string[] | null>("export", { what }),
-  svg: (layer: string | null, fingers: boolean) => invoke<string>("svg", { layer, fingers }),
-  openProject: () => invoke<Project | null>("open_project"),
-  openRecentProject: () => invoke<Project>("open_recent_project"),
-  closeProject: () => invoke<void>("close_project"),
-  choose: (target: Target | null) => invoke<void>("choose", { target }),
-  setOptions: (options: Options) => invoke<void>("set_options", { options }),
-  showAll: (show: boolean) => invoke<void>("show_all", { show }),
-  recover: () => invoke<void>("recover"),
-  discardRecovery: () => invoke<void>("discard_recovery"),
-  quit: (discard: boolean) => invoke<void>("quit", { discard }),
-  ready: () => invoke<void>("ready"),
-  onChanged: (told: () => void) => listen("changed", told),
-  onCloseRequested: (told: () => void) => listen("close-requested", told),
-};
+/** Cómo sale una orden hacia Rust. */
+export type Invoca = <T>(orden: string, datos?: InvokeArgs) => Promise<T>;
+
+/** Todo lo que cambia o depende de la sesión sale por una sola cola. */
+export function creaApi(directo: Invoca) {
+  const enOrden = cola();
+  const invoke: Invoca = <T>(orden: string, datos?: InvokeArgs) => enOrden(() => directo<T>(orden, datos));
+  return {
+    start: () => invoke<Start>("start"),
+    view: (layer: string | null, level: Level) => invoke<View>("view", { layer, level }),
+    key: (id: string, layer: string | null) => invoke<KeyDetail>("key", { id, layer }),
+    results: () => invoke<Results>("results"),
+    edit: (edit: Edit) => invoke<void>("edit", { edit }),
+    undo: () => invoke<boolean>("undo"),
+    redo: () => invoke<boolean>("redo"),
+    openPreset: (preset: string) => invoke<string[]>("open_preset", { preset }),
+    openFile: () => invoke<string[] | null>("open_file"),
+    openRecent: () => invoke<string[]>("open_recent"),
+    recent: () => invoke<Recent>("recent"),
+    forgetRecent: () => invoke<void>("forget_recent"),
+    save: (overChanges: boolean) => invoke<void>("save", { overChanges }),
+    saveAs: () => invoke<boolean>("save_as"),
+    export: (what: Export) => invoke<string[] | null>("export", { what }),
+    svg: (layer: string | null, fingers: boolean) => invoke<string>("svg", { layer, fingers }),
+    openProject: () => invoke<Project | null>("open_project"),
+    openRecentProject: () => invoke<Project>("open_recent_project"),
+    closeProject: () => invoke<void>("close_project"),
+    choose: (target: Target | null) => invoke<void>("choose", { target }),
+    setOptions: (options: Options) => invoke<void>("set_options", { options }),
+    showAll: (show: boolean) => invoke<void>("show_all", { show }),
+    recover: () => invoke<void>("recover"),
+    discardRecovery: () => invoke<void>("discard_recovery"),
+    quit: (discard: boolean) => invoke<void>("quit", { discard }),
+    ready: () => invoke<void>("ready"),
+    onChanged: (told: () => void) => listen("changed", told),
+    onCloseRequested: (told: () => void) => listen("close-requested", told),
+  };
+}
+
+export type Api = ReturnType<typeof creaApi>;
+export const api: Api = creaApi(invoke);
