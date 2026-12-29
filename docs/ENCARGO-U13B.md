@@ -20,6 +20,8 @@ Se mueve de la consola, sin reescribir: `source.rs`, `query.rs` (menos leer argu
 - Los errores públicos tienen tipo; la consola les pone código y frase.
 - `ventana/editor/src/files.rs` y la copia de la orden de dedos desaparecen: usan lo común.
 
+**Hecho** (839681c): 575 pruebas; 5.940 órdenes y 1.578 archivos idénticos a los del `zka` anterior, con dos comparaciones escritas aparte (`u13_igual.py`, `u13b_igual.py`).
+
 ## Paso 2. `ventana/editor`
 
 **Explorador**
