@@ -15,6 +15,7 @@ use open::Saved;
 use recovery::{Copy, Keeper};
 use view::loads;
 
+mod choices;
 mod compute;
 mod edit;
 mod explorer;
@@ -32,6 +33,7 @@ mod table_export;
 mod view;
 mod words;
 
+pub use choices::{Choices, Destination, ImportForm};
 pub use edit::Edit;
 pub use explorer::{Column, Table, TableRequest, TableRow, TableState};
 pub use export::Export;
@@ -253,6 +255,11 @@ impl Session {
         self.importer.busy()?;
         let job = importer::check(request, self.project.as_deref(), self.opened)?;
         self.importer.start(job)
+    }
+
+    /// El archivo del proyecto abierto.
+    pub fn project_file(&self) -> Option<&std::path::Path> {
+        self.project.as_deref()
     }
 
     /// Los corpus de un proyecto que no es el abierto, para añadir a uno.

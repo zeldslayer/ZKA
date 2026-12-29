@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
-    csv_layout, system_separators, Edit, Export, FingerView, ImportInto, ImportProgress,
-    ImportProject, ImportRequest, ImportState, KeyDetail, Level, Notice, Offer, Options, Origin,
-    PresetChoice, Problem, ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat,
-    TableRequest, TableRow, TableState, Target, Unit, View,
+    csv_layout, system_separators, Edit, Export, FingerView, ImportForm, ImportProgress,
+    ImportState, KeyDetail, Level, Notice, Offer, Options, Origin, PresetChoice, Problem,
+    ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat, TableRequest, TableRow,
+    TableState, Target, View,
 };
 
 use crate::importar::Memory;
@@ -440,6 +440,8 @@ fn memory<T>(app: &AppHandle, work: impl FnOnce(&mut Memory) -> T) -> T {
 /// Lo elegido para importar, para enseñarlo.
 #[derive(Serialize)]
 struct Sources {
+    /// El número de la elección.
+    id: u64,
     archivos: usize,
     nombre: String,
     carpeta: bool,
@@ -455,13 +457,13 @@ fn remember_sources(app: &AppHandle, paths: Vec<PathBuf>, folder: bool) -> Sourc
     if paths.len() > names.len() {
         names.push("…".to_owned());
     }
-    let chosen = Sources {
-        archivos: paths.len(),
+    let archivos = paths.len();
+    Sources {
+        id: memory(app, |memory| memory.choices.keep(paths)),
+        archivos,
         nombre: names.join(", "),
         carpeta: folder,
-    };
-    memory(app, |memory| memory.sources = paths);
-    chosen
+    }
 }
 
 #[tauri::command(async)]
@@ -485,84 +487,53 @@ fn pick_import_folder(app: AppHandle) -> Answer<Option<Sources>> {
     Ok(folder.map(|folder| remember_sources(&app, vec![folder], true)))
 }
 
+/// Un proyecto elegido: su número y su nombre.
+#[derive(Serialize)]
+struct Chosen {
+    id: u64,
+    nombre: String,
+}
+
 /// El archivo del proyecto en que importar: uno nuevo o uno que ya existe.
 #[tauri::command(async)]
-fn pick_import_project(app: AppHandle, existing: bool) -> Answer<Option<String>> {
+fn pick_import_project(app: AppHandle, existing: bool) -> Answer<Option<Chosen>> {
     let path = match existing {
         true => pick(&app, textos::PROJECT_KIND, &["zka"])?,
         false => pick_new(&app, textos::PROJECT_KIND, textos::NEW_PROJECT_NAME)?,
     };
-    Ok(path.map(|path| {
-        let name = short_name(&path);
-        memory(&app, |memory| match existing {
-            true => memory.existing = Some(path),
-            false => memory.new_project = Some(path),
-        });
-        name
+    Ok(path.map(|path| Chosen {
+        nombre: short_name(&path),
+        id: memory(&app, |memory| memory.choices.keep(vec![path])),
     }))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Destination {
-    Open,
-    New,
-    Existing,
+/// La ruta del proyecto elegido con ese número.
+fn chosen_file(app: &AppHandle, number: u64) -> Answer<PathBuf> {
+    memory(app, |memory| {
+        memory.choices.file(number).map(Path::to_owned)
+    })
 }
 
 /// Los corpus del proyecto que ya existe elegido, para añadir a uno.
 #[tauri::command(async)]
-fn import_corpora(app: AppHandle) -> Answer<Vec<Target>> {
-    let path = memory(&app, |memory| memory.existing.clone())
-        .ok_or_else(|| refused(textos::NO_PROJECT_CHOSEN))?;
+fn import_corpora(app: AppHandle, project: u64) -> Answer<Vec<Target>> {
+    let path = chosen_file(&app, project)?;
     look(&app, |session| session.import_corpora(&path))?
         .inspect_err(|problem| noted(&app, problem, &path))
 }
 
-/// Lo que pide la página: todo menos las rutas.
-#[derive(Deserialize)]
-struct ImportForm {
-    destination: Destination,
-    migrate: bool,
-    unit: Unit,
-    into: ImportInto,
-    encoding: String,
-    replace_invalid: bool,
-}
-
+/// Contesta el número del proyecto en que se importa.
 #[tauri::command(async)]
-fn import_start(app: AppHandle, request: ImportForm) -> Answer<()> {
-    let (sources, project, path) = memory(&app, |memory| {
-        let (project, path) = match request.destination {
-            Destination::Open => (Some(ImportProject::Open), memory.open().map(Path::to_owned)),
-            Destination::New => {
-                let path = memory.new_project.clone();
-                (path.clone().map(ImportProject::New), path)
-            }
-            Destination::Existing => {
-                let path = memory.existing.clone();
-                (path.clone().map(ImportProject::Existing), path)
-            }
-        };
-        (memory.sources.clone(), project, path)
-    });
-    let project = project.ok_or_else(|| refused(textos::NO_PROJECT_CHOSEN))?;
-    let request = ImportRequest {
-        project,
-        migrate: request.migrate,
-        sources,
-        unit: Some(request.unit),
-        into: request.into,
-        encoding: request.encoding,
-        replace_invalid: request.replace_invalid,
-    };
-    change(&app, |session| session.import(request)).inspect_err(|problem| {
-        if let Some(path) = &path {
-            noted(&app, problem, path);
-        }
+fn import_start(app: AppHandle, request: ImportForm) -> Answer<u64> {
+    let (request, number) = memory(&app, |memory| {
+        let open = memory.open().map(Path::to_owned);
+        memory.choices.request(request, open.as_deref())
     })?;
+    let path = chosen_file(&app, number)?;
+    change(&app, |session| session.import(request))
+        .inspect_err(|problem| noted(&app, problem, &path))?;
     app.state::<App>().importing.store(true, Ordering::SeqCst);
-    Ok(())
+    Ok(number)
 }
 
 #[tauri::command(async)]

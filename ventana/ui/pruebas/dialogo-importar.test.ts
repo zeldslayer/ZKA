@@ -27,8 +27,8 @@ function monta(problemas: ({ kind: string; message: string } | null)[] = [], res
     },
     motivo: (e) => e as { kind: string; message: string },
   });
-  este.abre(true);
-  este.pon({ fuentes: { archivos: 1, nombre: "a.txt", carpeta: false }, nombre: "mio", unidad: "file" });
+  este.abre("/p.zka");
+  este.pon({ fuentes: { id: 1, archivos: 1, nombre: "a.txt", carpeta: false }, nombre: "mio", unidad: "file" });
   return { este, enviadas, preguntas, recuperaciones };
 }
 
@@ -77,14 +77,14 @@ test("al acabar, el formulario se vacía; al cancelar, se conserva", async () =>
   await este.envia();
   assert.equal(este.llega(avance("writing")), null);
   assert.equal(este.llega(avance("done", { summary: "mio@1" })), "hecho");
-  este.abre(true);
+  este.abre("/p.zka");
   assert.equal(este.estado().form.unidad, null);
   assert.equal(este.estado().form.fuentes, null);
 
   const otra = monta().este;
   await otra.envia();
   assert.equal(otra.llega(avance("cancelled")), "cancelada");
-  otra.abre(true);
+  otra.abre("/p.zka");
   assert.equal(otra.estado().form.nombre, "mio");
 });
 
@@ -115,7 +115,7 @@ test("que acabe o falle una importación no toca lo escrito en el diálogo abier
     const { este } = monta();
     await este.envia();
     // Se prepara otra mientras tanto.
-    este.abre(true);
+    este.abre("/p.zka");
     este.pon({ nombre: "la segunda", unidad: "line", quitar: "x" });
     const escrito = este.estado().form;
     este.llega(final);
@@ -128,11 +128,11 @@ test("que acabe o falle una importación no toca lo escrito en el diálogo abier
 test("«Corregir…» recupera lo que se pidió en la que falló, aunque se haya preparado otra", async () => {
   const { este } = monta();
   await este.envia();
-  este.abre(true);
+  este.abre("/p.zka");
   este.pon({ nombre: "la segunda", unidad: "line" });
   este.llega(avance("failed", { message: "a.txt, línea 3: mal" }));
   este.cierra();
-  este.corrige(true);
+  este.corrige("/p.zka");
   assert.equal(este.estado().abierto, true);
   assert.equal(este.estado().form.nombre, "mio");
   assert.equal(este.estado().form.unidad, "file");
@@ -146,6 +146,22 @@ test("al cambiar de proyecto de destino se deja de tener elegido un corpus del o
   este.pon({ destino: "existing" });
   assert.equal(este.estado().form.anadirA, null);
   este.pon({ anadirA: diario });
-  este.pon({ archivoExistente: "otro.zka", corporaExistente: [] });
+  este.pon({ archivoExistente: { id: 2, nombre: "otro.zka" }, corporaExistente: [] });
   assert.equal(este.estado().form.anadirA, null);
+});
+
+test("lo que llega tarde de un proyecto ya no elegido no toca al que se eligió después", async () => {
+  const { este } = monta();
+  const diario = { kind: "corpus" as const, name: "diario", version: 1, label: "diario@1" };
+  let llega!: (c: (typeof diario)[]) => void;
+  let falla!: (e: unknown) => void;
+  const lento = este.eligeExistente({ id: 2, nombre: "lento.zka" }, () => new Promise((bien) => (llega = bien)));
+  const roto = este.eligeExistente({ id: 3, nombre: "roto.zka" }, () => new Promise((_, mal) => (falla = mal)));
+  await este.eligeExistente({ id: 4, nombre: "b.zka" }, async () => []);
+  llega([diario]);
+  falla({ kind: "refused", message: "no es un proyecto" });
+  await Promise.all([lento, roto]);
+  assert.deepEqual(este.estado().form.archivoExistente, { id: 4, nombre: "b.zka" });
+  assert.deepEqual(este.estado().form.corporaExistente, []);
+  assert.equal(este.estado().error, null);
 });

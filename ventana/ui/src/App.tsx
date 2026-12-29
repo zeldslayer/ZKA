@@ -240,8 +240,8 @@ export function App() {
 
   const proyectoActual = useRef<Project | null>(null);
   proyectoActual.current = proyecto;
-  const abreImportar = () => importador.abre(proyectoActual.current !== null);
-  const corrigeImportar = () => importador.corrige(proyectoActual.current !== null);
+  const abreImportar = () => importador.abre(proyectoActual.current?.path ?? null);
+  const corrigeImportar = () => importador.corrige(proyectoActual.current?.path ?? null);
 
   const llega = (avance: Avance) => {
     const que = importador.llega(avance);
@@ -280,12 +280,10 @@ export function App() {
     });
   const eligeProyecto = (existente: boolean) =>
     void hace(async () => {
-      const nombre = await api.pickImportProject(existente);
-      if (!nombre) return;
-      if (!existente) return importador.pon({ archivoNuevo: nombre });
-      importador.pon({ archivoExistente: nombre, corporaExistente: [] });
-      const corpora = await flujo.mirando(api.importCorpora);
-      if (corpora) importador.pon({ corporaExistente: corpora });
+      const elegido = await api.pickImportProject(existente);
+      if (!elegido) return;
+      if (!existente) return importador.pon({ archivoNuevo: elegido });
+      await importador.eligeExistente(elegido, () => flujo.mirando(() => api.importCorpora(elegido.id)));
     });
   const cancelaImportacion = () =>
     void hace(async () => {

@@ -31,7 +31,6 @@ pub const TSV_KIND: &str = "TSV";
 pub const HTML_KIND: &str = "Informe HTML";
 pub const TEXT_FILES: &str = "Textos (.txt)";
 pub const NEW_PROJECT_NAME: &str = "textos.zka";
-pub const NO_PROJECT_CHOSEN: &str = "hay que elegir el archivo del proyecto";
 pub const NOTHING_TO_EXPORT: &str = "sin cifras al día no se exporta";
 pub const NO_COMPARISON_EXPORT: &str =
     "una comparación no se puede exportar: la consola tampoco lo hace";

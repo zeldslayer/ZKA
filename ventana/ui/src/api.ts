@@ -5,7 +5,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cola } from "./cola.ts";
 import type { Dedo } from "./colores.ts";
-import type { Avance, Fuentes, Peticion } from "./importacion.ts";
+import type { Avance, Eleccion, Fuentes, Peticion } from "./importacion.ts";
 
 export type Level = "plain" | "shift" | "altgr" | "shift-altgr";
 export const LEVELS: readonly Level[] = ["plain", "shift", "altgr", "shift-altgr"];
@@ -236,13 +236,13 @@ export function creaApi(directo: Invoca) {
     exportTable: (asked: TableExport) => invoke<string[] | null>("export_table", { asked }),
     pickImportFiles: () => invoke<Fuentes | null>("pick_import_files"),
     pickImportFolder: () => invoke<Fuentes | null>("pick_import_folder"),
-    pickImportProject: (existing: boolean) => invoke<string | null>("pick_import_project", { existing }),
-    importStart: (request: Peticion) => invoke<void>("import_start", { request }),
+    pickImportProject: (existing: boolean) => invoke<Eleccion | null>("pick_import_project", { existing }),
+    importStart: (request: Peticion) => invoke<number>("import_start", { request }),
     importProgress: () => invoke<Avance>("import_progress"),
     recoverProject: (open: boolean) => invoke<Project | null>("recover_project", { open }),
     /** Cancela y espera a que acabe; `true` si ya se había guardado. */
     stopImport: () => invoke<boolean>("stop_import"),
-    importCorpora: () => invoke<Target[]>("import_corpora"),
+    importCorpora: (project: number) => invoke<Target[]>("import_corpora", { project }),
     cancelImport: () => invoke<boolean>("cancel_import"),
     recover: (id: string) => invoke<void>("recover", { id }),
     discardRecovery: (id: string) => invoke<void>("discard_recovery", { id }),

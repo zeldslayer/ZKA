@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { entendido, falta, inicial, nombrado, peticion } from "../src/importacion.ts";
 
-const fuentes = { archivos: 2, nombre: "a.txt, b.txt", carpeta: false };
+const fuentes = { id: 1, archivos: 2, nombre: "a.txt, b.txt", carpeta: false };
 const lleno = { ...inicial(true), fuentes, nombre: " mio ", unidad: "line" as const };
 
 test("al empezar no hay nada elegido sobre qué es un documento, y sin ello no se importa", () => {
@@ -14,6 +14,8 @@ test("al empezar no hay nada elegido sobre qué es un documento, y sin ello no s
 test("la petición de un corpus nuevo lleva lo de la consola si no se toca «Avanzado»", () => {
   assert.deepEqual(peticion(lleno, false), {
     destination: "open",
+    project: null,
+    sources: 1,
     migrate: false,
     unit: "line",
     into: {
@@ -45,7 +47,7 @@ test("añadir a un corpus pide cuál y no manda nombre ni familias; uno nuevo no
   const diario = { kind: "corpus" as const, name: "diario", version: 2, label: "diario@2" };
   assert.deepEqual(peticion({ ...anadir, anadirA: diario }, false)!.into, { add: { name: "diario", version: 2 } });
   // En un proyecto que no es el abierto, siempre es un corpus nuevo.
-  assert.ok("new" in peticion({ ...anadir, destino: "new", archivoNuevo: "p.zka" }, false)!.into);
+  assert.ok("new" in peticion({ ...anadir, destino: "new", archivoNuevo: { id: 2, nombre: "p.zka" } }, false)!.into);
 });
 
 test("se añade con el nombre real, no con el que se enseña", () => {
@@ -78,7 +80,7 @@ test("lo entendido se enseña con nombres que se ven", () => {
 
 test("en otro proyecto que ya existe se puede añadir a uno de sus corpus", () => {
   const diario = { kind: "corpus" as const, name: "diario", version: 2, label: "diario@2" };
-  const otro = { ...lleno, destino: "existing" as const, archivoExistente: "v2.zka", corpus: "add" as const, anadirA: null };
+  const otro = { ...lleno, destino: "existing" as const, archivoExistente: { id: 3, nombre: "v2.zka" }, corpus: "add" as const, anadirA: null };
   const con = { ...otro, corporaExistente: [diario] };
   assert.deepEqual(falta(con), ["corpus"]);
   assert.deepEqual(peticion({ ...con, anadirA: diario }, false)!.into, { add: { name: "diario", version: 2 } });

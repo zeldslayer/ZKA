@@ -32,9 +32,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, to_value, Value};
+use zka_core::store::Store;
 use zka_editor::{
-    Edit, Export, ImportRequest, Level, Options, Origin, Problem, Session, TableExport,
-    TableRequest, Target,
+    Choices, Edit, Export, ImportForm, ImportRequest, Level, Options, Origin, Problem, Session,
+    TableExport, TableRequest, Target,
 };
 
 #[derive(Deserialize)]
@@ -91,6 +92,15 @@ enum Order {
         options: TableExport,
     },
     Import(ImportRequest),
+    /// Lo que hace la ventana al elegir: contesta el número.
+    Keep(Vec<PathBuf>),
+    /// Lo que pide el formulario; contesta el número del proyecto.
+    ImportForm(ImportForm),
+    /// Un proyecto vacío.
+    Create(PathBuf),
+    Corpora(PathBuf),
+    /// Los del proyecto elegido con ese número.
+    CorporaOf(u64),
     Progress,
     Cancel,
     Wait,
@@ -104,7 +114,11 @@ fn value(found: impl Serialize) -> Result<Value, String> {
     to_value(found).map_err(|error| error.to_string())
 }
 
-fn run(session: &mut Session, order: Order) -> Result<Result<Value, Problem>, String> {
+fn run(
+    session: &mut Session,
+    choices: &mut Choices,
+    order: Order,
+) -> Result<Result<Value, Problem>, String> {
     let done = |()| Value::Null;
     Ok(match order {
         Order::Open(origin) => session.open(origin).map(|notices| json!(notices)),
@@ -189,6 +203,28 @@ fn run(session: &mut Session, order: Order) -> Result<Result<Value, Problem>, St
             .export_table(path, options)
             .map(|notices| json!(notices)),
         Order::Import(request) => session.import(request).map(done),
+        Order::Keep(paths) => Ok(json!(choices.keep(paths))),
+        Order::ImportForm(form) => {
+            let open = session.project_file().map(std::path::Path::to_owned);
+            choices
+                .request(form, open.as_deref())
+                .and_then(|(request, number)| session.import(request).map(|()| json!(number)))
+        }
+        Order::Create(path) => {
+            Store::create(&path).map_err(|error| error.to_string())?;
+            Ok(Value::Null)
+        }
+        Order::Corpora(path) => match session.import_corpora(&path) {
+            Ok(found) => Ok(value(found)?),
+            Err(problem) => Err(problem),
+        },
+        Order::CorporaOf(number) => match choices
+            .file(number)
+            .and_then(|path| session.import_corpora(path))
+        {
+            Ok(found) => Ok(value(found)?),
+            Err(problem) => Err(problem),
+        },
         Order::Progress => Ok(value(session.import_progress())?),
         Order::Cancel => Ok(json!(session.cancel_import())),
         Order::Wait => {
@@ -208,6 +244,7 @@ fn main() -> io::Result<()> {
         PathBuf::from,
     );
     let mut session = Session::new(home);
+    let mut choices = Choices::default();
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
         let line = line?;
@@ -222,7 +259,7 @@ fn main() -> io::Result<()> {
         };
         let answer = serde_json::from_str::<Order>(line)
             .map_err(|error| error.to_string())
-            .and_then(|order| run(&mut session, order));
+            .and_then(|order| run(&mut session, &mut choices, order));
         let answer = match answer {
             Ok(Ok(found)) => json!({ "ok": found }),
             Ok(Err(problem)) => json!({ "error": problem }),

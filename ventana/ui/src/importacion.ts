@@ -7,9 +7,17 @@ import type { Target } from "./api.ts";
 
 /** Lo elegido con el diálogo de archivos, para enseñarlo. */
 export interface Fuentes {
+  /** El número que Rust le ha dado a la elección. */
+  id: number;
   archivos: number;
   nombre: string;
   carpeta: boolean;
+}
+
+/** Un proyecto elegido: su número en Rust y su nombre. */
+export interface Eleccion {
+  id: number;
+  nombre: string;
 }
 
 export type Destino = "open" | "new" | "existing";
@@ -17,8 +25,8 @@ export type Unidad = "file" | "line";
 
 export interface Formulario {
   destino: Destino;
-  archivoNuevo: string | null;
-  archivoExistente: string | null;
+  archivoNuevo: Eleccion | null;
+  archivoExistente: Eleccion | null;
   /** Los corpus del que ya existe, a los que se puede añadir. */
   corporaExistente: Target[];
   fuentes: Fuentes | null;
@@ -122,6 +130,10 @@ export function nombrado(grafema: string, coma: string): string {
 
 export type Peticion = {
   destination: Destino;
+  /** El número del proyecto elegido; con el abierto no hace falta. */
+  project: number | null;
+  /** El número de los archivos o la carpeta. */
+  sources: number;
   migrate: boolean;
   unit: Unidad;
   into: Record<string, unknown>;
@@ -144,7 +156,8 @@ export function peticion(f: Formulario, migrar: boolean): Peticion | null {
           fingerprints: f.huellas,
         },
       };
-  return { destination: f.destino, migrate: migrar, unit: f.unidad!, into, encoding: f.codificacion, replace_invalid: f.sustituir };
+  const elegido = f.destino === "new" ? f.archivoNuevo : f.destino === "existing" ? f.archivoExistente : null;
+  return { destination: f.destino, project: elegido?.id ?? null, sources: f.fuentes!.id, migrate: migrar, unit: f.unidad!, into, encoding: f.codificacion, replace_invalid: f.sustituir };
 }
 
 /** Cómo va o cómo acabó, y el proyecto al que ha pasado la ventana. */
@@ -159,7 +172,8 @@ export interface Avance {
 }
 
 export interface SalidasImportar {
-  empieza: (peticion: Peticion) => Promise<unknown>;
+  /** Contesta el número del proyecto en que se importa. */
+  empieza: (peticion: Peticion) => Promise<number>;
   /** Pregunta si se convierte un proyecto de una versión anterior. */
   convertir: (mensaje: string) => Promise<boolean>;
   /** Ofrece recuperar un proyecto que quedó a medias, y lo recupera. */
@@ -184,15 +198,33 @@ export function importador(salidas: SalidasImportar) {
   };
   /** El formulario se conserva tras un fallo o al cancelar la importación. */
   let conservar = false;
-  /** Lo que se pidió en la que está en marcha, y en la última que no acabó bien. */
-  let pedida = estado.form;
-  let fallida: { form: Formulario; error: string | null } | null = null;
+  /**
+   * Lo que se pidió en la que está en marcha, y en la última que no acabó bien:
+   * el formulario, el número del proyecto y el que estaba abierto al pedirlo.
+   */
+  interface Pedida {
+    form: Formulario;
+    proyecto: number;
+    abierto: string | null;
+  }
+  let pedida: Pedida | null = null;
+  let fallida: (Pedida & { error: string | null }) | null = null;
+  /** El proyecto abierto cuando se abrió el diálogo. */
+  let abiertoAhora: string | null = null;
   const enMarcha = () => estado.avance?.state === "reading" || estado.avance?.state === "writing";
 
-  function abre(hayProyecto: boolean) {
+  function abre(abierto: string | null) {
+    abiertoAhora = abierto;
+    const hayProyecto = abierto !== null;
     let form = conservar ? estado.form : inicial(hayProyecto);
     if (!hayProyecto && form.destino === "open") form = { ...form, destino: "new" };
     pon({ abierto: true, form, error: conservar ? estado.error : null });
+  }
+
+  function ponForm(cambio: Partial<Formulario>) {
+    // El corpus elegido era del otro proyecto.
+    const otro = (["destino", "archivoExistente"] as const).some((k) => k in cambio && cambio[k] !== estado.form[k]);
+    pon({ form: { ...estado.form, ...(otro && { anadirA: null }), ...cambio } });
   }
 
   return {
@@ -204,29 +236,52 @@ export function importador(salidas: SalidasImportar) {
     enMarcha,
     abre,
     /** Vuelve al diálogo con lo que se pidió en la que no acabó bien. */
-    corrige(hayProyecto: boolean) {
+    corrige(abierto: string | null) {
       if (fallida) {
         conservar = true;
-        pon({ form: fallida.form, error: fallida.error });
+        let { form } = fallida;
+        // Si desde entonces se ha abierto otro, «el abierto» ya no es aquel.
+        if (form.destino === "open" && fallida.abierto !== abierto) {
+          const nombre = fallida.abierto!.split(/[\\/]/).pop()!;
+          const corporaExistente = form.anadirA ? [form.anadirA] : [];
+          form = { ...form, destino: "existing", archivoExistente: { id: fallida.proyecto, nombre }, corporaExistente };
+        }
+        pon({ form, error: fallida.error });
       }
-      abre(hayProyecto);
+      abre(abierto);
     },
     cierra() {
       conservar = false;
       pon({ abierto: false, error: null });
     },
-    pon(cambio: Partial<Formulario>) {
-      // El corpus elegido era del otro proyecto.
-      const otro = (["destino", "archivoExistente"] as const).some((k) => k in cambio && cambio[k] !== estado.form[k]);
-      pon({ form: { ...estado.form, ...(otro && { anadirA: null }), ...cambio } });
+    pon: ponForm,
+    /**
+     * Deja elegido un proyecto que ya existe si se puede leer; `corpora` mira
+     * sus textos, y es `null` si no se quiere recuperar el que quedó a medias.
+     */
+    async eligeExistente(elegido: Eleccion, corpora: () => Promise<Target[] | null>) {
+      pon({ error: null });
+      ponForm({ archivoExistente: elegido, corporaExistente: [] });
+      const sigue = () => estado.form.archivoExistente?.id === elegido.id;
+      try {
+        const hallados = await corpora();
+        if (sigue()) ponForm(hallados ? { corporaExistente: hallados } : { archivoExistente: null });
+      } catch (error) {
+        if (!sigue()) return;
+        ponForm({ archivoExistente: null });
+        pon({ error: salidas.motivo(error).message });
+      }
     },
     async envia() {
-      let peticionActual = peticion(estado.form, false);
+      const form = estado.form;
+      const abierto = abiertoAhora;
+      let proyecto: number;
+      let peticionActual = peticion(form, false);
       if (!peticionActual || estado.enviando || enMarcha()) return;
       pon({ enviando: true, error: null });
       for (;;) {
         try {
-          await salidas.empieza(peticionActual);
+          proyecto = await salidas.empieza(peticionActual);
           break;
         } catch (error) {
           const { kind, message } = salidas.motivo(error);
@@ -247,7 +302,7 @@ export function importador(salidas: SalidasImportar) {
         }
       }
       const avance: Avance = { state: "reading", read: 0, total: 0, message: null, summary: null, warnings: [], project: null };
-      pedida = estado.form;
+      pedida = { form, proyecto, abierto };
       fallida = null;
       conservar = false;
       pon({ enviando: false, abierto: false, avance });
@@ -264,11 +319,11 @@ export function importador(salidas: SalidasImportar) {
         return "hecho";
       }
       if (avance.state !== "failed" && avance.state !== "cancelled") return null;
-      fallida = { form: pedida, error: avance.message };
+      fallida = { ...pedida!, error: avance.message };
       // Lo que se esté escribiendo en el diálogo no se toca.
       if (!estado.abierto) {
         conservar = true;
-        pon({ form: pedida, error: avance.message });
+        pon({ form: pedida!.form, error: avance.message });
       }
       return avance.state === "failed" ? "fallo" : "cancelada";
     },

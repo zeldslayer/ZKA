@@ -57,11 +57,11 @@ export function Importar(props: {
           {abierto && radio<Destino>("destino", "open", form.destino, () => pon({ destino: "open" }), t.elAbierto(abierto))}
           <div className="linea">
             {radio<Destino>("destino", "new", form.destino, () => pon({ destino: "new" }), t.nuevo)}
-            {form.destino === "new" && elegirProyecto(false, form.archivoNuevo)}
+            {form.destino === "new" && elegirProyecto(false, form.archivoNuevo?.nombre ?? null)}
           </div>
           <div className="linea">
             {radio<Destino>("destino", "existing", form.destino, () => pon({ destino: "existing" }), t.otro)}
-            {form.destino === "existing" && elegirProyecto(true, form.archivoExistente)}
+            {form.destino === "existing" && elegirProyecto(true, form.archivoExistente?.nombre ?? null)}
           </div>
         </fieldset>
         <fieldset>
