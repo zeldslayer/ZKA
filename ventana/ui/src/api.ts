@@ -1,5 +1,6 @@
 /** Las órdenes de `ventana/app` y lo que devuelven (tipos de `zka-editor`). */
 
+import type { Elegido, Opcion } from "./eleccion.ts";
 import { invoke } from "@tauri-apps/api/core";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -48,6 +49,7 @@ export interface Repeat {
   in_use: string | null;
 }
 export interface View {
+  has_numpad: boolean;
   name: string;
   path: string | null;
   bounds: [number, number, number, number];
@@ -111,6 +113,7 @@ export interface Options {
   thumbs: "include" | "exclude";
   shift: "opposite" | "left" | "right";
   caps_lock: boolean;
+  numpad: boolean;
 }
 export interface Target {
   kind: "corpus" | "composite" | "external";
@@ -142,9 +145,31 @@ export interface Offer {
   unreadable: string[];
 }
 export interface Start {
-  presets: { preset: string; name: string }[];
   fingers: FingerView[];
   recovery: Offer;
+}
+/** Una opción de «Nuevo teclado…». */
+export interface OptionView extends Opcion {
+  title: string;
+  group: string;
+  chosen: boolean;
+  /** Por qué no se puede elegir con lo demás. */
+  refusal: string | null;
+}
+export interface OptionGroup {
+  title: string;
+  options: OptionView[];
+}
+export interface Chooser {
+  choice: Elegido;
+  line: string;
+  shapes: OptionGroup[];
+  sizes: OptionGroup[];
+  letters: OptionGroup[];
+  found: OptionView[] | null;
+  unplaced: string | null;
+  preview: { name: string; bounds: [number, number, number, number]; keys: KeyView[] };
+  changed: string | null;
 }
 export type Fn = "shift" | "altgr" | "caps" | "enter" | { layer: string };
 type Slot = { key: string; layer: string | null; level: Level };
@@ -214,7 +239,9 @@ export function creaApi(directo: Invoca) {
     edit: (edit: Edit) => invoke<void>("edit", { edit }),
     undo: () => invoke<boolean>("undo"),
     redo: () => invoke<boolean>("redo"),
-    openPreset: (preset: string) => invoke<string[]>("open_preset", { preset }),
+    newKeyboard: (choice: Elegido) => invoke<string[]>("new_keyboard", { choice }),
+    // Fuera de la cola: no depende del teclado abierto ni hace esperar.
+    chooser: (choice: Elegido | null, pick: Opcion | null, search: string) => directo<Chooser>("chooser", { choice, pick, search }),
     openFile: () => invoke<string[] | null>("open_file"),
     openRecent: () => invoke<string[]>("open_recent"),
     recent: () => invoke<Recent>("recent"),

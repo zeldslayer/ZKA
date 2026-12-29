@@ -12,8 +12,8 @@ export function Dialogo(props: {
   useEffect(() => {
     const dialogo = caja.current!;
     const antes = document.activeElement as HTMLElement | null;
-    // El foco, en su primer botón o en el que se diga: Intro lo pulsa.
-    const primero = dialogo.querySelector<HTMLButtonElement>("button[data-foco]") ?? dialogo.querySelector("button");
+    // El foco, en su primer botón o en lo que se diga: Intro lo pulsa.
+    const primero = dialogo.querySelector<HTMLElement>("[data-foco]") ?? dialogo.querySelector("button");
     primero?.setAttribute("autofocus", "");
     dialogo.showModal();
     primero?.focus();

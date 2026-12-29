@@ -13,7 +13,6 @@ pub const WAIT: &str = "Esperar";
 
 pub const NO_FOLDER: &str = "No se sabe en qué carpeta está el programa.";
 pub const CLOSING: &str = "ZKA se está cerrando";
-pub const UNKNOWN_KEYBOARD: &str = "teclado desconocido";
 pub const NOT_A_FILE: &str = "eso no es un archivo";
 pub const ALL_FILES: &str = "Todos los archivos";
 pub const KEYBOARD_OR_KLE: &str = "Teclado de ZKA o de KLE";

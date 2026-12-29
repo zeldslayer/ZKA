@@ -137,6 +137,25 @@ function Marca({ tecla, textos, escala }: { tecla: KeyView; textos: Textos["tecl
   );
 }
 
+/** La caja del dibujo de un teclado, con su margen. */
+function cajaDe([minX, minY, maxX, maxY]: View["bounds"]) {
+  return { x: minX * U - MARGEN, y: minY * U - MARGEN, w: (maxX - minX) * U + 2 * MARGEN, h: (maxY - minY) * U + 2 * MARGEN };
+}
+
+/** El mismo dibujo, para verlo sin editarlo: ocupa lo que le den. */
+export function Previo(props: { keys: KeyView[]; bounds: View["bounds"]; tema: Tema; textos: Textos["teclado"]; nombre: string }) {
+  const caja = cajaDe(props.bounds);
+  return (
+    <svg className="teclado previo" viewBox={`${caja.x} ${caja.y} ${caja.w} ${caja.h}`} role="img" aria-label={props.nombre}>
+      {props.keys.map((tecla) => (
+        <g key={tecla.id} data-previo={tecla.id} className="tecla" transform={giro(tecla)}>
+          <Cara tecla={tecla} colores="dedo" tema={props.tema} textos={props.textos} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 interface Arrastre {
   origen: string;
   puntero: number;
@@ -170,8 +189,7 @@ export function Teclado(props: {
   const [arrastre, setArrastre] = useState<Arrastre | null>(null);
   const fondo = useRef<{ x: number; y: number; izquierda: number; arriba: number } | null>(null);
 
-  const [minX, minY, maxX, maxY] = vista.bounds;
-  const caja = { x: minX * U - MARGEN, y: minY * U - MARGEN, w: (maxX - minX) * U + 2 * MARGEN, h: (maxY - minY) * U + 2 * MARGEN };
+  const caja = cajaDe(vista.bounds);
   const escala = hueco.ancho > 0 ? Math.min(hueco.ancho / caja.w, hueco.alto / caja.h) * zoom : 0;
 
   useLayoutEffect(() => {

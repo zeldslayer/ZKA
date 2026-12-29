@@ -1,4 +1,4 @@
-import { LEVELS, type Level, type Recent, type Start, type View } from "../api.ts";
+import { LEVELS, type Level, type Recent, type View } from "../api.ts";
 import type { Textos } from "../textos/es.ts";
 import { Menu } from "./Menu.tsx";
 import { archivo } from "./Metricas.tsx";
@@ -16,7 +16,6 @@ export function Documento({ vista, textos }: { vista: View; textos: Textos["barr
 
 export function Barra(props: {
   vista: View;
-  presets: Start["presets"];
   recientes: Recent;
   capa: string | null;
   nivel: Level;
@@ -26,7 +25,7 @@ export function Barra(props: {
   textos: Textos;
   menuAbrir: boolean;
   alMenuAbrir: (abierto: boolean) => void;
-  alAbrirPreset: (preset: string) => void;
+  alNuevo: () => void;
   alAbrirArchivo: () => void;
   alAbrirUltimo: () => void;
   alOlvidar: () => void;
@@ -67,6 +66,9 @@ export function Barra(props: {
             };
             return (
               <>
+                <button type="button" onClick={hace(props.alNuevo)}>
+                  {t.nuevo}
+                </button>
                 <button type="button" onClick={hace(props.alAbrirArchivo)}>
                   {t.archivo} <kbd>{a.abrir}</kbd>
                 </button>
@@ -76,14 +78,6 @@ export function Barra(props: {
                 <button type="button" onClick={hace(props.alOlvidar)}>
                   {t.olvidar}
                 </button>
-                <p className="titulo-menu">{t.deFabrica}</p>
-                <div className="fabrica">
-                  {props.presets.map((p) => (
-                    <button type="button" key={p.preset} onClick={hace(() => props.alAbrirPreset(p.preset))}>
-                      {p.name}
-                    </button>
-                  ))}
-                </div>
               </>
             );
           }}

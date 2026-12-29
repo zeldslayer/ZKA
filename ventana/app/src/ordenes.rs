@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
-    csv_layout, system_separators, Edit, Export, FingerView, ImportForm, ImportProgress,
-    ImportState, KeyDetail, Level, Notice, Offer, Options, Origin, PresetChoice, Problem,
+    csv_layout, system_separators, Choice, Chooser, Edit, Export, FingerView, ImportForm,
+    ImportProgress, ImportState, KeyDetail, Level, Notice, Offer, Options, Origin, Pick, Problem,
     ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat, TableRequest, TableRow,
     TableState, Target, View,
 };
@@ -84,7 +84,6 @@ fn recent_view(session: &Session) -> RecentView {
 /// Lo que la ventana necesita al arrancar.
 #[derive(Serialize)]
 struct Start {
-    presets: Vec<PresetChoice>,
     fingers: Vec<FingerView>,
     recovery: Offer,
 }
@@ -98,7 +97,6 @@ struct Project {
 #[tauri::command(async)]
 fn start(app: AppHandle) -> Answer<Start> {
     look(&app, |session| Start {
-        presets: zka_editor::presets(),
         fingers: zka_editor::fingers(),
         recovery: session.recovery(),
     })
@@ -140,13 +138,25 @@ fn redo(app: AppHandle) -> Answer<bool> {
     change(&app, |session| Ok(session.redo()))
 }
 
+/// Lo que enseña «Nuevo teclado…». Sin elección, parte de la última.
 #[tauri::command(async)]
-fn open_preset(app: AppHandle, preset: String) -> Answer<Vec<Notice>> {
-    let origin: Origin = serde_json::from_value(serde_json::json!({
-        "preset": { "preset": preset }
-    }))
-    .map_err(|_| refused(textos::UNKNOWN_KEYBOARD))?;
-    change(&app, |session| session.open(origin))
+fn chooser(
+    app: AppHandle,
+    choice: Option<Choice>,
+    pick: Option<Pick>,
+    search: String,
+) -> Answer<Chooser> {
+    let from = match choice {
+        Some(choice) => Some(choice),
+        None => look(&app, |session| session.recent().choice)?,
+    };
+    // Fuera de la sesión: el dibujo no espera a nada ni hace esperar.
+    Ok(zka_editor::chooser(from.as_ref(), pick.as_ref(), &search))
+}
+
+#[tauri::command(async)]
+fn new_keyboard(app: AppHandle, choice: Choice) -> Answer<Vec<Notice>> {
+    change(&app, |session| session.create(&choice))
 }
 
 /// Lo que elige quien usa la ventana; `None` si cancela.
@@ -604,7 +614,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         edit,
         undo,
         redo,
-        open_preset,
+        chooser,
+        new_keyboard,
         open_file,
         open_recent,
         recent,

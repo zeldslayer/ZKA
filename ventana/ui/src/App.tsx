@@ -17,6 +17,7 @@ import { claveDe, Estadistica } from "./componentes/Estadistica.tsx";
 import { Franja, Importar } from "./componentes/Importar.tsx";
 import { Leyenda } from "./componentes/Leyenda.tsx";
 import { archivo, Metricas } from "./componentes/Metricas.tsx";
+import { NuevoTeclado } from "./componentes/NuevoTeclado.tsx";
 import { Panel } from "./componentes/Panel.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
@@ -64,11 +65,12 @@ export function App() {
   const [pendiente, setPendiente] = useState<string | null>(null);
   const [proyecto, setProyecto] = useState<Project | null>(null);
   const [elegido, setElegido] = useState<Target | null>(null);
-  const [opciones, setOpciones] = useState<Options>({ scope: "text", thumbs: "include", shift: "opposite", caps_lock: false });
+  const [opciones, setOpciones] = useState<Options>({ scope: "text", thumbs: "include", shift: "opposite", caps_lock: false, numpad: false });
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
   const [menuAbrir, setMenuAbrir] = useState(false);
+  const [nuevo, setNuevo] = useState(false);
   const enfocarPanel = useRef(false);
   /** El nivel al que hay que llevar el foco cuando se vea. */
   const enfocarNivel = useRef<Level | null>(null);
@@ -387,6 +389,7 @@ export function App() {
   const cierra = useRef<() => void>(() => {});
   cierra.current = () => {
     setTodas(false);
+    setNuevo(false);
     void flujo.cierra();
   };
   useEffect(() => {
@@ -474,7 +477,6 @@ export function App() {
         <div role="tabpanel" id="panel-teclado" aria-labelledby="pestana-teclado" className={pestana === "teclado" ? "panel-teclado" : "panel-teclado oculto"}>
       <Barra
         vista={vista}
-        presets={inicio.presets}
         recientes={recientes}
         capa={capa}
         nivel={nivel}
@@ -484,7 +486,7 @@ export function App() {
         textos={textos}
         menuAbrir={menuAbrir}
         alMenuAbrir={setMenuAbrir}
-        alAbrirPreset={(preset) => void flujo.abre(() => api.openPreset(preset))}
+        alNuevo={() => setNuevo(true)}
         alAbrirArchivo={() => void flujo.abre(api.openFile)}
         alAbrirUltimo={() => void flujo.abre(api.openRecent)}
         alOlvidar={() => void flujo.olvida()}
@@ -583,6 +585,7 @@ export function App() {
         archivoDelTeclado={vista.path}
         proyecto={proyecto}
         opciones={opciones}
+        hayNumerico={vista.has_numpad}
         recientes={recientes}
         colores={colores}
         tema={tema}
@@ -620,6 +623,19 @@ export function App() {
           textos={textos}
           alElegirArchivos={eligeArchivos}
           alElegirProyecto={eligeProyecto}
+        />
+      )}
+      {nuevo && (
+        <NuevoTeclado
+          tema={tema}
+          textos={textos}
+          avisa={(error) => avisa(problema(error, textos).message, true)}
+          alCerrar={() => setNuevo(false)}
+          alCrear={(elegido) => {
+            setNuevo(false);
+            setPestana("teclado");
+            void flujo.abre(() => api.newKeyboard(elegido));
+          }}
         />
       )}
       {todas && (

@@ -274,8 +274,7 @@ input[type="checkbox"] {
   border-radius: 7px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
 }
-.desplegable > button,
-.fabrica button {
+.desplegable > button {
   border-color: transparent;
   text-align: left;
   white-space: nowrap;
@@ -288,15 +287,6 @@ input[type="checkbox"] {
 kbd {
   font: inherit;
   color: var(--suave);
-}
-.titulo-menu {
-  border-top: 1px solid var(--linea);
-  padding: 0.4rem 0.6rem 0.1rem;
-  color: var(--suave);
-}
-.fabrica {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
 }
 
 /* Centro */
@@ -1140,4 +1130,95 @@ dialog.importar .botones {
   flex: none;
   width: auto;
   max-height: 30vh;
+}
+
+/* Nuevo teclado: a la izquierda, elegir; a la derecha, lo que saldrá. Solo la
+   lista se desplaza. */
+dialog.nuevo {
+  width: min(84rem, 96vw);
+  max-width: none;
+  height: min(48rem, 94vh);
+  overflow: hidden;
+}
+dialog.nuevo[open] {
+  display: flex;
+  flex-direction: column;
+}
+.nuevo .columnas {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1rem;
+}
+.nuevo .elegir,
+.nuevo .resultado {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  min-width: 0;
+}
+.nuevo .elegir > input {
+  width: 100%;
+  flex: none;
+}
+.nuevo .pestanas {
+  flex: none;
+  margin: 0;
+}
+.nuevo .lista {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  /* Sitio para el marco del foco. */
+  padding: 3px;
+}
+.nuevo .lista h3 {
+  margin-top: 0.5rem;
+  color: var(--suave);
+}
+.nuevo .lista button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  height: auto;
+  margin-bottom: 2px;
+  padding: 0.25rem 0.55rem;
+  text-align: left;
+}
+.nuevo .lista .nombre,
+.nuevo .lista .porque {
+  font-size: 0.85rem;
+}
+.nuevo .lista button:not([aria-pressed="true"]) .nombre {
+  color: var(--suave);
+}
+.nuevo .lista button[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--suave);
+}
+.nuevo .lista button[aria-disabled="true"] .titulo {
+  opacity: 0.6;
+}
+.nuevo .previo {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.nuevo .resumen {
+  font-weight: 700;
+}
+.nuevo .cambiado:empty,
+.nuevo .sin-sitio:empty {
+  display: none;
+}
+.nuevo .cambiado {
+  border-left: 4px solid var(--acento);
+  padding-left: 0.5rem;
+}
+.nuevo .botones {
+  margin-top: 0;
 }

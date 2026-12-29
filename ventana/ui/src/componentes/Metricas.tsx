@@ -75,10 +75,10 @@ function Barras(props: {
   );
 }
 
-function ElegirOpciones(props: { opciones: Options; textos: Textos; alCambiar: (opciones: Options) => void }) {
+function ElegirOpciones(props: { opciones: Options; hayNumerico: boolean; textos: Textos; alCambiar: (opciones: Options) => void }) {
   const t = props.textos.opciones;
-  const grupo = <V extends string>(titulo: string, nombres: Record<V, string>, valor: V, alElegir: (v: V) => void) => (
-    <fieldset>
+  const grupo = <V extends string>(titulo: string, nombres: Record<V, string>, valor: V, alElegir: (v: V) => void, apagado = false) => (
+    <fieldset disabled={apagado} title={apagado ? t.sinNumerico : undefined}>
       <legend>{titulo}</legend>
       {(Object.keys(nombres) as V[]).map((v) => (
         <label key={v}>
@@ -98,6 +98,7 @@ function ElegirOpciones(props: { opciones: Options; textos: Textos; alCambiar: (
           {grupo(t.pulgares, t.thumbs, o.thumbs, (thumbs) => pon({ thumbs }))}
           {grupo(t.shift, t.mano, o.shift, (shift) => pon({ shift }))}
           {grupo(t.bloq, t.caps, o.caps_lock ? "si" : "no", (v) => pon({ caps_lock: v === "si" }))}
+          {grupo(t.numerico, t.numpad, props.hayNumerico && o.numpad ? "si" : "no", (v) => pon({ numpad: v === "si" }), !props.hayNumerico)}
         </div>
       )}
     </Menu>
@@ -109,6 +110,7 @@ export function Metricas(props: {
   archivoDelTeclado: string | null;
   proyecto: Project | null;
   opciones: Options;
+  hayNumerico: boolean;
   recientes: Recent;
   colores: Colores;
   tema: Tema;
@@ -128,7 +130,7 @@ export function Metricas(props: {
   return (
     <aside className="metricas" aria-label={m.nombre}>
       <div className="fila">
-        <ElegirOpciones opciones={props.opciones} textos={textos} alCambiar={props.alCambiarOpciones} />
+        <ElegirOpciones opciones={props.opciones} hayNumerico={props.hayNumerico} textos={textos} alCambiar={props.alCambiarOpciones} />
       </div>
 
       {!proyecto && (
