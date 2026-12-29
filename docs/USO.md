@@ -516,6 +516,12 @@ escrito analisis.html: análisis con las frecuencias de frase@1. Los grafemas y 
 
 Se abre con el navegador y no necesita internet: da primero de qué es y los avisos, después la cobertura con un dibujo del teclado y las cargas, y después lo demás. Lleva lo mismo que la consola, una frase por cada métrica, y los límites; en el dibujo, cada tecla lleva escrita su parte de las pulsaciones. No lleva los textos, pero léelo antes de compartirlo.
 
+## Si la ventana se interrumpe al importar
+
+Si el proceso muere mientras guarda, junto al proyecto puede quedar `proyecto.zka-journal`. **No lo borres: dañarías el proyecto.** La ventana lo dice al abrirlo y ofrece «Recuperar», que deshace lo que quedó incompleto.
+
+También puede quedar una carpeta `.zka-tmp-…` junto al proyecto. No pisa nada y se puede borrar. En una carpeta comprimida, la comprobación de que cabe lo que se va a escribir puede quedarse corta: el proyecto sigue íntegro.
+
 ## Ayuda
 
 `zka --help` lista todas las órdenes y opciones, y `zka stats` (o `corpus`, `compose`…) las de un grupo. Con `--lang en`, en inglés.
