@@ -2,7 +2,7 @@
 
 mod u10_common;
 use u10_common::{board, geometry, key};
-use zka_core::keyboard::{svg, Finger, Fingering, Keyboard, Legend, Preset};
+use zka_core::keyboard::{svg, Finger, Fingering, Keyboard, Legend, Letters, Preset};
 
 /// El `viewBox`, leído del dibujo.
 fn view(drawing: &str) -> &str {
@@ -133,4 +133,32 @@ fn no_text_leaves_its_key() {
         group(&drawing, "C01").contains("<title>W LP</title>"),
         "{drawing}"
     );
+}
+
+/// Q130: los colores son los del tema claro de la ventana (valores en
+/// `docs/ENCARGO-U13A.md`), uno por dedo.
+#[test]
+fn each_finger_has_the_colour_of_the_window() {
+    let (keyboard, _) = Preset::Iso
+        .build(Letters::Spanish, Fingering::Traditional)
+        .unwrap();
+    let drawn = svg::draw(&keyboard, true);
+    let filled = |colour: &str| drawn.contains(&format!("fill=\"{colour}\""));
+    for colour in [
+        "#f8a49d", "#f1c781", "#c7f0ac", "#79daf7", "#caf1fe", "#bdbdc5",
+    ] {
+        assert!(filled(colour), "falta {colour}");
+    }
+    let window = include_str!("../ventana/ui/src/colores.ts");
+    for colour in drawn
+        .split("fill=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+    {
+        let ink = matches!(colour, "#222222" | "#ffffff");
+        assert!(
+            ink || window.contains(colour),
+            "no es de la ventana: {colour}"
+        );
+    }
 }

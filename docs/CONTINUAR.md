@@ -1,16 +1,16 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B en la rama `u13b`, en decisiones.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B en la rama `u13b`, con Q132 a Q137 preguntadas; Q130 hecha ahí.** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
 1. Conecta el repositorio privado `zeldslayer/ZKA` con acceso de escritura, clónalo en `/home/claude/zka` y lee `CLAUDE.md`, `docs/APROBACIONES.md`, `docs/PLAN-V2.md` y `docs/OBJETIVOS.md`.
-2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 565 pruebas; en `ventana/`, además, `npm ci` y `npm run build` en `ui` y 67 pruebas.
+2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 566 pruebas; en `ventana/`, además, `npm ci` y `npm run build` en `ui` y 67 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Sigue U13-B en la rama `u13b` (`PLAN-V2.md`). La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-La siguiente pregunta libre es la **Q132**.
+La siguiente pregunta libre es la **Q138**.
 
 ## Cómo se trabaja
 

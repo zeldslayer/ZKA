@@ -46,6 +46,15 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`U13A.md`), aceptada (Q131); U13-B, estadística e importar textos.
 
+**U13-B, primera ronda, preguntada y sin respuesta, con lo recomendado:**
+
+- **Q132.** Dos pestañas, «Teclado» y «Estadística», con el mismo proyecto abierto.
+- **Q133.** Desde la ventana se crea un proyecto, se importan archivos o carpetas y se añaden textos a un corpus. La ventana pasa a modificar proyectos `.zka`, solo al pedirlo; añadir crea una versión nueva, como en la consola.
+- **Q134.** Al importar se pregunta por archivo si cada línea es un documento (Q63), con la codificación en automático. Reglas, familias y particiones, en «Avanzado».
+- **Q135.** Tabla de frecuencias con familia, búsqueda, orden, decimales y conteo; comparar con otro texto en la misma tabla; exportar CSV, TSV y HTML con el separador que usa Windows.
+- **Q136.** Mezclar, sumar y tablas externas: verlas y compararlas, sí; crearlas, borrar y renombrar, en la consola.
+- **Q137.** La imagen del teclado por carga lleva los colores de carga y la escala.
+
 **Pedido para más adelante:** elegir el esquema de colores desde la ventana.
 
 **A tener en cuenta:** con 1,9 millones de tríos distintos, un análisis tarda 1,5 s (`U11.md`). Las métricas se calculan aparte y no frenan el arrastre.

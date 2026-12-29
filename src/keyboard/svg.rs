@@ -12,10 +12,11 @@ const GAP: f64 = 2.0;
 /// La letra más pequeña que se dibuja.
 const SMALLEST: f64 = 7.0;
 
-/// Un color claro por dedo, en el orden de `Finger::ALL`.
+/// Un color claro por dedo, en el orden de `Finger::ALL`: «Pastel», el tema claro
+/// de la ventana (`ventana/ui/src/colores.ts`).
 const COLOURS: [&str; 10] = [
-    "#f4b6b6", "#f9cf9c", "#f6eb9a", "#c6e8a4", "#a8e6d9", "#a9dcf2", "#b6c6f5", "#d3bdf2",
-    "#efbbe4", "#d9d0c3",
+    "#f8a49d", "#f1c781", "#c7f0ac", "#79daf7", "#bdbdc5", "#bdbdc5", "#caf1fe", "#c7f0ac",
+    "#f1c781", "#f8a49d",
 ];
 
 /// A tres decimales y sin cero con signo.
