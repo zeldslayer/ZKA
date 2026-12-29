@@ -78,6 +78,15 @@ impl Extra {
     }
 }
 
+/// Si algún tamaño añade una tecla con ese id.
+pub(super) fn is_added(id: &str) -> bool {
+    // El 100 de ABNT2 tiene todo lo del TKL y el numérico, y el 75, todo lo
+    // del 65.
+    let all = added(Size::Full, Preset::Abnt2, false);
+    let compact = added(Size::S75, Preset::Ansi, false);
+    all.iter().chain(&compact).any(|extra| extra.id == id)
+}
+
 /// Lo que 65 y 75 cambian del bloque principal: su esquina de abajo a la
 /// derecha, para que quepan las flechas. A07 desaparece.
 pub(super) fn narrowed(size: Size, keys: &mut Vec<Key>) {

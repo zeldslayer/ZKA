@@ -70,6 +70,11 @@ pub struct Key {
 }
 
 impl Key {
+    /// Es de las que un tamaño añade al bloque principal, por su id.
+    pub fn is_added_by_size(&self) -> bool {
+        size::is_added(&self.id)
+    }
+
     /// Es del teclado numérico: su id empieza por `NUM`.
     pub fn is_numpad(&self) -> bool {
         self.id.starts_with("NUM")

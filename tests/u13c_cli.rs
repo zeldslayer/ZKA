@@ -176,3 +176,88 @@ fn the_help_in_both_languages_names_what_is_new() {
         contains(&help, &["abnt2", "--size 60|65|75|tkl|100", "--numpad"]);
     }
 }
+
+/// Las filas salen de los planos del encargo, parte A: cada tecla en la fila en
+/// que empieza, de izquierda a derecha.
+#[test]
+fn show_draws_the_rows_of_the_bigger_sizes() {
+    let dir = Dir::new("esquema");
+    let main = [
+        "º 1 2 3 4 5 6 7 8 9 0 ' ¡ ‹Backspace›",
+        "‹Tab› q w e r t y u i o p ‹` muerta› +",
+        "‹Caps› a s d f g h j k l ñ ‹´ muerta› ç ‹Enter›",
+        "‹Shift› < z x c v b n m , . - ‹Shift›",
+    ];
+    let bottom = "‹Ctrl› ‹Win› ‹Alt› ␠ ‹AltGr› ‹Win› ‹Menu› ‹Ctrl›";
+    let narrow = "‹Ctrl› ‹Win› ‹Alt› ␠ ‹AltGr› ‹Fn› ‹Ctrl›";
+    let functions = "‹Esc› ‹F1› ‹F2› ‹F3› ‹F4› ‹F5› ‹F6› ‹F7› ‹F8› ‹F9› ‹F10› ‹F11› ‹F12›";
+    let drawn = |size: &str| {
+        let file = format!("{size}.json");
+        dir.ok(&["keyboard", "new", &file, "--preset", "iso", "--size", size]);
+        let shown = dir.ok(&["keyboard", "show", &file]);
+        let rows = shown.split("\n\n").nth(1).unwrap().to_owned();
+        rows.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let rows = |first: Option<String>, ends: [&str; 5], a: &str| {
+        let main = main.iter().chain([&a]).zip(ends);
+        let main = main.map(|(row, end)| format!("{row}{end}"));
+        first.into_iter().chain(main).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        drawn("65"),
+        rows(
+            None,
+            [
+                " ‹Supr›",
+                " ‹Re Pág›",
+                " ‹Av Pág›",
+                " ‹↑› ‹Fin›",
+                " ‹←› ‹↓› ‹→›"
+            ],
+            narrow
+        )
+    );
+    assert_eq!(
+        drawn("75"),
+        rows(
+            Some(format!("{functions} ‹Impr› ‹Insert› ‹Supr›")),
+            [
+                " ‹Inicio›",
+                " ‹Re Pág›",
+                " ‹Av Pág›",
+                " ‹↑› ‹Fin›",
+                " ‹←› ‹↓› ‹→›"
+            ],
+            narrow
+        )
+    );
+    let top = format!("{functions} ‹Impr› ‹Bloq Despl› ‹Pausa›");
+    assert_eq!(
+        drawn("tkl"),
+        rows(
+            Some(top.clone()),
+            [
+                " ‹Insert› ‹Inicio› ‹Re Pág›",
+                " ‹Supr› ‹Fin› ‹Av Pág›",
+                "",
+                " ‹↑›",
+                " ‹←› ‹↓› ‹→›"
+            ],
+            bottom
+        )
+    );
+    assert_eq!(
+        drawn("100"),
+        rows(
+            Some(top),
+            [
+                " ‹Insert› ‹Inicio› ‹Re Pág› ‹Bloq Num› / * -",
+                " ‹Supr› ‹Fin› ‹Av Pág› 7 8 9 +",
+                " 4 5 6",
+                " ‹↑› 1 2 3 ‹Enter›",
+                " ‹←› ‹↓› ‹→› 0 ."
+            ],
+            bottom
+        )
+    );
+}

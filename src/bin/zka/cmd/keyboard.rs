@@ -884,15 +884,22 @@ fn row(id: &str) -> Option<usize> {
 }
 
 /// El teclado por filas, de izquierda a derecha; `None` si algún id no es de
-/// fila.
+/// fila ni de los que añade un tamaño.
 fn diagram(keyboard: &Keyboard, layer: Option<&str>, lang: Lang) -> Option<Vec<String>> {
-    let mut rows: BTreeMap<usize, Vec<&Key>> = BTreeMap::new();
+    let mut rows: BTreeMap<i64, Vec<&Key>> = BTreeMap::new();
     for key in keyboard.keys() {
         // De una capa, solo las teclas que llevan algo en ella.
         if layer.is_some() && !on_layer(keyboard, &key.id, layer) {
             continue;
         }
-        rows.entry(row(&key.id)?).or_default().push(key);
+        // Lo que añade un tamaño va en la fila en que empieza, contando como
+        // las del bloque principal: E es la que empieza en 0.
+        let found = match row(&key.id) {
+            Some(found) => found as i64,
+            None if key.is_added_by_size() => (key.y - key.h / 2.0).floor() as i64,
+            None => return None,
+        };
+        rows.entry(found).or_default().push(key);
     }
     let slot = Slot {
         layer,
