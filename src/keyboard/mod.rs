@@ -24,11 +24,15 @@ mod file;
 mod json;
 pub mod kle;
 mod preset;
+mod recipe;
+mod size;
 mod slot;
 pub mod svg;
 
 pub use json::{ReadError, ReadProblem, MAX_BYTES};
 pub use preset::{Fingering, Letters, Preset};
+pub use recipe::Recipe;
+pub use size::Size;
 pub use slot::{Level, Slot};
 
 /// Los límites del modelo.

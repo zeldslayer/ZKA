@@ -1,8 +1,9 @@
 //! Los teclados de fábrica. Sus tablas, en `presets/`, se incrustan tal cual.
 
+use super::size::{self, Extra};
 use super::{
-    Finger, Function, Geometry, Key, Keyboard, KeyboardError, Legend, Level, Slot, Stagger,
-    DEAD_KEYS,
+    Finger, Function, Geometry, Key, Keyboard, KeyboardError, Legend, Level, Recipe, Size, Slot,
+    Stagger, DEAD_KEYS,
 };
 
 /// Un teclado de fábrica.
@@ -149,6 +150,21 @@ impl Preset {
         letters: Letters,
         fingering: Fingering,
     ) -> Result<(Keyboard, Vec<Legend>), KeyboardError> {
+        let recipe = Recipe {
+            letters,
+            fingering,
+            ..Recipe::of(self)
+        };
+        recipe.build()
+    }
+
+    /// Lo que construye [`Recipe::build`].
+    pub(super) fn made(
+        self,
+        size: Size,
+        letters: Letters,
+        fingering: Fingering,
+    ) -> Result<(Keyboard, Vec<Legend>), KeyboardError> {
         // Solo ansi, iso y jis (U10); no abnt2.
         if fingering == Fingering::Symmetric && (!self.classic() || self == Self::Abnt2) {
             return Err(KeyboardError::NoSymmetric);
@@ -174,12 +190,17 @@ impl Preset {
             }),
             shared_thumb: row.get(9) == Some(&"shared"),
         };
+        let added = size::added(size);
         let geometry = Geometry {
             stagger: Some(self.stagger()),
             split: Some(self.split()),
             left_angle: 0.0,
             right_angle: 0.0,
-            keys: rows.iter().map(key).collect(),
+            keys: rows
+                .iter()
+                .map(key)
+                .chain(added.iter().map(Extra::key))
+                .collect(),
         };
         let mut built = Keyboard::new(self.name(), geometry)?;
         for row in &rows {
@@ -202,6 +223,11 @@ impl Preset {
             }
         }
         self.write(&mut built, letters)?;
+        if letters != Letters::None {
+            for extra in &added {
+                built.set_legend(&extra.id, Some(Legend::Label(extra.label.clone())))?;
+            }
+        }
         let classic = match letters {
             Letters::Spanish => Self::Iso,
             Letters::Us => Self::Ansi,
@@ -317,7 +343,11 @@ impl Preset {
     fn label_functions(self, keyboard: &mut Keyboard) -> Result<(), KeyboardError> {
         let last = |keyboard: &Keyboard, row: char| {
             let mut ids = keyboard.keys().iter().rev().map(|key| &key.id);
-            ids.find(|id| id.starts_with(row)).cloned()
+            // Solo las de fila: `END` no es de la fila E.
+            let in_row = |id: &&String| {
+                id.starts_with(row) && id[1..].bytes().all(|b| b.is_ascii_digit())
+            };
+            ids.find(in_row).cloned()
         };
         let bottom: &[&str] = match self {
             Self::Jis => &[
