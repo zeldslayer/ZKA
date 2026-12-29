@@ -95,7 +95,7 @@ export const es = {
     coma: "coma",
     seQuitaran: (cuales: string) => `se quitarán: ${cuales}`,
     seCortara: (cuales: string) => `se quitarán y cortarán: ${cuales}`,
-    codigoMal: (codigo: string) => `«${codigo}» no es un código: «U+» lleva de 4 a 6 cifras hexadecimales.`,
+    codigoMal: (codigo: string) => `«${codigo}» no es un código válido: tras «U+» van de 4 a 6 cifras hexadecimales de un carácter que exista.`,
     particiones: "Particiones",
     deSiempre: "las de siempre",
     huellas: "Guardar las huellas de los documentos (avisan de repetidos)",
