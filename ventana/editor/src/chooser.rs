@@ -3,10 +3,12 @@
 
 use serde::{Deserialize, Serialize};
 use zka_core::keyboard::{
-    catalogue, Entry, Fingering, Item, Letters, Level, Preset, Recipe, Size, Slot,
+    catalogue, Entry, Fingering, Item, Letters, Level, Preset, Recipe, Refusal, Size, Slot,
 };
+use zka_core::presentation::refusal_words;
 
 use crate::view::{key_view, KeyView};
+use crate::words::LANG;
 
 /// Lo elegido, por los nombres con que se pide en la consola.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +94,8 @@ pub struct Chooser {
     pub letters: Vec<OptionGroup>,
     /// El dibujo.
     pub preview: Preview,
+    /// Qué ha tenido que cambiar al elegir, o por qué no se ha elegido.
+    pub changed: Option<String>,
 }
 
 /// La receta de unos nombres; `None` si alguno no existe o no combinan.
@@ -133,6 +137,52 @@ fn line(recipe: &Recipe) -> String {
     said.join(" · ")
 }
 
+/// Por qué no combina, con los nombres que se leen en la ventana.
+fn why(refusal: &Refusal) -> String {
+    let title = |shape: Preset| shape.entry().title.es;
+    match *refusal {
+        Refusal::Size { shape, size } => {
+            let sizes: Vec<String> = shape.sizes().iter().copied().map(short).collect();
+            format!(
+                "{} no tiene el tamaño {}; tiene: {}.",
+                title(shape),
+                short(size),
+                sizes.join(", ")
+            )
+        }
+        Refusal::Letters { shape, letters } => {
+            let fits: Vec<&str> = letters.shapes().into_iter().map(title).collect();
+            format!(
+                "{} no va en {}; va en: {}.",
+                letters.entry().title.es,
+                title(shape),
+                fits.join(", ")
+            )
+        }
+        // La ventana no ofrece la digitación simétrica.
+        Refusal::Symmetric { .. } => refusal_words(refusal, LANG),
+    }
+}
+
+/// Elige `item`; con lo que ha tenido que cambiar o, si no se puede, por qué.
+fn chosen(current: Recipe, item: Item) -> (Recipe, Option<String>) {
+    let (next, refused) = current.choose(item);
+    let said = refused.iter().map(|refusal| {
+        let now = match refusal {
+            _ if next == current => None,
+            Refusal::Size { .. } => Some(short(next.size)),
+            Refusal::Letters { .. } => Some(next.letters.entry().title.es.to_owned()),
+            Refusal::Symmetric { .. } => None,
+        };
+        match now {
+            Some(now) => format!("{} Se pone {now}.", why(refusal)),
+            None => why(refusal),
+        }
+    });
+    let said: Vec<String> = said.collect();
+    (next, (!said.is_empty()).then(|| said.join(" ")))
+}
+
 fn option(entry: &Entry, current: &Recipe) -> OptionView {
     let (kind, chosen) = match entry.item {
         Item::Shape(shape) => (PickKind::Shape, shape == current.shape),
@@ -145,7 +195,11 @@ fn option(entry: &Entry, current: &Recipe) -> OptionView {
         title: entry.title.es,
         group: entry.group.title().es,
         chosen,
-        refusal: None,
+        // Una forma se puede elegir siempre: cambia lo que no combine.
+        refusal: match entry.item {
+            Item::Shape(_) => None,
+            item => current.with(item).refusal().as_ref().map(why),
+        },
     }
 }
 
@@ -181,11 +235,22 @@ fn preview(recipe: &Recipe) -> Preview {
 
 /// Lo que se enseña partiendo de `from`, o del ISO si no hay de dónde, y tras
 /// elegir `pick`.
-pub fn chooser(from: Option<&Choice>, _pick: Option<&Pick>, _search: &str) -> Chooser {
+pub fn chooser(from: Option<&Choice>, pick: Option<&Pick>, _search: &str) -> Chooser {
     let current = from
         .and_then(recipe)
         .unwrap_or_else(|| Recipe::of(Preset::Iso));
     let entries = catalogue();
+    let picked = pick.and_then(|pick| {
+        let named = |entry: &&Entry| {
+            let kind = option(entry, &current).kind;
+            kind == pick.kind && entry.name == pick.name
+        };
+        entries.iter().find(named)
+    });
+    let (current, changed) = match picked {
+        Some(entry) => chosen(current, entry.item),
+        None => (current, None),
+    };
     let options: Vec<OptionView> = entries.iter().map(|e| option(e, &current)).collect();
     Chooser {
         choice: named(&current),
@@ -194,5 +259,6 @@ pub fn chooser(from: Option<&Choice>, _pick: Option<&Pick>, _search: &str) -> Ch
         sizes: tab(&options, PickKind::Size),
         letters: tab(&options, PickKind::Letters),
         preview: preview(&current),
+        changed,
     }
 }
