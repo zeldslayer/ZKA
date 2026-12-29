@@ -43,6 +43,10 @@ Se mueve de la consola, sin reescribir: `source.rs`, `query.rs` (menos leer argu
 
 **Imagen por carga (Q137):** `Session::svg` con la vista por carga: azul claro del encargo U13-A, porcentaje en cada tecla y escala con sus valores, dentro del dibujo. Sin cifras al día no se exporta: se espera o se dice.
 
+**Hecho** (b276ff9): 581 pruebas en la raíz y 92 en `ventana`; la consola, idéntica. Con comparaciones escritas aparte (`u13b_series.py`, `u13b_cancelar.py`): 188 tablas y 59 exportaciones iguales a las de `zka`, 47 importaciones con el mismo perfil y 28 fallidas que no tocan el proyecto. Con 519.000 tríos, ordenar y buscar tardan menos de 50 ms. Cancelar tarda menos de 40 ms y, como matar el proceso, deja el proyecto byte a byte igual.
+
+- `store` gana `import.rs`, una publicación de la que se puede desistir (Q133, Q141). No cambia el formato.
+
 ## Paso 3. La ventana
 
 - Pestañas «Teclado» y «Estadística»; el proyecto y el texto elegido, comunes y siempre a la vista. Cambiar de pestaña no pierde nada, tampoco un borrador.
