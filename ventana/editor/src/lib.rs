@@ -271,8 +271,8 @@ impl Session {
     /// elige el texto nuevo, salvo que entretanto se haya abierto otro o que ya
     /// no se pueda leer: entonces sigue donde estaba y lo dice.
     pub fn import_progress(&mut self) -> ImportProgress {
-        let mut progress = self.importer.progress();
-        let Some(done) = self.importer.take() else {
+        let (mut progress, done) = self.importer.progress_and_result();
+        let Some(done) = done else {
             return progress;
         };
         if done.opened != self.opened {

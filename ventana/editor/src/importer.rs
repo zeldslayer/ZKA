@@ -507,14 +507,20 @@ impl Importer {
 
     /// Cómo va.
     pub fn progress(&self) -> ImportProgress {
-        let mut progress = self.shared.lock().progress.clone();
+        self.of(&self.shared.lock())
+    }
+
+    fn of(&self, state: &State) -> ImportProgress {
+        let mut progress = state.progress.clone();
         progress.read = self.shared.halves.load(Ordering::Relaxed) / 2;
         progress
     }
 
-    /// El resultado, una sola vez.
-    pub fn take(&self) -> Option<Finished> {
-        self.shared.lock().fresh.take()
+    /// Cómo va y, una sola vez, el resultado: leídos a la vez, no hay
+    /// resultado de una que aún no diga que ha acabado.
+    pub fn progress_and_result(&self) -> (ImportProgress, Option<Finished>) {
+        let mut state = self.shared.lock();
+        (self.of(&state), state.fresh.take())
     }
 
     /// Cancela, si aún no se está confirmando. Desde que dice que sí, el

@@ -231,3 +231,33 @@ fn with_one_file_one_document_a_failure_also_says_the_line() {
         assert!(message.starts_with(&start), "{message}");
     }
 }
+
+#[test]
+fn the_project_is_never_told_before_the_import_is_done() {
+    let (mut session, _home) = session("carrera");
+    let folder = Folder::new("carrera-textos");
+    let text = folder.join("a.txt");
+    std::fs::write(&text, "ab").unwrap();
+    for round in 0..300 {
+        let request = ImportRequest {
+            project: ImportProject::New(folder.join(&format!("p{round}.zka"))),
+            sources: vec![text.clone()],
+            unit: Some(Unit::File),
+            ..ImportRequest::new(ImportInto::new("t"))
+        };
+        session.import(request).unwrap();
+        loop {
+            let progress = session.import_progress();
+            assert_ne!(
+                progress.state,
+                ImportState::Failed,
+                "{:?}",
+                progress.message
+            );
+            if progress.project.is_some() {
+                assert_eq!(progress.state, ImportState::Done, "vuelta {round}");
+                break;
+            }
+        }
+    }
+}
