@@ -160,6 +160,51 @@ pub fn fitted_in(content: &str, width: f64, height: f64, largest: f64) -> Option
     Some((SMALLEST, kept.chain(["…"]).collect()))
 }
 
+/// Lo que ocupa una parte escrita, en em, con los avances de DejaVu Sans, que
+/// es de las anchas.
+fn share_ems(grapheme: &str) -> f64 {
+    match grapheme {
+        "," | "." | " " | "\u{a0}" => 0.32,
+        "%" => 0.96,
+        "<" => 0.84,
+        digit if digit.bytes().all(|it| it.is_ascii_digit()) => 0.64,
+        other => ems(other),
+    }
+}
+
+/// La parte de la tecla, bajo lo que escribe y siempre entera: se encoge lo que
+/// haga falta. El símbolo de AltGr va abajo a la derecha: entonces, a la
+/// izquierda de él.
+fn share_of(keyboard: &Keyboard, key: &Key, layer: Option<&str>, share: &str) -> String {
+    let (cx, cy) = (key.x * UNIT, key.y * UNIT);
+    let (width, height) = (key.w * UNIT, key.h * UNIT);
+    let slot = Slot {
+        layer,
+        level: Level::AltGr,
+    };
+    let symbol = keyboard.explicit(&key.id, slot).and_then(|legend| {
+        let (size, shown) = corner(&legend.face(), width / 2.0, width / 2.0)?;
+        // Hay signos, como «@», de un em entero.
+        Some(size * shown.graphemes(true).count() as f64)
+    });
+    let left = cx - width / 2.0 + GAP + 2.0;
+    let (x, room, anchor) = match symbol {
+        Some(symbol) => {
+            let end = cx + width / 2.0 - GAP - 3.0 - symbol - 1.0;
+            (left, end - left, " text-anchor=\"start\" dy=\"0.35em\"")
+        }
+        None => (cx, width - 4.0 * GAP, " dy=\"0.35em\""),
+    };
+    let ems: f64 = share.graphemes(true).map(share_ems).sum();
+    let size = (room.max(1.0) / ems).min(9.0).min(height * 0.2);
+    text(x, cy + height * 0.27, size, anchor, share)
+}
+
+/// Lo que cabe en una esquina de media tecla.
+fn corner(content: &str, half: f64, high: f64) -> Option<(f64, String)> {
+    fitted_in(content, half - 3.0 * GAP, high * 2.0 - 4.0 * GAP, 11.0)
+}
+
 /// Lo puesto en los otros niveles, cada uno en su esquina y más pequeño.
 fn corners(
     keyboard: &Keyboard,
@@ -185,7 +230,7 @@ fn corners(
         let Some(content) = keyboard.explicit(&key.id, slot).map(Legend::face) else {
             continue;
         };
-        let found = fitted_in(&content, half - 3.0 * GAP, half * 2.0 - 4.0 * GAP, 11.0);
+        let found = corner(&content, half, half);
         if found.as_ref().is_none_or(|(_, shown)| *shown != content) {
             cut.push(content);
         }
@@ -259,24 +304,7 @@ fn group(
         }
     }
     if let Some(share) = share {
-        // El símbolo de AltGr va abajo a la derecha: entonces, a la izquierda.
-        let slot = Slot {
-            layer,
-            level: Level::AltGr,
-        };
-        let beside = keyboard.explicit(&key.id, slot).is_some();
-        let width = key.w * UNIT - 4.0 * GAP;
-        let (x, width, anchor) = match beside {
-            true => (
-                cx - key.w * UNIT / 2.0 + GAP + 2.0,
-                width - 12.0,
-                " text-anchor=\"start\" dy=\"0.35em\"",
-            ),
-            false => (cx, width, " dy=\"0.35em\""),
-        };
-        if let Some((size, shown)) = fitted_in(share, width, key.h * UNIT - 4.0 * GAP, 9.0) {
-            labels += &text(x, cy + key.h * UNIT * 0.27, size, anchor, &shown);
-        }
+        labels += &share_of(keyboard, key, layer, share);
     }
     labels += &corners(keyboard, key, with_fingers, layer, &mut cut);
     if let Some(own) = finger {
