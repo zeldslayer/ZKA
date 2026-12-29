@@ -30,7 +30,7 @@ Teclas esperadas (60, 65, 75, TKL y 100): `ansi` 61, 68, 84, 87 y 104; `iso` 62,
 
 **El numérico escribe** cifras, `/ * - +`, Enter y el decimal: `,` con `german`, `brazilian` y ninguno más; NUMSEP, `.`. **Solo cuenta si se pide (Q140).** Una tecla es del numérico si su id empieza por `NUM`:
 - Por defecto, el análisis no la usa nunca, ni aunque sea el único sitio de un carácter o el más corto; tampoco cuenta como repetida.
-- Con `numpad` activado, lo que escribe una tecla `NUM` se escribe con ella, salvo `--key`.
+- Con `numpad` activado, **las cifras** se escriben con él, salvo `--key`. Los signos, el decimal y Enter siguen en el bloque principal: si no, cada punto y cada salto de línea de un texto iría al numérico. Un signo que solo esté en el numérico sí lo usa.
 
 ## B. Distribuciones
 
@@ -66,6 +66,10 @@ qwpr        qwprfyukl; asdtghnioe zxcvbjm,./
 - **Por defecto:** `abnt2`, `brazilian`; el resto, como hasta ahora.
 - Los avisos de CLDR y xkeyboard-config van en `LICENCIAS.txt` y en `LICENCIAS-VENTANA.txt`.
 
+**Hecho** (5f1bcfb): A, B y C. Con guiones aparte (`u13c_letras.py`, `u13c_formas.py`): las 16 distribuciones que trae xkeyboard-config coinciden en `plain` y `shift`, salvo un `~` que Linux añade a `french`; las 17 derivadas, iguales a permutar a mano; las 11 formas con plano en QMK, idénticas.
+
+**Límites que se aceptan:** en `us-intl`, `'` y `"` no se pueden escribir en los teclados grandes, porque ZKA no tiene «muerta y espacio». `french` en Corne y Ferris pierde `é è à`. `maltron-es` en Ferris no tiene acentos. La digitación simétrica no vale en `abnt2`.
+
 ## C. Consola
 
 - `keyboard new … --preset P [--size 60|65|75|tkl|100] [--letters L]`. Combinación que no existe: código 2 y dice cuáles sí.
@@ -78,8 +82,9 @@ qwpr        qwprfyukl; asdtghnioe zxcvbjm,./
 - **Búsqueda única** en las tres cosas: «azerty», «alemán», «tkl», «dvorak latam» o «sin numérico» llevan a su opción. Sin tildes ni mayúsculas. Elegir un resultado la deja puesta sin cerrar.
 - Lo que no combina se ve apagado y dice por qué; elegir otra forma conserva lo demás si combina y, si no, dice qué ha cambiado.
 - Dice qué queda sin sitio antes de crear. Con cambios sin guardar, pregunta como al abrir. Se recuerda la última elección.
-- **«Opciones»** gana «Teclado numérico: no se usa / para cifras y signos», apagada si el teclado no lo tiene.
+- **«Opciones»** gana «Teclado numérico: no se usa / para las cifras», apagada si el teclado no lo tiene.
 - Las teclas que se añaden se ven y se pueden editar; las filas nuevas no encogen el dibujo más de lo que obliga su tamaño.
+- **Repetidos:** las teclas `NUM` no cuentan como repetidas; las formas de 65 a 100 se reconocen como de fábrica. `keyboard show` dibuja el esquema también en ellas.
 - Reglas de U13-A: cola única, textos en su archivo, teclado, tema, foco. El dibujo previo lo hace Rust y no bloquea; solo vale el último pedido.
 
 ## Valores esperados
