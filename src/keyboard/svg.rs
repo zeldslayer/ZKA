@@ -160,6 +160,24 @@ pub fn fitted_in(content: &str, width: f64, height: f64, largest: f64) -> Option
     Some((SMALLEST, kept.chain(["…"]).collect()))
 }
 
+/// Dos palabras en dos líneas, con la letra de la que menos sitio tiene; `None`
+/// si no son dos o alguna no cabe entera.
+fn two_lines<'a>(content: &'a str, key: &Key, largest: f64) -> Option<(f64, [&'a str; 2])> {
+    let (first, second) = content.split_once(' ')?;
+    if second.contains(' ') {
+        return None;
+    }
+    let mut size = largest.min((key.h * UNIT - 4.0 * GAP) / 2.0);
+    for word in [first, second] {
+        let (fits, shown) = fitted(word, key, size)?;
+        if shown != word {
+            return None;
+        }
+        size = fits;
+    }
+    Some((size, [first, second]))
+}
+
 /// Lo que ocupa una parte escrita, en em, con los avances de DejaVu Sans, que
 /// es de las anchas.
 fn share_ems(grapheme: &str) -> f64 {
@@ -296,11 +314,20 @@ fn group(
             14.0
         };
         let found = fitted(&legend, key, largest);
-        if found.as_ref().is_none_or(|(_, shown)| *shown != legend) {
-            cut.push(legend.clone());
-        }
-        if let Some((size, shown)) = found {
-            labels += &text(cx, middle, size, " dy=\"0.35em\"", &shown);
+        let whole = found.as_ref().is_some_and(|(_, shown)| *shown == legend);
+        let lines = (!whole).then(|| two_lines(&legend, key, largest));
+        if let Some((size, words)) = lines.flatten() {
+            for (word, half) in words.into_iter().zip([-0.5, 0.5]) {
+                let y = middle + half * size;
+                labels += &text(cx, y, size, " dy=\"0.35em\"", word);
+            }
+        } else {
+            if !whole {
+                cut.push(legend.clone());
+            }
+            if let Some((size, shown)) = found {
+                labels += &text(cx, middle, size, " dy=\"0.35em\"", &shown);
+            }
         }
     }
     if let Some(share) = share {
