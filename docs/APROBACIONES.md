@@ -97,3 +97,6 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q136 | 2026-12-28 | «Sí» | Crear mezclas, importar tablas ajenas, renombrar y borrar siguen en la consola; en la ventana se ven y se comparan |
 | Q137 | 2026-12-28 | «Sí» | La imagen exportada con la vista por carga lleva el azul, los porcentajes y la escala |
 | Variantes | 2026-12-28 | «Indícame en que momento se puede colocar variaciones de las distribuciones ISO y ANSI (me refiero a idiomas o versiones extendidas de algunas)» | Pregunta y petición. Se propone una unidad U13-C, entre U13-B y U14 (Q138 a Q140) |
+| Q138 | 2026-12-28 | «Sí» | U13-C, variantes de ISO y ANSI, entre U13-B y U14. Amplía U10 sin cambiar los teclados que hay |
+| Q139 | 2026-12-28 | «Sí, también añadir Dvorak, Colemak, Norman, minimak, malt, Qwpr, también la distribuciones QWERTZ o AZERTY.» | Los idiomas y formas propuestos, y además Dvorak, Colemak, Norman, Minimak, Maltron («malt», por confirmar) y QWPR. QWERTZ y AZERTY entran con alemán y francés |
+| Q140 | 2026-12-28 | «Sí, evaluar contemplar teclados 100%, TKL u otros porcentajes.» | El teclado numérico se dibuja y solo cuenta si se pide. Formas: 100 %, TKL y otros porcentajes; cuáles (65, 75, 96…) se concreta en U13-C |
