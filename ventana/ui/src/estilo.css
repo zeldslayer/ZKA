@@ -348,6 +348,11 @@ main {
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+/* Mientras se calcula, el mapa de carga es de antes, como las cifras. */
+.teclado.mapa-antes .relleno,
+.teclado.mapa-antes .porcentaje {
+  opacity: 0.45;
+}
 .seleccion,
 .destino,
 .marca,
@@ -766,6 +771,8 @@ dialog.todas[open] {
 }
 
 .avisos {
+  max-height: calc(100vh - 1.6rem);
+  overflow-y: auto;
   position: fixed;
   z-index: 30;
   right: 0.8rem;

@@ -135,6 +135,7 @@ export const es = {
     },
     valor: "Valor",
     diferencia: "vs. guardado",
+    diferenciaAlAbrir: "vs. al abrir",
     noDisponible: "sin diferencia",
     dedos: "Carga por dedo",
     manos: "Carga por mano",

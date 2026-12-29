@@ -1,6 +1,7 @@
 import type { Figure, Load, Options, Project, Recent, Results, Target } from "../api.ts";
 import { along } from "../color.ts";
 import { esquema, type Dedo, type Tema } from "../colores.ts";
+import { columnaDeDiferencia } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import { Menu } from "./Menu.tsx";
 import type { Colores } from "./Teclado.tsx";
@@ -103,6 +104,7 @@ function ElegirOpciones(props: { opciones: Options; textos: Textos; alCambiar: (
 
 export function Metricas(props: {
   resultados: Results | null;
+  archivoDelTeclado: string | null;
   proyecto: Project | null;
   elegido: Target | null;
   opciones: Options;
@@ -202,7 +204,7 @@ export function Metricas(props: {
                   <span className="solo-lector">{m.titulo}</span>
                 </th>
                 <th scope="col">{m.valor}</th>
-                <th scope="col">{m.diferencia}</th>
+                <th scope="col">{columnaDeDiferencia(props.archivoDelTeclado, textos)}</th>
               </tr>
             </thead>
             <tbody>

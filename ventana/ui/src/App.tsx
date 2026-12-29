@@ -401,6 +401,7 @@ export function App() {
       </main>
       <Metricas
         resultados={resultados}
+        archivoDelTeclado={vista.path}
         proyecto={proyecto}
         elegido={elegido}
         opciones={opciones}

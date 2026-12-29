@@ -3,6 +3,7 @@ import type { KeyView, View } from "../api.ts";
 import { along, letterOn } from "../color.ts";
 import { esquema, type Tema } from "../colores.ts";
 import { keyAt, neighbour, type Direccion } from "../geometria.ts";
+import { mapaDeAntes } from "../rotulos.ts";
 import { nombreDeTecla } from "../nombres.ts";
 import type { Textos } from "../textos/es.ts";
 
@@ -88,7 +89,7 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
         </text>
       )}
       {carga && (
-        <text className="menudo" x={x} y={y + tecla.h * U * 0.27} fill={letra}>
+        <text className="menudo porcentaje" x={x} y={y + tecla.h * U * 0.27} fill={letra}>
           {tecla.load!.text}
         </text>
       )}
@@ -298,7 +299,7 @@ export function Teclado(props: {
     <div className="marco" ref={marco}>
       <svg
         ref={dibujo}
-        className={`teclado ${arrastre?.activo ? "arrastrando" : ""} ${pendiente ? "esperando" : ""}`}
+        className={`teclado ${arrastre?.activo ? "arrastrando" : ""} ${pendiente ? "esperando" : ""} ${mapaDeAntes(props.colores, vista.load_current) ? "mapa-antes" : ""}`}
         width={caja.w * escala}
         height={caja.h * escala}
         viewBox={`${caja.x} ${caja.y} ${caja.w} ${caja.h}`}
