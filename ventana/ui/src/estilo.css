@@ -1115,8 +1115,10 @@ dialog.importar .botones {
   margin-left: auto;
 }
 
-/* Sobre la tabla, arriba: abajo taparían su última fila. */
-.avisos.arriba {
-  top: 6.5rem;
-  bottom: auto;
+/* Con la tabla, en su sitio y no encima: taparían su cabecera o su última fila. */
+.avisos.aparte {
+  position: static;
+  flex: none;
+  width: auto;
+  max-height: 30vh;
 }

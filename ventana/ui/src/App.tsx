@@ -629,7 +629,7 @@ export function App() {
           alCerrar={() => setTodas(false)}
         />
       )}
-      <div className={pestana === "estadistica" ? "avisos arriba" : "avisos"} aria-label={textos.avisos.nombre}>
+      <div className={pestana === "estadistica" ? "avisos aparte" : "avisos"} aria-label={textos.avisos.nombre}>
         {avisos.map((aviso) => (
           <div key={aviso.id} className={aviso.error ? "aviso error" : "aviso"} role={aviso.error ? "alert" : "status"}>
             <div>
