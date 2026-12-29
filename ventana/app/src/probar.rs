@@ -8,7 +8,7 @@ use serde::Serialize;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::{AppHandle, Manager};
 
-use crate::App;
+use crate::{textos, App};
 
 /// Cuánto se espera a que la ventana se vea.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -100,7 +100,7 @@ pub fn watch(app: &AppHandle) {
         let app = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(PATIENCE);
-            eprintln!("zka: la ventana no ha llegado a verse");
+            eprintln!("{}", textos::said(textos::NEVER_SEEN));
             app.exit(1);
         });
     }
@@ -131,7 +131,7 @@ pub fn ready(app: &AppHandle) {
     match written {
         Ok(()) => app.exit(0),
         Err(error) => {
-            eprintln!("zka: no se puede escribir {}: {error}", file.display());
+            eprintln!("{}", textos::said(&textos::cannot_write(file, &error)));
             app.exit(1);
         }
     }

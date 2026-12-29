@@ -205,7 +205,10 @@ fn a_file_that_is_gone_is_said_to_be_gone_not_changed() {
     fs::remove_file(&path).unwrap();
     let problem = session.save(false).unwrap_err();
     assert_eq!(problem.kind, ProblemKind::Missing);
-    assert!(problem.message.starts_with("el archivo ya no existe"), "{problem}");
+    assert!(
+        problem.message.starts_with("el archivo ya no existe"),
+        "{problem}"
+    );
     // Si se pide, se escribe de nuevo ahí.
     session.save(true).unwrap();
     assert!(path.is_file());

@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use crate::textos;
+
 /// Sin conexiones propias del motor: las tres primeras desactivaciones son las
 /// que Tauri pone solo; la última regla impide encontrar cualquier servidor.
 pub const OPTIONS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
@@ -18,7 +20,7 @@ pub fn fail(message: &str) {
         .set_level(rfd::MessageLevel::Error)
         .set_description(message)
         .show();
-    eprintln!("zka: {message}");
+    eprintln!("{}", textos::said(message));
     std::process::exit(2);
 }
 
@@ -29,24 +31,21 @@ pub fn prepare(folder: &Path) -> String {
         let engine = folder.join("motor");
         if engine.is_dir() {
             if !engine.join("msedgewebview2.exe").is_file() {
-                fail("La carpeta «motor» está incompleta. Extrae otra vez el ZIP entero.");
+                fail(textos::ENGINE_INCOMPLETE);
             }
             grant(&engine);
             std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &engine);
             return engine.display().to_string();
         }
         if tauri::webview_version().is_err() {
-            fail(
-                "Este equipo no tiene el motor WebView2 de Microsoft. Usa el ZIP completo \
-                 de ZKA, que lo lleva dentro.",
-            );
+            fail(textos::ENGINE_MISSING);
         }
-        "WebView2 del sistema".to_owned()
+        textos::SYSTEM_ENGINE.to_owned()
     }
     #[cfg(not(windows))]
     {
         let _ = folder;
-        "WebKitGTK del sistema".to_owned()
+        textos::SYSTEM_ENGINE.to_owned()
     }
 }
 

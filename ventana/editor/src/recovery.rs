@@ -104,7 +104,12 @@ impl Shared {
     }
 
     fn tell(&self) {
-        if let Some(told) = self.told.lock().unwrap_or_else(|it| it.into_inner()).as_ref() {
+        if let Some(told) = self
+            .told
+            .lock()
+            .unwrap_or_else(|it| it.into_inner())
+            .as_ref()
+        {
             told();
         }
     }

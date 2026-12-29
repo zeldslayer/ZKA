@@ -119,10 +119,7 @@ fn factory(keyboard: &Keyboard) -> Option<Keyboard> {
 
 /// Los repetidos de un teclado, los nuevos primero. `used` da la tecla que usan
 /// las rutas de un grafema.
-pub(crate) fn repeats(
-    keyboard: &Keyboard,
-    used: impl Fn(&str) -> Option<String>,
-) -> Vec<Repeat> {
+pub(crate) fn repeats(keyboard: &Keyboard, used: impl Fn(&str) -> Option<String>) -> Vec<Repeat> {
     // Sin forma de fábrica conocida, todo repetido es nuevo.
     let factory = factory(keyboard);
     let before = factory.as_ref().map(places).unwrap_or_default();

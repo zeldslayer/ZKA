@@ -15,7 +15,9 @@ mod cierre;
 mod motor;
 mod ordenes;
 mod probar;
-mod textos;
+mod textos_es;
+
+use textos_es as textos;
 
 /// Lo que comparten las órdenes.
 pub struct App {
@@ -73,7 +75,7 @@ fn main() {
         .ok()
         .and_then(|program| program.parent().map(PathBuf::from))
     else {
-        return motor::fail("No se sabe en qué carpeta está el programa.");
+        return motor::fail(textos::NO_FOLDER);
     };
     let engine = motor::prepare(&folder);
     let home = folder.join("datos");
@@ -140,6 +142,6 @@ fn main() {
                 ordenes::end(handle);
             }
         }),
-        Err(error) => motor::fail(&format!("La ventana no puede arrancar: {error}")),
+        Err(error) => motor::fail(&textos::cannot_start(&error)),
     }
 }

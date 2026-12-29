@@ -12,7 +12,7 @@ use zka_editor::{
     Problem, ProblemKind, Results, Session, Target, View,
 };
 
-use crate::App;
+use crate::{textos, App};
 
 type Answer<T> = Result<T, Problem>;
 
@@ -40,11 +40,11 @@ fn look<T>(app: &AppHandle, work: impl FnOnce(&mut Session) -> T) -> Answer<T> {
     let mut held = state.session.lock().unwrap_or_else(|it| it.into_inner());
     held.as_mut()
         .map(work)
-        .ok_or_else(|| refused("ZKA se está cerrando"))
+        .ok_or_else(|| refused(textos::CLOSING))
 }
 
 fn change<T>(app: &AppHandle, work: impl FnOnce(&mut Session) -> Answer<T>) -> Answer<T> {
-    with(app, work).unwrap_or_else(|| Err(refused("ZKA se está cerrando")))
+    with(app, work).unwrap_or_else(|| Err(refused(textos::CLOSING)))
 }
 
 pub fn is_dirty(window: &Window) -> bool {
@@ -141,17 +141,14 @@ fn open_preset(app: AppHandle, preset: String) -> Answer<Vec<Notice>> {
     let origin: Origin = serde_json::from_value(serde_json::json!({
         "preset": { "preset": preset }
     }))
-    .map_err(|_| refused("teclado desconocido"))?;
+    .map_err(|_| refused(textos::UNKNOWN_KEYBOARD))?;
     change(&app, |session| session.open(origin))
 }
 
 /// Lo que elige quien usa la ventana; `None` si cancela.
 fn picked(chosen: Option<FilePath>) -> Answer<Option<PathBuf>> {
     chosen
-        .map(|path| {
-            path.into_path()
-                .map_err(|_| refused("eso no es un archivo"))
-        })
+        .map(|path| path.into_path().map_err(|_| refused(textos::NOT_A_FILE)))
         .transpose()
 }
 
@@ -167,7 +164,7 @@ fn pick(app: &AppHandle, name: &str, extensions: &[&str]) -> Answer<Option<PathB
     picked(
         dialog(app)
             .add_filter(name, extensions)
-            .add_filter("Todos los archivos", &["*"])
+            .add_filter(textos::ALL_FILES, &["*"])
             .blocking_pick_file(),
     )
 }
@@ -185,7 +182,7 @@ fn pick_new(app: &AppHandle, kind: &str, file: &str) -> Answer<Option<PathBuf>> 
 
 #[tauri::command(async)]
 fn open_file(app: AppHandle) -> Answer<Option<Vec<Notice>>> {
-    let Some(path) = pick(&app, "Teclado de ZKA o de KLE", &["json"])? else {
+    let Some(path) = pick(&app, textos::KEYBOARD_OR_KLE, &["json"])? else {
         return Ok(None);
     };
     change(&app, |session| session.open(Origin::File(path))).map(Some)
@@ -195,7 +192,7 @@ fn open_file(app: AppHandle) -> Answer<Option<Vec<Notice>>> {
 fn open_recent(app: AppHandle) -> Answer<Vec<Notice>> {
     change(&app, |session| match session.recent().keyboard {
         Some(path) => session.open(Origin::File(path)),
-        None => Err(refused("no hay ningún teclado anterior")),
+        None => Err(refused(textos::NO_PREVIOUS_KEYBOARD)),
     })
 }
 
@@ -226,7 +223,7 @@ fn file_name(app: &AppHandle, extension: &str) -> Answer<String> {
         .take(80)
         .collect();
     let name = match name.trim() {
-        "" => "teclado",
+        "" => textos::DEFAULT_NAME,
         name => name,
     };
     Ok(format!("{name}.{extension}"))
@@ -236,7 +233,7 @@ fn file_name(app: &AppHandle, extension: &str) -> Answer<String> {
 #[tauri::command(async)]
 fn save_as(app: AppHandle) -> Answer<bool> {
     let proposed = file_name(&app, "json")?;
-    let Some(path) = pick_new(&app, "Teclado de ZKA", &proposed)? else {
+    let Some(path) = pick_new(&app, textos::KEYBOARD_KIND, &proposed)? else {
         return Ok(false);
     };
     change(&app, |session| session.save_as(path, true))?;
@@ -246,9 +243,9 @@ fn save_as(app: AppHandle) -> Answer<bool> {
 #[tauri::command(async)]
 fn export(app: AppHandle, what: Export) -> Answer<Option<Vec<Notice>>> {
     let (kind, extension) = match what {
-        Export::Kle { .. } => ("KLE", "kle.json"),
-        Export::Svg { .. } => ("Dibujo SVG", "svg"),
-        Export::Png(_) => ("Imagen PNG", "png"),
+        Export::Kle { .. } => (textos::KLE_KIND, "kle.json"),
+        Export::Svg { .. } => (textos::SVG_KIND, "svg"),
+        Export::Png(_) => (textos::PNG_KIND, "png"),
     };
     let proposed = file_name(&app, extension)?;
     let Some(path) = pick_new(&app, kind, &proposed)? else {
@@ -273,7 +270,7 @@ fn project(app: &AppHandle, path: PathBuf) -> Answer<Project> {
 
 #[tauri::command(async)]
 fn open_project(app: AppHandle) -> Answer<Option<Project>> {
-    let Some(path) = pick(&app, "Proyecto de ZKA", &["zka"])? else {
+    let Some(path) = pick(&app, textos::PROJECT_KIND, &["zka"])? else {
         return Ok(None);
     };
     project(&app, path).map(Some)
@@ -282,7 +279,7 @@ fn open_project(app: AppHandle) -> Answer<Option<Project>> {
 #[tauri::command(async)]
 fn open_recent_project(app: AppHandle) -> Answer<Project> {
     let path = look(&app, |session| session.recent().project)?
-        .ok_or_else(|| refused("no hay ningún proyecto anterior"))?;
+        .ok_or_else(|| refused(textos::NO_PREVIOUS_PROJECT))?;
     project(&app, path)
 }
 
@@ -328,7 +325,7 @@ fn quit(app: AppHandle, discard: bool) -> Answer<()> {
     if let Some(window) = app.get_webview_window(crate::WINDOW) {
         window
             .destroy()
-            .map_err(|_| refused("no se puede cerrar la ventana"))?;
+            .map_err(|_| refused(textos::CANNOT_CLOSE))?;
     }
     Ok(())
 }
