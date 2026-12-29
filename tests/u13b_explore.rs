@@ -47,6 +47,7 @@ fn a_stored_corpus_gives_its_rows_from_the_highest_share() {
         .collect();
     let expected = [("b", 3), ("a", 2), ("c", 1)];
     assert_eq!(found, expected.map(|(p, n)| (p.to_owned(), Some(n))));
+    drop(store);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -85,6 +86,7 @@ fn comparing_orders_by_the_size_of_b_minus_a() {
             approximate
         ))
     );
+    drop(store);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -121,6 +123,7 @@ fn an_index_gives_the_rows_without_copying_them_again() {
     query.within = None;
     query.pattern = Some(vec!["c".to_owned(), "c".to_owned(), "c".to_owned()]);
     assert_eq!(shown(&query), named(&[("ccc", 0)]));
+    drop(store);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -148,5 +151,6 @@ fn a_compared_index_follows_the_column_it_is_sorted_by() {
     assert_eq!(order(By::Difference), ["a", "b", "c"]);
     assert_eq!(order(By::A), ["a", "b", "c"]);
     assert_eq!(order(By::B), ["b", "a", "c"]);
+    drop(store);
     std::fs::remove_dir_all(folder).unwrap();
 }
