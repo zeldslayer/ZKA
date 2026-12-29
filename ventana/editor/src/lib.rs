@@ -26,6 +26,7 @@ mod recovery;
 mod repeats;
 mod results;
 mod separators;
+mod table_export;
 mod view;
 mod words;
 
@@ -39,6 +40,7 @@ pub use recovery::Recent;
 pub use repeats::{KeyRepeat, Place, Repeat};
 pub use results::{Figure, Load, Options, Results, SectionView, State};
 pub use separators::{csv_layout, system_separators, CsvLayout, Separators};
+pub use table_export::{Scope, TableExport, TableFormat};
 pub use view::{
     fingers, FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, View,
 };
@@ -247,6 +249,20 @@ impl Session {
     /// Las filas de ese tramo del resultado que hay.
     pub fn rows(&self, range: Range<usize>) -> Vec<TableRow> {
         self.explorer.rows(range)
+    }
+
+    /// Escribe en `path` lo que se ve en el explorador, o todo, como
+    /// `zka stats export`, y dice lo que hay que saber.
+    pub fn export_table(&self, path: PathBuf, asked: TableExport) -> Result<Vec<Notice>, Problem> {
+        let job = self.explorer.current();
+        let job = job.ok_or_else(|| Problem::refused("sin cifras al día no se exporta"))?;
+        let document = self.document.as_ref();
+        let open = document.into_iter().flat_map(|document| {
+            let file = document.file.as_ref().map(|file| file.path.clone());
+            file.into_iter().chain(document.source.clone())
+        });
+        let open: Vec<PathBuf> = open.collect();
+        table_export::export(&job, &asked, &path, &open)
     }
 
     fn reexplore(&self) {

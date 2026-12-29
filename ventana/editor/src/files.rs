@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-use zka_core::files::{write, Destination, Links, WriteError};
+use zka_core::files::{write, write_unless, Destination, Links, WriteError};
 use zka_core::presentation::foreign::visible;
 
 use crate::{Problem, ProblemKind};
@@ -56,6 +56,21 @@ pub(crate) fn publish_file(
     overwrite: bool,
     project: Option<&Path>,
 ) -> Result<(), Problem> {
+    publish_with(path, overwrite, project, |out| {
+        out.write_all(bytes).map(Ok::<(), std::convert::Infallible>)
+    })?
+    .unwrap_or_else(|never| match never {});
+    Ok(())
+}
+
+/// Como [`publish_file`], con lo que `fill` escriba; si devuelve un error
+/// propio, no queda nada.
+pub(crate) fn publish_with<E>(
+    path: &Path,
+    overwrite: bool,
+    project: Option<&Path>,
+    fill: impl FnOnce(&mut dyn Write) -> io::Result<Result<(), E>>,
+) -> Result<Result<(), E>, Problem> {
     // Un enlace que lleve a un diario del proyecto también lo es.
     zka_core::files::protect(path, project, Links::Followed).map_err(said)?;
     if !overwrite && fs::symlink_metadata(path).is_ok() {
@@ -74,5 +89,5 @@ pub(crate) fn publish_file(
         overwrite,
         keep: None,
     };
-    write(destination, |out| out.write_all(bytes)).map_err(said)
+    write_unless(destination, |out| fill(out)).map_err(said)
 }

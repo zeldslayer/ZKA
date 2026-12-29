@@ -294,10 +294,16 @@ fn query(request: &TableRequest, family: Family) -> Result<Query, String> {
     Ok(query)
 }
 
+/// La familia y la consulta de un pedido, sin su orden.
+pub(crate) fn query_of(request: &TableRequest) -> Result<(Family, Query), String> {
+    let family = named(&request.family).ok_or("esa familia no existe")?;
+    Ok((family, query(request, family)?))
+}
+
 /// La tabla de un pedido sobre un texto, o sobre dos.
 fn shown(job: &Job, a: &Text, b: Option<&Text>) -> Result<Shown, String> {
     let request = &job.request;
-    let family = named(&request.family).ok_or("esa familia no existe")?;
+    let (family, mut query) = query_of(request)?;
     if request.decimals > 8 {
         return Err("los decimales van de 0 a 8".to_owned());
     }
@@ -305,7 +311,6 @@ fn shown(job: &Job, a: &Text, b: Option<&Text>) -> Result<Shown, String> {
         decimals: usize::from(request.decimals),
         ..WRITER.format
     };
-    let mut query = query(request, family)?;
     query.by_pattern = request.column == Column::Pattern;
     query.ascending = request.ascending;
     let mut table = Table {
@@ -503,6 +508,13 @@ impl Explorer {
         (range.start.min(end)..end)
             .map(|at| shown.row(at))
             .collect()
+    }
+
+    /// El pedido del que hay un resultado al día.
+    pub fn current(&self) -> Option<Arc<Job>> {
+        let inner = self.shared.lock();
+        let done = inner.done == inner.latest && inner.error.is_none();
+        inner.job.clone().filter(|_| done)
     }
 
     /// Espera a lo último pedido.

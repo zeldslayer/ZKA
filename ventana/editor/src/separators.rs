@@ -1,8 +1,11 @@
 //! Los separadores con que Windows escribe listas y decimales, y con cuáles se
 //! escribe el CSV.
 
+use serde::{Deserialize, Serialize};
+
 /// Lo que dice el sistema: separador de listas y signo decimal.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Separators {
     /// `sList`.
     pub list: String,
