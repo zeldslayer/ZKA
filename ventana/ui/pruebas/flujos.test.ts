@@ -1,0 +1,78 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { monta, sitio, texto } from "./rust-falso.ts";
+import { es } from "../src/textos/es.ts";
+
+// A2: escribir y Ctrl+S.
+test("guardar escribe lo que hay en el campo, no lo de antes", async () => {
+  const { rust, lista, flujo, visto } = monta();
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await flujo.guarda();
+  assert.equal(rust.disco.C01, "x");
+  assert.deepEqual(rust.ordenes, ["edit", "save"]);
+  assert.deepEqual(visto.avisos, [es.avisos.guardado]);
+});
+
+// A5: nunca «Guardado.» con algo sin aplicar.
+test("con algo rechazado no se guarda, se lleva al campo y se dice por qué", async () => {
+  const { rust, lista, flujo, visto } = monta();
+  lista.teclea(sitio("C01"), { clase: "dead", valor: "´" }, "a");
+  assert.equal(await flujo.guarda(), false);
+  assert.deepEqual(rust.ordenes, ["edit"]);
+  assert.deepEqual(visto.avisos, []);
+  assert.deepEqual(visto.ensenado, ["C01: no es una marca"]);
+});
+
+// A3: cerrar con solo un borrador.
+test("cerrar con solo un borrador pregunta", async () => {
+  const { rust, lista, flujo, visto } = monta(["cancelar"]);
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await flujo.cierra();
+  assert.deepEqual(visto.preguntas, [es.dialogo.cambiosTitulo]);
+  assert.equal(rust.cerrada, false);
+});
+
+// A4: abrir con un borrador.
+test("abrir con un borrador lo aplica y pregunta; al guardar, va al teclado de antes", async () => {
+  const { rust, api, lista, flujo, visto } = monta(["guardar"]);
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await flujo.abre(api.openFile);
+  assert.deepEqual(visto.preguntas, [es.dialogo.cambiosTitulo]);
+  assert.equal(rust.disco.C01, "x");
+  assert.equal(rust.abierto, "otro");
+});
+
+test("cancelar el cambio de teclado no abre nada", async () => {
+  const { rust, api, lista, flujo } = monta(["cancelar"]);
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await flujo.abre(api.openFile);
+  assert.equal(rust.abierto, "mio");
+});
+
+test("con una pregunta abierta, pedir cerrar otra vez no la sustituye", async () => {
+  const { rust, lista, flujo, visto } = monta(["cancelar", "descartar"]);
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await Promise.all([flujo.cierra(), flujo.cierra()]);
+  assert.equal(visto.preguntas.length, 1);
+  assert.equal(rust.cerrada, false);
+});
+
+// A6 y punto 2: intercambiar, deshacer, rehacer y cambiar de tecla o de capa.
+test("cambiar el teclado aplica antes lo escrito", async () => {
+  const { rust, api, lista, flujo } = monta();
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await flujo.continua(() => api.edit({ swap: { one: "C01", other: "C02", layer: null, only: null } }));
+  assert.deepEqual(rust.letras, { C01: "s", C02: "x" });
+  assert.equal(lista.hay(), false);
+});
+
+test("con algo rechazado, ni se intercambia ni se cambia de tecla", async () => {
+  const { rust, api, lista, flujo, visto } = monta();
+  lista.teclea(sitio("C01"), { clase: "dead", valor: "´" }, "a");
+  let seguido = false;
+  await flujo.continua(async () => void (seguido = true));
+  await flujo.continua(() => api.undo());
+  assert.equal(seguido, false);
+  assert.ok(!rust.ordenes.includes("undo"));
+  assert.equal(visto.ensenado.length, 2);
+});
