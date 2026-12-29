@@ -93,11 +93,15 @@ impl Entry {
         }
     }
 
-    /// Cada palabra de lo buscado, ya plegada, está en su nombre, su título o
-    /// sus otras palabras.
+    /// Cada palabra de lo buscado, ya plegada, está en su nombre, su título,
+    /// su grupo o sus otras palabras.
     fn matches(&self, wanted: &[String]) -> bool {
         let Words { es, en } = self.title;
-        let all = folded(&format!("{}\n{es}\n{en}\n{}", self.name, self.aliases));
+        let group = self.group.title();
+        let all = folded(&format!(
+            "{}\n{es}\n{en}\n{}\n{}\n{}",
+            self.name, group.es, group.en, self.aliases
+        ));
         wanted.iter().all(|word| all.contains(word))
     }
 }
@@ -106,6 +110,26 @@ impl Entry {
 fn folded(text: &str) -> String {
     let plain = text.nfd().filter(|c| !is_combining_mark(*c));
     plain.flat_map(char::to_lowercase).collect()
+}
+
+/// Las palabras de lo buscado. «con» y «sin» van con la que les sigue, que si
+/// no «con numérico» hallaría lo que dice «con flechas, sin numérico»; y
+/// «con teclado numérico» es «con numérico».
+fn terms(text: &str) -> Vec<String> {
+    let mut words = text.split_whitespace().peekable();
+    let mut terms = Vec::new();
+    while let Some(word) = words.next() {
+        if word != "con" && word != "sin" {
+            terms.push(word.to_owned());
+            continue;
+        }
+        words.next_if_eq(&"teclado");
+        match words.next() {
+            Some(next) => terms.push(format!("{word} {next}")),
+            None => terms.push(word.to_owned()),
+        }
+    }
+    terms
 }
 
 /// Todo lo que se puede elegir: formas, tamaños y distribuciones, en su orden.
@@ -118,7 +142,7 @@ pub fn catalogue() -> Vec<Entry> {
 
 /// Lo del catálogo que contiene cada palabra de `text`.
 pub fn search(text: &str) -> Vec<Entry> {
-    let wanted: Vec<String> = folded(text).split_whitespace().map(str::to_owned).collect();
+    let wanted = terms(&folded(text));
     let all = catalogue().into_iter();
     all.filter(|entry| entry.matches(&wanted)).collect()
 }
@@ -166,14 +190,17 @@ impl Size {
         let (title, aliases) = match self {
             Self::S60 => (words("60 %", "60%"), "compacto, compact, sin numérico"),
             Self::S65 => (words("65 %", "65%"), "con flechas, arrows, sin numérico"),
-            Self::S75 => (words("75 %", "75%"), "con funciones, sin numérico"),
+            Self::S75 => (
+                words("75 %", "75%"),
+                "con flechas, con funciones, sin numérico",
+            ),
             Self::Tkl => (
                 words("TKL (80 %)", "TKL (80%)"),
-                "tenkeyless, sin numérico, no numpad, 87, 88",
+                "tenkeyless, con flechas, con funciones, sin numérico, no numpad, 87, 88",
             ),
             Self::Full => (
                 words("Completo (100 %)", "Full size (100%)"),
-                "con numérico, numpad, 104, 105",
+                "con numérico, teclado numérico, con flechas, con funciones, numpad, 104, 105",
             ),
         };
         Entry {

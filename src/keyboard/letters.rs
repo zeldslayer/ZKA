@@ -259,12 +259,12 @@ impl Letters {
                     "US English, international",
                 ),
                 Languages,
-                "international",
+                "international, qwerty",
             ),
             Self::Uk => (
                 words("Inglés del Reino Unido", "UK English"),
                 Languages,
-                "británico, british, gb",
+                "británico, british, gb, qwerty",
             ),
             Self::French => (
                 words("Francés (AZERTY)", "French (AZERTY)"),
@@ -276,11 +276,15 @@ impl Letters {
                 Languages,
                 "alemania, germany, deutsch",
             ),
-            Self::Italian => (words("Italiano", "Italian"), Languages, "italia, italy"),
+            Self::Italian => (
+                words("Italiano", "Italian"),
+                Languages,
+                "italia, italy, qwerty",
+            ),
             Self::Portuguese => (
                 words("Portugués de Portugal", "Portuguese, Portugal"),
                 Languages,
-                "português",
+                "português, qwerty",
             ),
             Self::Brazilian => (
                 words(
@@ -288,12 +292,12 @@ impl Letters {
                     "Brazilian Portuguese (ABNT2)",
                 ),
                 Languages,
-                "brasileño, português",
+                "brasileño, português, qwerty",
             ),
             Self::Japanese => (
                 words("Japonés (JIS)", "Japanese (JIS)"),
                 Languages,
-                "japón, japan, nihongo",
+                "japón, japan, nihongo, qwerty",
             ),
             Self::Dvorak => (
                 words("Dvorak (inglés)", "Dvorak (English)"),
