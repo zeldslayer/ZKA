@@ -21,3 +21,13 @@ La revisión independiente de U13-B (e728263) no halló corrupción silenciosa n
 14. **Menores.** El foco vuelve a la tabla al volver a su pestaña. Los avisos no tapan la última fila. En «Carga» sin texto elegido pero con proyecto abierto, se pide solo elegir texto. En la pregunta de convertir, el foco inicial va a «Cancelar».
 
 **Se acepta y se documenta (F10):** matar el proceso puede dejar una carpeta `.zka-tmp-…`, que no pisa nada y se puede borrar. En una carpeta comprimida, la comprobación de espacio puede quedarse corta: el proyecto sigue íntegro.
+
+## Segunda vuelta
+
+La segunda revisión (3ca7994) halló esto en las correcciones:
+
+15. **Lo que se ve es lo que se importa (H1, grave).** Cada elección de archivos, carpeta o proyecto recibe en Rust un número; el formulario lleva los números y Rust importa exactamente esas rutas. «Corregir…» y «Volver a intentar…» recuperan los de la importación que falló, aunque después se haya elegido otra cosa. Un número desconocido se rechaza. Las rutas siguen sin llegar de JavaScript. Esperado: en la reproducción de la revisión, `malo.txt` entra en `A.zka` y `B.zka` queda byte a byte igual; también con «Uno nuevo», con carpeta y tras cancelar.
+16. **Mirar no suelta bloqueos (H2).** Leer una copia de un proyecto antiguo toma turno de lectura, como cualquier lectura de la ventana. Esperado: otro programa que escribe mientras se confirma espera o recibe «ocupado», y nada de lo confirmado se pierde.
+17. **Fin de la importación (H3).** Estado y proyecto se leen a la vez: nunca `project` sin `done`. Esperado: 0 de 300 en la carrera de la revisión.
+18. **Enlace a un proyecto (H4).** El diario se busca junto al archivo real: por un enlace también se pregunta.
+19. **Menores.** Un proyecto que no vale en «Otro que ya existe» se dice dentro del diálogo y no queda elegido. Los avisos no tapan las cabeceras de la tabla. `U+` con más de 6 cifras no vale. Lo entendido no repite signos.
