@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use zka_core::evaluation::Analysis;
-use zka_core::keyboard::{svg, Keyboard, KeyboardError, Legend, Slot, MAX_BYTES};
+use zka_core::keyboard::{svg, Keyboard, KeyboardError, Legend, Preset, Recipe, Slot, MAX_BYTES};
 use zka_core::presentation::keyboard_error;
 
 use compute::{Computer, Request};
@@ -155,11 +155,16 @@ impl Session {
             let path = std::path::absolute(&path).unwrap_or(path);
             recovery::remember(&self.home, |recent| recent.keyboard = Some(path));
         }
+        Ok(self.hold(opened))
+    }
+
+    /// Pone lo abierto en lugar de lo que hubiera.
+    fn hold(&mut self, opened: open::Opened) -> Vec<Notice> {
         self.keeper.clear();
         self.document = Some(Document::new(opened.keyboard, opened.file, opened.source));
         self.computer.forget();
         self.recompute();
-        Ok(opened.notices)
+        opened.notices
     }
 
     /// Crea el teclado de una elección, lo abre como [`Session::open`] y
@@ -167,14 +172,28 @@ impl Session {
     pub fn create(&mut self, choice: &Choice) -> Result<Vec<Notice>, Problem> {
         let recipe =
             chooser::recipe(choice).ok_or_else(|| Problem::refused("esa combinación no existe"))?;
-        let notices = self.open(Origin::Preset {
+        let notices = self.open_new(&recipe)?;
+        recovery::remember(&self.home, |recent| recent.choice = Some(choice.clone()));
+        Ok(notices)
+    }
+
+    /// El teclado que hay a la vista la primera vez: el ISO de fábrica.
+    pub fn start(&mut self) {
+        // Siempre se construye.
+        let _ = self.open_new(&Recipe::of(Preset::Iso));
+    }
+
+    /// El teclado de una receta, con el nombre de lo elegido.
+    fn open_new(&mut self, recipe: &Recipe) -> Result<Vec<Notice>, Problem> {
+        let mut opened = open::open(Origin::Preset {
             preset: recipe.shape,
             size: recipe.size,
             letters: recipe.letters,
             fingering: recipe.fingering,
         })?;
-        recovery::remember(&self.home, |recent| recent.choice = Some(choice.clone()));
-        Ok(notices)
+        let named = opened.keyboard.rename(&chooser::name(recipe));
+        named.map_err(|error| Problem::refused(keyboard_error(&error, words::LANG)))?;
+        Ok(self.hold(opened))
     }
 
     /// Guarda en su archivo. Si cambió por fuera, solo con `over_changes`.

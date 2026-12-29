@@ -203,3 +203,34 @@ fn what_does_not_combine_is_not_created() {
     assert_eq!(session.recent().choice, None);
     assert!(session.view(None, zka_editor::Level::Plain).keys.is_empty());
 }
+
+/// Encargo U13-C, correcciones 3: se llama como la línea de lo elegido, sin el
+/// 60 % ni la distribución de siempre.
+#[test]
+fn a_created_keyboard_is_named_after_what_was_chosen() {
+    let (mut session, _home) = common::session("u13c-nombre");
+    for ((shape, size, letters), name) in [
+        (("iso", "60", "spanish"), "ISO"),
+        (
+            ("iso", "100", "dvorak-latam"),
+            "ISO · 100 % · Dvorak latinoamericano",
+        ),
+        (("ansi", "tkl", "us"), "ANSI · TKL"),
+        (("corne", "60", "french"), "Corne · Francés (AZERTY)"),
+    ] {
+        session.create(&choice(shape, size, letters)).unwrap();
+        let view = session.view(None, zka_editor::Level::Plain);
+        assert_eq!(view.name, name);
+        assert!(!view.dirty, "{name}");
+    }
+}
+
+/// El teclado de la primera vez se llama igual y no cuenta como elegido.
+#[test]
+fn the_first_keyboard_is_the_iso_one_and_is_not_remembered() {
+    let (mut session, _home) = common::session("u13c-primero");
+    session.start();
+    let view = session.view(None, zka_editor::Level::Plain);
+    assert_eq!((view.name.as_str(), view.keys.len()), ("ISO", 62));
+    assert!(session.recent().choice.is_none());
+}

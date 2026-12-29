@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use zka_editor::{Origin, Session};
+use zka_editor::Session;
 
 mod cierre;
 mod importar;
@@ -110,18 +110,7 @@ fn main() {
                     let _ = handle.emit("changed", ());
                 }));
                 // La primera vez hay un teclado a la vista.
-                let preset = zka_editor::presets()
-                    .into_iter()
-                    .find(|p| p.preset == "iso");
-                let origin = preset.and_then(|p| {
-                    serde_json::from_value::<Origin>(
-                        serde_json::json!({ "preset": { "preset": p.preset } }),
-                    )
-                    .ok()
-                });
-                if let Some(origin) = origin {
-                    let _ = session.open(origin);
-                }
+                session.start();
             });
             probar::watch(app.handle());
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())

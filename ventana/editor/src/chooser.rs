@@ -142,6 +142,17 @@ fn line(recipe: &Recipe) -> String {
     said.join(" · ")
 }
 
+/// Cómo se llama el teclado creado: como la línea, sin el 60 % ni la
+/// distribución si es la de su forma.
+pub(crate) fn name(recipe: &Recipe) -> String {
+    let shape = recipe.shape.entry().title.es.to_owned();
+    let size = (recipe.size != Size::S60).then(|| short(recipe.size));
+    let letters = (recipe.letters != recipe.shape.letters())
+        .then(|| recipe.letters.entry().title.es.to_owned());
+    let said: Vec<String> = [Some(shape), size, letters].into_iter().flatten().collect();
+    said.join(" · ")
+}
+
 /// Por qué no combina, con los nombres que se leen en la ventana.
 fn why(refusal: &Refusal) -> String {
     let title = |shape: Preset| shape.entry().title.es;
