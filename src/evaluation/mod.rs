@@ -429,8 +429,12 @@ pub fn analyze(
     if options.caps_lock && router.caps().is_none() {
         return Err(AnalysisError::NoCapsKey);
     }
-    let unfingered =
-        |key: &Key| keyboard.finger(&key.id).is_none() && !keyboard.slots(&key.id).is_empty();
+    // Sin usar el numérico, sus teclas no existen: tampoco las que no tienen dedo.
+    let unfingered = |key: &Key| {
+        (options.numpad || !key.is_numpad())
+            && keyboard.finger(&key.id).is_none()
+            && !keyboard.slots(&key.id).is_empty()
+    };
     if !router.types_something() && keyboard.keys().iter().any(unfingered) {
         return Err(AnalysisError::NoFingers);
     }

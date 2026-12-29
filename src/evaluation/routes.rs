@@ -65,6 +65,15 @@ impl Router {
         let keys = keyboard.keys().iter().enumerate();
         for (at, key) in keys.filter(|(_, key)| used(key)) {
             for (slot, legend) in keyboard.slots(&key.id) {
+                // Del numérico, solo lo que escribe: ni sus modificadores ni
+                // sus capas.
+                let held = matches!(
+                    legend,
+                    Legend::Function(ref function) if *function != Function::Enter
+                );
+                if key.is_numpad() && (held || slot.layer.is_some()) {
+                    continue;
+                }
                 let site = Site {
                     key: at,
                     layer: slot.layer.map(str::to_owned),
