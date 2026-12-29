@@ -12,13 +12,14 @@ fn plain(preset: Preset) -> Keyboard {
 }
 
 #[test]
-fn the_eight_presets_bring_their_shape_fingers_and_rests() {
+fn the_presets_bring_their_shape_fingers_and_rests() {
     let row = Some(Stagger::Row);
     let column = Some(Stagger::Column);
     let grid = Some(Stagger::None);
     let expected = [
         ("ansi", 61, row, false),
         ("iso", 62, row, false),
+        ("abnt2", 63, row, false),
         ("jis", 65, row, false),
         ("corne", 42, column, true),
         ("sofle", 58, column, true),
@@ -249,13 +250,16 @@ fn only_jis_takes_the_yen_and_the_extra_backslash() {
     for preset in Preset::ALL {
         let (found, out) = built(preset, Letters::Japanese);
         let jis = preset == Preset::Jis;
+        // U13-C: B11 escribe también en ABNT2.
+        let b11 = jis || preset == Preset::Abnt2;
         let text = |value: &str| Legend::Text(value.to_owned());
         for value in ["¥", "\\"] {
             let placed = found
                 .keys()
                 .iter()
                 .any(|k| found.legend(&k.id) == Some(&text(value)));
-            assert_eq!(placed, jis, "{} {value}", preset.name());
+            let expected = if value == "¥" { jis } else { b11 };
+            assert_eq!(placed, expected, "{} {value}", preset.name());
         }
         assert_eq!(out.contains(&text("¥")), !jis, "{}", preset.name());
         // En los pequeños, `\` está en la capa de signos.

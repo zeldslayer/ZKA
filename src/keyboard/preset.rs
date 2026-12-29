@@ -1,9 +1,10 @@
 //! Los teclados de fábrica. Sus tablas, en `presets/`, se incrustan tal cual.
 
+use super::letters::{self, Source, Wanted};
 use super::size::{self, Extra};
 use super::{
-    Finger, Function, Geometry, Key, Keyboard, KeyboardError, Legend, Level, Recipe, Size, Slot,
-    Stagger, DEAD_KEYS,
+    Finger, Function, Geometry, Key, Keyboard, KeyboardError, Legend, Letters, Level, Recipe, Size,
+    Slot, Stagger,
 };
 
 /// Un teclado de fábrica.
@@ -36,34 +37,6 @@ pub enum Fingering {
     Traditional,
     /// Con la fila de abajo de la izquierda desplazada un dedo.
     Symmetric,
-}
-
-/// Con qué letras empieza.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Letters {
-    /// QWERTY de España.
-    Spanish,
-    /// QWERTY de Estados Unidos.
-    Us,
-    /// Japonesa.
-    Japanese,
-    /// Ninguna, tampoco rótulos.
-    None,
-}
-
-impl Letters {
-    /// Los cuatro.
-    pub const ALL: [Self; 4] = [Self::Spanish, Self::Us, Self::Japanese, Self::None];
-
-    /// `spanish`, `us`, `japanese` o `none`.
-    pub fn name(self) -> &'static str {
-        ["spanish", "us", "japanese", "none"][self as usize]
-    }
-
-    /// El de ese nombre.
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|letters| letters.name() == name)
-    }
 }
 
 impl Preset {
@@ -234,18 +207,26 @@ impl Preset {
         for extra in &added {
             built.assign(&extra.id, extra.finger)?;
         }
-        let classic = match letters {
-            Letters::Spanish => Self::Iso,
-            Letters::Us => Self::Ansi,
-            Letters::Japanese => Self::Jis,
-            Letters::None => return Ok((built, Vec::new())),
-        };
-        if classic == self {
-            return Ok((built, Vec::new()));
-        }
-        let (classic, _) = classic.build(letters, Fingering::Traditional)?;
-        let unplaced = missing(&classic, &built);
+        let unplaced = self.unplaced(&built, letters)?;
         Ok((built, unplaced))
+    }
+
+    /// Lo que la distribución escribe en su teclado de origen, o solo con una
+    /// muerta y espacio, y no está en este.
+    fn unplaced(self, built: &Keyboard, letters: Letters) -> Result<Vec<Legend>, KeyboardError> {
+        let origin = letters.origin();
+        let mut wanted = match letters.source() {
+            Source::Nothing => return Ok(Vec::new()),
+            _ if origin == self => Vec::new(),
+            _ => {
+                let (origin, _) = origin.build(letters, Fingering::Traditional)?;
+                written(&origin)
+            }
+        };
+        if let Source::Table(table) = letters.source() {
+            wanted.extend(letters::lost(table));
+        }
+        Ok(missing(wanted, built))
     }
 
     /// La tecla de la barra espaciadora.
@@ -268,43 +249,23 @@ impl Preset {
         size: Size,
         letters: Letters,
     ) -> Result<(), KeyboardError> {
-        let (own, shifts, altgr) = match letters {
-            Letters::Spanish => (SPANISH, SPANISH_SHIFT, SPANISH_ALTGR),
-            Letters::Us => (US, US_SHIFT, NONE),
-            Letters::Japanese => (JAPANESE, JAPANESE_SHIFT, NONE),
-            Letters::None => return Ok(()),
+        let mut wanted = match letters.source() {
+            Source::Spanish => self.set(SPANISH, SPANISH_SHIFT, SPANISH_ALTGR),
+            Source::Us => self.set(US, US_SHIFT, NONE),
+            Source::Japanese => self.set(JAPANESE, JAPANESE_SHIFT, NONE),
+            Source::Table(table) => letters::read(table),
+            Source::Nothing => return Ok(()),
         };
+        let space = Legend::Text(" ".to_owned());
+        wanted.push((Level::Plain, self.space().to_owned(), Some(space)));
+        // Solo ansi, iso y abnt2 tienen tecla AltGr.
+        if !matches!(self, Self::Ansi | Self::Iso | Self::Abnt2) {
+            wanted.retain(|(level, ..)| matches!(level, Level::Plain | Level::Shift));
+        }
         let small = self.small();
         // Las teclas de la capa y de Shift no llevan letras.
         let held: Vec<&str> = small.iter().flat_map(Small::held).collect();
-        let text = |c: char| Legend::Text(c.to_string());
-        let mut wanted: Vec<(Level, String, Legend)> = Vec::new();
-        for (row, first, written) in ROWS {
-            for (at, c) in written.chars().enumerate() {
-                let id = format!("{row}{:02}", first + at);
-                wanted.push((Level::Plain, id, text(c)));
-            }
-        }
-        wanted.push((Level::Plain, self.space().to_owned(), text(' ')));
-        let (row, first, written) = shifts.0;
-        for (at, c) in written.chars().enumerate() {
-            let id = format!("{row}{:02}", first + at);
-            wanted.push((Level::Shift, id, text(c)));
-        }
-        // Solo ansi, iso y abnt2 tienen tecla AltGr.
-        let altgr = match self {
-            Self::Ansi | Self::Iso | Self::Abnt2 => altgr,
-            _ => NONE,
-        };
-        for (level, set) in [
-            (Level::Plain, own),
-            (Level::Shift, shifts.1),
-            (Level::AltGr, altgr),
-        ] {
-            for (ids, legend) in set {
-                wanted.push((level, (*ids).to_owned(), written_as(legend)));
-            }
-        }
+        let mut silenced = Vec::new();
         for (level, ids, legend) in wanted {
             // B11 solo escribe en ABNT2 y JIS, y E13 solo en JIS: en otro son
             // Shift y Retroceso.
@@ -316,7 +277,16 @@ impl Preset {
             // La primera de las alternativas que exista.
             let found = ids.split('/').find(exists);
             if let Some(id) = found.filter(|id| !held.contains(id)) {
-                keyboard.set_slot(id, Slot::base(level), Some(legend))?;
+                match legend {
+                    Some(legend) => keyboard.set_slot(id, Slot::base(level), Some(legend))?,
+                    None => silenced.push((id.to_owned(), Slot::base(level))),
+                }
+            }
+        }
+        // Con lo de debajo ya puesto, para saber si hay mayúscula que anular.
+        for (id, slot) in silenced {
+            if keyboard.effective(&id, slot).is_some() {
+                keyboard.silence(&id, slot)?;
             }
         }
         if self.classic() {
@@ -325,12 +295,39 @@ impl Preset {
         if let Some(small) = small {
             small.write(keyboard, letters)?;
         }
-        if self == Self::Ferris && letters == Letters::Spanish {
+        if self == Self::Ferris && letters.is_spanish() {
             for (level, mark) in [(Level::Plain, '´'), (Level::Shift, '¨')] {
                 keyboard.set_slot("B10", Slot::base(level), Some(Legend::Dead(mark)))?;
             }
         }
         Ok(())
+    }
+
+    /// Lo de un juego escrito aquí.
+    fn set(self, own: Set, shifts: Shifts, altgr: Set) -> Vec<Wanted> {
+        let text = |c: char| Some(Legend::Text(c.to_string()));
+        let mut wanted: Vec<Wanted> = Vec::new();
+        for (row, first, written) in ROWS {
+            for (at, c) in written.chars().enumerate() {
+                let id = format!("{row}{:02}", first + at);
+                wanted.push((Level::Plain, id, text(c)));
+            }
+        }
+        let (row, first, written) = shifts.0;
+        for (at, c) in written.chars().enumerate() {
+            let id = format!("{row}{:02}", first + at);
+            wanted.push((Level::Shift, id, text(c)));
+        }
+        for (level, set) in [
+            (Level::Plain, own),
+            (Level::Shift, shifts.1),
+            (Level::AltGr, altgr),
+        ] {
+            for (ids, legend) in set {
+                wanted.push((level, (*ids).to_owned(), Some(letters::written_as(legend))));
+            }
+        }
+        wanted
     }
 
     /// Dónde van la capa de signos y las funciones de un teclado pequeño.
@@ -435,9 +432,9 @@ impl Small {
                 keyboard.set_slot(&id, slot, Some(Legend::Text(c.to_string())))?;
             }
         }
-        let more = match letters {
-            Letters::Spanish => &[][..],
-            _ => LAYER_SHIFT_MORE,
+        let more = match letters.is_spanish() {
+            true => &[][..],
+            false => LAYER_SHIFT_MORE,
         };
         for (id, text) in LAYER_SHIFT.iter().chain(more) {
             let slot = Slot::on(SIGNS, Level::Shift);
@@ -477,27 +474,17 @@ fn written(keyboard: &Keyboard) -> Vec<Legend> {
         .collect()
 }
 
-/// Lo que escribe `classic` y no está en `built`, una vez.
-fn missing(classic: &Keyboard, built: &Keyboard) -> Vec<Legend> {
+/// De lo que se quiere, lo que no está en `built`, una vez.
+fn missing(wanted: Vec<Legend>, built: &Keyboard) -> Vec<Legend> {
     let mut there = written(built);
     let mut found = Vec::new();
-    for legend in written(classic) {
+    for legend in wanted {
         if !there.contains(&legend) {
             there.push(legend.clone());
             found.push(legend);
         }
     }
     found
-}
-
-/// Una entrada de las tablas: `label:` marca un rótulo y `dead:` una muerta.
-fn written_as(legend: &str) -> Legend {
-    if let Some(label) = legend.strip_prefix("label:") {
-        return Legend::Label(label.to_owned());
-    }
-    let dead = legend.strip_prefix("dead:").and_then(|d| d.chars().next());
-    let known = dead.filter(|dead| DEAD_KEYS.iter().any(|known| known.0 == *dead));
-    known.map_or_else(|| Legend::Text(legend.to_owned()), Legend::Dead)
 }
 
 /// Lo común a todos los conjuntos: fila, primera columna y lo que se escribe.

@@ -23,6 +23,7 @@ use unicode_segmentation::UnicodeSegmentation;
 mod file;
 mod json;
 pub mod kle;
+mod letters;
 mod preset;
 mod recipe;
 mod size;
@@ -30,7 +31,8 @@ mod slot;
 pub mod svg;
 
 pub use json::{ReadError, ReadProblem, MAX_BYTES};
-pub use preset::{Fingering, Letters, Preset};
+pub use letters::Letters;
+pub use preset::{Fingering, Preset};
 pub use recipe::Recipe;
 pub use size::Size;
 pub use slot::{Level, Slot};
