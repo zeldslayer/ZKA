@@ -2,3 +2,6 @@ target/
 vendor/
 .cargo/
 __pycache__/
+node_modules/
+ventana/ui/dist/
+ventana/app/gen/

@@ -1,0 +1,33 @@
+/** Cómo lee un lector de pantalla cada tecla. */
+
+import type { KeyView } from "./api.ts";
+import type { Textos } from "./textos/es.ts";
+
+type Nombrable = Pick<KeyView, "id" | "label" | "kind" | "implicit" | "repeated"> & {
+  finger: { name: string } | null;
+  load: { text: string } | null;
+};
+
+export function nombreDeTecla(tecla: Nombrable, textos: Textos["teclado"]): string {
+  const rotulo =
+    tecla.kind === "empty"
+      ? textos.vacia
+      : tecla.label === "␠"
+        ? textos.espacio
+        : tecla.kind === "dead"
+          ? `${tecla.label} ${textos.muerta}`
+          : tecla.label;
+  // El dedo llega como «Meñique izquierdo (LP)».
+  const dedo = tecla.finger?.name.replace(/ \(..\)$/, "").toLowerCase() ?? textos.sinDedo;
+  return [
+    textos.tecla(tecla.id),
+    rotulo,
+    tecla.implicit ? textos.mayusculaImplicita : null,
+    dedo,
+    tecla.load ? textos.carga(tecla.load.text) : null,
+    tecla.repeated?.new ? textos.repetida(tecla.repeated.places) : null,
+    tecla.repeated?.new && tecla.repeated.in_use ? textos.enUso : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}

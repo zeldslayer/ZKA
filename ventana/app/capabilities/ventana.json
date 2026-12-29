@@ -1,0 +1,6 @@
+{
+  "identifier": "ventana",
+  "description": "Solo escuchar los avisos del programa: los diálogos y el cierre los hace Rust.",
+  "windows": ["principal"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

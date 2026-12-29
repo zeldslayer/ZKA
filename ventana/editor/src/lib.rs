@@ -27,13 +27,15 @@ mod words;
 
 pub use edit::Edit;
 pub use export::Export;
-pub use open::Origin;
+pub use open::{presets, Origin, PresetChoice};
 pub use problem::{Problem, ProblemKind};
 pub use project::{Target, TargetKind};
 pub use recovery::Recent;
 pub use repeats::{KeyRepeat, Place, Repeat};
 pub use results::{Figure, Load, Options, Results, SectionView, State};
-pub use view::{FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, View};
+pub use view::{
+    fingers, FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, View,
+};
 pub use zka_core::keyboard::{Finger, Function, Level};
 
 /// Algo que conviene saber de lo que se ha hecho.

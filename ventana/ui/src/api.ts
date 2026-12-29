@@ -1,0 +1,179 @@
+/** Las órdenes de `ventana/app` y lo que devuelven (tipos de `zka-editor`). */
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Dedo } from "./colores.ts";
+
+export type Level = "plain" | "shift" | "altgr" | "shift-altgr";
+export const LEVELS: readonly Level[] = ["plain", "shift", "altgr", "shift-altgr"];
+export type LegendKind = "text" | "label" | "dead" | "function" | "empty";
+
+export interface FingerView {
+  code: Dedo;
+  name: string;
+}
+export interface KeyRepeat {
+  places: number;
+  in_use: boolean | null;
+  new: boolean;
+}
+export interface KeyView {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  angle: number;
+  extra: [number, number, number, number] | null;
+  label: string;
+  kind: LegendKind;
+  implicit: boolean;
+  finger: FingerView | null;
+  repeated: KeyRepeat | null;
+  load: { text: string; ratio: number; heat: number } | null;
+}
+export interface Place {
+  key: string;
+  layer: string | null;
+  level: Level;
+}
+export interface Repeat {
+  grapheme: string;
+  sentence: string;
+  new: boolean;
+  places: Place[];
+  in_use: string | null;
+}
+export interface View {
+  name: string;
+  path: string | null;
+  bounds: [number, number, number, number];
+  layers: string[];
+  layer: string | null;
+  level: Level;
+  keys: KeyView[];
+  dirty: boolean;
+  can_undo: boolean;
+  can_redo: boolean;
+  repeated: Repeat[];
+  load_current: boolean;
+  scale: string[];
+  warning: string | null;
+}
+export interface LevelDetail {
+  level: Level;
+  label: string;
+  kind: LegendKind;
+  origin: "explicit" | "implicit" | "silenced" | "empty";
+  value: string | null;
+}
+export interface KeyDetail {
+  id: string;
+  finger: FingerView | null;
+  shared_thumb: boolean;
+  rests: Dedo[];
+  levels: LevelDetail[];
+  repeated: string[];
+}
+export interface Figure {
+  id: string;
+  name: string;
+  sentence: string;
+  value: string;
+  delta: string | null;
+}
+export interface Load extends Figure {
+  ratio: number;
+  heat: number;
+}
+export interface Section {
+  title: string;
+  notes: string[];
+  rows: string[][];
+  headed: boolean;
+  explained: [string, string][];
+}
+export interface Results {
+  state: "no_project" | "no_text" | "computing" | "current" | "error";
+  message: string | null;
+  label: string | null;
+  main: Figure[];
+  fingers: Load[];
+  hands: Load[];
+  sections: Section[];
+  sections_current: boolean;
+}
+export interface Options {
+  scope: "text" | "alphabetic";
+  thumbs: "include" | "exclude";
+  shift: "opposite" | "left" | "right";
+  caps_lock: boolean;
+}
+export interface Target {
+  kind: "corpus" | "composite";
+  name: string;
+  version: number;
+  label: string;
+}
+export interface Project {
+  path: string;
+  targets: Target[];
+}
+export interface Problem {
+  kind: "refused" | "changed" | "exists" | "needs_path";
+  message: string;
+}
+export interface Recent {
+  keyboard: string | null;
+  project: string | null;
+}
+export interface Start {
+  presets: { preset: string; name: string }[];
+  fingers: FingerView[];
+  recovery: { name: string; path: string | null } | null;
+}
+export type Fn = "shift" | "altgr" | "caps" | "enter" | { layer: string };
+type Slot = { key: string; layer: string | null; level: Level };
+export type Edit =
+  | { swap: { one: string; other: string; layer: string | null; only: Level | null } }
+  | { set_text: Slot & { text: string } }
+  | { set_dead: Slot & { mark: string } }
+  | { set_function: Slot & { function: Fn } }
+  | { set_label: Slot & { label: string } }
+  | { clear: Slot }
+  | { set_finger: { key: string; finger: Dedo | null; rest: boolean; shared: boolean } };
+export type Export =
+  | { kle: { layer: string | null } }
+  | { svg: { layer: string | null; fingers: boolean } }
+  | { png: number[] };
+
+export const api = {
+  start: () => invoke<Start>("start"),
+  view: (layer: string | null, level: Level) => invoke<View>("view", { layer, level }),
+  key: (id: string, layer: string | null) => invoke<KeyDetail>("key", { id, layer }),
+  results: () => invoke<Results>("results"),
+  edit: (edit: Edit) => invoke<void>("edit", { edit }),
+  undo: () => invoke<boolean>("undo"),
+  redo: () => invoke<boolean>("redo"),
+  openPreset: (preset: string) => invoke<string[]>("open_preset", { preset }),
+  openFile: () => invoke<string[] | null>("open_file"),
+  openRecent: () => invoke<string[]>("open_recent"),
+  recent: () => invoke<Recent>("recent"),
+  forgetRecent: () => invoke<void>("forget_recent"),
+  save: (overChanges: boolean) => invoke<void>("save", { overChanges }),
+  saveAs: () => invoke<boolean>("save_as"),
+  export: (what: Export) => invoke<string[] | null>("export", { what }),
+  svg: (layer: string | null, fingers: boolean) => invoke<string>("svg", { layer, fingers }),
+  openProject: () => invoke<Project | null>("open_project"),
+  openRecentProject: () => invoke<Project>("open_recent_project"),
+  closeProject: () => invoke<void>("close_project"),
+  choose: (target: Target | null) => invoke<void>("choose", { target }),
+  setOptions: (options: Options) => invoke<void>("set_options", { options }),
+  showAll: (show: boolean) => invoke<void>("show_all", { show }),
+  recover: () => invoke<void>("recover"),
+  discardRecovery: () => invoke<void>("discard_recovery"),
+  quit: (discard: boolean) => invoke<void>("quit", { discard }),
+  ready: () => invoke<void>("ready"),
+  onChanged: (told: () => void) => listen("changed", told),
+  onCloseRequested: (told: () => void) => listen("close-requested", told),
+};

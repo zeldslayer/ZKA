@@ -41,6 +41,11 @@ pub(crate) fn finger_view(finger: Finger) -> FingerView {
     }
 }
 
+/// Los diez dedos, de izquierda a derecha, para elegir uno.
+pub fn fingers() -> Vec<FingerView> {
+    Finger::ALL.into_iter().map(finger_view).collect()
+}
+
 /// Una tecla como se dibuja. `x` e `y` son su centro, en teclas; gira `angle`
 /// grados sobre él.
 #[derive(Debug, Clone, PartialEq, Serialize)]
