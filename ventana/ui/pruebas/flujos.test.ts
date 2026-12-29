@@ -102,3 +102,13 @@ test("con varias copias se borra o se recupera la que se diga", async () => {
   assert.match(visto.filas[0]![1]!.texto, /«iso».*mio\.json.*2026/);
   assert.equal(visto.filas[1]!.length, 1);
 });
+
+test("olvidar avisa antes de lo que borra, y sin un sí no borra", async () => {
+  const no = monta(["no"]);
+  await no.flujo.olvida();
+  assert.deepEqual(no.visto.preguntas, [es.dialogo.olvidarTitulo]);
+  assert.ok(!no.rust.ordenes.includes("forget_recent"));
+  const si = monta(["si"]);
+  await si.flujo.olvida();
+  assert.ok(si.rust.ordenes.includes("forget_recent"));
+});

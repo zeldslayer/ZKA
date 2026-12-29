@@ -139,6 +139,17 @@ export function flujos(ventana: Ventana) {
       }
     });
 
+  /** Borra también copias: se dice antes. */
+  const olvida = () =>
+    hace(async () => {
+      const d = v.textos.dialogo;
+      const respuesta = await v.pregunta(d.olvidarTitulo, d.olvidar, [
+        { id: "si", texto: d.olvidarSi },
+        { id: "no", texto: d.cancelar },
+      ]);
+      if (respuesta === "si") await v.api.forgetRecent();
+    });
+
   const abre = (abrir: () => Promise<string[] | null>) =>
     hace(() =>
       protege(async () => {
@@ -168,7 +179,7 @@ export function flujos(ventana: Ventana) {
       if (await resuelto()) await accion();
     });
 
-  return { guarda, guardaComo, abre, recupera, cierra, continua, hace, pregunta: v.pregunta };
+  return { guarda, guardaComo, abre, recupera, olvida, cierra, continua, hace, pregunta: v.pregunta };
 }
 
 export function problema(error: unknown, textos: Textos): Problem {

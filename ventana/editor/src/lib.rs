@@ -313,9 +313,11 @@ impl Session {
         recovery::recent(&self.home)
     }
 
-    /// Olvida lo último usado.
+    /// Olvida lo último usado y borra las copias que nadie está usando.
     pub fn forget_recent(&mut self) {
         recovery::forget(&self.home);
+        self.keeper.forget();
+        self.offered.clear();
     }
 
     /// Lo que quedó sin guardar en sesiones que ya no están.

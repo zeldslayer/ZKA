@@ -73,7 +73,7 @@ export function Barra(props: {
                 <button type="button" disabled={!recientes.keyboard} title={recientes.keyboard ?? ""} onClick={hace(props.alAbrirUltimo)}>
                   {recientes.keyboard ? t.ultimo(archivo(recientes.keyboard)) : t.sinUltimo}
                 </button>
-                <button type="button" disabled={!recientes.keyboard && !recientes.project} onClick={hace(props.alOlvidar)}>
+                <button type="button" onClick={hace(props.alOlvidar)}>
                   {t.olvidar}
                 </button>
                 <p className="titulo-menu">{t.deFabrica}</p>

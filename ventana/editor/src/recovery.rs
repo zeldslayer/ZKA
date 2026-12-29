@@ -242,6 +242,21 @@ impl Keeper {
         (found, unreadable)
     }
 
+    /// Borra las copias que nadie está usando, se puedan leer o no.
+    pub fn forget(&self) {
+        for id in ids(&self.shared.home, ".json") {
+            let lock = lock_of(&self.shared.home, &id);
+            if id == self.shared.id {
+                continue;
+            }
+            if let Ok(free) = held(&lock) {
+                let _ = fs::remove_file(copy_of(&self.shared.home, &id));
+                drop(free);
+                let _ = fs::remove_file(&lock);
+            }
+        }
+    }
+
     /// La copia `id`, si es de una sesión que ya no está; `Err` con su archivo
     /// si no se puede leer.
     pub fn orphan(&self, id: &str) -> Option<Result<Orphan, PathBuf>> {

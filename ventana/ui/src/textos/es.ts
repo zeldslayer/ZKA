@@ -147,6 +147,10 @@ export const es = {
     guardar: "Guardar",
     descartar: "Descartar",
     cancelar: "Cancelar",
+    olvidarTitulo: "Olvidar lo último usado",
+    olvidar:
+      "Se olvidan las rutas del último teclado y del último proyecto, y se borran las copias de recuperación que no esté usando ninguna ventana.",
+    olvidarSi: "Olvidar y borrar",
     pisarTitulo: "El archivo ha cambiado",
     pisar: "Guardar encima",
     faltaTitulo: "El archivo ya no existe",

@@ -313,7 +313,7 @@ export function App() {
         alAbrirPreset={(preset) => void flujo.abre(() => api.openPreset(preset))}
         alAbrirArchivo={() => void flujo.abre(api.openFile)}
         alAbrirUltimo={() => void flujo.abre(api.openRecent)}
-        alOlvidar={() => void hace(api.forgetRecent)}
+        alOlvidar={() => void flujo.olvida()}
         alGuardar={() => void flujo.guarda()}
         alGuardarComo={() => void flujo.guardaComo()}
         alExportar={(que) => void exporta(que)}

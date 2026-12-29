@@ -312,3 +312,23 @@ fn a_copy_that_cannot_be_written_is_said_at_once_and_retried() {
     let written = std::fs::read_to_string(copy.unwrap().path()).unwrap();
     assert!(written.contains(r#"\"y\""#), "{written}");
 }
+
+#[test]
+fn forgetting_deletes_the_paths_and_the_copies_nobody_is_using() {
+    let home = Folder::new("olvidar");
+    left_behind(&home, "x", None);
+    std::fs::write(home.join("recuperacion-roto.json"), "{").unwrap();
+    let folder = Folder::new("olvidar-destino");
+    let mut alive = Session::new(home.0.clone());
+    alive.open(iso()).unwrap();
+    alive.save_as(folder.join("mio.json"), false).unwrap();
+    put(&mut alive, "y");
+    let mut session = Session::new(home.0.clone());
+    assert!(session.recent().keyboard.is_some());
+    session.forget_recent();
+    assert!(session.recent().keyboard.is_none());
+    // Queda la de la ventana que sigue abierta.
+    assert_eq!(copies(&home).len(), 1);
+    assert!(read(&home).contains(r#"\"y\""#));
+    assert!(session.recovery().copies.is_empty());
+}
