@@ -644,29 +644,48 @@ fn count(shared: &Arc<Shared>, told: &Told, job: &Job) -> Result<CorpusProfile, 
     })
 }
 
-/// La versión a la que se añade. De un proyecto sin convertir se lee una copia
-/// convertida, que se borra: el original no se toca hasta publicar.
+/// La versión a la que se añade.
 fn base(job: &Job, name: &str, version: u32) -> Result<CorpusProfile, String> {
-    let words = |error| project::words(&job.project, error).message;
-    let load = |path: &Path| {
-        let store = project::store(path).map_err(|problem| problem.message)?;
-        store.load(name, version).map_err(words)
-    };
-    if !job.outdated {
-        return load(&job.project);
+    reading(&job.project, job.outdated, |read| {
+        let store = project::store(read).map_err(|problem| problem.message)?;
+        let found = store.load(name, version);
+        found.map_err(|error| project::words(&job.project, error).message)
+    })
+}
+
+/// Los corpus a los que se puede añadir en `path`, sin abrirlo en la sesión.
+pub(crate) fn corpora(path: &Path) -> Result<Vec<Target>, Problem> {
+    let outdated = project::outdated(path)?;
+    let targets = reading(path, outdated, |read| {
+        project::targets(read).map_err(|problem| problem.message)
+    });
+    let targets = targets.map_err(Problem::refused)?;
+    let corpora = targets.into_iter();
+    Ok(corpora.filter(|it| it.kind == TargetKind::Corpus).collect())
+}
+
+/// Lee de `project`. De uno sin convertir se lee una copia convertida, que se
+/// borra: el original no se toca hasta publicar.
+fn reading<T>(
+    project: &Path,
+    outdated: bool,
+    read: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
+    if !outdated {
+        return read(project);
     }
     const COPY: &str = "copia.zka";
     let destination = Destination {
-        path: &job.project,
+        path: project,
         overwrite: true,
         keep: None,
     };
     let draft = Draft::beside(destination).map_err(|error| said(error).message)?;
     let copy = draft.path(COPY);
-    std::fs::copy(&job.project, &copy)
+    std::fs::copy(project, &copy)
         .map_err(|error| format!("no se pudo copiar el proyecto: {error}"))?;
-    Store::migrate(&copy).map_err(words)?;
-    load(&copy)
+    Store::migrate(&copy).map_err(|error| project::words(project, error).message)?;
+    read(&copy)
 }
 
 /// Guarda en una sola transacción. Un proyecto nuevo se hace aparte y solo al

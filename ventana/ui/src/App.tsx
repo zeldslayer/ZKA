@@ -271,7 +271,11 @@ export function App() {
   const eligeProyecto = (existente: boolean) =>
     void hace(async () => {
       const nombre = await api.pickImportProject(existente);
-      if (nombre) importador.pon(existente ? { archivoExistente: nombre } : { archivoNuevo: nombre });
+      if (!nombre) return;
+      if (!existente) return importador.pon({ archivoNuevo: nombre });
+      importador.pon({ archivoExistente: nombre, corporaExistente: [] });
+      const corpora = await flujo.mirando(api.importCorpora);
+      if (corpora) importador.pon({ corporaExistente: corpora });
     });
   const cancelaImportacion = () =>
     void hace(async () => {

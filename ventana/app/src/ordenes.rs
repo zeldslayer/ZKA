@@ -510,6 +510,15 @@ enum Destination {
     Existing,
 }
 
+/// Los corpus del proyecto que ya existe elegido, para añadir a uno.
+#[tauri::command(async)]
+fn import_corpora(app: AppHandle) -> Answer<Vec<Target>> {
+    let path = memory(&app, |memory| memory.existing.clone())
+        .ok_or_else(|| refused(textos::NO_PROJECT_CHOSEN))?;
+    look(&app, |session| session.import_corpora(&path))?
+        .inspect_err(|problem| noted(&app, problem, &path))
+}
+
 /// Lo que pide la página: todo menos las rutas.
 #[derive(Deserialize)]
 struct ImportForm {
@@ -686,6 +695,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         import_progress,
         cancel_import,
         recover_project,
-        stop_import
+        stop_import,
+        import_corpora
     ]
 }

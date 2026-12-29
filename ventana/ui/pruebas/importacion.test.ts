@@ -75,3 +75,11 @@ test("lo entendido se enseña con nombres que se ven", () => {
   const vistos = ["\n", ",", " ", "é", "\u0301", "\u200d", "\u2328\ufe0f"].map((g) => nombrado(g, "coma"));
   assert.deepEqual(vistos, ["U+000A", "coma", "␠", "é", "U+0301", "U+200D", "\u2328\ufe0f"]);
 });
+
+test("en otro proyecto que ya existe se puede añadir a uno de sus corpus", () => {
+  const diario = { kind: "corpus" as const, name: "diario", version: 2, label: "diario@2" };
+  const otro = { ...lleno, destino: "existing" as const, archivoExistente: "v2.zka", corpus: "add" as const, anadirA: null };
+  const con = { ...otro, corporaExistente: [diario] };
+  assert.deepEqual(falta(con), ["corpus"]);
+  assert.deepEqual(peticion({ ...con, anadirA: diario }, false)!.into, { add: { name: "diario", version: 2 } });
+});

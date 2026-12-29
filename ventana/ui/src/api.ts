@@ -242,6 +242,7 @@ export function creaApi(directo: Invoca) {
     recoverProject: (open: boolean) => invoke<Project | null>("recover_project", { open }),
     /** Cancela y espera a que acabe; `true` si ya se había guardado. */
     stopImport: () => invoke<boolean>("stop_import"),
+    importCorpora: () => invoke<Target[]>("import_corpora"),
     cancelImport: () => invoke<boolean>("cancel_import"),
     recover: (id: string) => invoke<void>("recover", { id }),
     discardRecovery: (id: string) => invoke<void>("discard_recovery", { id }),

@@ -253,6 +253,11 @@ impl Session {
         self.importer.start(job)
     }
 
+    /// Los corpus de un proyecto que no es el abierto, para añadir a uno.
+    pub fn import_corpora(&self, path: &std::path::Path) -> Result<Vec<Target>, Problem> {
+        importer::corpora(path)
+    }
+
     /// Cómo va la importación. Al acabar bien, la sesión pasa a ese proyecto y
     /// elige el texto nuevo, salvo que entretanto se haya abierto otro.
     pub fn import_progress(&mut self) -> ImportProgress {

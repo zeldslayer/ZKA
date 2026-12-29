@@ -131,3 +131,33 @@ fn a_cancelled_import_can_be_waited_for_and_leaves_every_byte() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert_eq!(folder.files(), ["a.txt", "g.txt", "p.zka"]);
 }
+
+#[test]
+fn a_project_from_an_earlier_version_offers_its_corpora_without_being_touched() {
+    let (mut session, _home) = session("antiguo");
+    let folder = Folder::new("antiguo-textos");
+    let path = folder.join("v2.zka");
+    let sample: &[u8] = include_bytes!("../../../tests/data/proyecto-v2.zka");
+    std::fs::write(&path, sample).unwrap();
+
+    // Los que dice `zka corpus list` tras migrar una copia.
+    let found = session.import_corpora(&path).unwrap();
+    let labels: Vec<&str> = found.iter().map(|it| it.label.as_str()).collect();
+    assert_eq!(labels, ["en@1", "es@1", "es@2"]);
+    assert_eq!(std::fs::read(&path).unwrap(), sample);
+    assert_eq!(folder.files(), ["v2.zka"]);
+
+    let text = folder.join("a.txt");
+    std::fs::write(&text, "ab").unwrap();
+    let mut add = asked(ImportProject::Existing(path), text, "x");
+    add.into = ImportInto::Add {
+        name: "es".to_owned(),
+        version: 2,
+    };
+    add.migrate = true;
+    session.import(add).unwrap();
+    session.wait();
+    let progress = session.import_progress();
+    assert_eq!(progress.state, ImportState::Done, "{:?}", progress.message);
+    assert_eq!(progress.target.unwrap().label, "es@3");
+}

@@ -138,3 +138,14 @@ test("«Corregir…» recupera lo que se pidió en la que falló, aunque se haya
   assert.equal(este.estado().form.unidad, "file");
   assert.equal(este.estado().error, "a.txt, línea 3: mal");
 });
+
+test("al cambiar de proyecto de destino se deja de tener elegido un corpus del otro", () => {
+  const diario = { kind: "corpus" as const, name: "diario", version: 2, label: "diario@2" };
+  const { este } = monta();
+  este.pon({ corpus: "add", anadirA: diario });
+  este.pon({ destino: "existing" });
+  assert.equal(este.estado().form.anadirA, null);
+  este.pon({ anadirA: diario });
+  este.pon({ archivoExistente: "otro.zka", corporaExistente: [] });
+  assert.equal(este.estado().form.anadirA, null);
+});

@@ -19,6 +19,8 @@ export interface Formulario {
   destino: Destino;
   archivoNuevo: string | null;
   archivoExistente: string | null;
+  /** Los corpus del que ya existe, a los que se puede añadir. */
+  corporaExistente: Target[];
   fuentes: Fuentes | null;
   corpus: "new" | "add";
   nombre: string;
@@ -41,6 +43,7 @@ export function inicial(hayProyecto: boolean): Formulario {
     destino: hayProyecto ? "open" : "new",
     archivoNuevo: null,
     archivoExistente: null,
+    corporaExistente: [],
     fuentes: null,
     corpus: "new",
     nombre: "",
@@ -56,8 +59,9 @@ export function inicial(hayProyecto: boolean): Formulario {
   };
 }
 
-/** A un corpus solo se añade en el proyecto abierto, del que se saben los que hay. */
-export const anade = (f: Formulario) => f.destino === "open" && f.corpus === "add";
+/** A un corpus solo se añade en un proyecto que ya existe. */
+export const anade = (f: Formulario) =>
+  f.corpus === "add" && (f.destino === "open" || (f.destino === "existing" && f.corporaExistente.length > 0));
 
 export type Falta = "proyecto" | "archivos" | "nombre" | "corpus" | "unidad" | "familias" | "particiones" | "quitar" | "cortar";
 
@@ -212,7 +216,9 @@ export function importador(salidas: SalidasImportar) {
       pon({ abierto: false, error: null });
     },
     pon(cambio: Partial<Formulario>) {
-      pon({ form: { ...estado.form, ...cambio } });
+      // El corpus elegido era del otro proyecto.
+      const otro = (["destino", "archivoExistente"] as const).some((k) => k in cambio && cambio[k] !== estado.form[k]);
+      pon({ form: { ...estado.form, ...(otro && { anadirA: null }), ...cambio } });
     },
     async envia() {
       let peticionActual = peticion(estado.form, false);

@@ -330,7 +330,10 @@ fn choosing_the_compared_text_takes_the_comparison_away() {
     session.choose(Some(corpus("u")));
     session.wait();
     let table = session.table();
-    assert_eq!((table.label.as_deref(), table.compared), (Some("u@1"), None));
+    assert_eq!(
+        (table.label.as_deref(), table.compared),
+        (Some("u@1"), None)
+    );
     // Y no vuelve sola al elegir otro.
     session.choose(Some(corpus("t")));
     session.wait();

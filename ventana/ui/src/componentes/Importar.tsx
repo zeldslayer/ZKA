@@ -20,6 +20,7 @@ export function Importar(props: {
   const pon = (cambio: Partial<Formulario>) => importador.pon(cambio);
   const faltan = falta(form);
   const delCorpus = anade(form);
+  const anadibles = form.destino === "open" ? corpus : form.destino === "existing" ? form.corporaExistente : [];
 
   const radio = <V extends string>(nombre: string, valor: V, actual: V | null, alElegir: () => void, texto: string) => (
     <label className="opcion">
@@ -86,19 +87,19 @@ export function Importar(props: {
               </label>
             )}
           </div>
-          {form.destino === "open" && corpus.length > 0 && (
+          {anadibles.length > 0 && (
             <div className="linea">
               {radio("corpus", "add", delCorpus ? "add" : "new", () => pon({ corpus: "add" }), t.anadir)}
               {delCorpus && (
                 <select
                   aria-label={t.anadirA}
                   value={form.anadirA ? claveDe(form.anadirA) : ""}
-                  onChange={(e) => pon({ anadirA: corpus.find((c) => claveDe(c) === e.target.value) ?? null })}
+                  onChange={(e) => pon({ anadirA: anadibles.find((c) => claveDe(c) === e.target.value) ?? null })}
                 >
                   <option value="" disabled>
                     {t.anadirA}
                   </option>
-                  {corpus.map((c) => (
+                  {anadibles.map((c) => (
                     <option key={claveDe(c)} value={claveDe(c)}>
                       {c.label}
                     </option>
@@ -107,7 +108,6 @@ export function Importar(props: {
               )}
             </div>
           )}
-          {form.destino === "existing" && <p className="nota">{t.anadirAbriendo}</p>}
         </fieldset>
         <fieldset>
           <legend>{t.documento}</legend>

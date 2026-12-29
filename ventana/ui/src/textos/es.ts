@@ -79,7 +79,6 @@ export const es = {
     nombre: "Nombre",
     anadir: "Añadir a uno (crea otra versión)",
     anadirA: "Elige el corpus",
-    anadirAbriendo: "Para añadir a uno de sus corpus, ábrelo antes.",
     documento: "¿Qué es un documento?",
     paraQue: "Importa porque los patrones no pasan de un documento a otro, y con documentos enteros se separan después los textos de prueba.",
     porArchivo: "Cada archivo es un documento",

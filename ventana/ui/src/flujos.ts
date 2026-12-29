@@ -216,6 +216,19 @@ export function flujos(ventana: Ventana) {
     }
   }
 
+  /** Como [`abreProyecto`], para lo que solo mira un proyecto sin abrirlo. */
+  async function mirando<T>(mira: () => Promise<T>): Promise<T | null> {
+    try {
+      return await mira();
+    } catch (error) {
+      const { kind, message } = problema(error, v.textos);
+      if (kind !== "interrupted") throw error;
+      if (!(await preguntaRecuperar(message))) return null;
+      await v.api.recoverProject(false);
+      return mira();
+    }
+  }
+
   async function preguntaRecuperar(mensaje: string): Promise<boolean> {
     const d = v.textos.dialogo;
     const respuesta = await v.pregunta(d.aMediasTitulo, mensaje, [
@@ -231,7 +244,7 @@ export function flujos(ventana: Ventana) {
       if (await resuelto()) await accion();
     });
 
-  return { guarda, guardaComo, abre, exporta, recupera, olvida, cierra, continua, hace, pregunta: v.pregunta, abreProyecto, preguntaRecuperar };
+  return { guarda, guardaComo, abre, exporta, recupera, olvida, cierra, continua, hace, pregunta: v.pregunta, abreProyecto, preguntaRecuperar, mirando };
 }
 
 export function problema(error: unknown, textos: Textos): Problem {
