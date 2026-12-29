@@ -154,17 +154,21 @@ fn built(recipe: Recipe) -> Result<Opened, Problem> {
         }
         error => Problem::refused(keyboard_error(&error, LANG)),
     })?;
-    let mut notices = Vec::new();
-    if !unplaced.is_empty() {
-        let listed: Vec<String> = unplaced.iter().map(unplaced_words).collect();
-        let listed = listed.join(", ");
-        notices.push(format!("este teclado no tiene sitio para: {listed}"));
-    }
+    let notices = unplaced_said(&unplaced).into_iter().collect();
     Ok(Opened {
         keyboard,
         file: None,
         source: None,
         notices,
+    })
+}
+
+/// La frase de lo que un teclado de fábrica no lleva en ningún sitio.
+pub(crate) fn unplaced_said(unplaced: &[Legend]) -> Option<Notice> {
+    let listed: Vec<String> = unplaced.iter().map(unplaced_words).collect();
+    (!listed.is_empty()).then(|| {
+        let listed = listed.join(", ");
+        format!("este teclado no tiene sitio para: {listed}")
     })
 }
 

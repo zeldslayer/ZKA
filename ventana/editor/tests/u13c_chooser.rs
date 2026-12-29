@@ -171,3 +171,35 @@ fn without_a_search_there_are_no_results() {
     assert_eq!(chooser(None, None, "  ").found, None);
     assert_eq!(chooser(None, None, "zzz").found, Some(Vec::new()));
 }
+
+/// Encargo, valores esperados: `ansi` + `spanish` deja sin sitio `<` y `>`;
+/// `iso` + `latam`, nada.
+#[test]
+fn what_has_no_place_is_said_before_creating() {
+    let said = shown(&choice("ansi", "60", "spanish")).unplaced.unwrap();
+    assert_eq!(said, "este teclado no tiene sitio para: <, >");
+    assert_eq!(shown(&choice("iso", "60", "latam")).unplaced, None);
+}
+
+#[test]
+fn creating_opens_the_keyboard_and_remembers_the_choice() {
+    let (mut session, home) = common::session("u13c-crear");
+    assert_eq!(session.recent().choice, None);
+    let asked = choice("ansi", "tkl", "spanish");
+    let notices = session.create(&asked).unwrap();
+    assert_eq!(notices, ["este teclado no tiene sitio para: <, >"]);
+    let view = session.view(None, zka_editor::Level::Plain);
+    assert_eq!(view.keys.len(), 87);
+    assert_eq!(session.recent().choice, Some(asked.clone()));
+    let again = zka_editor::Session::new(home.0.clone());
+    assert_eq!(again.recent().choice, Some(asked));
+}
+
+#[test]
+fn what_does_not_combine_is_not_created() {
+    let (mut session, _home) = common::session("u13c-no-crear");
+    let refused = session.create(&choice("iso", "60", "maltron"));
+    assert!(refused.is_err());
+    assert_eq!(session.recent().choice, None);
+    assert!(session.view(None, zka_editor::Level::Plain).keys.is_empty());
+}

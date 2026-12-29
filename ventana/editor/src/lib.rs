@@ -162,6 +162,21 @@ impl Session {
         Ok(opened.notices)
     }
 
+    /// Crea el teclado de una elección, lo abre como [`Session::open`] y
+    /// recuerda la elección.
+    pub fn create(&mut self, choice: &Choice) -> Result<Vec<Notice>, Problem> {
+        let recipe =
+            chooser::recipe(choice).ok_or_else(|| Problem::refused("esa combinación no existe"))?;
+        let notices = self.open(Origin::Preset {
+            preset: recipe.shape,
+            size: recipe.size,
+            letters: recipe.letters,
+            fingering: recipe.fingering,
+        })?;
+        recovery::remember(&self.home, |recent| recent.choice = Some(choice.clone()));
+        Ok(notices)
+    }
+
     /// Guarda en su archivo. Si cambió por fuera, solo con `over_changes`.
     pub fn save(&mut self, over_changes: bool) -> Result<(), Problem> {
         let document = self.document.as_ref().ok_or_else(nothing_open)?;

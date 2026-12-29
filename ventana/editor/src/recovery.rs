@@ -379,6 +379,8 @@ pub struct Recent {
     pub keyboard: Option<PathBuf>,
     /// El último proyecto abierto.
     pub project: Option<PathBuf>,
+    /// Lo elegido la última vez al crear un teclado.
+    pub choice: Option<crate::Choice>,
 }
 
 fn recent_file(home: &Path) -> PathBuf {

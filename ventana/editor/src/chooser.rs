@@ -7,6 +7,7 @@ use zka_core::keyboard::{
 };
 use zka_core::presentation::refusal_words;
 
+use crate::open::unplaced_said;
 use crate::view::{key_view, KeyView};
 use crate::words::LANG;
 
@@ -94,6 +95,8 @@ pub struct Chooser {
     pub letters: Vec<OptionGroup>,
     /// Lo que contiene lo buscado; `None` si no se busca nada.
     pub found: Option<Vec<OptionView>>,
+    /// La frase de lo que queda sin sitio, si algo queda.
+    pub unplaced: Option<String>,
     /// El dibujo.
     pub preview: Preview,
     /// Qué ha tenido que cambiar al elegir, o por qué no se ha elegido.
@@ -220,19 +223,21 @@ fn tab(options: &[OptionView], kind: PickKind) -> Vec<OptionGroup> {
     groups
 }
 
-fn preview(recipe: &Recipe) -> Preview {
+/// El dibujo de lo que saldría y lo que se queda sin sitio.
+fn preview(recipe: &Recipe) -> (Preview, Option<String>) {
     // Lo elegido siempre combina: `recipe` y `choose` no dan otra cosa.
-    let (keyboard, _) = recipe.build().expect("lo elegido combina");
+    let (keyboard, unplaced) = recipe.build().expect("lo elegido combina");
     let slot = Slot {
         layer: None,
         level: Level::Plain,
     };
     let keys = keyboard.keys().iter();
-    Preview {
+    let preview = Preview {
         name: keyboard.name().to_owned(),
         bounds: keyboard.bounds(1.0),
         keys: keys.map(|key| key_view(&keyboard, key, slot)).collect(),
-    }
+    };
+    (preview, unplaced_said(&unplaced))
 }
 
 /// Lo que se enseña partiendo de `from`, o del ISO si no hay de dónde, y tras
@@ -254,6 +259,7 @@ pub fn chooser(from: Option<&Choice>, pick: Option<&Pick>, written: &str) -> Cho
         None => (current, None),
     };
     let options: Vec<OptionView> = entries.iter().map(|e| option(e, &current)).collect();
+    let (preview, unplaced) = preview(&current);
     Chooser {
         choice: named(&current),
         line: line(&current),
@@ -264,7 +270,8 @@ pub fn chooser(from: Option<&Choice>, pick: Option<&Pick>, written: &str) -> Cho
             let found = search(written);
             found.iter().map(|entry| option(entry, &current)).collect()
         }),
-        preview: preview(&current),
+        unplaced,
+        preview,
         changed,
     }
 }
