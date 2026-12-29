@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use zka_core::keyboard::{Fingering, Letters, Preset};
+use zka_core::keyboard::{Fingering, Letters, Preset, Size};
 use zka_editor::{KeyView, Origin, Session, View};
 
 /// Una carpeta propia que desaparece al soltarla.
@@ -58,6 +58,7 @@ pub fn iso() -> Origin {
 pub fn preset(preset: Preset) -> Origin {
     Origin::Preset {
         preset,
+        size: Size::S60,
         letters: preset.letters(),
         fingering: Fingering::Traditional,
     }
@@ -66,6 +67,7 @@ pub fn preset(preset: Preset) -> Origin {
 pub fn without_letters(preset: Preset) -> Origin {
     Origin::Preset {
         preset,
+        size: Size::S60,
         letters: Letters::None,
         fingering: Fingering::Traditional,
     }

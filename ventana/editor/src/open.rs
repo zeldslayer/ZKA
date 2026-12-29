@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
-use zka_core::keyboard::{kle, Fingering, Keyboard, Legend, Letters, Preset, ReadError, MAX_BYTES};
+use zka_core::keyboard::{
+    kle, Fingering, Keyboard, KeyboardError, Legend, Letters, Preset, ReadError, Recipe, Size, MAX_BYTES,
+};
 use zka_core::presentation::{foreign::visible, keyboard_error, read_error};
 
 use crate::files::{read, shown};
@@ -49,6 +51,8 @@ pub enum Origin {
     Preset {
         /// Cuál.
         preset: Preset,
+        /// En qué tamaño.
+        size: Size,
         /// Con qué letras.
         letters: Letters,
         /// Con qué dedos.
@@ -58,8 +62,9 @@ pub enum Origin {
     File(PathBuf),
 }
 
-/// `{"preset":{"preset":"iso","letters":"spanish","fingering":"traditional"}}`
-/// o `{"file":"…"}`. Sin letras ni dedos, los del teclado y la tradicional.
+/// `{"preset":{"preset":"iso","size":"tkl","letters":"spanish",
+/// "fingering":"traditional"}}` o `{"file":"…"}`. Sin tamaño, 60; sin letras ni
+/// dedos, los de la forma y la tradicional.
 impl<'de> Deserialize<'de> for Origin {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
@@ -67,6 +72,7 @@ impl<'de> Deserialize<'de> for Origin {
         enum Written {
             Preset {
                 preset: String,
+                size: Option<String>,
                 letters: Option<String>,
                 fingering: Option<String>,
             },
@@ -77,9 +83,14 @@ impl<'de> Deserialize<'de> for Origin {
             Written::File(path) => Self::File(path),
             Written::Preset {
                 preset,
+                size,
                 letters,
                 fingering,
             } => {
+                let size = match size {
+                    Some(name) => Size::from_name(&name).ok_or_else(|| unknown("tamaño"))?,
+                    None => Size::default(),
+                };
                 let preset = Preset::from_name(&preset).ok_or_else(|| unknown("teclado"))?;
                 let letters = match letters {
                     Some(name) => Letters::from_name(&name).ok_or_else(|| unknown("juego"))?,
@@ -92,6 +103,7 @@ impl<'de> Deserialize<'de> for Origin {
                 };
                 Self::Preset {
                     preset,
+                    size,
                     letters,
                     fingering,
                 }
@@ -121,23 +133,26 @@ pub(crate) fn open(origin: Origin) -> Result<Opened, Problem> {
     match origin {
         Origin::Preset {
             preset,
+            size,
             letters,
             fingering,
-        } => built(preset, letters, fingering),
+        } => built(Recipe {
+            shape: preset,
+            size,
+            letters,
+            fingering,
+        }),
         Origin::File(path) => file(path),
     }
 }
 
-fn built(preset: Preset, letters: Letters, fingering: Fingering) -> Result<Opened, Problem> {
-    let (keyboard, unplaced) =
-        preset
-            .build(letters, fingering)
-            .map_err(|error| match fingering {
-                Fingering::Symmetric => Problem::refused(
-                    "la digitación simétrica es solo de los teclados ansi, iso y jis",
-                ),
-                Fingering::Traditional => Problem::refused(keyboard_error(&error, LANG)),
-            })?;
+fn built(recipe: Recipe) -> Result<Opened, Problem> {
+    let (keyboard, unplaced) = recipe.build().map_err(|error| match error {
+        KeyboardError::NoSymmetric => {
+            Problem::refused("la digitación simétrica es solo de los teclados ansi, iso y jis")
+        }
+        error => Problem::refused(keyboard_error(&error, LANG)),
+    })?;
     let mut notices = Vec::new();
     if !unplaced.is_empty() {
         let listed: Vec<String> = unplaced.iter().map(unplaced_words).collect();

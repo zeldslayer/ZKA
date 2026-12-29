@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use zka_core::keyboard::{Fingering, Keyboard, Legend, Level, Preset, Slot};
+use zka_core::keyboard::{Keyboard, Legend, Level, Preset, Recipe, Slot};
 use zka_core::presentation::foreign::visible;
 
 /// Un sitio donde está puesto un grafema.
@@ -50,13 +50,13 @@ pub struct Repeat {
     pub in_use: Option<String>,
 }
 
-/// Dónde está puesto cada grafema.
+/// Dónde está puesto cada grafema. El teclado numérico no cuenta.
 fn places(keyboard: &Keyboard) -> BTreeMap<&str, Vec<Place>> {
     let mut found: BTreeMap<&str, Vec<Place>> = BTreeMap::new();
     let layers: Vec<Option<&str>> = std::iter::once(None)
         .chain(keyboard.layers().into_iter().map(Some))
         .collect();
-    for key in keyboard.keys() {
+    for key in keyboard.keys().iter().filter(|key| !key.is_numpad()) {
         for &layer in &layers {
             for level in Level::ALL {
                 let slot = Slot { layer, level };
@@ -98,8 +98,8 @@ fn sentence(grapheme: &str, places: &[Place], in_use: Option<&str>) -> String {
     sentence
 }
 
-/// El teclado de fábrica de la misma forma, con sus letras por defecto. La
-/// forma son las teclas y su sitio; el dedo y quién la comparte, no.
+/// El teclado de fábrica de la misma forma y tamaño, con sus letras por
+/// defecto. La forma son las teclas y su sitio; el dedo y quién la comparte, no.
 fn factory(keyboard: &Keyboard) -> Option<Keyboard> {
     let shape = |keyboard: &Keyboard| {
         keyboard
@@ -109,12 +109,18 @@ fn factory(keyboard: &Keyboard) -> Option<Keyboard> {
             .collect::<Vec<_>>()
     };
     let wanted = shape(keyboard);
-    Preset::ALL.into_iter().find_map(|preset| {
-        let (built, _) = preset
-            .build(preset.letters(), Fingering::Traditional)
-            .ok()?;
-        (shape(&built) == wanted).then_some(built)
-    })
+    let sizes = |shape: Preset| shape.sizes().iter().map(move |size| (shape, *size));
+    Preset::ALL
+        .into_iter()
+        .flat_map(sizes)
+        .find_map(|(shape_of, size)| {
+            let recipe = Recipe {
+                size,
+                ..Recipe::of(shape_of)
+            };
+            let (built, _) = recipe.build().ok()?;
+            (shape(&built) == wanted).then_some(built)
+        })
 }
 
 /// Los repetidos de un teclado, los nuevos primero. `used` da la tecla que usan
