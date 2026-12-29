@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use zka_core::keyboard::{
-    catalogue, Entry, Fingering, Item, Letters, Level, Preset, Recipe, Refusal, Size, Slot,
+    catalogue, search, Entry, Fingering, Item, Letters, Level, Preset, Recipe, Refusal, Size, Slot,
 };
 use zka_core::presentation::refusal_words;
 
@@ -92,6 +92,8 @@ pub struct Chooser {
     pub sizes: Vec<OptionGroup>,
     /// La pestaña «Distribución».
     pub letters: Vec<OptionGroup>,
+    /// Lo que contiene lo buscado; `None` si no se busca nada.
+    pub found: Option<Vec<OptionView>>,
     /// El dibujo.
     pub preview: Preview,
     /// Qué ha tenido que cambiar al elegir, o por qué no se ha elegido.
@@ -235,7 +237,7 @@ fn preview(recipe: &Recipe) -> Preview {
 
 /// Lo que se enseña partiendo de `from`, o del ISO si no hay de dónde, y tras
 /// elegir `pick`.
-pub fn chooser(from: Option<&Choice>, pick: Option<&Pick>, _search: &str) -> Chooser {
+pub fn chooser(from: Option<&Choice>, pick: Option<&Pick>, written: &str) -> Chooser {
     let current = from
         .and_then(recipe)
         .unwrap_or_else(|| Recipe::of(Preset::Iso));
@@ -258,6 +260,10 @@ pub fn chooser(from: Option<&Choice>, pick: Option<&Pick>, _search: &str) -> Cho
         shapes: tab(&options, PickKind::Shape),
         sizes: tab(&options, PickKind::Size),
         letters: tab(&options, PickKind::Letters),
+        found: (!written.trim().is_empty()).then(|| {
+            let found = search(written);
+            found.iter().map(|entry| option(entry, &current)).collect()
+        }),
         preview: preview(&current),
         changed,
     }

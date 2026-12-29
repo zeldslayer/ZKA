@@ -134,3 +134,40 @@ fn picking_what_is_off_changes_nothing_and_says_why() {
     assert_eq!(found.choice, start);
     assert!(found.changed.unwrap().contains("ErgoDox"));
 }
+
+fn searched(written: &str) -> Vec<(PickKind, &'static str)> {
+    let found = chooser(Some(&choice("iso", "60", "spanish")), None, written);
+    let found = found.found.unwrap();
+    found
+        .iter()
+        .map(|option| (option.kind, option.name))
+        .collect()
+}
+
+/// Encargo, parte D: las búsquedas que pone de ejemplo.
+#[test]
+fn one_search_finds_shapes_sizes_and_distributions() {
+    use PickKind::{Letters, Size};
+    assert_eq!(searched("azerty"), [(Letters, "french")]);
+    assert_eq!(searched("alemán"), [(Letters, "german")]);
+    assert_eq!(searched("ALEMAN"), [(Letters, "german")]);
+    assert_eq!(searched("tkl"), [(Size, "tkl")]);
+    assert_eq!(searched("dvorak latam"), [(Letters, "dvorak-latam")]);
+    let without = ["60", "65", "75", "tkl"].map(|name| (Size, name));
+    assert_eq!(searched("sin numérico"), without);
+}
+
+#[test]
+fn a_result_says_its_group_and_why_it_is_off() {
+    let found = chooser(Some(&choice("iso", "60", "spanish")), None, "maltron");
+    let results = found.found.unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].group, "Con pulgar");
+    assert!(results[0].refusal.is_some());
+}
+
+#[test]
+fn without_a_search_there_are_no_results() {
+    assert_eq!(chooser(None, None, "  ").found, None);
+    assert_eq!(chooser(None, None, "zzz").found, Some(Vec::new()));
+}
