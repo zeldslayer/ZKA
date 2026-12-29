@@ -20,6 +20,8 @@ export function monta(respuestas: (string | null)[] = []) {
     /** El proyecto quedó a medias. */
     aMedias: false,
     recuperado: false,
+    /** La importación acabó antes de poder cancelarla. */
+    yaGuardada: false,
     abierto: "mio",
     ordenes: [] as string[],
     copias: [] as string[],
@@ -67,6 +69,9 @@ export function monta(respuestas: (string | null)[] = []) {
       case "cancel_import":
         rust.importando = false;
         return true;
+      case "stop_import":
+        rust.importando = false;
+        return rust.yaGuardada;
       case "quit":
         rust.cerrada = true;
         return undefined;

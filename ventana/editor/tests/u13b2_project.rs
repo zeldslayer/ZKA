@@ -111,3 +111,23 @@ fn a_project_another_program_is_writing_is_said_to_be_in_use() {
     other.execute_batch("COMMIT").unwrap();
     session.open_project(path).unwrap();
 }
+
+#[test]
+fn a_cancelled_import_can_be_waited_for_and_leaves_every_byte() {
+    let (mut session, _home) = session("cancela-espera");
+    let folder = Folder::new("cancela-espera-textos");
+    let path = made(&mut session, &folder, "p.zka");
+    let before = std::fs::read(&path).unwrap();
+    let big = folder.join("g.txt");
+    std::fs::write(&big, "abc de ".repeat(2_000_000)).unwrap();
+    let existing = asked(ImportProject::Existing(path.clone()), big, "u");
+    session.import(existing).unwrap();
+    assert!(session.import_running());
+    assert!(session.cancel_import());
+    while session.import_running() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!session.import_saved());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert_eq!(folder.files(), ["a.txt", "g.txt", "p.zka"]);
+}

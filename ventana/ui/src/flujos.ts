@@ -178,20 +178,23 @@ export function flujos(ventana: Ventana) {
     cerrando = true;
     try {
       await hace(async () => {
-        const importando = v.importando();
-        if (importando) {
-          const d = v.textos.dialogo;
+        const d = v.textos.dialogo;
+        if (v.importando()) {
           const respuesta = await v.pregunta(d.importandoTitulo, d.importando, [
             { id: "seguir", texto: d.importandoSeguir },
             { id: "cerrar", texto: d.importandoCerrar },
           ]);
           if (respuesta !== "cerrar") return;
+          // Antes de preguntar nada más: cancelada y acabada.
+          if (await v.api.stopImport()) {
+            const sigue = await v.pregunta(d.guardadaTitulo, d.guardada, [
+              { id: "cerrar", texto: d.guardadaCerrar },
+              { id: "no", texto: d.cancelar },
+            ]);
+            if (sigue !== "cerrar") return;
+          }
         }
-        // Se cancela al final: hasta entonces aún se puede desistir de cerrar.
-        await protege(async (descartar) => {
-          if (importando) await v.api.cancelImport();
-          await v.api.quit(descartar);
-        });
+        await protege((descartar) => v.api.quit(descartar));
       });
     } finally {
       cerrando = false;

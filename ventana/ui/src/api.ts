@@ -240,6 +240,8 @@ export function creaApi(directo: Invoca) {
     importStart: (request: Peticion) => invoke<void>("import_start", { request }),
     importProgress: () => invoke<Avance>("import_progress"),
     recoverProject: (open: boolean) => invoke<Project | null>("recover_project", { open }),
+    /** Cancela y espera a que acabe; `true` si ya se había guardado. */
+    stopImport: () => invoke<boolean>("stop_import"),
     cancelImport: () => invoke<boolean>("cancel_import"),
     recover: (id: string) => invoke<void>("recover", { id }),
     discardRecovery: (id: string) => invoke<void>("discard_recovery", { id }),

@@ -599,6 +599,18 @@ fn import_progress(app: AppHandle) -> Answer<Progress> {
     })
 }
 
+/// Cancela y espera a que acabe, sin retener la sesión; `true` si ya se había
+/// guardado.
+#[tauri::command(async)]
+fn stop_import(app: AppHandle) -> Answer<bool> {
+    look(&app, Session::cancel_import)?;
+    while look(&app, |session| session.import_running())? {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    app.state::<App>().importing.store(false, Ordering::SeqCst);
+    look(&app, |session| session.import_saved())
+}
+
 #[tauri::command(async)]
 fn cancel_import(app: AppHandle) -> Answer<bool> {
     look(&app, Session::cancel_import)
@@ -673,6 +685,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         import_start,
         import_progress,
         cancel_import,
-        recover_project
+        recover_project,
+        stop_import
     ]
 }

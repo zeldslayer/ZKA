@@ -275,6 +275,16 @@ impl Session {
         self.importer.cancel()
     }
 
+    /// Queda una importación sin acabar, aunque se haya cancelado.
+    pub fn import_running(&self) -> bool {
+        self.importer.busy().is_err()
+    }
+
+    /// Lo importado se ha guardado.
+    pub fn import_saved(&self) -> bool {
+        self.importer.progress().state == ImportState::Done
+    }
+
     /// El texto con que se comparaba era de otro proyecto.
     fn not_compared(&mut self) {
         if let Some(asked) = &mut self.asked {

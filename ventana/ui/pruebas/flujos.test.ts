@@ -136,17 +136,7 @@ test("si se cierra, antes se cancela la importación", async () => {
   const { rust, flujo } = monta(["cerrar"]);
   rust.importando = true;
   await flujo.cierra();
-  assert.deepEqual(rust.ordenes.slice(-2), ["cancel_import", "quit"]);
-});
-
-test("echarse atrás en lo sin guardar no cancela la importación", async () => {
-  const { rust, flujo, visto } = monta(["cerrar", "cancelar"]);
-  rust.importando = true;
-  rust.sucio = true;
-  await flujo.cierra();
-  assert.deepEqual(visto.preguntas, [es.dialogo.importandoTitulo, es.dialogo.cambiosTitulo]);
-  assert.ok(!rust.ordenes.includes("cancel_import"));
-  assert.equal(rust.cerrada, false);
+  assert.ok(rust.ordenes.indexOf("stop_import") < rust.ordenes.indexOf("quit"));
 });
 
 test("un proyecto a medias solo se recupera si se acepta, y entonces se abre", async () => {
@@ -161,4 +151,24 @@ test("un proyecto a medias solo se recupera si se acepta, y entonces se abre", a
   si.rust.aMedias = true;
   assert.deepEqual(await si.flujo.abreProyecto(si.api.openProject), { path: "/p.zka", targets: [] });
   assert.equal(si.rust.recuperado, true);
+});
+
+test("«Cancelar y cerrar» cancela al momento, aunque la pregunta siguiente quede sin contestar", async () => {
+  const { rust, lista, flujo, visto } = monta(["cerrar", "cancelar"]);
+  rust.importando = true;
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await flujo.cierra();
+  assert.deepEqual(visto.preguntas, [es.dialogo.importandoTitulo, es.dialogo.cambiosTitulo]);
+  assert.equal(rust.importando, false);
+  assert.ok(rust.ordenes.indexOf("stop_import") < rust.ordenes.indexOf("view"));
+  assert.equal(rust.cerrada, false);
+});
+
+test("si la importación ya se había guardado, se dice antes de cerrar", async () => {
+  const { rust, flujo, visto } = monta(["cerrar", "cerrar"]);
+  rust.importando = true;
+  rust.yaGuardada = true;
+  await flujo.cierra();
+  assert.deepEqual(visto.preguntas, [es.dialogo.importandoTitulo, es.dialogo.guardadaTitulo]);
+  assert.equal(rust.cerrada, true);
 });
