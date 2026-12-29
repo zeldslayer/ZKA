@@ -44,7 +44,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 ## U13
 
-**Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`ENCARGO-U13A.md`), en marcha; U13-B, estadística e importar textos.
+**Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`U13A.md`), a la espera de que la pruebe el propietario; U13-B, estadística e importar textos.
 
 **Pedido para más adelante:** elegir el esquema de colores desde la ventana.
 

@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A programada en `u13`, corrigiendo la revisión (`ENCARGO-U13A2.md`).** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A terminada en la rama `u13` (`U13A.md`); falta que el propietario la pruebe (Q130 y Q131 preguntadas).** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -10,7 +10,7 @@ Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Sigue U13-A en la rama `u13`: `ENCARGO-U13A.md` y `ENCARGO-U13A2.md`. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-La siguiente pregunta libre es la **Q130**.
+La siguiente pregunta libre es la **Q132**.
 
 ## Cómo se trabaja
 
@@ -33,6 +33,7 @@ La siguiente pregunta libre es la **Q130**.
 
 - `git push` funciona con el repositorio conectado; borrar ramas remotas, no. Las ramas `u6`, `u7`, `v1` y `comprobacion/guia` ya están fusionadas o son temporales y las puede borrar el propietario.
 - El `.exe` se genera con `gh api -X POST repos/zeldslayer/ZKA/actions/workflows/ejecutable.yml/dispatches -f ref=main`, tarda unos 4 minutos y caduca a los 90 días. Desde aquí no se puede descargar el artefacto.
+- La ventana: `ventana.yml` la prueba y la empaqueta en cada subida; el ZIP completo solo se guarda con `[paquete]` en el mensaje del commit.
 - CI (`pruebas.yml`) corre en cada subida y tarda unos 10 minutos.
 - No hay PowerShell en este entorno: lo de Windows se prueba en GitHub Actions. Las pruebas que borran un almacén en Windows deben cerrarlo antes.
 - La versión del paquete (0.1.0) entra en los resúmenes canónicos: cambiarla cambia valores fijados en las pruebas.
