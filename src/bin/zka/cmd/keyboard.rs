@@ -338,8 +338,9 @@ fn finger(
         .filter(|_| rest)
         .and_then(|finger| Some((finger, keyboard.rest(finger)?.to_owned())))
         .filter(|(_, from)| *from != id);
-    let withdrawn =
-        give(&mut keyboard, &id, chosen, rest, shared).map_err(|error| refused(error, lang))?;
+    let withdrawn = keyboard
+        .give(&id, chosen, rest, shared)
+        .map_err(|error| refused(error, lang))?;
     rewrite(&keyboard, file, keep, version, lang)?;
     let what = lang.pick("cambiado", "changed");
     let now = chosen.map_or(EMPTY, Finger::code);
@@ -357,38 +358,6 @@ fn finger(
         warn(&from, &[finger]);
     }
     Ok(())
-}
-
-/// Da la tecla a un dedo o a ninguno. Solo un pulgar la comparte, y el reposo
-/// del dedo que la pierde se retira, salvo que se declare compartida al pasarla
-/// al otro pulgar. Devuelve los reposos retirados.
-fn give(
-    keyboard: &mut Keyboard,
-    id: &str,
-    chosen: Option<Finger>,
-    rest: bool,
-    shared: bool,
-) -> Result<Vec<Finger>, KeyboardError> {
-    let previous = keyboard.finger(id);
-    let mut withdrawn = Vec::new();
-    if shared || !chosen.is_some_and(Finger::is_thumb) {
-        withdrawn.extend(keyboard.set_shared_thumb(id, shared)?);
-    }
-    withdrawn.extend(keyboard.assign(id, chosen)?);
-    let lost = previous.filter(|previous| {
-        chosen != Some(*previous)
-            && !(shared && previous.is_thumb())
-            && keyboard.rest(*previous) == Some(id)
-    });
-    if let Some(previous) = lost {
-        keyboard.set_rest(previous, None)?;
-        withdrawn.push(previous);
-    }
-    if let Some(finger) = chosen.filter(|_| rest) {
-        keyboard.set_rest(finger, Some(id))?;
-    }
-    withdrawn.sort_by_key(|finger| *finger as usize);
-    Ok(withdrawn)
 }
 
 fn swap(
