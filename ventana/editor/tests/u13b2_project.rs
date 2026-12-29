@@ -1,0 +1,103 @@
+//! U13-B2: el proyecto que no se puede tocar tal como está.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use common::{session, Folder};
+use rusqlite::Connection;
+use zka_editor::{
+    ImportInto, ImportProject, ImportRequest, ImportState, ProblemKind, Session, Unit,
+};
+
+fn journal(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push("-journal");
+    name.into()
+}
+
+fn asked(project: ImportProject, source: PathBuf, name: &str) -> ImportRequest {
+    ImportRequest {
+        project,
+        sources: vec![source],
+        unit: Some(Unit::File),
+        ..ImportRequest::new(ImportInto::new(name))
+    }
+}
+
+/// Un proyecto con el corpus `t@1`.
+fn made(session: &mut Session, folder: &Folder, name: &str) -> PathBuf {
+    let text = folder.join("a.txt");
+    let many: String = (0x4e00..0x5e00).filter_map(char::from_u32).collect();
+    std::fs::write(&text, many).unwrap();
+    let path = folder.join(name);
+    let new = ImportProject::New(path.clone());
+    session.import(asked(new, text, "t")).unwrap();
+    session.wait();
+    assert_eq!(session.import_progress().state, ImportState::Done);
+    session.close_project();
+    path
+}
+
+/// Como lo deja un proceso que muere al confirmar.
+fn halfway(session: &mut Session, folder: &Folder) -> PathBuf {
+    let source = made(session, folder, "origen.zka");
+    let writing = Connection::open(&source).unwrap();
+    writing
+        .execute_batch("PRAGMA cache_size = 1; BEGIN IMMEDIATE; UPDATE grapheme SET id = id + 100000;")
+        .unwrap();
+    let path = folder.join("p.zka");
+    std::fs::copy(&source, &path).unwrap();
+    std::fs::copy(journal(&source), journal(&path)).unwrap();
+    path
+}
+
+#[test]
+fn a_project_left_halfway_says_so_and_is_recovered_only_when_asked() {
+    let (mut session, _home) = session("medias");
+    let folder = Folder::new("medias-textos");
+    let path = halfway(&mut session, &folder);
+    let left = || (std::fs::read(&path).unwrap(), std::fs::read(journal(&path)).unwrap());
+    let found = left();
+
+    let refused = session.open_project(path.clone()).unwrap_err();
+    assert_eq!(refused.kind, ProblemKind::Interrupted);
+    let expected = format!(
+        "el proyecto quedó a medias al guardar. No borres «p.zka-journal»: dañaría el proyecto. \
+         «Recuperar» deshace lo que quedó incompleto: {}",
+        path.display()
+    );
+    assert_eq!(refused.message, expected);
+    let other = folder.join("a.txt");
+    let existing = asked(ImportProject::Existing(path.clone()), other, "u");
+    let refused = session.import(existing).unwrap_err();
+    assert_eq!(refused.kind, ProblemKind::Interrupted);
+    assert_eq!(left(), found);
+
+    session.recover_project(&path).unwrap();
+    assert!(!journal(&path).exists());
+    let targets = session.open_project(path).unwrap();
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].label, "t@1");
+}
+
+#[test]
+fn a_project_another_program_is_writing_is_said_to_be_in_use() {
+    let (mut session, _home) = session("ocupado");
+    let folder = Folder::new("ocupado-textos");
+    let path = made(&mut session, &folder, "p.zka");
+    let other = Connection::open(&path).unwrap();
+    other
+        .execute_batch("BEGIN IMMEDIATE; UPDATE corpus SET name = name;")
+        .unwrap();
+    assert!(journal(&path).exists());
+
+    let refused = session.open_project(path.clone()).unwrap_err();
+    assert_eq!(refused.kind, ProblemKind::Refused);
+    let expected = format!("el proyecto está ocupado, lo está usando otro programa: {}", path.display());
+    assert_eq!(refused.message, expected);
+    let refused = session.recover_project(&path).unwrap_err();
+    assert_eq!(refused.message, expected);
+    other.execute_batch("COMMIT").unwrap();
+    session.open_project(path).unwrap();
+}

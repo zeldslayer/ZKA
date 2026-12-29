@@ -18,6 +18,8 @@ pub enum ProblemKind {
     NeedsPath,
     /// El proyecto es de una versión anterior y hay que permitir convertirlo.
     Outdated,
+    /// El proyecto quedó a medias: ofrecer recuperarlo.
+    Interrupted,
 }
 
 /// Algo que no se hizo, con su frase. No ha cambiado nada.

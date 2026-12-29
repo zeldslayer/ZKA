@@ -214,6 +214,12 @@ impl Session {
         Ok(targets)
     }
 
+    /// Deshace lo que quedó a medias en ese proyecto: solo cuando quien usa la
+    /// ventana lo acepta.
+    pub fn recover_project(&mut self, path: &std::path::Path) -> Result<(), Problem> {
+        project::recover(path)
+    }
+
     /// Cierra el proyecto.
     pub fn close_project(&mut self) {
         self.project = None;

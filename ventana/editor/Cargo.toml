@@ -17,6 +17,10 @@ zka-core = { path = "../.." }
 # Solo para leer los separadores de la configuración regional. MIT.
 winreg = "=0.56.0"
 
+[dev-dependencies]
+# Para dejar un proyecto a medias u ocupado, como lo haría otro programa.
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

@@ -12,7 +12,7 @@ use zka_core::profile::CorpusProfile;
 use zka_core::store::{Store, StoreError};
 
 use crate::files::{read, shown, with_suffix, SIDECARS, SQLITE};
-use crate::Problem;
+use crate::{Problem, ProblemKind};
 
 /// De qué clase es un texto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,11 +82,14 @@ pub(crate) fn words(path: &Path, error: StoreError) -> Problem {
             .to_owned(),
         StoreError::UnknownProfile => "no existe ese nombre o esa versión".to_owned(),
         StoreError::NameTaken => "ese nombre ya está en uso".to_owned(),
-        StoreError::Busy => "el proyecto está ocupado".to_owned(),
+        StoreError::Busy => BUSY.to_owned(),
         other => cited(&other.to_string()),
     };
     Problem::refused(format!("{what}: {}", shown(path)))
 }
+
+const JOURNAL: &str = "-journal";
+const BUSY: &str = "el proyecto está ocupado, lo está usando otro programa";
 
 /// Los proyectos en los que esta ventana está escribiendo.
 static WRITING: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
@@ -125,22 +128,41 @@ pub(crate) fn being_written(path: &Path) -> Option<String> {
     found.then(|| format!("se está importando en ese archivo: {}", shown(path)))
 }
 
-/// Abrir `path` no lo cambiaría: con un diario a un lado, SQLite lo aplicaría,
-/// y en modo WAL lo cambiaría `Store::open`.
+/// Abrir `path` no lo cambiaría: con algo a medias, SQLite lo desharía, y en
+/// modo WAL lo cambiaría `Store::open`. Un diario que no hay que deshacer no
+/// impide abrirlo.
 fn unchanged(path: &Path) -> Result<(), Problem> {
-    let pending = SIDECARS
-        .iter()
-        .any(|suffix| std::fs::symlink_metadata(with_suffix(path, suffix)).is_ok());
+    let beside = |suffix: &str| std::fs::symlink_metadata(with_suffix(path, suffix)).is_ok();
     let head = read(path, 20).unwrap_or_default();
     // Los bytes 18 y 19 de la cabecera son 2 en modo WAL.
     let wal = head.starts_with(SQLITE) && head.get(18..20).is_some_and(|it| it.contains(&2));
-    if pending || wal {
+    let other = SIDECARS.iter().filter(|it| **it != JOURNAL);
+    if wal || other.clone().any(|suffix| beside(suffix)) {
         return Err(Problem::refused(format!(
             "el proyecto está en uso o quedó algo a medias, y abrirlo lo cambiaría: {}",
             shown(path)
         )));
     }
+    if beside(JOURNAL) && Store::interrupted_at(path).map_err(|error| words(path, error))? {
+        let mut journal = path.file_name().unwrap_or_default().to_owned();
+        journal.push(JOURNAL);
+        let what = format!(
+            "el proyecto quedó a medias al guardar. No borres «{}»: dañaría el proyecto. \
+             «Recuperar» deshace lo que quedó incompleto: {}",
+            shown(Path::new(&journal)),
+            shown(path)
+        );
+        return Err(Problem::new(ProblemKind::Interrupted, what));
+    }
     Ok(())
+}
+
+/// Deshace lo que quedó a medias, si es así, y verifica el proyecto.
+pub(crate) fn recover(path: &Path) -> Result<(), Problem> {
+    if let Some(what) = being_written(path) {
+        return Err(Problem::refused(what));
+    }
+    Store::recover_at(path).map_err(|error| words(path, error))
 }
 
 /// Abre el almacén si abrirlo no lo cambia.
