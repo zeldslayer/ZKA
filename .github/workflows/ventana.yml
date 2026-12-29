@@ -61,10 +61,24 @@ jobs:
           tar -a -cf completo.zip -C completo ZKA
           Get-ChildItem *.zip | ForEach-Object { "MEDIDA $($_.Name): {0:N1} MB" -f ($_.Length / 1MB) }
           "MEDIDA ventana: {0:N1} MB" -f ((Get-Item "ZKA\ZKA Ventana.exe").Length / 1MB)
-      - name: Un proyecto de prueba
+      - name: Conexiones por su cuenta en un minuto, ligero
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          ZKA\zka.exe --project prueba.zka corpus import orgullo tests\data\concordancia\orgullo.txt
+          $ErrorActionPreference = "Stop"
+          $destino = "C:\conexiones-ligero"; New-Item -ItemType Directory $destino | Out-Null
+          tar -xf ligero.zip -C $destino
+          Clear-DnsClientCache; $antes = (Get-DnsClientCache).Entry
+          $p = Start-Process "$destino\ZKA\ZKA Ventana.exe" -PassThru
+          $vistas = @{}
+          foreach ($n in 1..60) {
+            $suyos = (Get-Process msedgewebview2, "ZKA Ventana" -ErrorAction SilentlyContinue).Id
+            Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -in $suyos -and $_.RemoteAddress -notin "127.0.0.1", "::1", "0.0.0.0", "::" } | ForEach-Object { $vistas["$($_.RemoteAddress):$($_.RemotePort)"] = 1 }
+            Start-Sleep 1
+          }
+          if ($p.HasExited) { throw "se cerró sola: $($p.ExitCode)" }
+          "MEDIDA conexiones: $($vistas.Count) $($vistas.Keys -join ', ')"
+          "Nombres consultados: $(((Get-DnsClientCache).Entry | Where-Object { $_ -notin $antes } | Sort-Object -Unique) -join ', ')"
+          $p.Kill($true)
+          if ($vistas.Count) { throw "se conecta por su cuenta" }
       - name: Los dos paquetes, con usuario estándar y sin internet
         run: |
           $ErrorActionPreference = "Stop"
@@ -106,10 +120,10 @@ jobs:
             $r = Get-Content "$destino\r2.json" -Raw
             if ($cual -eq "completo" -and $r -match "Program Files") { throw "usa el motor del sistema" }
           }
-      - name: Conexiones por su cuenta en un minuto
+      - name: Conexiones por su cuenta en un minuto, completo
         run: |
           $ErrorActionPreference = "Stop"
-          $destino = "C:\conexiones"; New-Item -ItemType Directory $destino | Out-Null
+          $destino = "C:\conexiones-completo"; New-Item -ItemType Directory $destino | Out-Null
           tar -xf completo.zip -C $destino
           Clear-DnsClientCache; $antes = (Get-DnsClientCache).Entry
           $p = Start-Process "$destino\ZKA\ZKA Ventana.exe" -PassThru
