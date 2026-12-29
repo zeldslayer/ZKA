@@ -54,7 +54,7 @@ Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
            delete NOMBRE@VERSIÓN --yes   (tablas de frecuencias externas)
   compose  mix NOMBRE CORPUS=PESO... | sum NOMBRE CORPUS... | list
            rename NOMBRE NUEVO | delete NOMBRE@VERSIÓN --yes
-  keyboard presets | new ARCHIVO --preset P | show ARCHIVO
+  keyboard presets | layouts [TEXTO] | new ARCHIVO --preset P | show ARCHIVO
            set ARCHIVO TECLA TEXTO|--label R|--clear|--dead M|--function F|--hold-layer N
                [--level N] [--layer N]
            swap ARCHIVO TECLA TECLA [--level N] [--layer N]
@@ -87,8 +87,10 @@ Estadística: --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
 Exportar:    --format csv|tsv|html (si no, la extensión)  --overwrite
              --literal  --delimiter comma|semicolon  (CSV y TSV)
              Las de estadística salvo --plain; sin --family, todas; sin --limit, todo (html: 100).
-Teclados:    --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
-             --letters spanish|us|japanese|none  --fingering traditional|symmetric
+Teclados:    --preset ansi|iso|abnt2|jis|corne|sofle|ferris|ergodox|ortho4x12
+             --size 60|65|75|tkl|100 (ansi, iso; abnt2: 60, tkl, 100; el resto, 60)
+             --letters L (spanish, us, japanese, none y las demás de keyboard layouts)
+             --fingering traditional|symmetric
              --name NOMBRE  --overwrite  (new, import)
              TECLA: su id (C01) o lo que escribe. TECLA y TEXTO admiten U+00F1.
              --level plain|shift|altgr|shift-altgr  --layer NOMBRE|base  (set, swap; export: --layer)
@@ -98,6 +100,7 @@ Teclados:    --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
              --format kle|svg (si no, .json o .svg)  --with-fingers (SVG)  --overwrite  (export)
 Analizar:    --scope text|alphabetic  --thumbs include|exclude
              --shift opposite|left|right  --caps-lock  --key CARÁCTER=TECLA (repetible)
+             --numpad (usa el teclado numérico; sin ella no cuenta)
              --decimals 0..8  --report ARCHIVO.html  --overwrite  (keyboard analyze)
 ";
 
@@ -116,7 +119,7 @@ Usage: zka [--project FILE] [--lang es|en] GROUP COMMAND ...
            delete NAME@VERSION --yes   (external frequency tables)
   compose  mix NAME CORPUS=WEIGHT... | sum NAME CORPUS... | list
            rename NAME NEW | delete NAME@VERSION --yes
-  keyboard presets | new FILE --preset P | show FILE
+  keyboard presets | layouts [TEXT] | new FILE --preset P | show FILE
            set FILE KEY TEXT|--label L|--clear|--dead M|--function F|--hold-layer N
                [--level N] [--layer N]
            swap FILE KEY KEY [--level N] [--layer N]
@@ -149,8 +152,10 @@ Statistics:  --family n1|n2|n3|sD  --pattern P  --contains G  --invisible
 Exporting:   --format csv|tsv|html (else the extension)  --overwrite
              --literal  --delimiter comma|semicolon  (CSV and TSV)
              Statistics options except --plain; no --family: all; no --limit: all (html: 100).
-Keyboards:   --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
-             --letters spanish|us|japanese|none  --fingering traditional|symmetric
+Keyboards:   --preset ansi|iso|abnt2|jis|corne|sofle|ferris|ergodox|ortho4x12
+             --size 60|65|75|tkl|100 (ansi, iso; abnt2: 60, tkl, 100; others, 60)
+             --letters L (spanish, us, japanese, none and the rest in keyboard layouts)
+             --fingering traditional|symmetric
              --name NAME  --overwrite  (new, import)
              KEY: its id (C01) or what it writes. KEY and TEXT also take U+00F1.
              --level plain|shift|altgr|shift-altgr  --layer NAME|base  (set, swap; export: --layer)
@@ -160,5 +165,6 @@ Keyboards:   --preset ansi|iso|jis|corne|sofle|ferris|ergodox|ortho4x12
              --format kle|svg (else .json or .svg)  --with-fingers (SVG)  --overwrite  (export)
 Analysing:   --scope text|alphabetic  --thumbs include|exclude
              --shift opposite|left|right  --caps-lock  --key CHARACTER=KEY (repeatable)
+             --numpad (use the numeric pad; without it, it does not count)
              --decimals 0..8  --report FILE.html  --overwrite  (keyboard analyze)
 ";

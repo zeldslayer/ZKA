@@ -163,3 +163,16 @@ fn the_digits_of_the_numeric_pad_are_not_repeated_letters() {
     assert_eq!(found.legend("E01"), Some(&Legend::Text("x".to_owned())));
     assert_eq!(found.legend("NUM1"), Some(&Legend::Text("1".to_owned())));
 }
+
+#[test]
+fn the_help_in_both_languages_names_what_is_new() {
+    let dir = Dir::new("ayuda");
+    for lang in ["es", "en"] {
+        for arguments in [&["--help"][..], &["keyboard", "--help"]] {
+            let help = dir.ok(&[&["--lang", lang][..], arguments].concat());
+            contains(&help, &["layouts"]);
+        }
+        let help = dir.ok(&["--lang", lang, "--help"]);
+        contains(&help, &["abnt2", "--size 60|65|75|tkl|100", "--numpad"]);
+    }
+}
