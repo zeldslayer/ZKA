@@ -8,7 +8,7 @@ use std::path::Path;
 use unicode_normalization::UnicodeNormalization;
 use zka_core::keyboard::{
     kle, svg, Finger, Fingering, Function, Key, Keyboard, KeyboardError, Legend, Letters, Level,
-    Preset, Slot, Stagger, DEAD_KEYS, MAX_BYTES,
+    Preset, Recipe, Size, Slot, Stagger, DEAD_KEYS, MAX_BYTES,
 };
 
 use crate::args::Args;
@@ -44,6 +44,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
                     "--name",
                     "--overwrite",
                     "--preset",
+                    "--size",
                 ],
                 lang,
             )?;
@@ -742,14 +743,11 @@ fn new(file: &Path, keep: &Path, args: &Args, lang: Lang) -> Result<(), Failure>
         let what = lang.pick("falta", "missing");
         Failure::usage(format!("{what} --preset {names}"))
     })?;
-    let letters = choice(
-        args,
-        "--letters",
-        Letters::from_name,
-        "spanish|us|japanese|none",
-        lang,
-    )?;
+    let all = Letters::ALL.map(Letters::name).join("|");
+    let letters = choice(args, "--letters", Letters::from_name, &all, lang)?;
     let letters = letters.unwrap_or(preset.letters());
+    let sizes = Size::ALL.map(Size::name).join("|");
+    let size = choice(args, "--size", Size::from_name, &sizes, lang)?;
     let fingering = |name: &str| match name {
         "traditional" => Some(Fingering::Traditional),
         "symmetric" => Some(Fingering::Symmetric),
@@ -762,9 +760,13 @@ fn new(file: &Path, keep: &Path, args: &Args, lang: Lang) -> Result<(), Failure>
         "traditional|symmetric",
         lang,
     )?;
-    let (mut built, unplaced) = preset
-        .build(letters, fingering.unwrap_or(Fingering::Traditional))
-        .map_err(|error| refused(error, lang))?;
+    let recipe = Recipe {
+        shape: preset,
+        size: size.unwrap_or_default(),
+        letters,
+        fingering: fingering.unwrap_or(Fingering::Traditional),
+    };
+    let (mut built, unplaced) = recipe.build().map_err(|error| refused(error, lang))?;
     if let Some(name) = args.text("--name", lang)? {
         built.rename(name).map_err(|error| refused(error, lang))?;
     }
