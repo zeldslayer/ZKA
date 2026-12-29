@@ -90,3 +90,10 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q129 | 2026-12-28 | «Colores: 1 Pastel y A Azul» | Color por dedo, Pastel; color por carga, Azul. Valores en `ENCARGO-U13A.md`. Elegir el esquema desde la ventana sigue para más adelante |
 | Q130 | 2026-12-28 | «Sí» | Autoriza cambiar en U10 los colores del SVG de `zka keyboard export` a Pastel, y sus pruebas; el PNG de la ventana sale de ese SVG. No cambia ninguna cifra |
 | Q131 | 2026-12-28 | «Sí, abre ligeramente más rápido la versión ligera, así como un consumo de RAM ligeramente menor.» | U13-A aceptada tras probar los dos paquetes, con los límites de `U13A.md`; desde aquí Q42 protege su código. Autoriza la fusión a `main`. Después, U13-B |
+| Q132 | 2026-12-28 | «Sí» | Dos pestañas, «Teclado» y «Estadística», con el mismo proyecto |
+| Q133 | 2026-12-28 | «Sí» | La ventana puede crear proyectos, importar archivos o carpetas y añadir textos a un corpus, solo al pedirlo, con progreso y cancelar. Cancelar deja el proyecto como estaba; añadir crea una versión nueva |
+| Q134 | 2026-12-28 | «Sí» | Al importar se pregunta si el archivo es un documento o si lo es cada línea. Codificación automática; lo demás, en «Avanzado» |
+| Q135 | 2026-12-28 | «Sí» | Tabla con n1, n2, n3 y pares separados; buscar, ordenar, hasta 8 decimales, comparar con otro texto y exportar CSV, TSV y HTML con los separadores de Windows |
+| Q136 | 2026-12-28 | «Sí» | Crear mezclas, importar tablas ajenas, renombrar y borrar siguen en la consola; en la ventana se ven y se comparan |
+| Q137 | 2026-12-28 | «Sí» | La imagen exportada con la vista por carga lleva el azul, los porcentajes y la escala |
+| Variantes | 2026-12-28 | «Indícame en que momento se puede colocar variaciones de las distribuciones ISO y ANSI (me refiero a idiomas o versiones extendidas de algunas)» | Pregunta y petición. Se propone una unidad U13-C, entre U13-B y U14 (Q138 a Q140) |

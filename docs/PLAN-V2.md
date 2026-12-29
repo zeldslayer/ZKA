@@ -46,14 +46,15 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`U13A.md`), aceptada (Q131); U13-B, estadística e importar textos.
 
-**U13-B, primera ronda, preguntada y sin respuesta, con lo recomendado:**
+**U13-B. Decidido: Q130 y Q132 a Q137.** Falta el encargo.
 
-- **Q132.** Dos pestañas, «Teclado» y «Estadística», con el mismo proyecto abierto.
-- **Q133.** Desde la ventana se crea un proyecto, se importan archivos o carpetas y se añaden textos a un corpus. La ventana pasa a modificar proyectos `.zka`, solo al pedirlo; añadir crea una versión nueva, como en la consola.
-- **Q134.** Al importar se pregunta por archivo si cada línea es un documento (Q63), con la codificación en automático. Reglas, familias y particiones, en «Avanzado».
-- **Q135.** Tabla de frecuencias con familia, búsqueda, orden, decimales y conteo; comparar con otro texto en la misma tabla; exportar CSV, TSV y HTML con el separador que usa Windows.
-- **Q136.** Mezclar, sumar y tablas externas: verlas y compararlas, sí; crearlas, borrar y renombrar, en la consola.
-- **Q137.** La imagen del teclado por carga lleva los colores de carga y la escala.
+**U13-C, propuesta: variantes de ISO y ANSI.** Preguntado y sin respuesta, con lo recomendado:
+
+- **Q138.** Hacerla entre U13-B y U14. Amplía U10, ya aceptada, sin cambiar los teclados que hay.
+- **Q139.** Idiomas: latinoamericano, inglés del Reino Unido, inglés internacional, francés, alemán, italiano, portugués de Portugal y de Brasil. Formas: con fila de funciones y flechas (75 % y TKL) y completa con teclado numérico.
+- **Q140.** El teclado numérico se dibuja, pero no cuenta para escribir las cifras salvo que se pida.
+
+Averiguado: CLDR hasta la versión 43.1 trae los teclados de Windows en XML, con `es-419`, `es`, `en`, `de`, `fr`…; falta leer su licencia y contrastar cada uno con otra fuente (xkeyboard-config). El de Brasil (ABNT2) tiene una tecla más que ISO: es otra forma.
 
 **Pedido para más adelante:** elegir el esquema de colores desde la ventana.
 
