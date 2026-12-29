@@ -12,7 +12,7 @@ use crate::evaluation::{
     analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Metric, Options, Scope,
     ShiftHand, Thumbs,
 };
-use crate::keyboard::{Finger, Hand, Keyboard};
+use crate::keyboard::{Finger, Hand, Keyboard, Key};
 use crate::profile::CorpusProfile;
 use crate::statistics::Family;
 
@@ -210,6 +210,15 @@ fn subject(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Section {
         writer.pick("no se usa", "not used")
     };
     section.row([writer.pick("Bloq Mayús", "Caps Lock"), caps]);
+    // Solo si lo hay: sin él no hay nada que decir.
+    if board.keys().iter().any(Key::is_numpad) {
+        let numpad = if options.numpad {
+            writer.pick("para cifras y signos", "for figures and signs")
+        } else {
+            writer.pick("no se usa", "not used")
+        };
+        section.row([writer.pick("Teclado numérico", "Numeric pad"), numpad]);
+    }
     if !options.chosen.is_empty() {
         let chosen = options.chosen.iter().map(|(character, key)| {
             let character = readable(&vec![character.clone()], Family::Unigrams);

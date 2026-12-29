@@ -7,7 +7,7 @@ use std::path::Path;
 use zka_core::evaluation::{
     analyze, Analysis, AnalysisError, Frequencies, Options, Scope, ShiftHand, Thumbs,
 };
-use zka_core::keyboard::{is_text, Keyboard};
+use zka_core::keyboard::{is_text, Key, Keyboard};
 use zka_core::presentation::{sections, Analyzed, Section, Text, Writer};
 use zka_core::statistics::Family;
 
@@ -37,6 +37,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             "--caps-lock",
             "--decimals",
             "--key",
+            "--numpad",
             "--overwrite",
             "--report",
             "--scope",
@@ -68,6 +69,12 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     }
     let file = Path::new(file);
     let board = keyboard::load(file)?;
+    if options.numpad && !board.keys().iter().any(Key::is_numpad) {
+        note(lang.pick(
+            "aviso: el teclado no tiene teclado numérico",
+            "warning: the keyboard has no numeric pad",
+        ));
+    }
     // La tecla se nombra como en las demás órdenes: id o lo que escribe.
     for key in options.chosen.values_mut() {
         *key = keyboard::key_of(&board, key, lang)?;
@@ -175,6 +182,7 @@ fn options(args: &Args, lang: Lang) -> Result<Options, Failure> {
     let shift = keyboard::choice(args, "--shift", shift, "opposite|left|right", lang)?;
     options.shift = shift.unwrap_or_default();
     options.caps_lock = args.flag("--caps-lock");
+    options.numpad = args.flag("--numpad");
     for written in args.values("--key") {
         let invalid = || crate::text::invalid("--key", lang);
         let written = written.to_str().ok_or_else(invalid)?;

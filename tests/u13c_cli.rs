@@ -118,3 +118,48 @@ fn the_distributions_are_listed_and_searched_without_a_project() {
     contains(&stderr(&none), &["tkl"]);
     assert!(!dir.path("proyecto de prueba.zka").exists());
 }
+
+#[test]
+fn the_analysis_uses_the_numeric_pad_only_when_asked() {
+    let dir = Dir::new("numérico");
+    new(&dir, &["--preset", "iso", "--size", "100"]);
+    dir.ok(&["project", "init"]);
+    dir.ok(&["corpus", "text", "c", "123"]);
+    let analyze = ["keyboard", "analyze", "k.json", "c"];
+    let without = dir.ok(&analyze);
+    contains(&without, &["Teclado numérico", "no se usa"]);
+    let with = dir.ok(&[&analyze[..], &["--numpad"]].concat());
+    contains(&with, &["para cifras y signos"]);
+    // Con el numérico, las tres cifras son de la mano derecha.
+    assert_ne!(without, with);
+    let asked = [&analyze[..], &["--key", "1=NUM1"]].concat();
+    contains(&dir.fails(2, &asked), &["NUM1", "--numpad"]);
+}
+
+#[test]
+fn asking_for_a_numeric_pad_that_is_not_there_is_said() {
+    let dir = Dir::new("sin numérico");
+    new(&dir, &["--preset", "iso"]);
+    dir.ok(&["project", "init"]);
+    dir.ok(&["corpus", "text", "c", "123"]);
+    let analyze = ["keyboard", "analyze", "k.json", "c"];
+    let without = dir.run(&analyze);
+    let with = dir.run(&[&analyze[..], &["--numpad"]].concat());
+    assert_eq!(with.status.code(), Some(0));
+    assert_eq!(with.stdout, without.stdout);
+    contains(&stderr(&with), &["no tiene teclado numérico"]);
+}
+
+#[test]
+fn the_digits_of_the_numeric_pad_are_not_repeated_letters() {
+    let dir = Dir::new("repetidas");
+    new(&dir, &["--preset", "iso", "--size", "100"]);
+    let shown = dir.run(&["keyboard", "show", "k.json"]);
+    assert_eq!(shown.status.code(), Some(0));
+    assert_eq!(stderr(&shown), "");
+    // Nombrar una tecla por lo que escribe sigue dando la del bloque principal.
+    dir.ok(&["keyboard", "set", "k.json", "1", "x"]);
+    let found = board(&dir, "k.json");
+    assert_eq!(found.legend("E01"), Some(&Legend::Text("x".to_owned())));
+    assert_eq!(found.legend("NUM1"), Some(&Legend::Text("1".to_owned())));
+}

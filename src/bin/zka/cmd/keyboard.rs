@@ -434,6 +434,14 @@ pub(super) fn key_of(keyboard: &Keyboard, written: &str, lang: Lang) -> Result<S
         let anywhere = |id: &&String| keyboard.slots(id).iter().any(|(_, one)| *one == text);
         found = ids.filter(anywhere).collect();
     }
+    // Lo que también está en el numérico se nombra por la otra tecla.
+    let numpad = |id: &&String| {
+        let at = keyboard.position(id);
+        at.is_some_and(|at| keyboard.keys()[at].is_numpad())
+    };
+    if !found.iter().all(numpad) {
+        found.retain(|id| !numpad(id));
+    }
     match found.as_slice() {
         [only] => Ok((*only).clone()),
         [] => {
@@ -1026,7 +1034,10 @@ fn warnings(keyboard: &Keyboard, lang: Lang) {
     let mut letters: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for key in keyboard.keys() {
         if let Some(Legend::Text(text)) = keyboard.legend(&key.id) {
-            letters.entry(text).or_default().push(&key.id);
+            // Las cifras del numérico no son repetidas (Q140).
+            if !key.is_numpad() {
+                letters.entry(text).or_default().push(&key.id);
+            }
             if keyboard.finger(&key.id).is_none() {
                 orphans.push(key.id.as_str());
             }
