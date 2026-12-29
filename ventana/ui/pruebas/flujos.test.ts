@@ -172,3 +172,14 @@ test("si la importación ya se había guardado, se dice antes de cerrar", async 
   assert.deepEqual(visto.preguntas, [es.dialogo.importandoTitulo, es.dialogo.guardadaTitulo]);
   assert.equal(rust.cerrada, true);
 });
+
+// U13-C, revisión 8: un segundo Intro no guarda sin querer.
+test("en la pregunta de cambios sin guardar el foco va a «Cancelar»", async () => {
+  const { lista, flujo, visto } = monta(["cancelar"]);
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await flujo.cierra();
+  assert.deepEqual(
+    visto.botones[0]!.filter((boton) => boton.foco).map((boton) => boton.id),
+    ["cancelar"],
+  );
+});

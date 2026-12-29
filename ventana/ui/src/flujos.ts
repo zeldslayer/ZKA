@@ -110,7 +110,8 @@ export function flujos(ventana: Ventana) {
     const respuesta = await v.pregunta(d.cambiosTitulo, d.cambios(ahora.name), [
       { id: "guardar", texto: d.guardar },
       { id: "descartar", texto: d.descartar },
-      { id: "cancelar", texto: d.cancelar },
+      // El foco, donde no hace nada: un Intro de más no guarda ni descarta.
+      { id: "cancelar", texto: d.cancelar, foco: true },
     ]);
     if (respuesta === "guardar") {
       if (!(await escribeArchivo())) return;

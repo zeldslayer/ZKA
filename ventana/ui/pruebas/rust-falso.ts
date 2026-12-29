@@ -4,7 +4,7 @@
  */
 import { creaApi, type Edit, type Invoca } from "../src/api.ts";
 import { borradores, type Sitio } from "../src/borradores.ts";
-import { flujos, type Fila } from "../src/flujos.ts";
+import { flujos, type Boton, type Fila } from "../src/flujos.ts";
 import { es } from "../src/textos/es.ts";
 
 export const sitio = (tecla: string): Sitio => ({ tecla, capa: null, nivel: "plain" });
@@ -93,12 +93,13 @@ export function monta(respuestas: (string | null)[] = []) {
 
   const api = creaApi(invoke);
   const lista = borradores({ envia: api.edit, motivo: (e) => (e as { message: string }).message, falta: () => "falta algo" });
-  const visto = { avisos: [] as string[], preguntas: [] as string[], ensenado: [] as string[], repintados: 0, repintadoAlPreguntar: [] as boolean[], filas: [] as Fila[][], detalles: [] as string[][] };
+  const visto = { avisos: [] as string[], preguntas: [] as string[], ensenado: [] as string[], repintados: 0, repintadoAlPreguntar: [] as boolean[], filas: [] as Fila[][], botones: [] as Boton[][], detalles: [] as string[][] };
   const flujo = flujos({
     api,
     borradores: lista,
     textos: es,
-    pregunta: async (titulo, _mensaje, _botones, filas) => {
+    pregunta: async (titulo, _mensaje, botones, filas) => {
+      visto.botones.push(botones);
       if (filas) visto.filas.push(filas);
       visto.preguntas.push(titulo);
       visto.repintadoAlPreguntar.push(visto.repintados > 0);
