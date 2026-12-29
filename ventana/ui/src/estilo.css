@@ -108,9 +108,73 @@ input[type="checkbox"] {
 }
 
 .ventana {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.comun {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.35rem 0.55rem 0;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--linea);
+  white-space: nowrap;
+}
+.comun > button:not([role="tab"]),
+.comun > select {
+  margin-bottom: 0.35rem;
+}
+.comun .ruta {
+  margin-bottom: 0.35rem;
+  max-width: 18rem;
+  min-width: 0;
+}
+.comun select {
+  min-width: 10rem;
+  max-width: 22rem;
+}
+.comun .importar-textos {
+  margin-left: auto;
+}
+.pestanas {
+  display: flex;
+  align-self: stretch;
+  gap: 0.15rem;
+  margin-right: 0.6rem;
+}
+.pestanas button {
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-radius: 5px 5px 0 0;
+  background: none;
+  height: 2.45rem;
+  padding: 0 0.9rem;
+}
+.pestanas button[aria-selected="true"] {
+  border-bottom-color: var(--acento);
+  font-weight: 700;
+}
+/* Las dos partes ocupan el mismo sitio; la que no se ve conserva su tamaño,
+   su desplazamiento y lo escrito. */
+.paneles {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.paneles > * {
+  grid-area: 1 / 1;
+  min-height: 0;
+  min-width: 0;
+}
+.oculto {
+  visibility: hidden;
+}
+.panel-teclado {
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(20rem, 25vw, 28rem);
-  height: 100%;
 }
 
 /* Barra */
@@ -815,4 +879,238 @@ dialog.todas[open] {
 .delta .menos {
   display: block;
   font-size: 0.85em;
+}
+
+/* Estadística */
+.estadistica {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.herramientas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  padding: 0.45rem 0.7rem;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--linea);
+}
+.herramientas .buscar input {
+  width: 11rem;
+}
+.herramientas .comparado {
+  max-width: 14rem;
+}
+.opcion-menu {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+}
+.nota-menu {
+  padding: 0.3rem 0.6rem;
+  color: var(--suave);
+  max-width: 17rem;
+}
+.resumen {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0.7rem;
+}
+.notas {
+  padding: 0 0.7rem 0.3rem;
+  color: var(--aviso);
+  max-height: 4.5rem;
+  overflow: auto;
+}
+.relleno-lateral {
+  padding: 0 0.7rem;
+}
+.vacio-estadistica {
+  padding: 3rem 1rem 1rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+.botones-centro {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.tabla {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 0.7rem;
+  border: 1px solid var(--linea);
+  background: var(--superficie);
+}
+.tabla.nada {
+  visibility: hidden;
+}
+.cuerpo {
+  height: 100%;
+  overflow: auto;
+}
+.lienzo {
+  overflow: hidden;
+}
+.fila-tabla {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) repeat(3, minmax(8rem, 1fr));
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.fila-tabla > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  padding: 0 0.7rem;
+  text-align: right;
+  min-width: 0;
+}
+.fila-tabla > :first-child {
+  text-align: left;
+}
+.fila-tabla.impar {
+  background: color-mix(in srgb, var(--fondo) 60%, transparent);
+}
+.fila-tabla.marcada {
+  background: var(--acento);
+  color: var(--sobreAcento);
+}
+.cabecera-tabla {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borde);
+}
+.cabecera-tabla > * {
+  padding: 0;
+}
+.cabecera-tabla button {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  width: 100%;
+  height: 100%;
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+  font-weight: 700;
+  padding: 0 0.7rem;
+}
+.cabecera-tabla > :first-child button {
+  justify-content: flex-start;
+}
+.cabecera-tabla button span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sin-filas {
+  position: absolute;
+  top: 3rem;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--suave);
+}
+.pie {
+  padding: 0.25rem 0.7rem 0.4rem;
+  color: var(--suave);
+}
+
+/* Importar */
+dialog.importar {
+  width: min(42rem, 94vw);
+  max-width: none;
+  max-height: 94vh;
+}
+dialog.importar[open] {
+  display: flex;
+  flex-direction: column;
+}
+.formulario {
+  overflow: auto;
+  min-height: 0;
+  padding: 0.1rem 0.25rem;
+}
+.formulario > * + * {
+  margin-top: 0.6rem;
+}
+.formulario fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.formulario legend {
+  font-weight: 700;
+  padding: 0 0 0.15rem;
+}
+.opcion {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.1rem 0;
+}
+.linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
+  min-height: 2.2rem;
+}
+.eleccion {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+details[open] > * + * {
+  margin-top: 0.3rem;
+}
+dialog.importar .botones {
+  margin-top: 0.4rem;
+}
+.falta {
+  margin-top: 0.4rem;
+}
+.franja-importar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.3rem 0.7rem;
+  background: var(--superficie);
+  border-bottom: 2px solid var(--acento);
+}
+.franja-importar.fallo {
+  border-bottom-color: var(--error);
+}
+.franja-importar p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.franja-importar progress {
+  flex: 1;
+  min-width: 6rem;
+  accent-color: var(--acento);
+}
+.franja-importar button {
+  flex: none;
+}
+.franja-importar button:first-of-type {
+  margin-left: auto;
 }

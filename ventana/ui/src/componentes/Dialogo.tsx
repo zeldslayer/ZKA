@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /** Un diálogo sobre la ventana. Esc hace lo que `alCancelar`. */
 export function Dialogo(props: {
@@ -8,6 +8,7 @@ export function Dialogo(props: {
   children: ReactNode;
 }) {
   const caja = useRef<HTMLDialogElement>(null);
+  const titulo = useId();
   useEffect(() => {
     const dialogo = caja.current!;
     const antes = document.activeElement as HTMLElement | null;
@@ -24,13 +25,13 @@ export function Dialogo(props: {
     <dialog
       ref={caja}
       className={props.clase}
-      aria-labelledby="titulo-dialogo"
+      aria-labelledby={titulo}
       onCancel={(event) => {
         event.preventDefault();
         props.alCancelar();
       }}
     >
-      <h2 id="titulo-dialogo">{props.titulo}</h2>
+      <h2 id={titulo}>{props.titulo}</h2>
       {props.children}
     </dialog>
   );

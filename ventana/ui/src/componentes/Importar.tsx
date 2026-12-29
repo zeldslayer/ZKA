@@ -1,0 +1,203 @@
+import type { Target } from "../api.ts";
+import { anade, falta, FAMILIAS, type Destino, type Formulario, type Importador, type Unidad } from "../importacion.ts";
+import { bytes } from "../rotulos.ts";
+import type { Textos } from "../textos/es.ts";
+import { Dialogo } from "./Dialogo.tsx";
+
+export function Importar(props: {
+  importador: Importador;
+  /** El nombre del proyecto abierto, si lo hay, y sus corpus. */
+  abierto: string | null;
+  corpus: Target[];
+  textos: Textos;
+  alElegirArchivos: (carpeta: boolean) => void;
+  alElegirProyecto: (existente: boolean) => void;
+}) {
+  const { importador, textos, abierto, corpus } = props;
+  const t = textos.importar;
+  const { form, error, enviando } = importador.estado();
+  const pon = (cambio: Partial<Formulario>) => importador.pon(cambio);
+  const faltan = falta(form);
+  const delCorpus = anade(form);
+
+  const radio = <V extends string>(nombre: string, valor: V, actual: V | null, alElegir: () => void, texto: string) => (
+    <label className="opcion">
+      <input type="radio" name={nombre} checked={actual === valor} onChange={alElegir} />
+      {texto}
+    </label>
+  );
+  const elegirProyecto = (existente: boolean, nombre: string | null) => (
+    <span className="eleccion">
+      <button type="button" onClick={() => props.alElegirProyecto(existente)}>
+        {t.elegirArchivo}
+      </button>
+      <span>{nombre}</span>
+    </span>
+  );
+
+  return (
+    <Dialogo titulo={t.titulo} clase="importar" alCancelar={importador.cierra}>
+      <div className="formulario">
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <fieldset>
+          <legend>{t.proyecto}</legend>
+          {abierto && radio<Destino>("destino", "open", form.destino, () => pon({ destino: "open" }), t.elAbierto(abierto))}
+          <div className="linea">
+            {radio<Destino>("destino", "new", form.destino, () => pon({ destino: "new" }), t.nuevo)}
+            {form.destino === "new" && elegirProyecto(false, form.archivoNuevo)}
+          </div>
+          <div className="linea">
+            {radio<Destino>("destino", "existing", form.destino, () => pon({ destino: "existing" }), t.otro)}
+            {form.destino === "existing" && elegirProyecto(true, form.archivoExistente)}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>{t.textos}</legend>
+          <div className="linea">
+            <button type="button" onClick={() => props.alElegirArchivos(false)}>
+              {t.archivos}
+            </button>
+            <button type="button" onClick={() => props.alElegirArchivos(true)}>
+              {t.carpeta}
+            </button>
+          </div>
+          <p className="nota">{form.fuentes ? t.elegido(form.fuentes) : t.nadaElegido}</p>
+        </fieldset>
+        <fieldset>
+          <legend>{t.corpus}</legend>
+          <div className="linea">
+            {radio("corpus", "new", delCorpus ? "add" : "new", () => pon({ corpus: "new" }), t.corpusNuevo)}
+            {!delCorpus && (
+              <label className="eleccion">
+                {t.nombre}
+                <input type="text" value={form.nombre} autoComplete="off" spellCheck={false} onChange={(e) => pon({ nombre: e.target.value })} />
+              </label>
+            )}
+          </div>
+          {form.destino === "open" && corpus.length > 0 && (
+            <div className="linea">
+              {radio("corpus", "add", delCorpus ? "add" : "new", () => pon({ corpus: "add" }), t.anadir)}
+              {delCorpus && (
+                <select aria-label={t.anadirA} value={form.anadirA} onChange={(e) => pon({ anadirA: e.target.value })}>
+                  <option value="" disabled>
+                    {t.anadirA}
+                  </option>
+                  {corpus.map((c) => (
+                    <option key={c.label} value={c.label}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+          {form.destino === "existing" && <p className="nota">{t.anadirAbriendo}</p>}
+        </fieldset>
+        <fieldset>
+          <legend>{t.documento}</legend>
+          <p className="nota">{t.paraQue}</p>
+          {radio<Unidad>("unidad", "file", form.unidad, () => pon({ unidad: "file" }), t.porArchivo)}
+          {radio<Unidad>("unidad", "line", form.unidad, () => pon({ unidad: "line" }), t.porLinea)}
+        </fieldset>
+        <details>
+          <summary>{t.avanzado}</summary>
+          <label className="linea">
+            {t.codificacion}
+            <select value={form.codificacion} onChange={(e) => pon({ codificacion: e.target.value as Formulario["codificacion"] })}>
+              {(["auto", "utf-8", "utf-16le", "utf-16be", "windows-1252"] as const).map((c) => (
+                <option key={c} value={c}>
+                  {t.codificaciones[c]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="opcion">
+            <input type="checkbox" checked={form.sustituir} onChange={(e) => pon({ sustituir: e.target.checked })} />
+            {t.sustituir}
+          </label>
+          {delCorpus ? (
+            <p className="nota">{t.reglasDelCorpus}</p>
+          ) : (
+            <>
+              <fieldset className="linea">
+                <legend>{t.familias}</legend>
+                {FAMILIAS.map((f) => (
+                  <label key={f} className="opcion">
+                    <input
+                      type="checkbox"
+                      checked={form.familias.includes(f)}
+                      onChange={(e) => pon({ familias: FAMILIAS.filter((x) => (x === f ? e.target.checked : form.familias.includes(x))) })}
+                    />
+                    {textos.estadistica.nombreDeFamilia(f)}
+                  </label>
+                ))}
+              </fieldset>
+              <label className="linea">
+                {t.quitar}
+                <input type="text" value={form.quitar} autoComplete="off" spellCheck={false} onChange={(e) => pon({ quitar: e.target.value })} />
+              </label>
+              <label className="linea">
+                {t.cortar}
+                <input type="text" value={form.cortar} autoComplete="off" spellCheck={false} onChange={(e) => pon({ cortar: e.target.value })} />
+              </label>
+              <label className="linea">
+                {t.particiones}
+                <input type="text" inputMode="numeric" value={form.particiones} placeholder={t.deSiempre} onChange={(e) => pon({ particiones: e.target.value })} />
+              </label>
+              <label className="opcion">
+                <input type="checkbox" checked={form.huellas} onChange={(e) => pon({ huellas: e.target.checked })} />
+                {t.huellas}
+              </label>
+            </>
+          )}
+        </details>
+      </div>
+      <p className="nota falta">{faltan.length > 0 ? t.falta(faltan.map((f) => t.faltas[f])) : ""}</p>
+      <div className="botones">
+        <button type="button" onClick={importador.cierra}>
+          {textos.dialogo.cancelar}
+        </button>
+        <button type="button" className="principal" disabled={faltan.length > 0 || enviando || importador.enMarcha()} onClick={() => void importador.envia()}>
+          {t.importar}
+        </button>
+      </div>
+    </Dialogo>
+  );
+}
+
+/** Cómo va la importación, sin tapar nada. */
+export function Franja(props: { importador: Importador; textos: Textos; alCancelar: () => void; alCorregir: () => void }) {
+  const t = props.textos.importar;
+  const { avance } = props.importador.estado();
+  if (!avance || avance.state === "idle" || avance.state === "done") return null;
+  const enMarcha = props.importador.enMarcha();
+  return (
+    <div className={avance.state === "failed" ? "franja-importar fallo" : "franja-importar"}>
+      <p role="status">
+        {avance.state === "reading" && t.leyendo(bytes(avance.read), avance.total ? bytes(avance.total) : null)}
+        {avance.state === "writing" && t.guardando}
+        {avance.state === "cancelled" && t.cancelada}
+        {avance.state === "failed" && t.fallo(avance.message ?? "")}
+      </p>
+      {avance.state === "reading" && <progress aria-label={t.progreso} max={avance.total || 1} value={avance.total ? avance.read : 0} />}
+      {enMarcha ? (
+        <button type="button" onClick={props.alCancelar}>
+          {t.cancelar}
+        </button>
+      ) : (
+        <>
+          <button type="button" onClick={props.alCorregir}>
+            {avance.state === "failed" ? t.corregir : t.repetir}
+          </button>
+          <button type="button" className="icono" aria-label={props.textos.avisos.cerrar} onClick={props.importador.olvidaAvance}>
+            ×
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
