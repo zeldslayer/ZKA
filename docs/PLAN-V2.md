@@ -1,6 +1,6 @@
 # Plan de V2 — evaluador y editor de teclados
 
-Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y U12 están aceptadas (Q90, Q103, Q115); **U13** autorizada (Q116), con U13-A aceptada (Q131). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
+Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y U12 están aceptadas (Q90, Q103, Q115); **U13** autorizada (Q116), con U13-A y U13-B aceptadas (Q131, Q143). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
 
 | Unidad | Contenido | Norma |
 |---|---|---|
@@ -46,7 +46,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`U13A.md`), aceptada (Q131); U13-B, estadística e importar textos.
 
-**U13-B. Decidido: Q130, Q132 a Q137 y Q141.** Encargos: `ENCARGO-U13B.md` y `ENCARGO-U13B2.md`. Hecha y revisada (`U13B.md`); pendiente de aceptación (Q143).
+**U13-B. Decidido: Q130, Q132 a Q137 y Q141.** Encargos: `ENCARGO-U13B.md` y `ENCARGO-U13B2.md`. Aceptada (Q143): `U13B.md`.
 
 **U13-C, variantes de ISO y ANSI, autorizada entre U13-B y U14 (Q138).** Sin encargo. Decidido: Q139, Q140 y Q142.
 

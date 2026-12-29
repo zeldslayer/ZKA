@@ -16,12 +16,30 @@ const plural = (n: number, uno: string, varios: string) => `${numero(n)} ${n ===
 
 export const es = {
   niveles,
+  /** Lo que no se ve al escribirlo, por su código. */
+  invisibles: {
+    "U+0020": "espacio",
+    "U+000A": "Enter, salto de línea",
+    "U+0009": "tabulador",
+    "U+000D": "retorno de carro",
+    "U+00A0": "espacio que no se parte",
+    "U+202F": "espacio estrecho que no se parte",
+    "U+00AD": "guion opcional",
+    "U+200B": "espacio sin ancho",
+    "U+200C": "separador sin ancho",
+    "U+200D": "unión sin ancho",
+    "U+200E": "marca de izquierda a derecha",
+    "U+200F": "marca de derecha a izquierda",
+    "U+2060": "unión de palabras",
+    "U+FEFF": "marca de orden de bytes",
+  } as Record<string, string>,
   pestanas: { nombre: "Partes de la ventana", teclado: "Teclado", estadistica: "Estadística" },
   estadistica: {
     familia: "Ver",
     nombreDeFamilia: familia,
     buscar: "Buscar",
     buscarAyuda: "letras seguidas",
+    buscarInvisibles: "El espacio se escribe tal cual. Para Enter, escribe U+000A; para el tabulador, U+0009.",
     invisibles: "Solo invisibles",
     decimales: "Decimales",
     comparar: "Comparar con…",

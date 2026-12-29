@@ -8,6 +8,7 @@ import { tramos } from "../tramos.ts";
 import { alturaDe, aLaVista, filaTras, primeraEntera, scrollDe, tramoVisible, type Lista } from "../virtual.ts";
 import { Menu } from "./Menu.tsx";
 import { archivo } from "./Metricas.tsx";
+import { Patron } from "./Patron.tsx";
 
 /** El mayor alto que se da a la tabla: los navegadores no admiten cualquiera. */
 const ALTO_MAXIMO = 10_000_000;
@@ -152,7 +153,7 @@ export function Estadistica(props: {
         </label>
         <label className="grupo buscar">
           {t.buscar}
-          <input type="search" value={buscado} disabled={!!falta} spellCheck={false} autoComplete="off" placeholder={t.buscarAyuda} onChange={(e) => setBuscado(e.target.value)} />
+          <input type="search" value={buscado} disabled={!!falta} spellCheck={false} autoComplete="off" placeholder={t.buscarAyuda} title={t.buscarInvisibles} onChange={(e) => setBuscado(e.target.value)} />
         </label>
         <label className="grupo">
           <input type="checkbox" checked={pedido.invisible} disabled={!!falta} onChange={(e) => setPedido({ ...pedido, invisible: e.target.checked })} />
@@ -310,7 +311,7 @@ export function Estadistica(props: {
                     {fila &&
                       [fila.pattern, ...fila.cells].map((celda, c) => (
                         <div role="gridcell" key={c}>
-                          {celda}
+                          {c === 0 ? <Patron patron={celda} nombres={textos.invisibles} /> : celda}
                         </div>
                       ))}
                   </div>

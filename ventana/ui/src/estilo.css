@@ -260,15 +260,13 @@ input[type="checkbox"] {
   position: relative;
 }
 .desplegable {
-  position: absolute;
+  /* Dónde, lo dice `colocar.ts`. */
+  position: fixed;
   z-index: 20;
-  top: calc(100% + 4px);
-  left: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 17rem;
-  max-height: calc(100vh - 6rem);
   overflow: auto;
   padding: 0.35rem;
   background: var(--superficie);
@@ -602,10 +600,6 @@ input[aria-invalid="true"] {
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: none;
-}
-.fila .desplegable {
-  left: auto;
-  right: 0;
 }
 .opciones {
   display: flex;
@@ -974,6 +968,31 @@ dialog.todas[open] {
 }
 .fila-tabla > :first-child {
   text-align: left;
+}
+.signo {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  font-size: 0.86em;
+  line-height: 1.35;
+}
+.signo svg {
+  width: 1.25em;
+  height: 1.25em;
+  vertical-align: -0.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nombre-signo {
+  color: var(--suave);
+}
+.fila-tabla.marcada .nombre-signo {
+  color: inherit;
 }
 .fila-tabla.impar {
   background: color-mix(in srgb, var(--fondo) 60%, transparent);
