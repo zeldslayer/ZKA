@@ -23,7 +23,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          Copy-Item target\release\zka.exe, docs\USO.md paquete
+          Copy-Item target\release\zka.exe, docs\USO.md, LICENSE.md paquete
           python scripts\licencias.py paquete\LICENCIAS.txt paquete\LICENCIAS-RUST.html
           (Get-FileHash paquete\zka.exe -Algorithm SHA256).Hash.ToLower() + "  zka.exe" | Set-Content paquete\SHA256.txt
           Get-Content paquete\SHA256.txt

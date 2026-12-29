@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.100"
 description = "Zeldslayer Keyboard Analyzer: sesión de edición de la ventana"
+license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
 [dependencies]

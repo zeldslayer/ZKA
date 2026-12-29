@@ -1,6 +1,8 @@
 # Zeldslayer Keyboard Analyzer (ZKA)
 
-Análisis reproducible de corpus y distribuciones de teclado. Privado; sin licencia de publicación decidida (TP-013).
+Análisis reproducible de corpus y distribuciones de teclado. Privado y sin publicar.
+
+Licencia: [PolyForm Noncommercial 1.0.0](LICENSE.md). Se puede usar, estudiar, cambiar y compartir sin fines comerciales, conservando el aviso de autoría. No se puede vender ni usar con fines comerciales. No es una licencia de software libre.
 
 **Estado:** V1, el analizador de textos, aceptada por el propietario (U1 a U9). Ver `docs/ACEPTACION-V1.md` y `docs/U1.md` a `docs/U8-U9.md`. V2, el evaluador y editor de teclados, empieza por U10: ver `docs/PLAN-V2.md`. Para retomar el trabajo, `docs/CONTINUAR.md`.
 

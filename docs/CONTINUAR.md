@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B aceptada (Q143) y en `main` (`U13B.md`). U13-C, variantes de ISO y ANSI, autorizada (Q138 a Q142), en preguntas.** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B aceptada (Q143) y en `main` (`U13B.md`). U13-C, variantes de ISO y ANSI, en marcha en la rama `u13c` (`ENCARGO-U13C.md`).** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
@@ -8,9 +8,9 @@ Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
 2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 590 pruebas; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (116) y 106 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Sigue U13-C: con sus preguntas respondidas, escribe el encargo (`PLAN-V2.md`). La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
+4. Sigue U13-C en la rama `u13c`, por `ENCARGO-U13C.md`. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-Preguntadas y sin respuesta: Q144 (licencia) y Q145 a Q149 (U13-C), con lo recomendado en `PLAN-V2.md`. La siguiente libre es la **Q150**.
+La siguiente pregunta libre es la **Q150**.
 
 ## Cómo se trabaja
 
@@ -26,7 +26,7 @@ Preguntadas y sin respuesta: Q144 (licencia) y Q145 a Q149 (U13-C), con lo recom
 - **Corpus privados** fuera del repositorio, de las pruebas y de los commits. El de 1.000.000 de líneas no sale de su equipo.
 - **V1 protegida** (Q42, Q50): cambiarla exige su permiso.
 - **Ayudantes:** no leen `/home/claude/traspaso` ni `/home/claude/oraculo`; así el oráculo sigue siendo independiente.
-- Sin publicar, sin hacer público el repositorio, sin telemetría. Licencia sin decidir (Q105, Q110, Q111): sin dependencias GPL mientras tanto.
+- Sin publicar, sin hacer público el repositorio, sin telemetría. Licencia PolyForm Noncommercial (Q144): sin dependencias GPL.
 - T-101.1 quedó por excepción (Q79): hay que hacerla antes de dar ZKA a otras personas.
 
 ## Entorno

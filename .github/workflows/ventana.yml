@@ -41,7 +41,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"; $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory ZKA | Out-Null
-          Copy-Item target\release\zka.exe, docs\USO.md ZKA
+          Copy-Item target\release\zka.exe, docs\USO.md, LICENSE.md ZKA
           Copy-Item ventana\target\release\zka-ventana.exe "ZKA\ZKA Ventana.exe"
           Copy-Item paquete\LEEME-VENTANA.txt ZKA\LEEME.txt
           python scripts\licencias.py ZKA\LICENCIAS.txt ZKA\LICENCIAS-RUST.html

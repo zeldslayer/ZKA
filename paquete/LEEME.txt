@@ -2,6 +2,7 @@
 
   zka.exe         El programa. No hay que instalar nada.
   USO.md          La guía. Ábrela con el Bloc de notas.
+  LICENSE.md      Licencia de ZKA: PolyForm Noncommercial 1.0.0. No se puede vender.
   LICENCIAS.txt   Licencias del software de terceros que lleva dentro.
   SHA256.txt      Huella de zka.exe, para saber que no ha cambiado.
   comprobar.cmd   Comprueba que todo funciona en este equipo (ver abajo).

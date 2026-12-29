@@ -24,4 +24,5 @@ en él SmartScreen y sus conexiones propias.
 
 Licencias de lo demás: LICENCIAS.txt y LICENCIAS-RUST.html (consola); LICENCIAS-VENTANA.txt y
 LICENCIAS-RUST.html (ventana).
-Todos los derechos reservados sobre ZKA. Copia privada de su propietario.
+ZKA: Copyright 2026 zeldslayer. Licencia PolyForm Noncommercial 1.0.0, en LICENSE.md: se puede
+usar, cambiar y compartir sin fines comerciales, conservando este aviso. No se puede vender.
