@@ -3,15 +3,39 @@
 //!
 //! `cargo run --example serie -- [CARPETA] < ordenes.jsonl`
 //!
-//! `results`, `view` y `key` esperan antes a que termine todo lo pedido; las
-//! secciones solo se piden con `{"show_all":true}`.
+//! `results`, `view`, `key`, `table`, `rows` y `svg_load` esperan antes a que
+//! termine todo lo pedido, también la importación; las secciones solo se piden
+//! con `{"show_all":true}`. `progress` y `cancel` no esperan. Las órdenes sin
+//! datos se escriben entre comillas: `"table"`, `"progress"`.
+//!
+//! ```text
+//! {"explore":{"family":"n3","search":"de","column":"count","ascending":true,"decimals":2}}
+//! {"explore":{"family":"n1","compare":{"kind":"corpus","name":"u","version":1}}}
+//! "table"
+//! {"rows":[0,20]}
+//! {"export_table":{"path":"/tmp/v.csv","options":{"what":"view","format":"csv",
+//!   "separators":{"list":";","decimal":","}}}}
+//! {"import":{"project":{"new":"/tmp/p.zka"},"sources":["/tmp/textos"],"unit":"file",
+//!   "into":{"new":{"name":"t"}}}}
+//! {"import":{"project":"open","sources":["/tmp/a.txt"],"unit":"line",
+//!   "into":{"add":{"name":"t","version":1}},"encoding":"auto","replace_invalid":true}}
+//! "progress"
+//! "cancel"
+//! "wait"
+//! {"svg_load":{}}
+//! ```
+//!
+//! Cada orden va entera en una línea.
 
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, to_value, Value};
-use zka_editor::{Edit, Export, Level, Options, Origin, Problem, Session, Target};
+use zka_editor::{
+    Edit, Export, ImportRequest, Level, Options, Origin, Problem, Session, TableExport,
+    TableRequest, Target,
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -58,6 +82,21 @@ enum Order {
     Recovery,
     Recover(String),
     DiscardRecovery(String),
+    Explore(TableRequest),
+    Table,
+    Rows(usize, usize),
+    ExportTable {
+        path: PathBuf,
+        options: TableExport,
+    },
+    Import(ImportRequest),
+    Progress,
+    Cancel,
+    Wait,
+    SvgLoad {
+        #[serde(default)]
+        layer: Option<String>,
+    },
 }
 
 fn value(found: impl Serialize) -> Result<Value, String> {
@@ -131,6 +170,32 @@ fn run(session: &mut Session, order: Order) -> Result<Result<Value, Problem>, St
         Order::DiscardRecovery(id) => {
             session.discard_recovery(&id);
             Ok(Value::Null)
+        }
+        Order::Explore(request) => {
+            session.explore(request);
+            Ok(Value::Null)
+        }
+        Order::Table => {
+            session.wait();
+            Ok(value(session.table())?)
+        }
+        Order::Rows(from, to) => {
+            session.wait();
+            Ok(value(session.rows(from..to))?)
+        }
+        Order::ExportTable { path, options } => session
+            .export_table(path, options)
+            .map(|notices| json!(notices)),
+        Order::Import(request) => session.import(request).map(done),
+        Order::Progress => Ok(value(session.import_progress())?),
+        Order::Cancel => Ok(json!(session.cancel_import())),
+        Order::Wait => {
+            session.wait();
+            Ok(Value::Null)
+        }
+        Order::SvgLoad { layer } => {
+            session.wait();
+            session.svg_load(layer.as_deref()).map(|svg| json!(svg))
         }
     })
 }
