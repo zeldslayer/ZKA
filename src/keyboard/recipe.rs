@@ -1,6 +1,6 @@
 //! Lo que se pide al crear un teclado: forma, tamaño, distribución y dedos.
 
-use super::{Fingering, Keyboard, KeyboardError, Legend, Letters, Preset, Size};
+use super::{Fingering, Item, Keyboard, KeyboardError, Legend, Letters, Preset, Size};
 
 /// Un teclado por construir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +24,38 @@ impl Recipe {
             letters: shape.letters(),
             fingering: Fingering::Traditional,
         }
+    }
+
+    /// Lo mismo con otra elección, combine o no: para saber por qué no,
+    /// `with(item).refusal()`.
+    pub fn with(mut self, item: Item) -> Self {
+        match item {
+            Item::Shape(shape) => self.shape = shape,
+            Item::Size(size) => self.size = size,
+            Item::Letters(letters) => self.letters = letters,
+        }
+        self
+    }
+
+    /// Elige. Otra forma conserva lo demás si combina y, si no, lo cambia por
+    /// lo que ella lleva por defecto y dice qué no combinaba. Un tamaño o una
+    /// distribución que no combina no se elige, y dice por qué.
+    pub fn choose(self, item: Item) -> (Self, Vec<Refusal>) {
+        let mut chosen = self.with(item);
+        let mut changed = Vec::new();
+        while let Some(refusal) = chosen.refusal() {
+            changed.push(refusal);
+            if !matches!(item, Item::Shape(_)) {
+                return (self, changed);
+            }
+            let default = Self::of(chosen.shape);
+            match refusal {
+                Refusal::Size { .. } => chosen.size = default.size,
+                Refusal::Letters { .. } => chosen.letters = default.letters,
+                Refusal::Symmetric { .. } => chosen.fingering = default.fingering,
+            }
+        }
+        (chosen, changed)
     }
 
     /// Por qué no combina, si no combina.

@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, HashMap};
 use unicode_normalization::is_nfc;
 use unicode_segmentation::UnicodeSegmentation;
 
+mod catalogue;
 mod file;
 mod json;
 pub mod kle;
@@ -30,6 +31,7 @@ mod size;
 mod slot;
 pub mod svg;
 
+pub use catalogue::{catalogue, search, Entry, Group, Item, Words};
 pub use json::{ReadError, ReadProblem, MAX_BYTES};
 pub use letters::Letters;
 pub use preset::{Fingering, Preset};

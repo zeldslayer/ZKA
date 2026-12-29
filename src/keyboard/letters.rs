@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use super::{Legend, Level, Preset, DEAD_KEYS};
+use super::catalogue::words;
+use super::{Entry, Group, Item, Legend, Level, Preset, DEAD_KEYS};
 
 /// Con qué letras empieza.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,6 +228,55 @@ impl Letters {
             Self::DvorakEs => Source::Table(include_str!("letters/dvorak-es.tsv")),
             Self::DvorakLatam => Source::Table(include_str!("letters/dvorak-latam.tsv")),
             Self::Colemak => Source::Table(include_str!("letters/colemak.tsv")),
+        }
+    }
+
+    /// Lo que de ella dice el catálogo.
+    pub fn entry(self) -> Entry {
+        use Group::{Alternatives, Blank, Languages, Thumbs};
+        let (title, group, aliases) = match self {
+            Self::Spanish => (words("Español de España (QWERTY)", "Spanish, Spain (QWERTY)"), Languages, "castellano"),
+            Self::Latam => (words("Español latinoamericano (QWERTY)", "Latin American Spanish (QWERTY)"), Languages, "latinoamérica, méxico"),
+            Self::Us => (words("Inglés de Estados Unidos (QWERTY)", "US English (QWERTY)"), Languages, "americano, american"),
+            Self::UsIntl => (words("Inglés de Estados Unidos, internacional", "US English, international"), Languages, "international"),
+            Self::Uk => (words("Inglés del Reino Unido", "UK English"), Languages, "británico, british, gb"),
+            Self::French => (words("Francés (AZERTY)", "French (AZERTY)"), Languages, "francia, france, français"),
+            Self::German => (words("Alemán (QWERTZ)", "German (QWERTZ)"), Languages, "alemania, germany, deutsch"),
+            Self::Italian => (words("Italiano", "Italian"), Languages, "italia, italy"),
+            Self::Portuguese => (words("Portugués de Portugal", "Portuguese, Portugal"), Languages, "português"),
+            Self::Brazilian => (words("Portugués de Brasil (ABNT2)", "Brazilian Portuguese (ABNT2)"), Languages, "brasileño, português"),
+            Self::Japanese => (words("Japonés (JIS)", "Japanese (JIS)"), Languages, "japón, japan, nihongo"),
+            Self::Dvorak => (words("Dvorak (inglés)", "Dvorak (English)"), Alternatives, ""),
+            Self::DvorakEs => (words("Dvorak en español de España", "Spanish Dvorak, Spain"), Alternatives, "castellano"),
+            Self::DvorakLatam => (words("Dvorak en español latinoamericano", "Latin American Dvorak"), Alternatives, "latinoamérica"),
+            Self::Colemak => (words("Colemak multilingüe", "Colemak, multilingual"), Alternatives, "inglés, english"),
+            Self::Norman => (words("Norman (inglés)", "Norman (English)"), Alternatives, "english"),
+            Self::NormanEs => (words("Norman en español de España", "Spanish Norman, Spain"), Alternatives, "castellano"),
+            Self::NormanLatam => (words("Norman en español latinoamericano", "Latin American Norman"), Alternatives, "latinoamérica"),
+            Self::Minimak4 => (words("Minimak de 4 teclas (inglés)", "Minimak, 4 keys (English)"), Alternatives, "english"),
+            Self::Minimak4Es => (words("Minimak de 4 teclas en español de España", "Spanish Minimak, 4 keys, Spain"), Alternatives, "castellano"),
+            Self::Minimak4Latam => (words("Minimak de 4 teclas en español latinoamericano", "Latin American Minimak, 4 keys"), Alternatives, "latinoamérica"),
+            Self::Minimak8 => (words("Minimak de 8 teclas (inglés)", "Minimak, 8 keys (English)"), Alternatives, "english"),
+            Self::Minimak8Es => (words("Minimak de 8 teclas en español de España", "Spanish Minimak, 8 keys, Spain"), Alternatives, "castellano"),
+            Self::Minimak8Latam => (words("Minimak de 8 teclas en español latinoamericano", "Latin American Minimak, 8 keys"), Alternatives, "latinoamérica"),
+            Self::Minimak12 => (words("Minimak de 12 teclas (inglés)", "Minimak, 12 keys (English)"), Alternatives, "english"),
+            Self::Minimak12Es => (words("Minimak de 12 teclas en español de España", "Spanish Minimak, 12 keys, Spain"), Alternatives, "castellano"),
+            Self::Minimak12Latam => (words("Minimak de 12 teclas en español latinoamericano", "Latin American Minimak, 12 keys"), Alternatives, "latinoamérica"),
+            Self::Qwpr => (words("QWPR (inglés)", "QWPR (English)"), Alternatives, "english"),
+            Self::QwprEs => (words("QWPR en español de España", "Spanish QWPR, Spain"), Alternatives, "castellano"),
+            Self::QwprLatam => (words("QWPR en español latinoamericano", "Latin American QWPR"), Alternatives, "latinoamérica"),
+            Self::ColemakEs => (words("Colemak en español de España", "Spanish Colemak, Spain"), Alternatives, "castellano"),
+            Self::ColemakLatam => (words("Colemak en español latinoamericano", "Latin American Colemak"), Alternatives, "latinoamérica"),
+            Self::Maltron => (words("Maltron (inglés)", "Maltron (English)"), Thumbs, "english, pulgar, thumb"),
+            Self::MaltronEs => (words("Maltron en español", "Spanish Maltron"), Thumbs, "castellano, pulgar, thumb"),
+            Self::None => (words("Sin letras", "Blank"), Blank, "vacío, empty"),
+        };
+        Entry {
+            item: Item::Letters(self),
+            name: self.name(),
+            title,
+            group,
+            aliases,
         }
     }
 
