@@ -244,7 +244,7 @@ fn save_as(app: AppHandle) -> Answer<bool> {
 fn export(app: AppHandle, what: Export) -> Answer<Option<Vec<Notice>>> {
     let (kind, extension) = match what {
         Export::Kle { .. } => (textos::KLE_KIND, "kle.json"),
-        Export::Svg { .. } => (textos::SVG_KIND, "svg"),
+        Export::Svg { .. } | Export::LoadSvg { .. } => (textos::SVG_KIND, "svg"),
         Export::Png(_) => (textos::PNG_KIND, "png"),
     };
     let proposed = file_name(&app, extension)?;

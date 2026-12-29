@@ -26,6 +26,12 @@ pub enum Export {
         #[serde(default)]
         fingers: bool,
     },
+    /// El dibujo de una capa por carga, con las cifras al día.
+    LoadSvg {
+        /// `None` es la base.
+        #[serde(default)]
+        layer: Option<String>,
+    },
     /// Los bytes de la imagen que la ventana ha hecho con el SVG.
     Png(Vec<u8>),
 }
@@ -51,6 +57,8 @@ pub(crate) fn exported(
             let drawn = drawn(keyboard, layer.as_deref(), fingers)?;
             Ok((drawn.into_bytes(), Vec::new()))
         }
+        // La sesión la dibuja: hacen falta sus cifras.
+        Export::LoadSvg { .. } => Err(Problem::refused("la imagen por carga necesita las cifras")),
         Export::Kle { layer } => {
             let layer = layer_of(layer.as_deref());
             existing(keyboard, layer)?;

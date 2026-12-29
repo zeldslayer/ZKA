@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use zka_core::evaluation::Analysis;
-use zka_core::keyboard::{Keyboard, KeyboardError, Legend, Slot, MAX_BYTES};
+use zka_core::keyboard::{svg, Keyboard, KeyboardError, Legend, Slot, MAX_BYTES};
 use zka_core::presentation::keyboard_error;
 
 use compute::{Computer, Request};
@@ -452,6 +452,37 @@ impl Session {
         export::drawn(&document.keyboard, layer, fingers)
     }
 
+    /// El dibujo de una capa por carga (Q137): cada tecla con su porcentaje y
+    /// debajo la escala. Sin las cifras de lo que se ve no se dibuja: se dice.
+    pub fn svg_load(&self, layer: Option<&str>) -> Result<String, Problem> {
+        let document = self.document.as_ref().ok_or_else(nothing_open)?;
+        let keyboard = &document.keyboard;
+        let layer = edit::layer_of(layer);
+        edit::existing(keyboard, layer)?;
+        if self.project.is_none() || self.target.is_none() {
+            return Err(Problem::refused(
+                "sin un texto elegido no hay carga que dibujar",
+            ));
+        }
+        let found = self.computer.snapshot();
+        if found.waiting {
+            return Err(Problem::refused("las cifras aún se están calculando"));
+        }
+        if let Some(error) = found.error {
+            return Err(Problem::refused(error));
+        }
+        let analysis = found.figures.as_ref().map(|(_, analysis)| &**analysis);
+        let loads = loads(keyboard, analysis);
+        let shares = loads.keys.into_iter().map(|load| {
+            load.map(|load| svg::KeyShare {
+                heat: load.heat,
+                text: load.text,
+            })
+        });
+        let shares: Vec<_> = shares.collect();
+        Ok(svg::draw_load(keyboard, layer, &shares, &loads.scale))
+    }
+
     /// Escribe en `path` lo que se pide y dice lo que se pierde.
     pub fn export(
         &self,
@@ -471,7 +502,12 @@ impl Session {
                 files::shown(&path)
             )));
         }
-        let (bytes, notices) = export::exported(&document.keyboard, export)?;
+        let (bytes, notices) = match export {
+            Export::LoadSvg { layer } => {
+                (self.svg_load(layer.as_deref())?.into_bytes(), Vec::new())
+            }
+            other => export::exported(&document.keyboard, other)?,
+        };
         files::publish_file(&path, &bytes, overwrite, self.project.as_deref())?;
         Ok(notices)
     }

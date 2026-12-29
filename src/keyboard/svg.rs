@@ -19,6 +19,69 @@ const COLOURS: [&str; 10] = [
     "#f1c781", "#f8a49d",
 ];
 
+/// Los nueve pasos de la carga, de 0 al máximo: «Azul», el tema claro de la
+/// ventana.
+pub const LOAD_COLOURS: [&str; 9] = [
+    "#f2f7fd", "#d9ebfe", "#bfdefe", "#a6d0fd", "#8cc3fc", "#6ba8eb", "#4b8dda", "#2c71c9",
+    "#0555b7",
+];
+/// La tecla sin carga que decir.
+pub const NO_LOAD: &str = "#f1f2f4";
+/// La letra sobre las teclas sin carga y bajo la escala.
+pub const LETTER: &str = "#16181d";
+
+/// La parte que hace una tecla.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeyShare {
+    /// Dónde cae en la escala, de 0 a 1.
+    pub heat: f64,
+    /// Como se escribe en la tecla.
+    pub text: String,
+}
+
+/// Cómo se pinta una tecla por carga.
+struct Tint<'a> {
+    fill: String,
+    letter: &'static str,
+    share: Option<&'a str>,
+}
+
+/// El color a `heat` de los pasos, repartidos por igual.
+fn along(heat: f64) -> String {
+    let at = heat.clamp(0.0, 1.0) * (LOAD_COLOURS.len() - 1) as f64;
+    let low = at.floor() as usize;
+    let high = (low + 1).min(LOAD_COLOURS.len() - 1);
+    let channel = |step: usize, at: usize| {
+        let written = &LOAD_COLOURS[step][1 + 2 * at..3 + 2 * at];
+        f64::from(u8::from_str_radix(written, 16).unwrap_or_default())
+    };
+    let mixed = (0..3).map(|c| {
+        let (from, to) = (channel(low, c), channel(high, c));
+        format!(
+            "{:02x}",
+            (from + (to - from) * (at - low as f64)).round() as u8
+        )
+    });
+    format!("#{}", mixed.collect::<String>())
+}
+
+/// La letra, negra o blanca, que más contrasta con ese color (WCAG 2).
+fn letter_on(fill: &str) -> &'static str {
+    let part = |at: usize| {
+        let written = &fill[1 + 2 * at..3 + 2 * at];
+        let part = f64::from(u8::from_str_radix(written, 16).unwrap_or_default()) / 255.0;
+        match part <= 0.04045 {
+            true => part / 12.92,
+            false => ((part + 0.055) / 1.055).powf(2.4),
+        }
+    };
+    let light = 0.2126 * part(0) + 0.7152 * part(1) + 0.0722 * part(2);
+    match (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) {
+        true => "#000000",
+        false => "#ffffff",
+    }
+}
+
 /// A tres decimales y sin cero con signo.
 fn n(value: f64) -> String {
     ((value * 1000.0).round() / 1000.0 + 0.0).to_string()
@@ -134,7 +197,13 @@ fn corners(
     drawn
 }
 
-fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool, layer: Option<&str>) -> String {
+fn group(
+    keyboard: &Keyboard,
+    key: &Key,
+    with_fingers: bool,
+    layer: Option<&str>,
+    tint: Option<&Tint<'_>>,
+) -> String {
     let (cx, cy) = (key.x * UNIT, key.y * UNIT);
     let turn = if key.angle == 0.0 {
         String::new()
@@ -143,8 +212,15 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool, layer: Option<&str>
         format!(" transform=\"rotate({angle} {} {})\"", n(cx), n(cy))
     };
     let finger = keyboard.finger(&key.id).filter(|_| with_fingers);
-    let colour = finger.map_or("#ffffff", |finger| COLOURS[finger as usize]);
-    let mut drawn = format!("<g id=\"{}\"{turn}>\n", key.id);
+    let colour = match tint {
+        Some(tint) => tint.fill.as_str(),
+        None => finger.map_or("#ffffff", |finger| COLOURS[finger as usize]),
+    };
+    let letter = tint.map_or_else(String::new, |tint| format!(" fill=\"{}\"", tint.letter));
+    let mut drawn = format!("<g id=\"{}\"{turn}{letter}>\n", key.id);
+    let share = tint.and_then(|tint| tint.share);
+    // Con su parte debajo, lo que escribe la tecla sube.
+    let middle = if share.is_some() { cy - 5.0 } else { cy };
     // Primero los bordes y encima los rellenos: el segundo rectángulo se une.
     let shapes = key.rectangles(UNIT);
     for paint in [
@@ -179,7 +255,12 @@ fn group(keyboard: &Keyboard, key: &Key, with_fingers: bool, layer: Option<&str>
             cut.push(legend.clone());
         }
         if let Some((size, shown)) = found {
-            labels += &text(cx, cy, size, " dy=\"0.35em\"", &shown);
+            labels += &text(cx, middle, size, " dy=\"0.35em\"", &shown);
+        }
+    }
+    if let Some(share) = share {
+        if let Some((size, shown)) = fitted(share, key, 9.0) {
+            labels += &text(cx, cy + key.h * UNIT * 0.27, size, " dy=\"0.35em\"", &shown);
         }
     }
     labels += &corners(keyboard, key, with_fingers, layer, &mut cut);
@@ -237,7 +318,69 @@ pub fn draw_layer(keyboard: &Keyboard, with_fingers: bool, layer: Option<&str>) 
         escaped(keyboard.name())
     );
     for key in keyboard.keys() {
-        drawn += &group(keyboard, key, with_fingers, layer);
+        drawn += &group(keyboard, key, with_fingers, layer, None);
+    }
+    drawn + "</svg>\n"
+}
+
+/// El ancho mínimo de cada paso de la escala y lo que ocupa bajo el teclado.
+const STEP: f64 = 52.0;
+const SCALE_HEIGHT: f64 = 38.0;
+
+/// El teclado de una capa coloreado por carga, con la parte de cada tecla y,
+/// debajo, la escala. `shares` va en el orden de las teclas y `scale` son los
+/// valores de los pasos; sin ellos no hay escala.
+pub fn draw_load(
+    keyboard: &Keyboard,
+    layer: Option<&str>,
+    shares: &[Option<KeyShare>],
+    scale: &[String],
+) -> String {
+    let [left, top, right, bottom] = keyboard.bounds(UNIT);
+    let (keys, height) = (right - left + 2.0 * MARGIN, bottom - top + 2.0 * MARGIN);
+    let step = (keys - 2.0 * MARGIN).max(STEP * scale.len() as f64) / scale.len().max(1) as f64;
+    let width = keys.max(step * scale.len() as f64 + 2.0 * MARGIN);
+    let start = left - MARGIN - (width - keys) / 2.0;
+    let whole = height + if scale.is_empty() { 0.0 } else { SCALE_HEIGHT };
+    let view = [start, top - MARGIN, width, whole].map(n).join(" ");
+    let mut drawn = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{view}\" width=\"{}\" \
+         height=\"{}\" font-family=\"sans-serif\" text-anchor=\"middle\">\n\
+         <title>{}</title>\n",
+        n(width),
+        n(whole),
+        escaped(keyboard.name())
+    );
+    for (at, key) in keyboard.keys().iter().enumerate() {
+        let tint = match shares.get(at).and_then(Option::as_ref) {
+            Some(share) => {
+                let fill = along(share.heat);
+                Tint {
+                    letter: letter_on(&fill),
+                    fill,
+                    share: Some(&share.text),
+                }
+            }
+            None => Tint {
+                fill: NO_LOAD.to_owned(),
+                letter: LETTER,
+                share: None,
+            },
+        };
+        drawn += &group(keyboard, key, false, layer, Some(&tint));
+    }
+    let first = start + (width - step * scale.len() as f64) / 2.0;
+    let y = bottom + MARGIN;
+    for (at, (value, colour)) in scale.iter().zip(LOAD_COLOURS).enumerate() {
+        let x = first + step * at as f64;
+        drawn += &format!(
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"12\" fill=\"{colour}\"/>\n",
+            n(x),
+            n(y),
+            n(step)
+        );
+        let letter = format!(" fill=\"{LETTER}\"");
+        drawn += &text(x + step / 2.0, y + 26.0, 10.0, &letter, value);
     }
     drawn + "</svg>\n"
 }
