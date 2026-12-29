@@ -250,13 +250,10 @@ impl Preset {
         size: Size,
         letters: Letters,
     ) -> Result<(), KeyboardError> {
-        let mut wanted = match letters.source() {
-            Source::Spanish => self.set(SPANISH, SPANISH_SHIFT, SPANISH_ALTGR),
-            Source::Us => self.set(US, US_SHIFT, NONE),
-            Source::Japanese => self.set(JAPANESE, JAPANESE_SHIFT, NONE),
-            Source::Table(table) => letters::read(table),
-            Source::Nothing => return Ok(()),
-        };
+        if letters == Letters::None {
+            return Ok(());
+        }
+        let mut wanted = self.wanted(letters);
         let space = Legend::Text(" ".to_owned());
         wanted.push((Level::Plain, self.space().to_owned(), Some(space)));
         // Solo ansi, iso y abnt2 tienen tecla AltGr.
@@ -302,6 +299,22 @@ impl Preset {
             }
         }
         Ok(())
+    }
+
+    /// Lo que la distribución pone en cada tecla, antes de mirar cuáles hay.
+    fn wanted(self, letters: Letters) -> Vec<Wanted> {
+        match letters.source() {
+            Source::Spanish => self.set(SPANISH, SPANISH_SHIFT, SPANISH_ALTGR),
+            Source::Us => self.set(US, US_SHIFT, NONE),
+            Source::Japanese => self.set(JAPANESE, JAPANESE_SHIFT, NONE),
+            Source::Table(table) => letters::read(table),
+            Source::Derived(base, rows) => {
+                let mut wanted = self.wanted(base);
+                letters::derived(&mut wanted, rows);
+                wanted
+            }
+            Source::Nothing => Vec::new(),
+        }
     }
 
     /// Lo de un juego escrito aquí.

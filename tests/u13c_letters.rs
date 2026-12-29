@@ -131,3 +131,56 @@ fn the_alternatives_follow_their_sources() {
     assert_eq!(key(&dvorak, "D01"), ["'", "\"", "-", "-"]);
     assert_eq!(key(&dvorak, "B10")[0], "z");
 }
+
+#[test]
+fn derived_letters_move_with_every_level_and_enye_takes_the_semicolon() {
+    let (minimak, unplaced) = built(Preset::Iso, "minimak-8-es");
+    assert_eq!(unplaced, []);
+    assert_eq!(key(&minimak, "D03"), ["d", "D", "-", "-"]);
+    assert_eq!(key(&minimak, "C08"), ["e", "E", "€", "-"]);
+    assert_eq!(key(&minimak, "C10")[0], "ñ");
+    let (qwpr, _) = built(Preset::Iso, "qwpr-es");
+    assert_eq!(key(&qwpr, "D10")[0], "ñ");
+    assert_eq!(key(&qwpr, "C10")[0], "e");
+    // Sobre `us`, el `;` se mueve con su `:`.
+    let (norman, unplaced) = built(Preset::Ansi, "norman");
+    assert_eq!(unplaced, []);
+    assert_eq!(key(&norman, "D10"), [";", ":", "-", "-"]);
+    assert_eq!(key(&norman, "C10")[0], "h");
+    // Sobre `latam`, `@` va con la q y lo demás se queda.
+    let (latam, _) = built(Preset::Iso, "colemak-latam");
+    assert_eq!(key(&latam, "D01"), ["q", "Q", "@", "-"]);
+    assert_eq!(key(&latam, "D10")[0], "ñ");
+    assert_eq!(key(&latam, "D11")[0], "†´");
+}
+
+/// Todo lo que se escribe, ordenado.
+fn written(keyboard: &Keyboard) -> Vec<String> {
+    let keys = keyboard.keys().iter();
+    let mut all: Vec<String> = keys
+        .flat_map(|key| keyboard.slots(&key.id))
+        .map(|(_, legend)| format!("{legend:?}"))
+        .collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn no_derived_distribution_loses_or_repeats_anything() {
+    let mut derived = vec!["colemak-es".to_owned(), "colemak-latam".to_owned()];
+    for name in ["norman", "minimak-4", "minimak-8", "minimak-12", "qwpr"] {
+        for suffix in ["", "-es", "-latam"] {
+            derived.push(format!("{name}{suffix}"));
+        }
+    }
+    for name in derived {
+        let (base, shape) = match name.rsplit_once('-') {
+            Some((_, "es")) => ("spanish", Preset::Iso),
+            Some((_, "latam")) => ("latam", Preset::Iso),
+            _ => ("us", Preset::Ansi),
+        };
+        let (moved, _) = built(shape, &name);
+        assert_eq!(written(&moved), written(&built(shape, base).0), "{name}");
+        assert_ne!(moved, built(shape, base).0, "{name}");
+    }
+}

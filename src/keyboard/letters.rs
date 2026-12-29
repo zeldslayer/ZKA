@@ -1,5 +1,7 @@
 //! Las distribuciones: qué escribe cada tecla en cada una.
 
+use std::collections::HashMap;
+
 use super::{Legend, Level, Preset, DEAD_KEYS};
 
 /// Con qué letras empieza.
@@ -35,9 +37,51 @@ pub enum Letters {
     DvorakLatam,
     /// Colemak multilingüe.
     Colemak,
+    /// Norman.
+    Norman,
+    /// Norman en español.
+    NormanEs,
+    /// Norman latinoamericana.
+    NormanLatam,
+    /// Minimak de 4 teclas.
+    Minimak4,
+    /// Minimak de 4 teclas en español.
+    Minimak4Es,
+    /// Minimak de 4 teclas latinoamericana.
+    Minimak4Latam,
+    /// Minimak de 8 teclas.
+    Minimak8,
+    /// Minimak de 8 teclas en español.
+    Minimak8Es,
+    /// Minimak de 8 teclas latinoamericana.
+    Minimak8Latam,
+    /// Minimak de 12 teclas.
+    Minimak12,
+    /// Minimak de 12 teclas en español.
+    Minimak12Es,
+    /// Minimak de 12 teclas latinoamericana.
+    Minimak12Latam,
+    /// QWPR.
+    Qwpr,
+    /// QWPR en español.
+    QwprEs,
+    /// QWPR latinoamericana.
+    QwprLatam,
+    /// Colemak en español.
+    ColemakEs,
+    /// Colemak latinoamericana.
+    ColemakLatam,
     /// Ninguna, tampoco rótulos.
     None,
 }
+
+/// Las letras de abajo de las derivadas, sobre D01–D10, C01–C10 y B01–B10.
+const NORMAN: &str = "qwdfkjurl;asetgyniohzxcvbpm,./";
+const COLEMAK: &str = "qwfpgjluy;arstdhneiozxcvbkm,./";
+const MINIMAK_4: &str = "qwdrkyuiopastfghjel;zxcvbnm,./";
+const MINIMAK_8: &str = "qwdrkyuilpastfghneo;zxcvbjm,./";
+const MINIMAK_12: &str = "qwdfkyuil;astrghneopzxcvbjm,./";
+const QWPR: &str = "qwprfyukl;asdtghnioezxcvbjm,./";
 
 /// De dónde salen las letras.
 #[derive(Debug, Clone, Copy)]
@@ -48,12 +92,14 @@ pub(super) enum Source {
     Japanese,
     /// Una tabla de `letters/`, hecha por `scripts/distribuciones.py`.
     Table(&'static str),
+    /// Las letras de otra, cambiadas de sitio.
+    Derived(Letters, &'static str),
     Nothing,
 }
 
 impl Letters {
     /// Todas, en su orden.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 33] = [
         Self::Spanish,
         Self::Latam,
         Self::Us,
@@ -69,12 +115,29 @@ impl Letters {
         Self::DvorakEs,
         Self::DvorakLatam,
         Self::Colemak,
+        Self::Norman,
+        Self::NormanEs,
+        Self::NormanLatam,
+        Self::Minimak4,
+        Self::Minimak4Es,
+        Self::Minimak4Latam,
+        Self::Minimak8,
+        Self::Minimak8Es,
+        Self::Minimak8Latam,
+        Self::Minimak12,
+        Self::Minimak12Es,
+        Self::Minimak12Latam,
+        Self::Qwpr,
+        Self::QwprEs,
+        Self::QwprLatam,
+        Self::ColemakEs,
+        Self::ColemakLatam,
         Self::None,
     ];
 
     /// El nombre con que se pide.
     pub fn name(self) -> &'static str {
-        const NAMES: [&str; 16] = [
+        const NAMES: [&str; 33] = [
             "spanish",
             "latam",
             "us",
@@ -90,6 +153,23 @@ impl Letters {
             "dvorak-es",
             "dvorak-latam",
             "colemak",
+            "norman",
+            "norman-es",
+            "norman-latam",
+            "minimak-4",
+            "minimak-4-es",
+            "minimak-4-latam",
+            "minimak-8",
+            "minimak-8-es",
+            "minimak-8-latam",
+            "minimak-12",
+            "minimak-12-es",
+            "minimak-12-latam",
+            "qwpr",
+            "qwpr-es",
+            "qwpr-latam",
+            "colemak-es",
+            "colemak-latam",
             "none",
         ];
         NAMES[self as usize]
@@ -106,6 +186,23 @@ impl Letters {
             Self::Us => Source::Us,
             Self::Japanese => Source::Japanese,
             Self::None => Source::Nothing,
+            Self::Norman => Source::Derived(Self::Us, NORMAN),
+            Self::NormanEs => Source::Derived(Self::Spanish, NORMAN),
+            Self::NormanLatam => Source::Derived(Self::Latam, NORMAN),
+            Self::Minimak4 => Source::Derived(Self::Us, MINIMAK_4),
+            Self::Minimak4Es => Source::Derived(Self::Spanish, MINIMAK_4),
+            Self::Minimak4Latam => Source::Derived(Self::Latam, MINIMAK_4),
+            Self::Minimak8 => Source::Derived(Self::Us, MINIMAK_8),
+            Self::Minimak8Es => Source::Derived(Self::Spanish, MINIMAK_8),
+            Self::Minimak8Latam => Source::Derived(Self::Latam, MINIMAK_8),
+            Self::Minimak12 => Source::Derived(Self::Us, MINIMAK_12),
+            Self::Minimak12Es => Source::Derived(Self::Spanish, MINIMAK_12),
+            Self::Minimak12Latam => Source::Derived(Self::Latam, MINIMAK_12),
+            Self::Qwpr => Source::Derived(Self::Us, QWPR),
+            Self::QwprEs => Source::Derived(Self::Spanish, QWPR),
+            Self::QwprLatam => Source::Derived(Self::Latam, QWPR),
+            Self::ColemakEs => Source::Derived(Self::Spanish, COLEMAK),
+            Self::ColemakLatam => Source::Derived(Self::Latam, COLEMAK),
             Self::Latam => Source::Table(include_str!("letters/latam.tsv")),
             Self::UsIntl => Source::Table(include_str!("letters/us-intl.tsv")),
             Self::Uk => Source::Table(include_str!("letters/uk.tsv")),
@@ -126,6 +223,7 @@ impl Letters {
     pub(super) fn origin(self) -> Preset {
         match self {
             Self::Us | Self::UsIntl | Self::Dvorak | Self::Colemak => Preset::Ansi,
+            Self::Norman | Self::Minimak4 | Self::Minimak8 | Self::Minimak12 | Self::Qwpr => Preset::Ansi,
             Self::Brazilian => Preset::Abnt2,
             Self::Japanese => Preset::Jis,
             _ => Preset::Iso,
@@ -139,7 +237,38 @@ impl Letters {
 
     /// Sus signos son los de España.
     pub(super) fn is_spanish(self) -> bool {
-        matches!(self, Self::Spanish | Self::DvorakEs)
+        match self.source() {
+            Source::Derived(base, _) => base.is_spanish(),
+            _ => matches!(self, Self::Spanish | Self::DvorakEs),
+        }
+    }
+}
+
+/// Las teclas de `us` que las derivadas cambian, y lo que escriben en él.
+const US_ROWS: [(char, &str); 3] = [('D', "qwertyuiop"), ('C', "asdfghjkl;"), ('B', "zxcvbnm,./")];
+
+/// Mueve cada letra, con todos sus niveles, adonde la pone `rows`: en cada una
+/// de las 30 teclas, lo que en `us` escribe ese carácter. La ñ va donde el `;`.
+pub(super) fn derived(wanted: &mut [Wanted], rows: &str) {
+    let places: Vec<(char, String)> = US_ROWS
+        .iter()
+        .flat_map(|(row, written)| {
+            let keys = written.chars().enumerate();
+            keys.map(move |(at, c)| (c, format!("{row}{:02}", at + 1)))
+        })
+        .collect();
+    let from: HashMap<&str, &str> = rows
+        .chars()
+        .zip(&places)
+        .filter_map(|(c, (_, to))| {
+            let (_, source) = places.iter().find(|(written, _)| *written == c)?;
+            Some((source.as_str(), to.as_str()))
+        })
+        .collect();
+    for (_, id, _) in wanted {
+        if let Some(to) = from.get(id.as_str()) {
+            *id = (*to).to_owned();
+        }
     }
 }
 
