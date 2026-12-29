@@ -27,6 +27,19 @@ pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// A dónde lleva `path` si es un enlace, aunque allí aún no haya nada.
+pub(crate) fn followed(path: &Path) -> PathBuf {
+    let mut found = path.to_path_buf();
+    // Los que se muerden la cola se quedan como están.
+    for _ in 0..40 {
+        match fs::read_link(&found) {
+            Ok(to) => found = folder(&found).join(to),
+            Err(_) => return found,
+        }
+    }
+    path.to_path_buf()
+}
+
 /// Los bytes de un archivo, `most` como mucho y uno más si pasa.
 pub(crate) fn read(path: &Path, most: usize) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -179,6 +192,13 @@ pub(crate) fn publish_file(
     };
     if !overwrite && fs::symlink_metadata(path).is_ok() {
         return Err(exists());
+    }
+    // Renombrar encima se saltaría la protección.
+    if fs::metadata(path).is_ok_and(|found| found.permissions().readonly()) {
+        return Err(Problem::refused(format!(
+            "el archivo es de solo lectura, no se reemplaza: {}",
+            shown(path)
+        )));
     }
     write_atomic(path, bytes, overwrite).map_err(|error| match error.kind() {
         ErrorKind::AlreadyExists => exists(),

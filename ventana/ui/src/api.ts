@@ -122,7 +122,7 @@ export interface Project {
   targets: Target[];
 }
 export interface Problem {
-  kind: "refused" | "changed" | "exists" | "needs_path";
+  kind: "refused" | "changed" | "missing" | "exists" | "needs_path";
   message: string;
 }
 export interface Recent {

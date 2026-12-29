@@ -149,6 +149,8 @@ export const es = {
     cancelar: "Cancelar",
     pisarTitulo: "El archivo ha cambiado",
     pisar: "Guardar encima",
+    faltaTitulo: "El archivo ya no existe",
+    escribir: "Guardar ahí",
     recuperarTitulo: "Quedaron cambios sin guardar",
     recuperar: (teclado: string, archivo: string | null) =>
       archivo

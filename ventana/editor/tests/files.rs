@@ -169,3 +169,67 @@ fn with_nothing_open_the_view_is_empty() {
     assert!(!session.undo() && !session.redo());
     assert!(session.save(false).is_err());
 }
+
+/// «Guardar como» sobre un enlace escribe en el archivo al que lleva, exista o
+/// no, y el enlace sigue siendo un enlace.
+#[cfg(unix)]
+#[test]
+fn saving_as_over_a_link_follows_it() {
+    use std::os::unix::fs::symlink;
+    let (mut session, _home) = session("enlace-como");
+    let folder = Folder::new("enlace-como-destino");
+    let real = folder.join("real.json");
+    let link = folder.join("enlace.json");
+    fs::write(&real, "antes").unwrap();
+    symlink("real.json", &link).unwrap();
+    session.open(iso()).unwrap();
+    session.save_as(link.clone(), true).unwrap();
+    assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+    assert!(fs::read_to_string(&real).unwrap().contains("ZKA-KEYBOARD"));
+
+    let dangling = folder.join("colgado.json");
+    symlink("aparece.json", &dangling).unwrap();
+    session.save_as(dangling.clone(), true).unwrap();
+    assert!(fs::symlink_metadata(&dangling).unwrap().is_symlink());
+    assert!(folder.join("aparece.json").is_file());
+}
+
+#[test]
+fn a_file_that_is_gone_is_said_to_be_gone_not_changed() {
+    let (mut session, _home) = session("borrado");
+    let folder = Folder::new("borrado-destino");
+    let path = folder.join("mio.json");
+    session.open(iso()).unwrap();
+    session.save_as(path.clone(), false).unwrap();
+    swap(&mut session, "C01", "D01");
+    fs::remove_file(&path).unwrap();
+    let problem = session.save(false).unwrap_err();
+    assert_eq!(problem.kind, ProblemKind::Missing);
+    assert!(problem.message.starts_with("el archivo ya no existe"), "{problem}");
+    // Si se pide, se escribe de nuevo ahí.
+    session.save(true).unwrap();
+    assert!(path.is_file());
+}
+
+#[test]
+fn a_read_only_file_is_not_replaced_and_it_is_said() {
+    let (mut session, _home) = session("solo-lectura");
+    let folder = Folder::new("solo-lectura-destino");
+    let path = folder.join("mio.json");
+    session.open(iso()).unwrap();
+    session.save_as(path.clone(), false).unwrap();
+    swap(&mut session, "C01", "D01");
+    let first = fs::read(&path).unwrap();
+    let mut permissions = fs::metadata(&path).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&path, permissions).unwrap();
+    for problem in [
+        session.save(false).unwrap_err(),
+        session.save_as(path.clone(), true).unwrap_err(),
+    ] {
+        assert_eq!(problem.kind, ProblemKind::Refused);
+        assert!(problem.message.contains("de solo lectura"), "{problem}");
+    }
+    assert_eq!(fs::read(&path).unwrap(), first);
+    assert!(session.view(None, Level::Plain).dirty);
+}

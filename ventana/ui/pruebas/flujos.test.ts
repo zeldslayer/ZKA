@@ -83,3 +83,10 @@ test("lo aplicado antes de una pregunta ya se ve detrás de ella", async () => {
   await flujo.cierra();
   assert.deepEqual(visto.repintadoAlPreguntar, [true]);
 });
+
+test("si el archivo ya no existe, se dice eso y no que ha cambiado", async () => {
+  const { rust, flujo, visto } = monta(["no"]);
+  rust.problema = { kind: "missing", message: "el archivo ya no existe: mio.json" };
+  assert.equal(await flujo.guarda(), false);
+  assert.deepEqual(visto.preguntas, [es.dialogo.faltaTitulo]);
+});

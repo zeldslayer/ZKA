@@ -18,6 +18,8 @@ export function monta(respuestas: (string | null)[] = []) {
     cerrada: false,
     abierto: "mio",
     ordenes: [] as string[],
+    /** Lo que contesta `save`, si no es que sí. */
+    problema: null as { kind: string; message: string } | null,
     /** Milisegundos que tarda cada orden. */
     tarda: { edit: 20, save: 1 } as Record<string, number>,
   };
@@ -36,6 +38,7 @@ export function monta(respuestas: (string | null)[] = []) {
         return undefined;
       }
       case "save":
+        if (rust.problema) throw rust.problema;
         rust.disco = { ...rust.letras };
         rust.sucio = false;
         return undefined;

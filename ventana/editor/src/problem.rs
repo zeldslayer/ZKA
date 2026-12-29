@@ -10,6 +10,8 @@ pub enum ProblemKind {
     Refused,
     /// El archivo cambió por fuera: preguntar si se pisa.
     Changed,
+    /// El archivo ya no está: preguntar si se escribe de nuevo.
+    Missing,
     /// Ya hay un archivo: preguntar si se reemplaza.
     Exists,
     /// No tiene archivo propio: pedir la ruta.

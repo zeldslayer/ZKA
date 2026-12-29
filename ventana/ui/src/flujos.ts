@@ -70,10 +70,11 @@ export function flujos(ventana: Ventana) {
     } catch (error) {
       const { kind, message } = problema(error, v.textos);
       if (kind === "needs_path") return preguntaRuta();
-      if (kind !== "changed") throw error;
+      if (kind !== "changed" && kind !== "missing") throw error;
       const d = v.textos.dialogo;
-      const respuesta = await v.pregunta(d.pisarTitulo, message, [
-        { id: "pisar", texto: d.pisar },
+      const falta = kind === "missing";
+      const respuesta = await v.pregunta(falta ? d.faltaTitulo : d.pisarTitulo, message, [
+        { id: "pisar", texto: falta ? d.escribir : d.pisar },
         { id: "como", texto: v.textos.barra.guardarComo },
         { id: "no", texto: d.cancelar },
       ]);

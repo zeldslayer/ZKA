@@ -134,17 +134,23 @@ impl Session {
                 "el teclado no tiene archivo todavía: hay que elegir dónde guardarlo",
             ));
         };
-        let now = files::read(&file.path, MAX_BYTES);
-        if !over_changes && !now.is_ok_and(|now| now == file.disk) {
-            let message = format!(
-                "el archivo ha cambiado desde que se abrió: {}",
-                files::shown(&file.path)
-            );
-            return Err(Problem::new(ProblemKind::Changed, message));
+        if !over_changes {
+            let shown = files::shown(&file.path);
+            let (kind, what) = match files::read(&file.path, MAX_BYTES) {
+                Ok(now) if now == file.disk => (None, ""),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    (Some(ProblemKind::Missing), "el archivo ya no existe")
+                }
+                _ => (
+                    Some(ProblemKind::Changed),
+                    "el archivo ha cambiado desde que se abrió",
+                ),
+            };
+            if let Some(kind) = kind {
+                return Err(Problem::new(kind, format!("{what}: {shown}")));
+            }
         }
-        // A través de un enlace, el archivo al que lleva.
-        let path = file.path.canonicalize().unwrap_or(file.path.clone());
-        self.write(path, file.path.clone(), true)
+        self.write(file.path.clone(), true)
     }
 
     /// Guarda en `path`, que desde ahora es su archivo.
@@ -160,7 +166,7 @@ impl Session {
                 files::shown(&path)
             )));
         }
-        self.write(path.clone(), path, overwrite)
+        self.write(path, overwrite)
     }
 
     /// Abre un proyecto para leer sus textos; hay que elegir uno después.
@@ -418,7 +424,7 @@ impl Session {
         Ok(notices)
     }
 
-    fn write(&mut self, to: PathBuf, name: PathBuf, overwrite: bool) -> Result<(), Problem> {
+    fn write(&mut self, name: PathBuf, overwrite: bool) -> Result<(), Problem> {
         let document = self.document.as_mut().ok_or_else(nothing_open)?;
         let written = document.keyboard.to_json();
         // Con muchas capas, los límites del modelo no bastan para releerlo.
@@ -427,6 +433,11 @@ impl Session {
                 "el teclado pasaría de 4 MiB y no se podría volver a leer",
             ));
         }
+        // A través de un enlace se escribe en el archivo al que lleva.
+        let to = match overwrite {
+            true => files::followed(&name),
+            false => name.clone(),
+        };
         files::publish_file(&to, written.as_bytes(), overwrite, self.project.as_deref())?;
         // Las cifras dicen de qué archivo son y frente a qué es la diferencia.
         let renamed = document.file.as_ref().is_none_or(|file| file.path != name);
