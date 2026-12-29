@@ -30,6 +30,8 @@ pub struct Options {
     pub shift: ShiftHand,
     /// Las rachas de mayúsculas, con Bloq Mayús.
     pub caps_lock: bool,
+    /// Las cifras, con el teclado numérico (Q140).
+    pub numpad: bool,
 }
 
 #[derive(Deserialize)]
@@ -62,8 +64,7 @@ impl Options {
             shift: self.shift,
             caps_lock: self.caps_lock,
             chosen: Default::default(),
-            // La opción llega con la ventana de U13-C.
-            numpad: false,
+            numpad: self.numpad,
         }
     }
 }

@@ -782,6 +782,7 @@ impl Session {
         View {
             name: keyboard.name().to_owned(),
             path: document.file.as_ref().map(|file| files::shown(&file.path)),
+            has_numpad: keyboard.keys().iter().any(|key| key.is_numpad()),
             bounds: keyboard.bounds(1.0),
             layers: keyboard.layers().into_iter().map(str::to_owned).collect(),
             layer: layer.map(str::to_owned),

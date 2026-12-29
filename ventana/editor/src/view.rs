@@ -153,6 +153,8 @@ pub struct View {
     pub name: String,
     /// El archivo en que se guarda, si tiene.
     pub path: Option<String>,
+    /// Tiene teclado numérico.
+    pub has_numpad: bool,
     /// `[x mínima, y mínima, x máxima, y máxima]`, en teclas.
     pub bounds: [f64; 4],
     /// Las capas, sin la base.
