@@ -231,6 +231,7 @@ export function App() {
   const proyectoActual = useRef<Project | null>(null);
   proyectoActual.current = proyecto;
   const abreImportar = () => importador.abre(proyectoActual.current !== null);
+  const corrigeImportar = () => importador.corrige(proyectoActual.current !== null);
 
   const llega = (avance: Avance) => {
     const que = importador.llega(avance);
@@ -244,7 +245,7 @@ export function App() {
       refresca();
     }
     // Se vuelve al diálogo, salvo que haya otro a la vista.
-    if (que === "fallo" && !document.querySelector("dialog[open]")) abreImportar();
+    if (que === "fallo" && !document.querySelector("dialog[open]")) corrigeImportar();
   };
   const enMarcha = importador.enMarcha();
   useEffect(() => {
@@ -456,7 +457,7 @@ export function App() {
           {textos.importar.abrir}
         </button>
       </header>
-      <Franja importador={importador} textos={textos} alCancelar={cancelaImportacion} alCorregir={abreImportar} />
+      <Franja importador={importador} textos={textos} alCancelar={cancelaImportacion} alCorregir={corrigeImportar} />
       <div className="paneles">
         <div role="tabpanel" id="panel-teclado" aria-labelledby="pestana-teclado" className={pestana === "teclado" ? "panel-teclado" : "panel-teclado oculto"}>
       <Barra

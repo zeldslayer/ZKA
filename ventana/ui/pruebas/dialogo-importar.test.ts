@@ -109,3 +109,32 @@ test("importar en un proyecto a medias ofrece recuperarlo antes, y solo entonces
   assert.equal(no.enviadas.length, 1);
   assert.equal(no.este.estado().abierto, true);
 });
+
+test("que acabe o falle una importación no toca lo escrito en el diálogo abierto", async () => {
+  for (const final of [avance("done"), avance("failed", { message: "mal" }), avance("cancelled")]) {
+    const { este } = monta();
+    await este.envia();
+    // Se prepara otra mientras tanto.
+    este.abre(true);
+    este.pon({ nombre: "la segunda", unidad: "line", quitar: "x" });
+    const escrito = este.estado().form;
+    este.llega(final);
+    assert.equal(este.estado().abierto, true);
+    assert.deepEqual(este.estado().form, escrito, final.state);
+    assert.equal(este.estado().error, null, final.state);
+  }
+});
+
+test("«Corregir…» recupera lo que se pidió en la que falló, aunque se haya preparado otra", async () => {
+  const { este } = monta();
+  await este.envia();
+  este.abre(true);
+  este.pon({ nombre: "la segunda", unidad: "line" });
+  este.llega(avance("failed", { message: "a.txt, línea 3: mal" }));
+  este.cierra();
+  este.corrige(true);
+  assert.equal(este.estado().abierto, true);
+  assert.equal(este.estado().form.nombre, "mio");
+  assert.equal(este.estado().form.unidad, "file");
+  assert.equal(este.estado().error, "a.txt, línea 3: mal");
+});

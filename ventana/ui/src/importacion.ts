@@ -149,7 +149,16 @@ export function importador(salidas: SalidasImportar) {
   };
   /** El formulario se conserva tras un fallo o al cancelar la importación. */
   let conservar = false;
+  /** Lo que se pidió en la que está en marcha, y en la última que no acabó bien. */
+  let pedida = estado.form;
+  let fallida: { form: Formulario; error: string | null } | null = null;
   const enMarcha = () => estado.avance?.state === "reading" || estado.avance?.state === "writing";
+
+  function abre(hayProyecto: boolean) {
+    let form = conservar ? estado.form : inicial(hayProyecto);
+    if (!hayProyecto && form.destino === "open") form = { ...form, destino: "new" };
+    pon({ abierto: true, form, error: conservar ? estado.error : null });
+  }
 
   return {
     estado: () => estado,
@@ -158,10 +167,14 @@ export function importador(salidas: SalidasImportar) {
       return () => void oyentes.delete(oye);
     },
     enMarcha,
-    abre(hayProyecto: boolean) {
-      let form = conservar ? estado.form : inicial(hayProyecto);
-      if (!hayProyecto && form.destino === "open") form = { ...form, destino: "new" };
-      pon({ abierto: true, form, error: conservar ? estado.error : null });
+    abre,
+    /** Vuelve al diálogo con lo que se pidió en la que no acabó bien. */
+    corrige(hayProyecto: boolean) {
+      if (fallida) {
+        conservar = true;
+        pon({ form: fallida.form, error: fallida.error });
+      }
+      abre(hayProyecto);
     },
     cierra() {
       conservar = false;
@@ -197,6 +210,9 @@ export function importador(salidas: SalidasImportar) {
         }
       }
       const avance: Avance = { state: "reading", read: 0, total: 0, message: null, summary: null, warnings: [], project: null };
+      pedida = estado.form;
+      fallida = null;
+      conservar = false;
       pon({ enviando: false, abierto: false, avance });
     },
     /** Lo que ha pasado, la primera vez que se sabe. */
@@ -204,13 +220,19 @@ export function importador(salidas: SalidasImportar) {
       if (!enMarcha()) return null;
       pon({ avance });
       if (avance.state === "done") {
-        conservar = false;
-        pon({ form: inicial(avance.project !== null), error: null });
+        if (!estado.abierto) {
+          conservar = false;
+          pon({ form: inicial(avance.project !== null), error: null });
+        }
         return "hecho";
       }
       if (avance.state !== "failed" && avance.state !== "cancelled") return null;
-      conservar = true;
-      pon({ error: avance.message });
+      fallida = { form: pedida, error: avance.message };
+      // Lo que se esté escribiendo en el diálogo no se toca.
+      if (!estado.abierto) {
+        conservar = true;
+        pon({ form: pedida, error: avance.message });
+      }
       return avance.state === "failed" ? "fallo" : "cancelada";
     },
     /** Se quita la franja de lo que ya acabó. */
