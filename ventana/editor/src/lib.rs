@@ -277,7 +277,10 @@ impl Session {
     }
 
     /// Pide la tabla de patrones del texto elegido; las filas se piden después.
-    pub fn explore(&mut self, request: TableRequest) {
+    pub fn explore(&mut self, mut request: TableRequest) {
+        // Como el elegido: si es el mismo texto, se carga una vez.
+        let named = |it: Target| Target::new(it.kind, &it.name, it.version);
+        request.compare = request.compare.map(named);
         self.asked = Some(request);
         self.reexplore();
     }
