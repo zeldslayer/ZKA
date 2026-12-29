@@ -243,16 +243,27 @@ zka keyboard presets
 ```
 
 ```text
-nombre     teclas  desplazamiento  partido    letras
-ansi           61           filas       no        us
-iso            62           filas       no   spanish
-jis            65           filas       no  japanese
-corne          42        columnas       sí   spanish
-sofle          58        columnas       sí   spanish
-ferris         34        columnas       sí   spanish
-ergodox        76        columnas       sí   spanish
-ortho4x12      48         ninguno       no   spanish
+nombre     teclas  desplazamiento  partido     letras           tamaños
+ansi           61           filas       no         us  60 65 75 tkl 100
+iso            62           filas       no    spanish  60 65 75 tkl 100
+abnt2          63           filas       no  brazilian        60 tkl 100
+jis            65           filas       no   japanese                60
+corne          42        columnas       sí    spanish                60
+sofle          58        columnas       sí    spanish                60
+ferris         34        columnas       sí    spanish                60
+ergodox        76        columnas       sí    spanish                60
+ortho4x12      48         ninguno       no    spanish                60
 ```
+
+### Distribuciones y tamaños
+
+```powershell
+zka keyboard layouts
+zka keyboard layouts "dvorak latam"
+zka keyboard new tkl.json --preset iso --size tkl --letters colemak-latam
+```
+
+`layouts` lista las distribuciones (lo que va en `--letters`), para qué idioma es cada una y en qué teclados cabe; con un texto, solo las que lo contienen, con o sin tildes. No todas caben en todos: `maltron`, por ejemplo, pide teclas de pulgar. `--size` añade la fila de funciones, la navegación y, en `100`, el teclado numérico; sin ella, 60.
 
 Crea uno ISO con letras de España y míralo:
 
@@ -490,6 +501,7 @@ El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas exter
 | `--scope text` / `alphabetic` | Todo lo escrito (por defecto) o solo lo alfabético |
 | `--thumbs include` / `exclude` | Si los pulgares cuentan en el ritmo de las manos |
 | `--shift opposite` / `left` / `right` | El Shift preferido: el de la mano contraria (por defecto), el izquierdo o el derecho |
+| `--numpad` | Las cifras se escriben con el teclado numérico, si el teclado lo tiene; los signos y Enter, no, salvo un signo que solo esté ahí. Sin la opción, el numérico no cuenta |
 | `--caps-lock` | Escribe las rachas de mayúsculas con Bloq Mayús. El teclado necesita una tecla `Caps` con dedo |
 | `--key CARÁCTER=TECLA` | Si un carácter está en varias teclas, usa esa. La tecla se nombra por su id o por lo que escribe, y debe escribir el carácter. Se puede repetir; el espacio es `U+0020` |
 | `--decimals 0..8` | Decimales (2 por defecto) |
@@ -515,6 +527,12 @@ escrito analisis.html: análisis con las frecuencias de frase@1. Los grafemas y 
 ```
 
 Se abre con el navegador y no necesita internet: da primero de qué es y los avisos, después la cobertura con un dibujo del teclado y las cargas, y después lo demás. Lleva lo mismo que la consola, una frase por cada métrica, y los límites; en el dibujo, cada tecla lleva escrita su parte de las pulsaciones. No lleva los textos, pero léelo antes de compartirlo.
+
+## Elegir teclado en la ventana
+
+**Abrir** → **Nuevo teclado…** tiene a la izquierda un buscador (por ejemplo «azerty», «aleman», «tkl» o «dvorak latam») y tres pestañas: forma, tamaño y distribución. A la derecha se ve el dibujo, lo elegido y lo que queda sin sitio. Lo que no combina sale apagado, con el motivo; si al cambiar de forma algo deja de caber, se dice qué se pone en su lugar. **Crear** abre el teclado y recuerda la elección. Con el ratón o con las flechas, Inicio, Fin, Enter y Esc.
+
+Con un proyecto abierto, **Opciones** → **Teclado numérico** → «para las cifras» hace lo mismo que `--numpad`.
 
 ## Si la ventana se interrumpe al importar
 
