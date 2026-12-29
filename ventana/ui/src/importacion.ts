@@ -107,17 +107,17 @@ export function entendido(escrito: string): { grafemas: string[]; mal: string | 
   const lista: string[] = [];
   let mal: string | null = null;
   let desde = 0;
-  for (const hallado of escrito.matchAll(/[Uu]\+([0-9A-Fa-f]{0,6})/g)) {
+  for (const hallado of escrito.matchAll(/[Uu]\+([0-9A-Fa-f]*)/g)) {
     // «U +» o «u+» solo cuentan si van juntos; el resto son caracteres.
     lista.push(...grafemas(escrito.slice(desde, hallado.index)));
     desde = hallado.index + hallado[0].length;
     const cifras = hallado[1]!;
     const numero = parseInt(cifras, 16);
-    if (cifras.length >= 4 && numero <= 0x10ffff && (numero < 0xd800 || numero > 0xdfff)) lista.push(String.fromCodePoint(numero));
+    if (cifras.length >= 4 && cifras.length <= 6 && numero <= 0x10ffff && (numero < 0xd800 || numero > 0xdfff)) lista.push(String.fromCodePoint(numero));
     else mal ??= escrito.slice(hallado.index).split(/[\s,;]/)[0]!;
   }
   lista.push(...grafemas(escrito.slice(desde)));
-  return { grafemas: lista, mal };
+  return { grafemas: [...new Set(lista)], mal };
 }
 
 /** Cómo se enseña un grafema de los entendidos. */

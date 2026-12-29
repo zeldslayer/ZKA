@@ -85,3 +85,14 @@ test("en otro proyecto que ya existe se puede añadir a uno de sus corpus", () =
   assert.deepEqual(falta(con), ["corpus"]);
   assert.deepEqual(peticion({ ...con, anadirA: diario }, false)!.into, { add: { name: "diario", version: 2 } });
 });
+
+test("«U+» con más de seis cifras no vale", () => {
+  for (const escrito of ["U+0000041", "x U+10FFFF0, y"]) {
+    assert.equal(entendido(escrito).mal, escrito.match(/U\+[0-9A-F]+/)![0], escrito);
+  }
+});
+
+test("lo entendido no repite signos", () => {
+  assert.deepEqual(entendido("U+000A, U+0020").grafemas, ["\n", ",", " "]);
+  assert.deepEqual(entendido("aaU+0061 ").grafemas, ["a", " "]);
+});
