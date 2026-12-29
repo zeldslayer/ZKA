@@ -16,7 +16,14 @@ export interface Opcion {
 
 export type Contesta<V> = (choice: Elegido | null, pick: Opcion | null, search: string) => Promise<V>;
 
-export function eleccion<V extends { choice: Elegido; changed: string | null }>(pide: Contesta<V>, falla: (error: unknown) => void = () => {}) {
+/** Lo que de la respuesta hace falta aquí. */
+export interface Vista {
+  choice: Elegido;
+  changed: string | null;
+  found?: (Opcion & { refusal: string | null })[] | null;
+}
+
+export function eleccion<V extends Vista>(pide: Contesta<V>, falla: (error: unknown) => void = () => {}) {
   const enOrden = cola();
   const escuchan = new Set<() => void>();
   let actual: { vista: V | null; changed: string | null; busqueda: string } = { vista: null, changed: null, busqueda: "" };
@@ -40,7 +47,27 @@ export function eleccion<V extends { choice: Elegido; changed: string | null }>(
     }).catch(falla);
   }
 
+  /**
+   * Intro en el buscador: elige lo primero que se pueda de lo que se halla con
+   * lo escrito al pulsarlo, aunque aún no se haya visto.
+   */
+  function eligePrimero() {
+    const numero = ++ultimo;
+    const buscado = actual.busqueda;
+    void enOrden(async () => {
+      let vista = await pide(elegido, null, buscado);
+      const primera = vista.found?.find((opcion) => opcion.refusal === null);
+      if (primera) {
+        vista = await pide(elegido, { kind: primera.kind, name: primera.name }, buscado);
+        elegido = vista.choice;
+        publica({ changed: vista.changed });
+      }
+      if (numero === ultimo) publica({ vista });
+    }).catch(falla);
+  }
+
   return {
+    eligePrimero,
     abre: () => pedir(null),
     busca(busqueda: string) {
       publica({ busqueda });
@@ -55,7 +82,7 @@ export function eleccion<V extends { choice: Elegido; changed: string | null }>(
   };
 }
 
-export type Eleccion<V extends { choice: Elegido; changed: string | null }> = ReturnType<typeof eleccion<V>>;
+export type Eleccion<V extends Vista> = ReturnType<typeof eleccion<V>>;
 
 /**
  * La posición a la que lleva una tecla en una lista de `total`: -1 si se sale

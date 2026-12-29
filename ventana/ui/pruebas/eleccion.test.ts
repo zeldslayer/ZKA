@@ -19,6 +19,7 @@ function lento() {
     });
   return { pedidos, pide };
 }
+type Vista = { choice: Elegido; changed: string | null; found: { kind: "letters"; name: string; refusal: string | null }[] | null };
 const turno = () => new Promise((listo) => setTimeout(listo));
 
 test("solo vale el último pedido: lo de antes no se ve ni se calcula", async () => {
@@ -87,4 +88,36 @@ test("las flechas, Inicio y Fin recorren una lista sin salirse", () => {
   assert.equal(paso("Home", 2, 3), 0);
   assert.equal(paso("End", 0, 3), 2);
   assert.equal(paso("a", 0, 3), null);
+});
+
+// U13-C, revisión 7.
+test("Intro antes de la respuesta la espera y no elige de la lista anterior", async () => {
+  const pedidos: { pick: string | null; search: string; contesta: () => void }[] = [];
+  const hallados: Record<string, string> = { d: "dvorak", az: "french" };
+  const pide: Contesta<Vista> = (choice, pick, search) =>
+    new Promise((listo) => {
+      const found = search ? [{ kind: "letters" as const, name: hallados[search]!, refusal: null }] : null;
+      const letters = pick?.name ?? choice?.letters ?? "spanish";
+      pedidos.push({ pick: pick?.name ?? null, search, contesta: () => listo({ choice: { shape: "iso", size: "60", letters }, changed: null, found }) });
+    });
+  const lista = eleccion(pide);
+  const contesta = async () => {
+    await turno();
+    pedidos.at(-1)!.contesta();
+    await turno();
+  };
+  lista.abre();
+  await contesta();
+  lista.busca("d");
+  await contesta();
+  // A la vista está lo de «d»; lo de «az» aún no ha llegado.
+  lista.busca("az");
+  lista.eligePrimero();
+  for (let i = 0; i < 4; i++) await contesta();
+  assert.deepEqual(
+    pedidos.filter((pedido) => pedido.pick).map((pedido) => pedido.pick),
+    ["french"],
+  );
+  assert.equal(lista.foto().vista!.choice.letters, "french");
+  assert.equal(lista.foto().vista!.found![0]!.name, "french");
 });

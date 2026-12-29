@@ -107,9 +107,7 @@ export function NuevoTeclado(props: {
                 botones(event.currentTarget).find((boton) => boton.tabIndex === 0)?.focus();
               } else if (event.key === "Enter") {
                 event.preventDefault();
-                // Lo primero encontrado que se pueda elegir.
-                const primera = vista.found?.find((opcion) => opcion.refusal === null);
-                if (primera) lista.elige({ kind: primera.kind, name: primera.name });
+                if (busqueda) lista.eligePrimero();
               }
             }}
           />
