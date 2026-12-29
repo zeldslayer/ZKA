@@ -30,6 +30,7 @@ pub fn presets() -> Vec<PresetChoice> {
             name: match preset {
                 Preset::Ansi => "ANSI",
                 Preset::Iso => "ISO",
+                Preset::Abnt2 => "ABNT2",
                 Preset::Jis => "JIS",
                 Preset::Corne => "Corne",
                 Preset::Sofle => "Sofle",

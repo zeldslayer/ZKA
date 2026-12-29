@@ -4,7 +4,7 @@ mod common;
 
 use zka_editor::{fingers, presets};
 
-/// Los ocho de fábrica, en el orden de `docs/USO.md`.
+/// Los de fábrica, en el orden de `docs/USO.md`.
 #[test]
 fn the_presets_are_offered_with_their_names() {
     let offered: Vec<(&str, &str)> = presets()
@@ -16,6 +16,7 @@ fn the_presets_are_offered_with_their_names() {
         [
             ("ansi", "ANSI"),
             ("iso", "ISO"),
+            ("abnt2", "ABNT2"),
             ("jis", "JIS"),
             ("corne", "Corne"),
             ("sofle", "Sofle"),
