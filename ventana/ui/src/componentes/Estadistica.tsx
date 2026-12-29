@@ -14,7 +14,7 @@ const ALTO_MAXIMO = 10_000_000;
 /** Cuántas filas se copian de una vez como mucho. */
 const COPIA_MAXIMA = 100_000;
 
-export const claveDe = (target: Target) => `${target.kind} ${target.label}`;
+export const claveDe = (target: Target) => `${target.kind} ${target.version} ${target.name}`;
 
 export function Estadistica(props: {
   /** Se ha visto ya: hasta entonces no se calcula nada. */

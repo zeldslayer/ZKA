@@ -40,9 +40,16 @@ test("«Avanzado»: grafemas sueltos, particiones y familias", () => {
 });
 
 test("añadir a un corpus pide cuál y no manda nombre ni familias; uno nuevo no tiene a cuál", () => {
-  const anadir = { ...lleno, corpus: "add" as const, anadirA: "" };
+  const anadir = { ...lleno, corpus: "add" as const, anadirA: null };
   assert.deepEqual(falta(anadir), ["corpus"]);
-  assert.deepEqual(peticion({ ...anadir, anadirA: "diario@2" }, false)!.into, { add: { name: "diario", version: 2 } });
+  const diario = { kind: "corpus" as const, name: "diario", version: 2, label: "diario@2" };
+  assert.deepEqual(peticion({ ...anadir, anadirA: diario }, false)!.into, { add: { name: "diario", version: 2 } });
   // En un proyecto que no es el abierto, siempre es un corpus nuevo.
   assert.ok("new" in peticion({ ...anadir, destino: "new", archivoNuevo: "p.zka" }, false)!.into);
+});
+
+test("se añade con el nombre real, no con el que se enseña", () => {
+  const notas = { kind: "corpus" as const, name: "Notas \u2328\ufe0f", version: 1, label: "Notas \u2328[U+FE0F]@1" };
+  const anadir = { ...lleno, corpus: "add" as const, anadirA: notas };
+  assert.deepEqual(peticion(anadir, false)!.into, { add: { name: "Notas \u2328\ufe0f", version: 1 } });
 });

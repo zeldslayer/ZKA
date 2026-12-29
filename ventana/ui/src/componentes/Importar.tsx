@@ -3,6 +3,7 @@ import { anade, falta, FAMILIAS, type Destino, type Formulario, type Importador,
 import { bytes } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import { Dialogo } from "./Dialogo.tsx";
+import { claveDe } from "./Estadistica.tsx";
 
 export function Importar(props: {
   importador: Importador;
@@ -82,12 +83,16 @@ export function Importar(props: {
             <div className="linea">
               {radio("corpus", "add", delCorpus ? "add" : "new", () => pon({ corpus: "add" }), t.anadir)}
               {delCorpus && (
-                <select aria-label={t.anadirA} value={form.anadirA} onChange={(e) => pon({ anadirA: e.target.value })}>
+                <select
+                  aria-label={t.anadirA}
+                  value={form.anadirA ? claveDe(form.anadirA) : ""}
+                  onChange={(e) => pon({ anadirA: corpus.find((c) => claveDe(c) === e.target.value) ?? null })}
+                >
                   <option value="" disabled>
                     {t.anadirA}
                   </option>
                   {corpus.map((c) => (
-                    <option key={c.label} value={c.label}>
+                    <option key={claveDe(c)} value={claveDe(c)}>
                       {c.label}
                     </option>
                   ))}

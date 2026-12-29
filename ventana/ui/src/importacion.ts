@@ -22,8 +22,8 @@ export interface Formulario {
   fuentes: Fuentes | null;
   corpus: "new" | "add";
   nombre: string;
-  /** El corpus al que añadir, como `nombre@1`. */
-  anadirA: string;
+  /** El corpus al que añadir: su nombre real, no el que se enseña. */
+  anadirA: Target | null;
   unidad: Unidad | null;
   codificacion: "auto" | "utf-8" | "utf-16le" | "utf-16be" | "windows-1252";
   sustituir: boolean;
@@ -44,7 +44,7 @@ export function inicial(hayProyecto: boolean): Formulario {
     fuentes: null,
     corpus: "new",
     nombre: "",
-    anadirA: "",
+    anadirA: null,
     unidad: null,
     codificacion: "auto",
     sustituir: false,
@@ -66,7 +66,7 @@ export function falta(f: Formulario): Falta[] {
     ["proyecto", (f.destino === "new" && !f.archivoNuevo) || (f.destino === "existing" && !f.archivoExistente)],
     ["archivos", !f.fuentes],
     ["nombre", !anade(f) && f.nombre.trim() === ""],
-    ["corpus", anade(f) && f.anadirA === ""],
+    ["corpus", anade(f) && f.anadirA === null],
     ["unidad", f.unidad === null],
     ["familias", !anade(f) && f.familias.length === 0],
     ["particiones", !anade(f) && particiones(f) === undefined],
@@ -96,9 +96,8 @@ export type Peticion = {
 /** Lo que se manda importar; `null` si falta algo. */
 export function peticion(f: Formulario, migrar: boolean): Peticion | null {
   if (falta(f).length > 0) return null;
-  const [, nombre, version] = /^(.*)@(\d+)$/s.exec(f.anadirA) ?? [];
   const into = anade(f)
-    ? { add: { name: nombre, version: Number(version) } }
+    ? { add: { name: f.anadirA!.name, version: f.anadirA!.version } }
     : {
         new: {
           name: f.nombre.trim(),

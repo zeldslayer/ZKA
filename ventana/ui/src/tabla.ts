@@ -31,6 +31,6 @@ export function ariaDe(orden: Orden, column: Column): "ascending" | "descending"
 export function comparable(pedido: TableRequest, textos: Target[], elegido: Target | null): TableRequest {
   const { compare } = pedido;
   if (!compare) return pedido;
-  const es = (x: Target | null) => x?.kind === compare.kind && x.label === compare.label;
+  const es = (x: Target | null) => x?.kind === compare.kind && x.name === compare.name && x.version === compare.version;
   return textos.some(es) && !es(elegido) ? pedido : { ...pedido, compare: null };
 }
