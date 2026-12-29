@@ -15,7 +15,6 @@ use crate::cmd::import::encoding;
 use crate::fail::{Failure, Owner};
 use crate::number::Format;
 use crate::project::{missing, Project};
-use crate::query;
 use crate::table;
 use crate::target::{check_new_name, Target};
 use crate::text::{self, Lang};
@@ -46,7 +45,9 @@ fn reading(args: &Args, lang: Lang) -> Result<ReadOptions, Failure> {
     };
     let family = match args.text("--family", lang)? {
         None => None,
-        Some(name) => Some(query::family(name).ok_or_else(|| text::invalid("--family", lang))?),
+        Some(name) => {
+            Some(zka_core::explore::family(name).ok_or_else(|| text::invalid("--family", lang))?)
+        }
     };
     let total = match args.text("--total", lang)? {
         None => None,

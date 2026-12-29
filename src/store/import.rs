@@ -29,6 +29,11 @@ pub struct Added {
 }
 
 impl Store {
+    /// El nombre se admitiría al publicar.
+    pub fn check_name(name: &str) -> Result<(), StoreError> {
+        valid_name(name).map(|_| ())
+    }
+
     /// Guarda el perfil en el almacén de `path` si, ya escrito todo y antes de
     /// confirmarlo, `go` dice que sí. Si dice que no, da `None`; si no, o si
     /// algo falla, el archivo queda byte a byte como estaba. Nada llega a él

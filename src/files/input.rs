@@ -4,8 +4,23 @@ use std::fs::File;
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use crate::import::{Encoding, EncodingChoice, ImportError, InvalidPolicy, Options};
+use crate::import::{Encoding, EncodingChoice, ImportError, InvalidPolicy, Limits, Options};
 use crate::profile::{ProfileBuilder, Source};
+use crate::statistics::Family;
+
+/// Con lo que se cuenta si no se pide otra cosa.
+pub const DEFAULT_LIMITS: Limits = Limits {
+    max_grapheme_bytes: 65_536,
+    max_entries: 20_000_000,
+};
+
+/// Las familias que se cuentan si no se piden otras: n1, n2, n3 y s1.
+pub const DEFAULT_FAMILIES: [Family; 4] = [
+    Family::Unigrams,
+    Family::Bigrams,
+    Family::Trigrams,
+    Family::Skipgrams(std::num::NonZeroUsize::MIN),
+];
 
 /// Por qué no se sabe qué archivos se importan. Cada uno dice la ruta.
 #[derive(Debug)]

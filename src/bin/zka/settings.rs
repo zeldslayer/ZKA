@@ -1,15 +1,13 @@
 //! Con qué se cuenta un corpus nuevo: reglas, familias, particiones y límites.
 
-use std::num::NonZeroUsize;
-
 use zka_core::corpus::{Action, Profile};
+use zka_core::files::{DEFAULT_FAMILIES, DEFAULT_LIMITS};
 use zka_core::import::Limits;
 use zka_core::profile::{Configuration, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
 
 use crate::args::Args;
 use crate::fail::Failure;
-use crate::query;
 use crate::text::{self, Lang};
 
 /// Las opciones que dicen cómo se cuenta un corpus nuevo, además de
@@ -26,7 +24,7 @@ pub const OPTIONS: &[&str] = &[
 /// El valor de `--max-patterns`, 20.000.000 si no se da.
 pub fn max_patterns(args: &Args, lang: Lang) -> Result<usize, Failure> {
     match args.text("--max-patterns", lang)? {
-        None => Ok(20_000_000),
+        None => Ok(DEFAULT_LIMITS.max_entries),
         Some(number) => number
             .parse()
             .map_err(|_| text::invalid("--max-patterns", lang)),
@@ -35,7 +33,7 @@ pub fn max_patterns(args: &Args, lang: Lang) -> Result<usize, Failure> {
 
 pub fn limits(args: &Args, lang: Lang) -> Result<Limits, Failure> {
     Ok(Limits {
-        max_grapheme_bytes: 65_536,
+        max_grapheme_bytes: DEFAULT_LIMITS.max_grapheme_bytes,
         max_entries: max_patterns(args, lang)?,
     })
 }
@@ -60,15 +58,10 @@ pub fn builder(args: &Args, lang: Lang) -> Result<ProfileBuilder, Failure> {
 
 fn families(args: &Args, lang: Lang) -> Result<Vec<Family>, Failure> {
     let Some(names) = args.text("--families", lang)? else {
-        let skip = Family::Skipgrams(NonZeroUsize::MIN);
-        return Ok(vec![
-            Family::Unigrams,
-            Family::Bigrams,
-            Family::Trigrams,
-            skip,
-        ]);
+        return Ok(DEFAULT_FAMILIES.to_vec());
     };
-    let family = |name| query::family(name).ok_or_else(|| text::invalid("--families", lang));
+    let family =
+        |name| zka_core::explore::family(name).ok_or_else(|| text::invalid("--families", lang));
     names.split([',', '+']).map(family).collect()
 }
 

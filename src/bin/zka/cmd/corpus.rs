@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 
 use unicode_normalization::UnicodeNormalization;
+use zka_core::presentation::notes;
 use zka_core::profile::{CorpusProfile, ProfileBuilder};
 use zka_core::representativeness::Thresholds;
 use zka_core::store::StoreError;
@@ -100,12 +101,7 @@ pub fn summary(
     graphemes: Option<u64>,
     lang: Lang,
 ) {
-    let number = |n: Option<u64>| n.map_or("—".to_owned(), |n| n.to_string());
-    let documents = number(documents);
-    let graphemes = number(graphemes);
-    let what = lang.pick(["documentos", "grafemas"], ["documents", "graphemes"]);
-    let [first, second] = what;
-    let line = format!("{name}@{version} · {first}: {documents} · {second}: {graphemes}");
+    let line = notes::published(name, version, documents, graphemes, lang);
     confirm(&line, lang);
 }
 

@@ -1,16 +1,65 @@
 //! Las frases de la estadística y de la importación que no citan opciones de la
 //! consola.
 
-use super::foreign::{readable, reference};
+use super::foreign::{cited, readable, reference};
 use super::number::{Format, Value};
 use super::Lang;
 use crate::composite::Member;
+use crate::corpus::ProfileError;
 use crate::explore::{Data, NotCounted, Query, Source};
 use crate::external::Table;
 use crate::import::ImportError;
 use crate::profile::{Observations, Uncertainty};
 use crate::representativeness::{CompositeWarning, Warning};
 use crate::statistics::{Family, Pattern};
+
+/// Unas reglas de procesamiento que no valen.
+pub fn rules_error(error: &ProfileError, lang: Lang) -> String {
+    let (what, key) = match error {
+        ProfileError::NotASingleGrapheme(key) => (
+            lang.pick("la regla no es un solo grafema", "not a single grapheme"),
+            key,
+        ),
+        ProfileError::ConflictingRules(key) => (
+            lang.pick("reglas contradictorias para", "conflicting rules for"),
+            key,
+        ),
+    };
+    format!("{what}: \"{}\"", cited(key))
+}
+
+/// Lo que se dice de una versión recién guardada.
+pub fn published(
+    name: &str,
+    version: u32,
+    documents: Option<u64>,
+    graphemes: Option<u64>,
+    lang: Lang,
+) -> String {
+    let number = |n: Option<u64>| n.map_or("—".to_owned(), |n| n.to_string());
+    let documents = number(documents);
+    let graphemes = number(graphemes);
+    let what = lang.pick(["documentos", "grafemas"], ["documents", "graphemes"]);
+    let [first, second] = what;
+    format!("{name}@{version} · {first}: {documents} · {second}: {graphemes}")
+}
+
+/// Se ha creado un proyecto; detrás va su ruta.
+pub fn created(lang: Lang) -> &'static str {
+    lang.pick("proyecto creado", "project created")
+}
+
+/// Se ha migrado un proyecto; detrás va su ruta.
+pub fn migrated(lang: Lang) -> &'static str {
+    lang.pick(
+        "proyecto migrado al formato 3: se han añadido las tablas de \
+         estadística externa, sin cambiar lo que había; las versiones \
+         anteriores de zka ya no lo abren",
+        "project migrated to format 3: the tables for external statistics \
+         were added, without changing what was there; earlier versions of \
+         zka no longer open it",
+    )
+}
 
 /// Más filas en un informe quizá no se abran en un móvil.
 pub const LARGEST_FOR_A_PHONE: usize = 10_000;
@@ -121,13 +170,24 @@ pub fn selection_sentence(query: &Query, lang: Lang) -> Option<String> {
 /// Qué parte del total lista una tabla externa; se dice siempre que se muestran
 /// sus porcentajes.
 pub fn coverage(table: &Table, format: Format, lang: Lang) -> String {
+    coverage_of(table.coverage(), table.of_listed(), format, lang)
+}
+
+/// La de una tabla de la que solo se guarda lo que lista y si sus porcentajes
+/// son de lo listado.
+pub fn coverage_of(
+    listed: Option<(u128, u128)>,
+    of_listed: bool,
+    format: Format,
+    lang: Lang,
+) -> String {
     let what = lang.pick("cobertura", "coverage");
-    let found = match table.coverage() {
+    let found = match listed {
         Some((listed, whole)) => {
             let percent = format.percent(Value::Exact(listed, whole));
             lang.pick(format!("{percent} %"), format!("{percent}%"))
         }
-        None if table.of_listed() => lang
+        None if of_listed => lang
             .pick(
                 "desconocida (los porcentajes son de lo listado)",
                 "unknown (percentages are of what is listed)",
@@ -149,9 +209,14 @@ pub fn external_note(
     let Data::External(profile) = &source.data else {
         return None;
     };
-    let what = lang.pick("estadística externa", "external statistics");
     let coverage = coverage(profile.table(family)?, format, lang);
-    Some(format!("{what} · {coverage}"))
+    Some(external_line(&coverage, lang))
+}
+
+/// Que es una tabla ajena, con su cobertura.
+pub fn external_line(coverage: &str, lang: Lang) -> String {
+    let what = lang.pick("estadística externa", "external statistics");
+    format!("{what} · {coverage}")
 }
 
 /// `n1`, `n2`, `n3` o `sD`.

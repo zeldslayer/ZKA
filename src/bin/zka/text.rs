@@ -3,7 +3,6 @@
 use std::ffi::OsString;
 
 use zka_core::composite::CompositeError;
-use zka_core::corpus::ProfileError;
 use zka_core::exchange::{ExchangeError, Reason};
 use zka_core::external::{Problem, TableError};
 use zka_core::import::ImportError;
@@ -12,7 +11,7 @@ use zka_core::store::StoreError;
 
 pub use zka_core::presentation::foreign::reference;
 pub use zka_core::presentation::notes::{
-    composite_warning, family_code as family, observations, warning, weight,
+    composite_warning, family_code as family, observations, rules_error, warning, weight,
 };
 pub use zka_core::presentation::Lang;
 pub use zka_core::presentation::{keyboard_error, read_error};
@@ -136,21 +135,6 @@ fn exchange_reason(reason: &Reason, lang: Lang) -> String {
         }
         _ => lang.pick("no se sostiene", "it does not hold").to_owned(),
     }
-}
-
-/// Unas reglas de procesamiento que no valen.
-pub fn rules_error(error: &ProfileError, lang: Lang) -> String {
-    let (what, key) = match error {
-        ProfileError::NotASingleGrapheme(key) => (
-            lang.pick("la regla no es un solo grafema", "not a single grapheme"),
-            key,
-        ),
-        ProfileError::ConflictingRules(key) => (
-            lang.pick("reglas contradictorias para", "conflicting rules for"),
-            key,
-        ),
-    };
-    format!("{what}: \"{}\"", table::cited(key))
 }
 
 pub fn exchange_error(error: &ExchangeError, lang: Lang) -> String {

@@ -1,8 +1,6 @@
 //! Las opciones de estadística: familia, filtros, orden y formato.
 
-use std::num::NonZeroUsize;
-
-use zka_core::explore::{graphemes, Query};
+use zka_core::explore::{family, graphemes, Query};
 use zka_core::statistics::Family;
 
 use crate::args::Args;
@@ -126,19 +124,4 @@ fn format(args: &Args, lang: Lang) -> Result<Format, Failure> {
         decimals,
         separator,
     })
-}
-
-/// `n1`, `n2`, `n3` o `sD`.
-pub fn family(name: &str) -> Option<Family> {
-    match name {
-        "n1" => Some(Family::Unigrams),
-        "n2" => Some(Family::Bigrams),
-        "n3" => Some(Family::Trigrams),
-        _ => {
-            let between = name.strip_prefix('s')?;
-            let digits = between.bytes().all(|byte| byte.is_ascii_digit());
-            let between: NonZeroUsize = digits.then(|| between.parse().ok())??;
-            Some(Family::Skipgrams(between))
-        }
-    }
 }

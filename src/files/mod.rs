@@ -4,7 +4,9 @@
 mod input;
 mod write;
 
-pub use input::{add, expand, line_of, ExpandError, ReadFailure, Reading};
+pub use input::{
+    add, expand, line_of, ExpandError, ReadFailure, Reading, DEFAULT_FAMILIES, DEFAULT_LIMITS,
+};
 pub use write::{
     followed, not_the_project, protect, read, same_file, with_suffix, write, write_unless,
     Destination, Draft, Links, WriteError, SIDECARS, SQLITE_HEADER,

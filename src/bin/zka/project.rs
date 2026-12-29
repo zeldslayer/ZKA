@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::files::WriteError;
+use zka_core::presentation::notes;
 use zka_core::store::{CompositeEntry, Entry, ExternalEntry, Store, StoreError};
 
 use crate::args::Args;
@@ -56,14 +57,7 @@ impl Project {
         match Store::open(&self.path) {
             Err(StoreError::Outdated) => {
                 if Store::migrate(&self.path)? {
-                    let what = self.lang.pick(
-                        "proyecto migrado al formato 3: se han añadido las tablas de \
-                         estadística externa, sin cambiar lo que había; las versiones \
-                         anteriores de zka ya no lo abren",
-                        "project migrated to format 3: the tables for external statistics \
-                         were added, without changing what was there; earlier versions of \
-                         zka no longer open it",
-                    );
+                    let what = notes::migrated(self.lang);
                     note(&format!("{what}: {}", self.path.display()));
                 }
                 Store::open(&self.path)
@@ -100,7 +94,7 @@ impl Project {
             Ok(mut store) => Ok(publication(&mut store)?),
             Err(StoreError::NotFound) => {
                 let published = self.create(publication)?;
-                let what = lang.pick("proyecto creado", "project created");
+                let what = notes::created(lang);
                 note(&format!("{what}: {}", self.path.display()));
                 Ok(published)
             }

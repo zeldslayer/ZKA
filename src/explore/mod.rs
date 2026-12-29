@@ -8,5 +8,5 @@ mod source;
 
 pub use compare::{same_rules, shares, Difference, Row, Shares};
 pub use listing::{By, Listing, Selected};
-pub use query::{graphemes, Query};
+pub use query::{family, graphemes, reads_as_target, Query};
 pub use source::{Data, Distribution, Kind, NotCounted, Raw, Source, Stat};

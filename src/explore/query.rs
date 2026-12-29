@@ -1,6 +1,7 @@
 //! Qué filas se piden de una familia: filtros, orden y tramo.
 
 use std::cmp::Ordering;
+use std::num::NonZeroUsize;
 
 use crate::corpus::{process, Document, Profile};
 use crate::import::is_invisible;
@@ -106,6 +107,32 @@ impl Query {
             limit => &rest[..limit.min(rest.len())],
         }
     }
+}
+
+/// `n1`, `n2`, `n3` o `sD`.
+pub fn family(name: &str) -> Option<Family> {
+    match name {
+        "n1" => Some(Family::Unigrams),
+        "n2" => Some(Family::Bigrams),
+        "n3" => Some(Family::Trigrams),
+        _ => {
+            let between = name.strip_prefix('s')?;
+            let digits = between.bytes().all(|byte| byte.is_ascii_digit());
+            let between: NonZeroUsize = digits.then(|| between.parse().ok())??;
+            Some(Family::Skipgrams(between))
+        }
+    }
+}
+
+/// Un nombre nuevo que, escrito en una orden, se leería como otra cosa: acaba en
+/// `@` y cifras o empieza por `compose:`, `corpus:` o `external:`.
+pub fn reads_as_target(name: &str) -> bool {
+    let prefixes = ["compose:", "corpus:", "external:"];
+    let prefixed = prefixes.iter().any(|prefix| name.starts_with(prefix));
+    let versioned = name.rsplit_once('@').is_some_and(|(_, version)| {
+        !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit())
+    });
+    prefixed || versioned
 }
 
 /// Las cifras de `U+0020`.

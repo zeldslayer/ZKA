@@ -1,15 +1,14 @@
 //! Objetivos: `NOMBRE`, `NOMBRE@3`, `corpus:NOMBRE` o `compose:NOMBRE`.
 
 use unicode_normalization::UnicodeNormalization;
+use zka_core::explore::reads_as_target;
 
 use crate::fail::Failure;
 use crate::text::Lang;
 
 /// Rechaza un nombre nuevo que al escribirlo se leería como otra cosa.
 pub fn check_new_name(name: &str, lang: Lang) -> Result<(), Failure> {
-    let prefixes = ["compose:", "corpus:", "external:"];
-    let prefixed = prefixes.iter().any(|prefix| name.starts_with(prefix));
-    if !prefixed && Target::parse(name).version.is_none() {
+    if !reads_as_target(name) {
         return Ok(());
     }
     let what = lang.pick(
