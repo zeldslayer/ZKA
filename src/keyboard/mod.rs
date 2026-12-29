@@ -33,7 +33,7 @@ pub mod svg;
 pub use json::{ReadError, ReadProblem, MAX_BYTES};
 pub use letters::Letters;
 pub use preset::{Fingering, Preset};
-pub use recipe::Recipe;
+pub use recipe::{Recipe, Refusal};
 pub use size::Size;
 pub use slot::{Level, Slot};
 
@@ -361,6 +361,8 @@ pub enum KeyboardError {
     },
     /// La digitación simétrica solo es de ANSI, ISO y JIS.
     NoSymmetric,
+    /// La forma no va con ese tamaño o esa distribución.
+    Combination(Refusal),
     /// Solo se anulan los niveles `shift` y `shift-altgr` de esa tecla.
     Silence(String),
     /// La tecla muerta de esa tecla no es una de [`DEAD_KEYS`].

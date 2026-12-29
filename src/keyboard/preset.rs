@@ -107,6 +107,20 @@ impl Preset {
         !self.classic() && self != Self::Ortho4x12
     }
 
+    /// Admite la digitación simétrica: ansi, iso y jis (U10).
+    pub fn symmetric(self) -> bool {
+        matches!(self, Self::Ansi | Self::Iso | Self::Jis)
+    }
+
+    /// Los tamaños que tiene, de menor a mayor. Sin tamaño, 60.
+    pub fn sizes(self) -> &'static [Size] {
+        match self {
+            Self::Ansi | Self::Iso => &Size::ALL,
+            Self::Abnt2 => &[Size::S60, Size::Tkl, Size::Full],
+            _ => &[Size::S60],
+        }
+    }
+
     /// Las letras si no se piden otras.
     pub fn letters(self) -> Letters {
         match self {
@@ -139,10 +153,6 @@ impl Preset {
         letters: Letters,
         fingering: Fingering,
     ) -> Result<(Keyboard, Vec<Legend>), KeyboardError> {
-        // Solo ansi, iso y jis (U10); no abnt2.
-        if fingering == Fingering::Symmetric && (!self.classic() || self == Self::Abnt2) {
-            return Err(KeyboardError::NoSymmetric);
-        }
         // Las tablas son del programa: las pruebas las recorren todas.
         let rows: Vec<Vec<&str>> = self
             .table()
@@ -260,7 +270,14 @@ impl Preset {
         if !matches!(self, Self::Ansi | Self::Iso | Self::Abnt2) {
             wanted.retain(|(level, ..)| matches!(level, Level::Plain | Level::Shift));
         }
-        let small = self.small();
+        let mut small = self.small();
+        if let Source::Maltron(_) = letters.source() {
+            // La `e` va en la tecla de la capa, que pasa a la de al lado.
+            if let Some(small) = small.as_mut() {
+                letters::maltron(&mut wanted, small.signs, letters.is_spanish());
+                small.beside(self);
+            }
+        }
         // Las teclas de la capa y de Shift no llevan letras.
         let held: Vec<&str> = small.iter().flat_map(Small::held).collect();
         let mut silenced = Vec::new();
@@ -293,7 +310,8 @@ impl Preset {
         if let Some(small) = small {
             small.write(keyboard, letters)?;
         }
-        if self == Self::Ferris && letters.is_spanish() {
+        let maltron = matches!(letters.source(), Source::Maltron(_));
+        if self == Self::Ferris && letters.is_spanish() && !maltron {
             for (level, mark) in [(Level::Plain, '´'), (Level::Shift, '¨')] {
                 keyboard.set_slot("B10", Slot::base(level), Some(Legend::Dead(mark)))?;
             }
@@ -313,6 +331,7 @@ impl Preset {
                 letters::derived(&mut wanted, rows);
                 wanted
             }
+            Source::Maltron(base) => self.wanted(base),
             Source::Nothing => Vec::new(),
         }
     }
@@ -356,7 +375,8 @@ impl Preset {
         };
         Some(Small {
             signs,
-            enter,
+            enter: Some(enter),
+            enter_on_layer: None,
             shifts,
         })
     }
@@ -421,11 +441,26 @@ impl Preset {
 struct Small {
     /// La tecla que se mantiene para la capa `signos`.
     signs: &'static str,
-    enter: &'static str,
+    enter: Option<&'static str>,
+    /// La que escribe Enter en la capa `signos`.
+    enter_on_layer: Option<&'static str>,
     shifts: &'static [&'static str],
 }
 
 impl Small {
+    /// Con la `e` en la tecla de la capa, esta pasa a la de al lado. En
+    /// Ferris ahí estaba Enter, que va a la capa, en la tecla del espacio.
+    fn beside(&mut self, shape: Preset) {
+        self.signs = match shape {
+            Preset::Sofle => "LT4",
+            _ => "LT2",
+        };
+        if self.enter == Some(self.signs) {
+            self.enter = None;
+            self.enter_on_layer = Some(shape.space());
+        }
+    }
+
     /// Las teclas que se mantienen.
     fn held(&self) -> impl Iterator<Item = &'static str> {
         self.shifts.iter().copied().chain([self.signs])
@@ -435,7 +470,9 @@ impl Small {
         let function = |function| Some(Legend::Function(function));
         let signs = Function::Layer(SIGNS.to_owned());
         keyboard.set_legend(self.signs, function(signs))?;
-        keyboard.set_legend(self.enter, function(Function::Enter))?;
+        if let Some(enter) = self.enter {
+            keyboard.set_legend(enter, function(Function::Enter))?;
+        }
         for id in self.shifts {
             keyboard.set_legend(id, function(Function::Shift))?;
         }
@@ -453,6 +490,10 @@ impl Small {
         for (id, text) in LAYER_SHIFT.iter().chain(more) {
             let slot = Slot::on(SIGNS, Level::Shift);
             keyboard.set_slot(id, slot, Some(Legend::Text((*text).to_owned())))?;
+        }
+        if let Some(id) = self.enter_on_layer {
+            let slot = Slot::on(SIGNS, Level::Plain);
+            keyboard.set_slot(id, slot, function(Function::Enter))?;
         }
         Ok(())
     }

@@ -71,6 +71,10 @@ pub enum Letters {
     ColemakEs,
     /// Colemak latinoamericana.
     ColemakLatam,
+    /// Maltron.
+    Maltron,
+    /// Maltron con la ñ y los signos de España.
+    MaltronEs,
     /// Ninguna, tampoco rótulos.
     None,
 }
@@ -94,12 +98,14 @@ pub(super) enum Source {
     Table(&'static str),
     /// Las letras de otra, cambiadas de sitio.
     Derived(Letters, &'static str),
+    /// Las letras de otra en el orden de Maltron, con la `e` en el pulgar.
+    Maltron(Letters),
     Nothing,
 }
 
 impl Letters {
     /// Todas, en su orden.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 35] = [
         Self::Spanish,
         Self::Latam,
         Self::Us,
@@ -132,12 +138,14 @@ impl Letters {
         Self::QwprLatam,
         Self::ColemakEs,
         Self::ColemakLatam,
+        Self::Maltron,
+        Self::MaltronEs,
         Self::None,
     ];
 
     /// El nombre con que se pide.
     pub fn name(self) -> &'static str {
-        const NAMES: [&str; 33] = [
+        const NAMES: [&str; 35] = [
             "spanish",
             "latam",
             "us",
@@ -170,6 +178,8 @@ impl Letters {
             "qwpr-latam",
             "colemak-es",
             "colemak-latam",
+            "maltron",
+            "maltron-es",
             "none",
         ];
         NAMES[self as usize]
@@ -186,6 +196,8 @@ impl Letters {
             Self::Us => Source::Us,
             Self::Japanese => Source::Japanese,
             Self::None => Source::Nothing,
+            Self::Maltron => Source::Maltron(Self::Us),
+            Self::MaltronEs => Source::Maltron(Self::Spanish),
             Self::Norman => Source::Derived(Self::Us, NORMAN),
             Self::NormanEs => Source::Derived(Self::Spanish, NORMAN),
             Self::NormanLatam => Source::Derived(Self::Latam, NORMAN),
@@ -218,6 +230,15 @@ impl Letters {
         }
     }
 
+    /// Las formas con que va: Maltron pide teclas de pulgar.
+    pub fn shapes(self) -> Vec<Preset> {
+        let thumbs = [Preset::Corne, Preset::Sofle, Preset::Ferris, Preset::Ergodox];
+        match self.source() {
+            Source::Maltron(_) => thumbs.to_vec(),
+            _ => Preset::ALL.to_vec(),
+        }
+    }
+
     /// El teclado en que se piensa la distribución: lo que escribe en él y no
     /// en otro es lo que queda sin sitio.
     pub(super) fn origin(self) -> Preset {
@@ -226,6 +247,7 @@ impl Letters {
             Self::Norman | Self::Minimak4 | Self::Minimak8 | Self::Minimak12 | Self::Qwpr => Preset::Ansi,
             Self::Brazilian => Preset::Abnt2,
             Self::Japanese => Preset::Jis,
+            Self::Maltron | Self::MaltronEs => Preset::Ergodox,
             _ => Preset::Iso,
         }
     }
@@ -238,7 +260,7 @@ impl Letters {
     /// Sus signos son los de España.
     pub(super) fn is_spanish(self) -> bool {
         match self.source() {
-            Source::Derived(base, _) => base.is_spanish(),
+            Source::Derived(base, _) | Source::Maltron(base) => base.is_spanish(),
             _ => matches!(self, Self::Spanish | Self::DvorakEs),
         }
     }
@@ -247,29 +269,60 @@ impl Letters {
 /// Las teclas de `us` que las derivadas cambian, y lo que escriben en él.
 const US_ROWS: [(char, &str); 3] = [('D', "qwertyuiop"), ('C', "asdfghjkl;"), ('B', "zxcvbnm,./")];
 
-/// Mueve cada letra, con todos sus niveles, adonde la pone `rows`: en cada una
-/// de las 30 teclas, lo que en `us` escribe ese carácter. La ñ va donde el `;`.
-pub(super) fn derived(wanted: &mut [Wanted], rows: &str) {
-    let places: Vec<(char, String)> = US_ROWS
+/// Dónde escribe `us` cada uno de esos caracteres.
+fn places() -> Vec<(char, String)> {
+    US_ROWS
         .iter()
         .flat_map(|(row, written)| {
             let keys = written.chars().enumerate();
             keys.map(move |(at, c)| (c, format!("{row}{:02}", at + 1)))
         })
-        .collect();
-    let from: HashMap<&str, &str> = rows
-        .chars()
-        .zip(&places)
-        .filter_map(|(c, (_, to))| {
-            let (_, source) = places.iter().find(|(written, _)| *written == c)?;
-            Some((source.as_str(), to.as_str()))
-        })
-        .collect();
+        .collect()
+}
+
+/// Cambia de tecla lo que se quiere, cada par de `de` a `a`.
+fn moved(wanted: &mut [Wanted], pairs: impl Iterator<Item = (String, String)>) {
+    let pairs: HashMap<String, String> = pairs.collect();
     for (_, id, _) in wanted {
-        if let Some(to) = from.get(id.as_str()) {
-            *id = (*to).to_owned();
+        if let Some(to) = pairs.get(id.as_str()) {
+            id.clone_from(to);
         }
     }
+}
+
+/// Mueve cada letra, con todos sus niveles, adonde la pone `rows`: en cada una
+/// de las 30 teclas, lo que en `us` escribe ese carácter. La ñ va donde el `;`.
+pub(super) fn derived(wanted: &mut [Wanted], rows: &str) {
+    let places = places();
+    let pairs = rows.chars().zip(&places).filter_map(|(c, (_, to))| {
+        let (_, from) = places.iter().find(|(written, _)| *written == c)?;
+        Some((from.clone(), to.clone()))
+    });
+    moved(wanted, pairs);
+}
+
+/// D, C y B de Maltron en las columnas 01 a 10; el hueco es B05.
+const MALTRON: &str = "qpycbvmuzlanisfdthor,.jg ;wkx";
+
+/// Ordena las letras como Maltron y lleva la `e` a `thumb`. En la de `us`,
+/// además, `-` y `/` cambian de sitio; la de España deja sus signos.
+pub(super) fn maltron(wanted: &mut [Wanted], thumb: &str, spanish: bool) {
+    let places = places();
+    let source = |c: char| {
+        let found = places.iter().find(|(written, _)| *written == c);
+        found.map(|(_, id)| id.clone())
+    };
+    let letters = MALTRON
+        .chars()
+        .zip(&places)
+        .filter_map(|(c, (_, to))| Some((source(c)?, to.clone())));
+    let own = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+    let mut pairs: Vec<(String, String)> = letters.collect();
+    pairs.push(own("D03", thumb));
+    if !spanish {
+        pairs.extend([own("E11", "B10"), own("B10", "E11")]);
+    }
+    moved(wanted, pairs.into_iter());
 }
 
 /// Lo que se pone en un sitio; `None` anula la mayúscula implícita.

@@ -2,7 +2,34 @@
 
 use super::foreign::cited;
 use super::Lang;
-use crate::keyboard::{KeyboardError, ReadError, ReadProblem};
+use crate::keyboard::{KeyboardError, Preset, ReadError, ReadProblem, Refusal, Size};
+
+/// Por qué no combina lo pedido, y con qué sí.
+pub fn refusal_words(refusal: &Refusal, lang: Lang) -> String {
+    let shapes = |wanted: Vec<Preset>| {
+        let names: Vec<&str> = wanted.into_iter().map(Preset::name).collect();
+        names.join(" ")
+    };
+    match *refusal {
+        Refusal::Size { shape, size } => {
+            let sizes: Vec<&str> = shape.sizes().iter().copied().map(Size::name).collect();
+            let (shape, size, sizes) = (shape.name(), size.name(), sizes.join(" "));
+            lang.pick(
+                format!("{shape} no tiene el tamaño {size}; tiene: {sizes}"),
+                format!("{shape} has no size {size}; it has: {sizes}"),
+            )
+        }
+        Refusal::Letters { shape, letters } => {
+            let (shape, fits) = (shape.name(), shapes(letters.shapes()));
+            let letters = letters.name();
+            lang.pick(
+                format!("{letters} no va en {shape}; va en: {fits}"),
+                format!("{letters} does not go on {shape}; it goes on: {fits}"),
+            )
+        }
+        Refusal::Symmetric { .. } => keyboard_error(&KeyboardError::NoSymmetric, lang),
+    }
+}
 
 /// Qué invariante de un teclado no se cumple.
 pub fn keyboard_error(error: &KeyboardError, lang: Lang) -> String {
@@ -76,6 +103,7 @@ pub fn keyboard_error(error: &KeyboardError, lang: Lang) -> String {
             "la digitación symmetric es solo de ansi, iso y jis",
             "symmetric fingering is only for ansi, iso and jis",
         ),
+        KeyboardError::Combination(refusal) => refusal_words(refusal, lang),
     }
 }
 

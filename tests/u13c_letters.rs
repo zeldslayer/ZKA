@@ -184,3 +184,77 @@ fn no_derived_distribution_loses_or_repeats_anything() {
         assert_ne!(moved, built(shape, base).0, "{name}");
     }
 }
+
+#[test]
+fn maltron_puts_e_under_the_left_thumb_and_the_layer_beside_it() {
+    for (shape, e, layer) in [
+        (Preset::Ergodox, "LT1", "LT2"),
+        (Preset::Corne, "LT3", "LT2"),
+        (Preset::Sofle, "LT5", "LT4"),
+        (Preset::Ferris, "LT1", "LT2"),
+    ] {
+        let (found, _) = built(shape, "maltron");
+        assert_eq!(key(&found, e), ["e", "E", "-", "-"], "{}", shape.name());
+        let signs = cell(&found, layer, Level::Plain);
+        assert_eq!(signs, "{signos}", "{}", shape.name());
+        let resting = found.rest(zka_core::keyboard::Finger::Lt);
+        assert_eq!(resting, Some(e), "{}", shape.name());
+    }
+    let (corne, _) = built(Preset::Corne, "maltron");
+    assert_eq!(cell(&corne, "RT3", Level::Plain), " ");
+}
+
+#[test]
+fn maltron_has_its_letters_and_us_punctuation() {
+    let (found, _) = built(Preset::Ergodox, "maltron");
+    let row = |ids: &str, level| -> String {
+        let cells = ids.split(' ').map(|id| cell(&found, id, level));
+        cells.collect::<Vec<_>>().concat()
+    };
+    let ten = |r: char| -> String {
+        let ids: Vec<String> = (1..=10).map(|at| format!("{r}{at:02}")).collect();
+        ids.join(" ")
+    };
+    assert_eq!(row(&ten('D'), Level::Plain), "qpycbvmuzl");
+    assert_eq!(row(&ten('C'), Level::Plain), "anisfdthor");
+    assert_eq!(row(&ten('B'), Level::Plain), ",.jg-;wkx-");
+    assert_eq!(row("B01 B02 B06", Level::Shift), "<>:");
+    assert_eq!(row("C11 E11", Level::Plain), "'/");
+}
+
+#[test]
+fn maltron_es_keeps_the_spanish_signs_and_puts_enye_where_the_semicolon_was() {
+    let (found, _) = built(Preset::Ergodox, "maltron-es");
+    assert_eq!(key(&found, "B06")[0], "ñ");
+    assert_eq!(key(&found, "B01"), [",", ";", "-", "-"]);
+    assert_eq!(key(&found, "C11")[..2], ["†´", "†¨"]);
+    assert_eq!(key(&found, "E11")[..2], ["'", "?"]);
+    assert_eq!(cell(&found, "B05", Level::Plain), "-");
+    assert_eq!(cell(&found, "LT1", Level::Plain), "e");
+}
+
+#[test]
+fn ferris_moves_enter_to_the_signs_layer_of_the_space_key_for_maltron() {
+    let (ferris, _) = built(Preset::Ferris, "maltron");
+    assert_eq!(cell(&ferris, "RT1", Level::Plain), " ");
+    let enter = ferris.effective("RT1", Slot::on("signos", Level::Plain));
+    let function = zka_core::keyboard::Function::Enter;
+    assert_eq!(enter, Some(Legend::Function(function)));
+}
+
+#[test]
+fn maltron_only_goes_with_the_split_thumb_keyboards() {
+    for shape in Preset::ALL {
+        let recipe = Recipe {
+            letters: Letters::from_name("maltron").unwrap(),
+            ..Recipe::of(shape)
+        };
+        let allowed = [Preset::Ergodox, Preset::Corne, Preset::Sofle, Preset::Ferris];
+        assert_eq!(
+            recipe.build().is_ok(),
+            allowed.contains(&shape),
+            "{}",
+            shape.name()
+        );
+    }
+}
