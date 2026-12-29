@@ -95,3 +95,64 @@ fn no_letters_means_no_labels_either() {
     let built = recipe.build().unwrap().0;
     assert_eq!(built.legend("F00"), None);
 }
+
+#[test]
+fn the_full_size_adds_the_numeric_pad_with_its_fingers() {
+    let full = sized(Preset::Ansi, Size::from_name("100").unwrap());
+    assert_eq!(full.keys().len(), 104);
+    assert_eq!(sized(Preset::Iso, Size::Full).keys().len(), 105);
+    for (id, x, y, w, h, finger) in [
+        ("NUMLCK", 19.0, 0.5, 1.0, 1.0, Finger::Ri),
+        ("NUMDIV", 20.0, 0.5, 1.0, 1.0, Finger::Rm),
+        ("NUMMUL", 21.0, 0.5, 1.0, 1.0, Finger::Rr),
+        ("NUMSUB", 22.0, 0.5, 1.0, 1.0, Finger::Rp),
+        ("NUM7", 19.0, 1.5, 1.0, 1.0, Finger::Ri),
+        ("NUM8", 20.0, 1.5, 1.0, 1.0, Finger::Rm),
+        ("NUM9", 21.0, 1.5, 1.0, 1.0, Finger::Rr),
+        ("NUM4", 19.0, 2.5, 1.0, 1.0, Finger::Ri),
+        ("NUM5", 20.0, 2.5, 1.0, 1.0, Finger::Rm),
+        ("NUM6", 21.0, 2.5, 1.0, 1.0, Finger::Rr),
+        ("NUM1", 19.0, 3.5, 1.0, 1.0, Finger::Ri),
+        ("NUM2", 20.0, 3.5, 1.0, 1.0, Finger::Rm),
+        ("NUM3", 21.0, 3.5, 1.0, 1.0, Finger::Rr),
+        ("NUM0", 19.5, 4.5, 2.0, 1.0, Finger::Rt),
+        ("NUMDEC", 21.0, 4.5, 1.0, 1.0, Finger::Rr),
+        ("NUMADD", 22.0, 2.0, 1.0, 2.0, Finger::Rp),
+        ("NUMENT", 22.0, 4.0, 1.0, 2.0, Finger::Rp),
+    ] {
+        assert_eq!(placed(&full, id), [x, y, w, h], "{id}");
+        assert_eq!(full.finger(id), Some(finger), "{id}");
+        assert!(full.resting(id).is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn the_numeric_pad_writes_figures_signs_and_the_decimal_of_its_country() {
+    let full = sized(Preset::Iso, Size::Full);
+    for (id, written) in [
+        ("NUM0", "0"),
+        ("NUM1", "1"),
+        ("NUM5", "5"),
+        ("NUM9", "9"),
+        ("NUMDIV", "/"),
+        ("NUMMUL", "*"),
+        ("NUMSUB", "-"),
+        ("NUMADD", "+"),
+        ("NUMDEC", "."),
+    ] {
+        assert_eq!(full.legend(id), Some(&text(written)), "{id}");
+    }
+    let enter = Legend::Function(zka_core::keyboard::Function::Enter);
+    assert_eq!(full.legend("NUMENT"), Some(&enter));
+    assert_eq!(label(&full, "NUMLCK"), "Bloq Num");
+}
+
+#[test]
+fn abnt2_full_size_has_a_separator_and_a_shorter_plus() {
+    let full = sized(Preset::Abnt2, Size::Full);
+    assert_eq!(full.keys().len(), 107);
+    assert_eq!(placed(&full, "NUMADD"), [22.0, 1.5, 1.0, 1.0]);
+    assert_eq!(placed(&full, "NUMSEP"), [22.0, 2.5, 1.0, 1.0]);
+    assert_eq!(full.finger("NUMSEP"), Some(Finger::Rp));
+    assert_eq!(full.legend("NUMSEP"), Some(&text(".")));
+}

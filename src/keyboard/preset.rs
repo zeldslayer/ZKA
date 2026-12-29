@@ -190,7 +190,7 @@ impl Preset {
             }),
             shared_thumb: row.get(9) == Some(&"shared"),
         };
-        let added = size::added(size);
+        let added = size::added(size, self);
         let geometry = Geometry {
             stagger: Some(self.stagger()),
             split: Some(self.split()),
@@ -225,8 +225,11 @@ impl Preset {
         self.write(&mut built, letters)?;
         if letters != Letters::None {
             for extra in &added {
-                built.set_legend(&extra.id, Some(Legend::Label(extra.label.clone())))?;
+                built.set_legend(&extra.id, Some(extra.legend.clone()))?;
             }
+        }
+        for extra in &added {
+            built.assign(&extra.id, extra.finger)?;
         }
         let classic = match letters {
             Letters::Spanish => Self::Iso,

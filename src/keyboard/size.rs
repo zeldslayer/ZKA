@@ -1,6 +1,6 @@
 //! Los tamaños: lo que se añade al bloque principal, con centros en `u`.
 
-use super::{Finger, Key};
+use super::{Finger, Function, Key, Legend, Preset};
 
 /// Un tamaño.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -41,7 +41,8 @@ pub(super) struct Extra {
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    pub label: String,
+    /// Lo que lleva si la distribución no es `none`.
+    pub legend: Legend,
     pub finger: Option<Finger>,
 }
 
@@ -53,9 +54,14 @@ impl Extra {
             y,
             w: 1.0,
             h: 1.0,
-            label: label.to_owned(),
+            legend: Legend::Label(label.to_owned()),
             finger: None,
         }
+    }
+
+    fn sized(mut self, w: f64, h: f64) -> Self {
+        (self.w, self.h) = (w, h);
+        self
     }
 
     pub fn key(&self) -> Key {
@@ -72,12 +78,58 @@ impl Extra {
     }
 }
 
-/// Las teclas que un tamaño añade.
-pub(super) fn added(size: Size) -> Vec<Extra> {
+/// Las teclas que un tamaño añade a una forma.
+pub(super) fn added(size: Size, shape: Preset) -> Vec<Extra> {
     match size {
         Size::Tkl => tenkeyless(),
+        Size::Full => tenkeyless().into_iter().chain(numpad(shape)).collect(),
         _ => Vec::new(),
     }
+}
+
+/// El teclado numérico, en las columnas 19 a 22.
+fn numpad(shape: Preset) -> Vec<Extra> {
+    let abnt2 = shape == Preset::Abnt2;
+    let written = |id: &str, x: f64, y: f64, text: &str, finger| Extra {
+        legend: Legend::Text(text.to_owned()),
+        finger: Some(finger),
+        ..Extra::new(id, x, y, "")
+    };
+    let (index, middle, ring, little) = (Finger::Ri, Finger::Rm, Finger::Rr, Finger::Rp);
+    let mut keys = vec![
+        Extra {
+            finger: Some(index),
+            ..Extra::new("NUMLCK", 19.0, 0.5, "Bloq Num")
+        },
+        written("NUMDIV", 20.0, 0.5, "/", middle),
+        written("NUMMUL", 21.0, 0.5, "*", ring),
+        written("NUMSUB", 22.0, 0.5, "-", little),
+    ];
+    for (first, y) in [(7, 1.5), (4, 2.5), (1, 3.5)] {
+        for (at, (x, finger)) in [(19.0, index), (20.0, middle), (21.0, ring)]
+            .into_iter()
+            .enumerate()
+        {
+            let digit = (first + at).to_string();
+            keys.push(written(&format!("NUM{digit}"), x, y, &digit, finger));
+        }
+    }
+    keys.push(written("NUM0", 19.5, 4.5, "0", Finger::Rt).sized(2.0, 1.0));
+    keys.push(written("NUMDEC", 21.0, 4.5, ".", ring));
+    // En ABNT2 el `+` es de una tecla y deja sitio al separador.
+    if abnt2 {
+        keys.push(written("NUMADD", 22.0, 1.5, "+", little));
+        keys.push(written("NUMSEP", 22.0, 2.5, ".", little));
+    } else {
+        keys.push(written("NUMADD", 22.0, 2.0, "+", little).sized(1.0, 2.0));
+    }
+    let enter = Extra {
+        legend: Legend::Function(Function::Enter),
+        finger: Some(little),
+        ..Extra::new("NUMENT", 22.0, 4.0, "")
+    };
+    keys.push(enter.sized(1.0, 2.0));
+    keys
 }
 
 /// La fila de funciones, la navegación y las flechas.
