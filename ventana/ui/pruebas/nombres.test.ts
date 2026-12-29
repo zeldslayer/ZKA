@@ -1,0 +1,24 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { nombreDeTecla } from "../src/nombres.ts";
+import { es } from "../src/textos/es.ts";
+
+const tecla = {
+  id: "C01",
+  label: "a",
+  kind: "text" as const,
+  implicit: false,
+  finger: { name: "Meñique izquierdo (LP)" },
+  load: null,
+  repeated: null,
+};
+
+// El ejemplo de `docs/ENCARGO-U13A.md`.
+test("cada tecla se lee con su id, lo que hace y su dedo", () => {
+  assert.equal(nombreDeTecla(tecla, es.teclado), "tecla C01, a, meñique izquierdo");
+});
+
+test("lo repetido y lo que se usa también se dicen", () => {
+  const repetida = { ...tecla, repeated: { new: true, places: 2, in_use: true } };
+  assert.equal(nombreDeTecla(repetida, es.teclado), "tecla C01, a, meñique izquierdo, repetida 2 veces, en uso");
+});
