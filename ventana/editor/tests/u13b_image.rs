@@ -71,6 +71,20 @@ fn the_image_by_load_carries_each_share_and_the_scale() {
     for colour in svg::LOAD_COLOURS {
         assert!(drawn.contains(colour), "{colour}");
     }
+    // Donde hay un símbolo de AltGr abajo a la derecha, el porcentaje se aparta.
+    let key = |mark: &str| {
+        let mut groups = drawn.split("</g>");
+        groups
+            .find(|group| group.contains(mark))
+            .unwrap()
+            .to_owned()
+    };
+    let beside = |group: String| {
+        let mut lines = group.lines().filter(|line| line.contains(" %</text>"));
+        lines.next().unwrap().contains("text-anchor=\"start\"")
+    };
+    assert!(beside(key(">@</text>")));
+    assert!(!beside(key(">q</text>")));
     // El dibujo de siempre no cambia.
     assert!(!session.svg(None, false).unwrap().contains(" %<"));
     let folder = Folder::new("imagen-destino");

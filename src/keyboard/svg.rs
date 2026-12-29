@@ -259,8 +259,23 @@ fn group(
         }
     }
     if let Some(share) = share {
-        if let Some((size, shown)) = fitted(share, key, 9.0) {
-            labels += &text(cx, cy + key.h * UNIT * 0.27, size, " dy=\"0.35em\"", &shown);
+        // El símbolo de AltGr va abajo a la derecha: entonces, a la izquierda.
+        let slot = Slot {
+            layer,
+            level: Level::AltGr,
+        };
+        let beside = keyboard.explicit(&key.id, slot).is_some();
+        let width = key.w * UNIT - 4.0 * GAP;
+        let (x, width, anchor) = match beside {
+            true => (
+                cx - key.w * UNIT / 2.0 + GAP + 2.0,
+                width - 12.0,
+                " text-anchor=\"start\" dy=\"0.35em\"",
+            ),
+            false => (cx, width, " dy=\"0.35em\""),
+        };
+        if let Some((size, shown)) = fitted_in(share, width, key.h * UNIT - 4.0 * GAP, 9.0) {
+            labels += &text(x, cy + key.h * UNIT * 0.27, size, anchor, &shown);
         }
     }
     labels += &corners(keyboard, key, with_fingers, layer, &mut cut);
