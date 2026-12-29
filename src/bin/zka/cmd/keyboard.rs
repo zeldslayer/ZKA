@@ -7,7 +7,7 @@ use std::path::Path;
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::keyboard::{
-    kle, svg, Finger, Fingering, Function, Key, Keyboard, KeyboardError, Legend, Letters, Level,
+    kle, search, svg, Finger, Fingering, Function, Item, Key, Keyboard, KeyboardError, Legend, Letters, Level,
     Preset, Recipe, Size, Slot, Stagger, DEAD_KEYS, MAX_BYTES,
 };
 
@@ -35,6 +35,11 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
         ("presets", []) => {
             args.allow(&[], lang)?;
             presets(lang)
+        }
+        ("layouts", text) if text.len() <= 1 => {
+            args.allow(&[], lang)?;
+            let text = text.first().map(|text| unicode(text, lang)).transpose()?;
+            layouts(text.unwrap_or(""), lang)
         }
         ("new", [file]) => {
             args.allow(
@@ -657,8 +662,15 @@ fn stagger(stagger: Stagger, lang: Lang) -> &'static str {
 
 fn presets(lang: Lang) -> Result<(), Failure> {
     let header = lang.pick(
-        ["nombre", "teclas", "desplazamiento", "partido", "letras"],
-        ["name", "keys", "stagger", "split", "letters"],
+        [
+            "nombre",
+            "teclas",
+            "desplazamiento",
+            "partido",
+            "letras",
+            "tamaños",
+        ],
+        ["name", "keys", "stagger", "split", "letters", "sizes"],
     );
     let mut rows = vec![header.map(str::to_owned).to_vec()];
     for preset in Preset::ALL {
@@ -671,12 +683,65 @@ fn presets(lang: Lang) -> Result<(), Failure> {
             stagger(preset.stagger(), lang).to_owned(),
             yes_or_no(preset.split(), lang).to_owned(),
             preset.letters().name().to_owned(),
+            preset
+                .sizes()
+                .iter()
+                .map(|size| size.name())
+                .collect::<Vec<_>>()
+                .join(" "),
         ]);
     }
     Ok(table::aligned(
         &mut std::io::stdout().lock(),
         rows.into_iter(),
     )?)
+}
+
+/// Las distribuciones cuyo nombre, idioma u otra palabra contiene `text`.
+fn layouts(text: &str, lang: Lang) -> Result<(), Failure> {
+    let header = lang.pick(
+        ["nombre", "qué es", "grupo", "teclados"],
+        ["name", "what it is", "group", "keyboards"],
+    );
+    let found = search(text);
+    let rows: Vec<[String; 4]> = found
+        .iter()
+        .filter(|entry| matches!(entry.item, Item::Letters(_)))
+        .map(|entry| {
+            let shapes: Vec<&str> = entry.shapes().into_iter().map(Preset::name).collect();
+            let (title, group) = (entry.title, entry.group.title());
+            [
+                entry.name.to_owned(),
+                lang.pick(title.es, title.en).to_owned(),
+                lang.pick(group.es, group.en).to_owned(),
+                shapes.join(" "),
+            ]
+        })
+        .collect();
+    let all = std::iter::once(header.map(str::to_owned)).chain(rows.iter().cloned());
+    // Todo es texto: a la izquierda.
+    let mut widths = [0; 4];
+    for row in all.clone() {
+        for (width, cell) in widths.iter_mut().zip(&row) {
+            *width = cell.chars().count().max(*width);
+        }
+    }
+    let mut out = io::stdout().lock();
+    for [name, title, group, shapes] in all {
+        let [first, second, third, _] = widths;
+        writeln!(
+            out,
+            "{name:<first$}  {title:<second$}  {group:<third$}  {shapes}"
+        )?;
+    }
+    if rows.is_empty() {
+        let what = lang.pick(
+            "ninguna distribución contiene",
+            "no distribution contains",
+        );
+        note(&format!("{what}: {}", table::cited(text)));
+    }
+    Ok(())
 }
 
 /// El valor de una opción que es uno de unos nombres.
@@ -743,8 +808,11 @@ fn new(file: &Path, keep: &Path, args: &Args, lang: Lang) -> Result<(), Failure>
         let what = lang.pick("falta", "missing");
         Failure::usage(format!("{what} --preset {names}"))
     })?;
-    let all = Letters::ALL.map(Letters::name).join("|");
-    let letters = choice(args, "--letters", Letters::from_name, &all, lang)?;
+    let admitted = lang.pick(
+        "spanish|us|japanese|none o cualquier otra de zka keyboard layouts",
+        "spanish|us|japanese|none or any other in zka keyboard layouts",
+    );
+    let letters = choice(args, "--letters", Letters::from_name, admitted, lang)?;
     let letters = letters.unwrap_or(preset.letters());
     let sizes = Size::ALL.map(Size::name).join("|");
     let size = choice(args, "--size", Size::from_name, &sizes, lang)?;

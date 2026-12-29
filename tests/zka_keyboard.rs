@@ -30,8 +30,12 @@ fn cells(table: &str) -> Vec<String> {
 fn the_presets_are_listed_without_a_project() {
     let dir = Dir::new("de fábrica");
     let listed = cells(&dir.ok(&["keyboard", "presets"]));
-    assert_eq!(listed[0], "nombre|teclas|desplazamiento|partido|letras");
-    assert_eq!(listed.len(), 9);
+    // U13-C añade `abnt2` y la columna de tamaños.
+    assert_eq!(
+        listed[0],
+        "nombre|teclas|desplazamiento|partido|letras|tamaños"
+    );
+    assert_eq!(listed.len(), 10);
     contains(
         &listed.join("\n"),
         &["ansi|61|filas|no|us", "iso|62|filas|no|spanish"],
@@ -55,7 +59,7 @@ fn the_presets_are_listed_without_a_project() {
     contains(
         &cells(&english).join("\n"),
         &[
-            "name|keys|stagger|split|letters",
+            "name|keys|stagger|split|letters|sizes",
             "sofle|58|column|yes|spanish",
         ],
     );
