@@ -54,7 +54,7 @@ export const es = {
     distintos: (n: number) => plural(n, "patrón distinto", "patrones distintos"),
     ventanas: (n: string) => `${n} ventanas`,
     elegidas: (n: number) => plural(n, "elegida", "elegidas"),
-    sinFilas: "Ninguna fila con esa búsqueda.",
+    sinFilas: "Ninguna fila con lo que has pedido ver.",
     sinProyecto: "Para ver la estadística, abre un proyecto de ZKA o importa tus textos.",
     sinTexto: "Elige arriba un corpus, una mezcla o una tabla.",
     sinTextos: "El proyecto no tiene textos. Importa alguno.",
