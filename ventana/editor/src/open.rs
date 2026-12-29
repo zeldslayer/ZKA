@@ -12,6 +12,35 @@ use crate::files::{read, shown};
 use crate::words::LANG;
 use crate::{Notice, Problem};
 
+/// Un teclado de fábrica que se puede abrir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct PresetChoice {
+    /// El nombre con que se pide en [`Origin::Preset`].
+    pub preset: &'static str,
+    /// El que se lee.
+    pub name: &'static str,
+}
+
+/// Los de fábrica, en su orden.
+pub fn presets() -> Vec<PresetChoice> {
+    Preset::ALL
+        .into_iter()
+        .map(|preset| PresetChoice {
+            preset: preset.name(),
+            name: match preset {
+                Preset::Ansi => "ANSI",
+                Preset::Iso => "ISO",
+                Preset::Jis => "JIS",
+                Preset::Corne => "Corne",
+                Preset::Sofle => "Sofle",
+                Preset::Ferris => "Ferris",
+                Preset::Ergodox => "ErgoDox",
+                Preset::Ortho4x12 => "Cuadrícula 4 × 12",
+            },
+        })
+        .collect()
+}
+
 /// De dónde sale un teclado.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Origin {
