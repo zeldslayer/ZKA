@@ -38,6 +38,10 @@ pub enum Letters {
     DvorakLatam,
     /// Colemak multilingüe.
     Colemak,
+    /// Colemak en español.
+    ColemakEs,
+    /// Colemak latinoamericana.
+    ColemakLatam,
     /// Norman.
     Norman,
     /// Norman en español.
@@ -68,10 +72,6 @@ pub enum Letters {
     QwprEs,
     /// QWPR latinoamericana.
     QwprLatam,
-    /// Colemak en español.
-    ColemakEs,
-    /// Colemak latinoamericana.
-    ColemakLatam,
     /// Maltron.
     Maltron,
     /// Maltron con la ñ y los signos de España.
@@ -122,6 +122,8 @@ impl Letters {
         Self::DvorakEs,
         Self::DvorakLatam,
         Self::Colemak,
+        Self::ColemakEs,
+        Self::ColemakLatam,
         Self::Norman,
         Self::NormanEs,
         Self::NormanLatam,
@@ -137,8 +139,6 @@ impl Letters {
         Self::Qwpr,
         Self::QwprEs,
         Self::QwprLatam,
-        Self::ColemakEs,
-        Self::ColemakLatam,
         Self::Maltron,
         Self::MaltronEs,
         Self::None,
@@ -162,6 +162,8 @@ impl Letters {
             "dvorak-es",
             "dvorak-latam",
             "colemak",
+            "colemak-es",
+            "colemak-latam",
             "norman",
             "norman-es",
             "norman-latam",
@@ -177,8 +179,6 @@ impl Letters {
             "qwpr",
             "qwpr-es",
             "qwpr-latam",
-            "colemak-es",
-            "colemak-latam",
             "maltron",
             "maltron-es",
             "none",

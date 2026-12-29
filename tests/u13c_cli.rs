@@ -261,3 +261,19 @@ fn show_draws_the_rows_of_the_bigger_sizes() {
         )
     );
 }
+
+/// Encargo U13-C, correcciones 2.
+#[test]
+fn the_colemak_distributions_are_listed_together() {
+    let dir = Dir::new("juntas");
+    let listed = cells(&dir.ok(&["keyboard", "layouts"]));
+    let names: Vec<&str> = listed
+        .iter()
+        .filter_map(|row| row.split('|').next())
+        .collect();
+    let at = names.iter().position(|name| *name == "colemak").unwrap();
+    assert_eq!(
+        names[at..at + 3],
+        ["colemak", "colemak-es", "colemak-latam"]
+    );
+}
