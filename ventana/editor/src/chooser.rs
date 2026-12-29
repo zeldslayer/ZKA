@@ -52,6 +52,8 @@ pub struct OptionView {
     pub name: &'static str,
     /// Cómo se llama.
     pub title: &'static str,
+    /// El nombre en la consola, si dice algo que el título no.
+    pub hint: Option<&'static str>,
     /// El título de su grupo.
     pub group: &'static str,
     /// Es la elegida.
@@ -199,6 +201,15 @@ fn chosen(current: Recipe, item: Item) -> (Recipe, Option<String>) {
     (next, (!said.is_empty()).then(|| said.join(" ")))
 }
 
+/// El nombre no dice nada más que el título: `ANSI` y `ansi`, `60 %` y `60`.
+fn said_by(title: &str, name: &str) -> bool {
+    let bare = |text: &str| {
+        let kept = text.chars().filter(|c| !c.is_whitespace() && *c != '%');
+        kept.flat_map(char::to_lowercase).collect::<String>()
+    };
+    bare(title) == bare(name)
+}
+
 fn option(entry: &Entry, current: &Recipe) -> OptionView {
     let (kind, chosen) = match entry.item {
         Item::Shape(shape) => (PickKind::Shape, shape == current.shape),
@@ -209,6 +220,7 @@ fn option(entry: &Entry, current: &Recipe) -> OptionView {
         kind,
         name: entry.name,
         title: entry.title.es,
+        hint: (!said_by(entry.title.es, entry.name)).then_some(entry.name),
         group: entry.group.title().es,
         chosen,
         // Una forma se puede elegir siempre: cambia lo que no combine.

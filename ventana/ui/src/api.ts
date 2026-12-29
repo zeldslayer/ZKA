@@ -151,6 +151,8 @@ export interface Start {
 /** Una opción de «Nuevo teclado…». */
 export interface OptionView extends Opcion {
   title: string;
+  /** El nombre en la consola, si dice algo que el título no. */
+  hint: string | null;
   group: string;
   chosen: boolean;
   /** Por qué no se puede elegir con lo demás. */

@@ -58,10 +58,13 @@ export function NuevoTeclado(props: {
           onClick={() => opcion.refusal === null && lista.elige({ kind: opcion.kind, name: opcion.name })}
         >
           <span className="titulo">{opcion.title}</span>
-          <span className="clave">
-            {conGrupo && `${[t[PESTANA_DE[opcion.kind]], opcion.group].filter((x, i, todos) => todos.indexOf(x) === i).join(" · ")} · `}
-            {opcion.name}
-          </span>
+          {(conGrupo || opcion.hint !== null) && (
+            <span className="clave">
+              {[...(conGrupo ? [t[PESTANA_DE[opcion.kind]], opcion.group] : []), opcion.hint]
+                .filter((x, i, todos) => x !== null && todos.indexOf(x) === i)
+                .join(" · ")}
+            </span>
+          )}
           {opcion.refusal !== null && <span className="porque">{opcion.refusal}</span>}
         </button>
       </li>

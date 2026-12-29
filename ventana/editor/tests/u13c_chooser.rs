@@ -234,3 +234,21 @@ fn the_first_keyboard_is_the_iso_one_and_is_not_remembered() {
     assert_eq!((view.name.as_str(), view.keys.len()), ("ISO", 62));
     assert!(session.recent().choice.is_none());
 }
+
+/// Encargo U13-C, correcciones 4: el nombre interno solo se enseña si dice algo
+/// que el título no.
+#[test]
+fn the_inner_name_is_not_said_twice() {
+    let found = shown(&choice("iso", "60", "spanish"));
+    for (kind, name, hint) in [
+        (PickKind::Shape, "ansi", None),
+        (PickKind::Shape, "ergodox", None),
+        (PickKind::Size, "60", None),
+        (PickKind::Size, "tkl", Some("tkl")),
+        (PickKind::Size, "100", Some("100")),
+        (PickKind::Shape, "ortho4x12", Some("ortho4x12")),
+        (PickKind::Letters, "french", Some("french")),
+    ] {
+        assert_eq!(option(&found, kind, name).hint, hint, "{name}");
+    }
+}
