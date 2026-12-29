@@ -52,7 +52,8 @@ export function sinCarga(hayProyecto: boolean, hayTexto: boolean, textos: Textos
 export function renglones(texto: string, w: number): { lineas: string[]; cuerpo: number } {
   const largo = (linea: string) => [...linea].length;
   const cabe = (lineas: string[]) => {
-    const mayor = Math.max(...lineas.map(largo), 1);
+    // F1 a F12 van juntas: todas con la letra de la más larga.
+    const mayor = Math.max(...lineas.map(largo), /^F\d+$/.test(texto) ? 3 : 1);
     return Math.max(8, Math.min(mayor <= 2 && lineas.length === 1 ? 23 : 15, (w * 60 - 12) / (0.6 * mayor)));
   };
   const una = cabe([texto]);

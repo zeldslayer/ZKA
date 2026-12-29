@@ -312,7 +312,7 @@ export const es = {
     importandoCerrar: "Cancelar y cerrar",
     olvidarTitulo: "Olvidar lo último usado",
     olvidar:
-      "Se olvidan las rutas del último teclado y del último proyecto, y se borran las copias de recuperación que no esté usando ninguna ventana.",
+      "Se olvidan las rutas del último teclado y del último proyecto y la última elección de «Nuevo teclado…», y se borran las copias de recuperación que no esté usando ninguna ventana.",
     olvidarSi: "Olvidar y borrar",
     pisarTitulo: "El archivo ha cambiado",
     pisar: "Guardar encima",

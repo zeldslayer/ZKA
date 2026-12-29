@@ -61,3 +61,15 @@ test("un rótulo de dos palabras que quedaría pequeño va en dos líneas", () =
   assert.deepEqual(renglones("Backspace", 2), { lineas: ["Backspace"], cuerpo: 15 });
   assert.deepEqual(renglones("a", 1), { lineas: ["a"], cuerpo: 23 });
 });
+
+// U13-C, correcciones 4.
+test("F1 a F12 van con la misma letra", () => {
+  const cuerpos = Array.from({ length: 12 }, (_, i) => renglones(`F${i + 1}`, 1).cuerpo);
+  assert.deepEqual(cuerpos, Array(12).fill(15));
+  // Una letra o un signo doble siguen grandes.
+  assert.equal(renglones("ç", 1).cuerpo, 23);
+});
+
+test("al olvidar se dice que se olvida también la última elección", () => {
+  assert.match(es.dialogo.olvidar, /elección/);
+});
