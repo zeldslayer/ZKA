@@ -1,5 +1,5 @@
 import type { Target } from "../api.ts";
-import { anade, falta, FAMILIAS, type Destino, type Formulario, type Importador, type Unidad } from "../importacion.ts";
+import { anade, entendido, falta, FAMILIAS, nombrado, type Destino, type Formulario, type Importador, type Unidad } from "../importacion.ts";
 import { bytes } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import { Dialogo } from "./Dialogo.tsx";
@@ -27,6 +27,13 @@ export function Importar(props: {
       {texto}
     </label>
   );
+  /** Debajo de «quitar» y de «cortar», lo que se ha entendido. */
+  const reglas = (escrito: string, hara: (cuales: string) => string) => {
+    const { grafemas, mal } = entendido(escrito);
+    if (mal !== null) return <p className="error" role="alert">{t.codigoMal(mal)}</p>;
+    if (grafemas.length === 0) return <p className="nota">{t.comoEscribir}</p>;
+    return <p className="nota">{hara(grafemas.map((g) => nombrado(g, t.coma)).join(", "))}</p>;
+  };
   const elegirProyecto = (existente: boolean, nombre: string | null) => (
     <span className="eleccion">
       <button type="button" onClick={() => props.alElegirProyecto(existente)}>
@@ -145,10 +152,12 @@ export function Importar(props: {
                 {t.quitar}
                 <input type="text" value={form.quitar} autoComplete="off" spellCheck={false} onChange={(e) => pon({ quitar: e.target.value })} />
               </label>
+              {reglas(form.quitar, t.seQuitaran)}
               <label className="linea">
                 {t.cortar}
                 <input type="text" value={form.cortar} autoComplete="off" spellCheck={false} onChange={(e) => pon({ cortar: e.target.value })} />
               </label>
+              {reglas(form.cortar, t.seCortara)}
               <label className="linea">
                 {t.particiones}
                 <input type="text" inputMode="numeric" value={form.particiones} placeholder={t.deSiempre} onChange={(e) => pon({ particiones: e.target.value })} />

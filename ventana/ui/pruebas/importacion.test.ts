@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { falta, inicial, peticion } from "../src/importacion.ts";
+import { entendido, falta, inicial, nombrado, peticion } from "../src/importacion.ts";
 
 const fuentes = { archivos: 2, nombre: "a.txt, b.txt", carpeta: false };
 const lleno = { ...inicial(true), fuentes, nombre: " mio ", unidad: "line" as const };
@@ -52,4 +52,26 @@ test("se añade con el nombre real, no con el que se enseña", () => {
   const notas = { kind: "corpus" as const, name: "Notas \u2328\ufe0f", version: 1, label: "Notas \u2328[U+FE0F]@1" };
   const anadir = { ...lleno, corpus: "add" as const, anadirA: notas };
   assert.deepEqual(peticion(anadir, false)!.into, { add: { name: "Notas \u2328\ufe0f", version: 1 } });
+});
+
+test("quitar y cortar admiten caracteres y «U+» con su código", () => {
+  assert.deepEqual(entendido("U+000A, u+00a0").grafemas, ["\n", ",", " ", "\u00a0"]);
+  assert.deepEqual(entendido("aU+1F600U+000DU+000A").grafemas, ["a", "\u{1F600}", "\r", "\n"]);
+  assert.deepEqual(entendido("U +").grafemas, ["U", " ", "+"]);
+  const nuevo = (peticion({ ...lleno, quitar: "U+000A", cortar: "U+0009;" }, false)!.into as { new: Record<string, unknown> }).new;
+  assert.deepEqual(nuevo.remove, ["\n"]);
+  assert.deepEqual(nuevo.boundary, ["\t", ";"]);
+});
+
+test("un «U+» que no vale se dice y no deja importar", () => {
+  for (const mal of ["U+", "U+12", "U+00G0", "U+D800", "U+110000"]) {
+    assert.equal(entendido(`x${mal}`).mal?.startsWith("U+"), true, mal);
+    assert.deepEqual(falta({ ...lleno, quitar: mal }), ["quitar"], mal);
+    assert.equal(peticion({ ...lleno, cortar: mal }, false), null, mal);
+  }
+});
+
+test("lo entendido se enseña con nombres que se ven", () => {
+  const vistos = ["\n", ",", " ", "é", "\u0301", "\u200d", "\u2328\ufe0f"].map((g) => nombrado(g, "coma"));
+  assert.deepEqual(vistos, ["U+000A", "coma", "␠", "é", "U+0301", "U+200D", "\u2328\ufe0f"]);
 });

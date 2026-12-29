@@ -59,7 +59,7 @@ export function inicial(hayProyecto: boolean): Formulario {
 /** A un corpus solo se añade en el proyecto abierto, del que se saben los que hay. */
 export const anade = (f: Formulario) => f.destino === "open" && f.corpus === "add";
 
-export type Falta = "proyecto" | "archivos" | "nombre" | "corpus" | "unidad" | "familias" | "particiones";
+export type Falta = "proyecto" | "archivos" | "nombre" | "corpus" | "unidad" | "familias" | "particiones" | "quitar" | "cortar";
 
 export function falta(f: Formulario): Falta[] {
   const faltan: [Falta, boolean][] = [
@@ -70,6 +70,8 @@ export function falta(f: Formulario): Falta[] {
     ["unidad", f.unidad === null],
     ["familias", !anade(f) && f.familias.length === 0],
     ["particiones", !anade(f) && particiones(f) === undefined],
+    ["quitar", !anade(f) && entendido(f.quitar).mal !== null],
+    ["cortar", !anade(f) && entendido(f.cortar).mal !== null],
   ];
   return faltan.filter(([, si]) => si).map(([cual]) => cual);
 }
@@ -83,6 +85,36 @@ function particiones(f: Formulario): number | null | undefined {
 }
 
 const grafemas = (escrito: string) => [...new Intl.Segmenter().segment(escrito)].map((s) => s.segment);
+
+/**
+ * Lo que se entiende en «quitar» y «cortar»: los caracteres escritos y, para
+ * los que no se pueden escribir, `U+` con 4 a 6 cifras hexadecimales. `mal` es
+ * el primer `U+` que no vale.
+ */
+export function entendido(escrito: string): { grafemas: string[]; mal: string | null } {
+  const lista: string[] = [];
+  let mal: string | null = null;
+  let desde = 0;
+  for (const hallado of escrito.matchAll(/[Uu]\+([0-9A-Fa-f]{0,6})/g)) {
+    // «U +» o «u+» solo cuentan si van juntos; el resto son caracteres.
+    lista.push(...grafemas(escrito.slice(desde, hallado.index)));
+    desde = hallado.index + hallado[0].length;
+    const cifras = hallado[1]!;
+    const numero = parseInt(cifras, 16);
+    if (cifras.length >= 4 && numero <= 0x10ffff && (numero < 0xd800 || numero > 0xdfff)) lista.push(String.fromCodePoint(numero));
+    else mal ??= escrito.slice(hallado.index).split(/[\s,;]/)[0]!;
+  }
+  lista.push(...grafemas(escrito.slice(desde)));
+  return { grafemas: lista, mal };
+}
+
+/** Cómo se enseña un grafema de los entendidos. */
+export function nombrado(grafema: string, coma: string): string {
+  if (grafema === ",") return coma;
+  if (grafema === " ") return "␠";
+  if (!/^[\p{C}\p{Z}\p{M}\p{Default_Ignorable_Code_Point}]+$/u.test(grafema)) return grafema;
+  return [...grafema].map((c) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`).join(" ");
+}
 
 export type Peticion = {
   destination: Destino;
@@ -102,8 +134,8 @@ export function peticion(f: Formulario, migrar: boolean): Peticion | null {
         new: {
           name: f.nombre.trim(),
           families: f.familias,
-          remove: grafemas(f.quitar),
-          boundary: grafemas(f.cortar),
+          remove: entendido(f.quitar).grafemas,
+          boundary: entendido(f.cortar).grafemas,
           partitions: particiones(f),
           fingerprints: f.huellas,
         },
