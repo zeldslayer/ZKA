@@ -4,13 +4,16 @@ ZKA (Zeldslayer Keyboard Analyzer) con ventana
 2. Abre "ZKA Ventana.exe". Windows puede avisar de que es desconocido: no está firmado.
 3. "zka.exe" es la consola de siempre. Su guía es USO.md.
 
-Para ver métricas hace falta un proyecto .zka con algún texto. Se crea con la consola:
-   zka corpus import mitexto "C:\ruta\texto.txt"
-Después, en la ventana, abre ese proyecto y elige el texto.
+Para ver métricas y estadística hace falta un proyecto .zka con algún texto: botón "Importar
+textos...". Hay que decir si cada archivo es un documento o si lo es cada línea.
 
-La ventana no modifica tus proyectos. Guarda en la carpeta "datos", junto al programa, los
-últimos archivos abiertos (con su ruta) y una copia de lo que no hayas guardado. Bórrala o usa
-"Olvidar" si vas a compartir la carpeta. No se conecta a internet.
+La ventana solo cambia un proyecto cuando le pides importar en él; cancelar lo deja como estaba.
+Si el equipo se apaga justo al guardar, puede quedar un archivo "...-journal" junto al proyecto:
+no lo borres. Al abrir el proyecto, la ventana ofrece "Recuperar".
+
+Guarda en la carpeta "datos", junto al programa, los últimos archivos abiertos (con su ruta) y
+una copia de lo que no hayas guardado. Bórrala o usa "Olvidar" si vas a compartir la carpeta.
+Las tablas que exportes pueden revelar partes de los textos. No se conecta a internet.
 
 ZIP completo: lleva en "motor" el Microsoft Edge WebView2 Runtime, tal como lo da Microsoft.
 ZIP ligero: usa el que ya trae Windows; si falta, la ventana lo dice.
