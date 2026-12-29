@@ -263,3 +263,17 @@ fn maltron_only_goes_with_the_split_thumb_keyboards() {
         );
     }
 }
+
+#[test]
+fn the_row_a_of_ergodox_stays_empty_because_the_shape_places_the_space() {
+    for letters in Letters::ALL {
+        let recipe = Recipe {
+            letters,
+            ..Recipe::of(Preset::Ergodox)
+        };
+        let (built, _) = recipe.build().unwrap();
+        for key in built.keys().iter().filter(|key| key.id.starts_with('A')) {
+            assert_eq!(built.legend(&key.id), None, "{} {}", letters.name(), key.id);
+        }
+    }
+}

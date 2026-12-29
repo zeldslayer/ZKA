@@ -101,3 +101,29 @@ fn choosing_another_shape_keeps_what_fits_and_says_what_changed() {
     assert_eq!(iso, Recipe::of(Preset::Iso));
     assert_eq!(changed.len(), 1);
 }
+
+#[test]
+fn every_combination_builds_and_is_read_back_or_is_refused() {
+    use zka_core::keyboard::Keyboard;
+    for shape in Preset::ALL {
+        for size in Size::ALL {
+            for letters in Letters::ALL {
+                let recipe = Recipe {
+                    size,
+                    letters,
+                    ..Recipe::of(shape)
+                };
+                let what = format!("{} {} {}", shape.name(), size.name(), letters.name());
+                match recipe.refusal() {
+                    Some(_) => assert!(recipe.build().is_err(), "{what}"),
+                    None => {
+                        let (built, _) = recipe.build().expect(&what);
+                        let written = built.to_json();
+                        let read = Keyboard::from_json(written.as_bytes()).expect(&what);
+                        assert_eq!(read, built, "{what}");
+                    }
+                }
+            }
+        }
+    }
+}
