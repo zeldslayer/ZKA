@@ -13,6 +13,8 @@ use crate::profile::CorpusProfile;
 use crate::statistics::{Family, FamilyCounts, Pattern};
 use crate::store::{Store, StoreError};
 
+use super::listing::Listing;
+
 /// Qué clase de cosa con nombre se carga.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -64,6 +66,15 @@ pub struct Stat {
 
 /// El 1 % de una tabla externa: sus porcentajes van en unidades de 10⁻¹⁸.
 const PERCENT_DECIMALS: u32 = 18;
+
+/// Cómo se leen los valores de una tabla externa.
+#[derive(Debug, Clone, Copy)]
+struct Scale {
+    counts: bool,
+    denominator: Option<u128>,
+    /// Es la de grafemas sueltos.
+    single: bool,
+}
 
 /// Lo que se guarda de cada fila mientras se ordena, que es poco: puede haber
 /// millones.
@@ -117,6 +128,8 @@ pub struct Distribution<'a> {
     graphemes: u64,
     counted: Option<&'a BTreeMap<Pattern, u64>>,
     listed: Option<&'a Table>,
+    /// Lo que las cifras necesitan de esa tabla.
+    scale: Option<Scale>,
     /// Los decimales que usa una tabla de porcentajes.
     decimals: Option<u32>,
     mixed: BTreeMap<Pattern, PatternRates>,
@@ -139,6 +152,24 @@ impl Distribution<'_> {
             }
             None => stat.count.map(|_| (value, whole)),
         }
+    }
+
+    /// Una copia propia, ordenada por patrón y con acceso por posición, que no
+    /// depende de lo cargado.
+    pub fn listing(&self) -> Listing {
+        let mut rows = Vec::with_capacity(self.len());
+        rows.extend(self.iter().map(|(pattern, raw)| (pattern.clone(), raw)));
+        let figures = Distribution {
+            windows: self.windows,
+            graphemes: self.graphemes,
+            counted: None,
+            listed: None,
+            scale: self.scale,
+            decimals: self.decimals,
+            mixed: BTreeMap::new(),
+            zero: self.zero,
+        };
+        Listing::new(figures, rows)
     }
 
     /// Cuántos patrones distintos se observaron.
@@ -189,15 +220,14 @@ impl Distribution<'_> {
                 }
             }
             Raw::Listed(value) => {
-                let counts = |table: &&Table| matches!(table.values(), Values::Counts { .. });
-                let denominator = self.listed.and_then(Table::denominator);
+                let denominator = self.scale.and_then(|scale| scale.denominator);
                 let share = denominator.map(|whole| Value::Exact(value, whole));
                 // Sin grafemas, «por 100» solo se sabe en los sueltos.
-                let single = |table: &Table| table.family() == Family::Unigrams;
+                let single = self.scale.is_some_and(|scale| scale.single);
                 Stat {
-                    count: self.listed.filter(counts).map(|_| value as u64),
+                    count: self.scale.filter(|s| s.counts).map(|_| value as u64),
                     share,
-                    per_grapheme: share.filter(|_| self.listed.is_some_and(single)),
+                    per_grapheme: share.filter(|_| single),
                 }
             }
             Raw::Unknown => Stat {
@@ -310,6 +340,7 @@ fn exact(counted: &FamilyCounts, graphemes: u64) -> Distribution<'_> {
         graphemes,
         counted: Some(counted.patterns()),
         listed: None,
+        scale: None,
         decimals: None,
         mixed: BTreeMap::new(),
         zero: (windows > 0).then_some(Raw::Count(0)),
@@ -323,6 +354,7 @@ fn mixed(family: FamilyRates) -> Distribution<'static> {
         graphemes: 0,
         counted: None,
         listed: None,
+        scale: None,
         decimals: None,
         zero: (family.windows_per_grapheme > 0.0).then(|| Raw::rates(0.0, 0.0)),
         mixed: family.patterns,
@@ -353,6 +385,11 @@ fn listed(table: &Table) -> Distribution<'_> {
         graphemes: 0,
         counted: None,
         listed: Some(table),
+        scale: Some(Scale {
+            counts: matches!(table.values(), Values::Counts { .. }),
+            denominator: table.denominator(),
+            single: table.family() == Family::Unigrams,
+        }),
         decimals,
         mixed: BTreeMap::new(),
         zero: Some(if table.complete() {

@@ -96,7 +96,7 @@ impl Query {
 
 /// Las diferencias exactas se comparan como son; las de mezcla, redondeadas a
 /// 1e-14.
-fn by_size(one: &Value, other: &Value) -> Ordering {
+pub(super) fn by_size(one: &Value, other: &Value) -> Ordering {
     match (*one, *other) {
         (Value::Float(one), Value::Float(other)) => {
             (one * 1e14).round().total_cmp(&(other * 1e14).round())

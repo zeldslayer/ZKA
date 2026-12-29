@@ -93,6 +93,11 @@ pub fn selection_sentence(query: &Query, lang: Lang) -> Option<String> {
         let what = lang.pick("solo patrones que contienen", "only patterns containing");
         left.push(format!("{what} {}", show(&vec![grapheme.clone()])));
     }
+    if let Some(within) = &query.within {
+        let what = lang.pick("solo patrones con", "only patterns with");
+        let after = lang.pick("seguidos", "in a row");
+        left.push(format!("{what} {} {after}", show(within)));
+    }
     if query.invisible {
         left.push(
             lang.pick(

@@ -17,6 +17,7 @@ mod composite;
 mod error;
 mod exchange;
 mod external;
+mod import;
 mod record;
 mod rows;
 mod schema;
@@ -28,6 +29,7 @@ use error::{corrupt, storage, Sql};
 pub use exchange::{Arrival, Imported, Published, Selection};
 pub(crate) use external::digest as external_digest;
 pub use external::{ExternalEntry, TableSummary};
+pub use import::{Added, Publication};
 pub(crate) use record::unicode;
 use record::Record;
 

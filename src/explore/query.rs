@@ -18,6 +18,8 @@ pub struct Query {
     pub pattern: Option<Pattern>,
     /// Solo patrones que contienen ese grafema.
     pub contains: Option<String>,
+    /// Solo patrones con esos grafemas, seguidos.
+    pub within: Option<Pattern>,
     /// Solo patrones con algún carácter invisible.
     pub invisible: bool,
     /// Se ordena por patrón y no por el valor.
@@ -37,6 +39,7 @@ impl Query {
             family,
             pattern: None,
             contains: None,
+            within: None,
             invisible: false,
             by_pattern: false,
             ascending: false,
@@ -68,7 +71,16 @@ impl Query {
     pub(super) fn accepts(&self, pattern: &Pattern) -> bool {
         let contains = self.contains.as_ref();
         let visible = || !pattern.iter().any(|g| g.chars().any(is_invisible));
-        contains.is_none_or(|wanted| pattern.contains(wanted)) && !(self.invisible && visible())
+        let within = |wanted: &Pattern| {
+            let size = wanted.len().max(1);
+            wanted.is_empty()
+                || pattern
+                    .windows(size)
+                    .any(|found| found == wanted.as_slice())
+        };
+        contains.is_none_or(|wanted| pattern.contains(wanted))
+            && self.within.as_ref().is_none_or(within)
+            && !(self.invisible && visible())
     }
 
     /// Ordena por valor, de mayor a menor salvo `--ascending`, y los empates por
