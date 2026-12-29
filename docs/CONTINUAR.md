@@ -1,6 +1,6 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B aceptada (Q143) y en `main` (`U13B.md`). U13-C, variantes de ISO y ANSI, hecha y revisada en la rama `u13c` (`U13C.md`); falta que el propietario la pruebe y la acepte (Q150).** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B aceptada (Q143) y en `main` (`U13B.md`). U13-C, variantes de ISO y ANSI, aceptada (Q150) y en `main` (`U13C.md`).** En la rama `u13d` está corregido el fallo de «La comparten los dos pulgares». No hay agentes en marcha.
 
 ## Arranque
 
@@ -8,9 +8,9 @@ Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
 2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 646 pruebas en la rama `u13c`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (125) y 135 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Con U13-C aceptada (Q150), fusiónala a `main` y empieza U14 por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
+4. Con Q151 a Q159 respondidas, haz U13-D (propuesta) y después empieza U14 por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-Preguntada y sin respuesta: Q150 (aceptar U13-C y fusionarla). La siguiente libre es la **Q151**.
+Preguntadas y sin respuesta, con las opciones dibujadas en el artefacto «Decisiones visuales de ZKA»: Q151 (nombre del dedo: medio), Q152 (llegar a «Nuevo teclado»), Q153 (colores del calor), Q154 (sentido en tema oscuro), Q155 (mapa total y por capa), Q156 (marca del reposo), Q157 (cursivas), Q158 (tipografía), Q159 (U13-D y permiso sobre código aceptado). La siguiente libre es la **Q160**.
 
 ## Cómo se trabaja
 
