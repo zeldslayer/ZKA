@@ -306,9 +306,9 @@ impl Letters {
                 "castellano",
             ),
             Self::DvorakLatam => (
-                words("Dvorak en español latinoamericano", "Latin American Dvorak"),
+                words("Dvorak latinoamericano", "Latin American Dvorak"),
                 Alternatives,
-                "latinoamérica",
+                "latinoamérica, español",
             ),
             Self::Colemak => (
                 words("Colemak multilingüe", "Colemak, multilingual"),
@@ -326,9 +326,9 @@ impl Letters {
                 "castellano",
             ),
             Self::NormanLatam => (
-                words("Norman en español latinoamericano", "Latin American Norman"),
+                words("Norman latinoamericano", "Latin American Norman"),
                 Alternatives,
-                "latinoamérica",
+                "latinoamérica, español",
             ),
             Self::Minimak4 => (
                 words("Minimak de 4 teclas (inglés)", "Minimak, 4 keys (English)"),
@@ -345,11 +345,11 @@ impl Letters {
             ),
             Self::Minimak4Latam => (
                 words(
-                    "Minimak de 4 teclas en español latinoamericano",
+                    "Minimak de 4 teclas latinoamericano",
                     "Latin American Minimak, 4 keys",
                 ),
                 Alternatives,
-                "latinoamérica",
+                "latinoamérica, español",
             ),
             Self::Minimak8 => (
                 words("Minimak de 8 teclas (inglés)", "Minimak, 8 keys (English)"),
@@ -366,11 +366,11 @@ impl Letters {
             ),
             Self::Minimak8Latam => (
                 words(
-                    "Minimak de 8 teclas en español latinoamericano",
+                    "Minimak de 8 teclas latinoamericano",
                     "Latin American Minimak, 8 keys",
                 ),
                 Alternatives,
-                "latinoamérica",
+                "latinoamérica, español",
             ),
             Self::Minimak12 => (
                 words(
@@ -390,11 +390,11 @@ impl Letters {
             ),
             Self::Minimak12Latam => (
                 words(
-                    "Minimak de 12 teclas en español latinoamericano",
+                    "Minimak de 12 teclas latinoamericano",
                     "Latin American Minimak, 12 keys",
                 ),
                 Alternatives,
-                "latinoamérica",
+                "latinoamérica, español",
             ),
             Self::Qwpr => (
                 words("QWPR (inglés)", "QWPR (English)"),
@@ -407,9 +407,9 @@ impl Letters {
                 "castellano",
             ),
             Self::QwprLatam => (
-                words("QWPR en español latinoamericano", "Latin American QWPR"),
+                words("QWPR latinoamericano", "Latin American QWPR"),
                 Alternatives,
-                "latinoamérica",
+                "latinoamérica, español",
             ),
             Self::ColemakEs => (
                 words("Colemak en español de España", "Spanish Colemak, Spain"),
@@ -418,11 +418,11 @@ impl Letters {
             ),
             Self::ColemakLatam => (
                 words(
-                    "Colemak en español latinoamericano",
+                    "Colemak latinoamericano",
                     "Latin American Colemak",
                 ),
                 Alternatives,
-                "latinoamérica",
+                "latinoamérica, español",
             ),
             Self::Maltron => (
                 words("Maltron (inglés)", "Maltron (English)"),

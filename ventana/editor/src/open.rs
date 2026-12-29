@@ -6,7 +6,8 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
 use zka_core::keyboard::{
-    kle, Fingering, Keyboard, KeyboardError, Legend, Letters, Preset, ReadError, Recipe, Size, MAX_BYTES,
+    kle, Fingering, Keyboard, KeyboardError, Legend, Letters, Preset, ReadError, Recipe, Size,
+    MAX_BYTES,
 };
 use zka_core::presentation::{foreign::visible, keyboard_error, read_error};
 

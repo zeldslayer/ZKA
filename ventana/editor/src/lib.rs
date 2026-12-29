@@ -16,6 +16,7 @@ use recovery::{Copy, Keeper};
 use view::loads;
 
 mod choices;
+mod chooser;
 mod compute;
 mod edit;
 mod explorer;
@@ -34,6 +35,7 @@ mod view;
 mod words;
 
 pub use choices::{Choices, Destination, ImportForm};
+pub use chooser::{chooser, Choice, Chooser, OptionGroup, OptionView, Pick, PickKind, Preview};
 pub use edit::Edit;
 pub use explorer::{Column, Table, TableRequest, TableRow, TableState};
 pub use export::Export;
