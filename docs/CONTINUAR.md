@@ -1,16 +1,16 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-28. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B en la rama `u13b`, en marcha con `ENCARGO-U13B.md`; Q130 hecha. U13-C, variantes de ISO y ANSI, autorizada para después (Q138 a Q142).** No hay código a medias ni agentes en marcha.
+Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B hecha y revisada en la rama `u13b` (`U13B.md`); falta que el propietario la pruebe y la acepte (Q143). U13-C, variantes de ISO y ANSI, autorizada para después (Q138 a Q142).** No hay código a medias ni agentes en marcha.
 
 ## Arranque
 
 1. Conecta el repositorio privado `zeldslayer/ZKA` con acceso de escritura, clónalo en `/home/claude/zka` y lee `CLAUDE.md`, `docs/APROBACIONES.md`, `docs/PLAN-V2.md` y `docs/OBJETIVOS.md`.
-2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 566 pruebas; en `ventana/`, además, `npm ci` y `npm run build` en `ui` y 67 pruebas.
+2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 590 pruebas en la rama `u13b`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (109) y 106 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Sigue U13-B en la rama `u13b` (`PLAN-V2.md`). La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
+4. Con U13-B aceptada (Q143), fusiónala a `main` y empieza U13-C por sus preguntas (`PLAN-V2.md`). La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-La siguiente pregunta libre es la **Q143**.
+Preguntada y sin respuesta: Q143 (aceptar U13-B y fusionarla). La siguiente libre es la **Q144**.
 
 ## Cómo se trabaja
 

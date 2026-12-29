@@ -46,7 +46,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`U13A.md`), aceptada (Q131); U13-B, estadística e importar textos.
 
-**U13-B. Decidido: Q130, Q132 a Q137 y Q141.** Encargo: `ENCARGO-U13B.md`, en marcha.
+**U13-B. Decidido: Q130, Q132 a Q137 y Q141.** Encargos: `ENCARGO-U13B.md` y `ENCARGO-U13B2.md`. Hecha y revisada (`U13B.md`); pendiente de aceptación (Q143).
 
 **U13-C, variantes de ISO y ANSI, autorizada entre U13-B y U14 (Q138).** Sin encargo. Decidido: Q139, Q140 y Q142.
 
