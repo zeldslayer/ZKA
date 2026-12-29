@@ -113,7 +113,13 @@ export function borradores(salidas: Salidas) {
     },
     /** Si falta algo, queda como borrador hasta que se escriba. */
     elige(sitio: Sitio, debajo: Debajo, clase: LegendKind): Promise<Borrador | null> {
-      const antes = lista.get(clave(sitio)) ?? debajo;
+      const borrador = lista.get(clave(sitio));
+      // De vuelta a lo de debajo desde una clase a la que no se escribió nada.
+      if (borrador && clase === debajo.clase && borrador.valor === "" && !borrador.vaciado) {
+        lista.delete(clave(sitio));
+        return Promise.resolve(null);
+      }
+      const antes = borrador ?? debajo;
       // El nombre de una función no es texto, ni al revés.
       const valor = clase === "function" || antes.clase === "function" ? "" : antes.valor;
       lista.set(clave(sitio), { sitio, debajo, clase, valor });

@@ -146,3 +146,11 @@ test("quien pinta se entera de cada cambio", async () => {
   assert.equal(cambios, 2);
   assert.equal(fotos.size, 3);
 });
+
+test("volver a la clase de debajo sin haber escrito nada deja lo que había", async () => {
+  const { lista, enviados } = monta();
+  await lista.elige(c01, texto("a"), "function");
+  await lista.elige(c01, texto("a"), "text");
+  assert.equal(lista.hay(), false);
+  assert.deepEqual(enviados, []);
+});
