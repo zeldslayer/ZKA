@@ -301,3 +301,21 @@ fn a_key_named_by_what_it_writes_is_the_one_of_the_main_block() {
         assert!(said.contains(id), "{written}: {said}");
     }
 }
+
+/// Encargo U13-C, revisión 11: al volver de KLE se avisa de que ya no se sabe
+/// qué es del numérico, solo si hay cifras repetidas.
+#[test]
+fn importing_from_kle_says_the_numeric_pad_is_lost_when_digits_repeat() {
+    let dir = Dir::new("kle-numerico");
+    for (size, said) in [("100", true), ("60", false)] {
+        let board = format!("{size}.json");
+        let kle = format!("{size}.kle.json");
+        let back = format!("{size}.vuelta.json");
+        dir.ok(&["keyboard", "new", &board, "--preset", "iso", "--size", size]);
+        dir.ok(&["keyboard", "export", &board, &kle]);
+        let done = dir.run(&["keyboard", "import", &kle, &back]);
+        let notes = stderr(&done);
+        assert!(notes.contains("faltan los dedos"), "{notes}");
+        assert_eq!(notes.contains("numérico"), said, "{size}: {notes}");
+    }
+}

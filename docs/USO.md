@@ -263,7 +263,7 @@ zka keyboard layouts "dvorak latam"
 zka keyboard new tkl.json --preset iso --size tkl --letters colemak-latam
 ```
 
-`layouts` lista las distribuciones (lo que va en `--letters`), para qué idioma es cada una y en qué teclados cabe; con un texto, solo las que lo contienen, con o sin tildes. No todas caben en todos: `maltron`, por ejemplo, pide teclas de pulgar. `--size` añade la fila de funciones, la navegación y, en `100`, el teclado numérico; sin ella, 60.
+`layouts` lista las distribuciones (lo que va en `--letters`), para qué idioma es cada una y en qué teclados cabe; con un texto, solo las que lo contienen, con o sin tildes. No todas caben en todos: `maltron`, por ejemplo, pide teclas de pulgar. `--size` añade la fila de funciones, la navegación y, en `100`, el teclado numérico; sin ella, 60. Una tecla es del numérico si su id empieza por `NUM`.
 
 Crea uno ISO con letras de España y míralo:
 
@@ -374,7 +374,7 @@ aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger
 
 El `.svg` se abre con el navegador: en el centro, lo que la tecla escribe sola; en las esquinas, Shift (arriba a la izquierda), Shift+AltGr (arriba a la derecha) y AltGr (abajo a la derecha). El `.json` exportado se sube como archivo en keyboard-layout-editor.com (no se pega). De ahí se importa el archivo descargado o los datos de «Raw data».
 
-Al volver de KLE se pierde algo, y `export` avisa de lo que haya: una tecla muerta vuelve como letra, y la tecla de una capa, como rótulo; una mayúscula sola pasa a minúscula. Además, los niveles solo se reconocen si la tecla lleva algo en su sitio normal y en Shift. Un rótulo `Shift`, `Enter`, `Intro`, `Return`, `AltGr`, `Caps`, `Caps Lock` o `Bloq Mayús` pasa a función.
+Al volver de KLE se pierde algo, y `export` avisa de lo que haya: una tecla muerta vuelve como letra, y la tecla de una capa, como rótulo; una mayúscula sola pasa a minúscula. Además, los niveles solo se reconocen si la tecla lleva algo en su sitio normal y en Shift. Un rótulo `Shift`, `Enter`, `Intro`, `Return`, `AltGr`, `Caps`, `Caps Lock` o `Bloq Mayús` pasa a función. También se pierde qué teclas son del numérico: en `zka` lo es la que tiene un id que empieza por `NUM`, y KLE no guarda los ids. Si al importar hay cifras repetidas, el aviso lo dice.
 
 Un teclado guardado con la versión anterior se sigue abriendo; al cambiarlo se guarda con el formato nuevo, y se avisa de que un `zka` anterior ya no lo abrirá. Un rótulo `Shift`, `Enter`, `AltGr` o `Caps` no hace nada: si ninguna tecla tiene esa función, `show` y `analyze` lo avisan, y se pone con `set --function`.
 

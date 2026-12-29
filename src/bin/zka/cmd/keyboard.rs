@@ -117,6 +117,7 @@ fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> R
         );
         Failure::new(CONFLICT, format!("{what}: {}", file.display()))
     })?;
+    let numpad_lost = read.digits_repeat();
     let mut keyboard = read.keyboard;
     let renamed = read.renamed && name.is_none();
     if let Some(name) = name {
@@ -181,10 +182,19 @@ fn import(source: &Path, file: &Path, keep: &Path, args: &Args, lang: Lang) -> R
              characters)",
         ));
     }
-    note(lang.pick(
-        "aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger",
-        "warning: fingers and rests are missing; assign them with zka keyboard finger",
-    ));
+    let mut missing = lang
+        .pick(
+            "aviso: faltan los dedos y los reposos, que se asignan con zka keyboard finger",
+            "warning: fingers and rests are missing; assign them with zka keyboard finger",
+        )
+        .to_owned();
+    if numpad_lost {
+        missing += lang.pick(
+            "; hay cifras repetidas y KLE no dice qué teclas son del numérico (id NUM…)",
+            "; digits are repeated and KLE does not say which keys are the numeric pad (id NUM…)",
+        );
+    }
+    note(&missing);
     Ok(())
 }
 

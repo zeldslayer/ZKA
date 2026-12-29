@@ -255,8 +255,12 @@ fn imported_words(imported: &kle::Imported) -> Vec<Notice> {
                 .to_owned(),
         );
     }
-    notices.push(
-        "importado de KLE: faltan los dedos y los reposos; asigna el dedo de cada tecla".to_owned(),
-    );
+    let mut missing =
+        "importado de KLE: faltan los dedos y los reposos; asigna el dedo de cada tecla".to_owned();
+    if imported.digits_repeat() {
+        missing
+            .push_str("; hay cifras repetidas y KLE no dice qué teclas son del numérico (id NUM…)");
+    }
+    notices.push(missing);
     notices
 }

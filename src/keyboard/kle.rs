@@ -27,6 +27,25 @@ pub struct Imported {
     pub renamed: bool,
 }
 
+impl Imported {
+    /// Alguna cifra está en más de una tecla: una puede ser del numérico, y
+    /// KLE no guarda cuáles lo son.
+    pub fn digits_repeat(&self) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        self.keyboard.keys().iter().any(|key| {
+            let slots = self.keyboard.slots(&key.id).into_iter();
+            let digits: std::collections::BTreeSet<char> = slots
+                .filter_map(|(_, legend)| match legend {
+                    Legend::Text(text) if text.len() == 1 => text.chars().next(),
+                    _ => None,
+                })
+                .filter(char::is_ascii_digit)
+                .collect();
+            digits.into_iter().any(|digit| !seen.insert(digit))
+        })
+    }
+}
+
 /// Lo que el editor arrastra de una tecla a otra.
 struct State {
     x: f64,

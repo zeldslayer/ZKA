@@ -118,3 +118,19 @@ fn the_view_says_whether_there_is_a_numeric_pad() {
     session.open(origin("iso", "tkl")).unwrap();
     assert!(!session.view(None, Level::Plain).has_numpad);
 }
+
+/// Encargo U13-C, revisión 11.
+#[test]
+fn a_kle_file_with_repeated_digits_says_the_numeric_pad_is_lost() {
+    let (mut session, home) = session("u13c-kle");
+    for (size, said) in [("100", true), ("60", false)] {
+        session.open(origin("iso", size)).unwrap();
+        let path = home.join(&format!("{size}.kle.json"));
+        let export = serde_json::json!({ "kle": { "layer": null } });
+        let export = serde_json::from_value(export).unwrap();
+        session.export(path.clone(), export, false).unwrap();
+        let notices = session.open(Origin::File(path)).unwrap();
+        let all = notices.join(" ");
+        assert_eq!(all.contains("numérico"), said, "{size}: {all}");
+    }
+}
