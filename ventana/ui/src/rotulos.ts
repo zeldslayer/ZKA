@@ -28,3 +28,13 @@ export function bytes(n: number): string {
 export function comoTexto(filas: TableRow[]): string {
   return filas.map((f) => `${[f.pattern, ...f.cells].join("\t")}\n`).join("");
 }
+
+/**
+ * La letra del porcentaje de una tecla de `w` por `h`: la de siempre o, si no
+ * cabe entero, la que haga falta. Los avances son los de una letra ancha.
+ */
+export function cuerpoDeParte(texto: string, w: number, h: number): number {
+  const avance = (c: string) => ({ ",": 0.32, ".": 0.32, " ": 0.32, "\u00a0": 0.32, "%": 0.96, "<": 0.84 })[c] ?? 0.64;
+  const em = [...texto].reduce((suma, c) => suma + avance(c), 0);
+  return Math.min(10, (w * 60 - 6) / em, h * 60 * 0.2);
+}

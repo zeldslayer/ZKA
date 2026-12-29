@@ -32,3 +32,14 @@ test("las filas copiadas, una por línea y con tabuladores", () => {
   const filas = [{ pattern: "de", cells: ["12", "3,40", "1,00"] }, { pattern: "␠a", cells: ["7", "—", "0,50"] }];
   assert.equal(comoTexto(filas), "de\t12\t3,40\t1,00\n␠a\t7\t—\t0,50\n");
 });
+
+test("el porcentaje de una tecla estrecha se encoge hasta caber entero", async () => {
+  const { cuerpoDeParte } = await import("../src/rotulos.ts");
+  // «100,00 %» mide 4,766 em en una letra ancha; la tecla pintada, w·60 − 5.
+  for (const [w, h] of [[1, 1], [0.75, 1], [0.5, 0.5], [2, 1]] as const) {
+    const cuerpo = cuerpoDeParte("100,00 %", w, h);
+    assert.ok(cuerpo * 4.766 <= w * 60 - 5, `${w}: ${cuerpo}`);
+    assert.ok(cuerpo <= 10);
+  }
+  assert.equal(cuerpoDeParte("100,00 %", 1, 1), 10);
+});

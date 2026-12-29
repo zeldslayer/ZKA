@@ -3,7 +3,7 @@ import type { KeyView, View } from "../api.ts";
 import { along, letterOn } from "../color.ts";
 import { esquema, type Tema } from "../colores.ts";
 import { keyAt, neighbour, type Direccion } from "../geometria.ts";
-import { mapaDeAntes } from "../rotulos.ts";
+import { cuerpoDeParte, mapaDeAntes } from "../rotulos.ts";
 import { nombreDeTecla } from "../nombres.ts";
 import type { Textos } from "../textos/es.ts";
 
@@ -89,7 +89,14 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
         </text>
       )}
       {carga && (
-        <text className="menudo porcentaje" x={x} y={y + tecla.h * U * 0.27} fill={letra}>
+        <text
+          className="menudo porcentaje"
+          x={x}
+          y={y + tecla.h * U * 0.27}
+          // Por encima de la hoja de estilos: una cifra nunca se sale de su tecla.
+          style={{ fontSize: cuerpoDeParte(tecla.load!.text, tecla.w, tecla.h) }}
+          fill={letra}
+        >
           {tecla.load!.text}
         </text>
       )}
