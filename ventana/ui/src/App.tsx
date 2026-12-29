@@ -116,6 +116,11 @@ export function App() {
           { id: "si", texto: textos.importar.convertir },
           { id: "no", texto: textos.dialogo.cancelar },
         ])) === "si",
+      recuperar: async (mensaje) => {
+        if (!(await flujo.preguntaRecuperar(mensaje))) return false;
+        await api.recoverProject(false);
+        return true;
+      },
       motivo: (error) => problema(error, textos),
     });
     const borradores = creaBorradores({
@@ -298,7 +303,7 @@ export function App() {
 
   const abreProyecto = (abrir: () => Promise<Project | null>) =>
     hace(async () => {
-      const nuevo = await abrir();
+      const nuevo = await flujo.abreProyecto(abrir);
       if (!nuevo) return;
       setProyecto(nuevo);
       // Con un solo texto no hay nada que elegir.

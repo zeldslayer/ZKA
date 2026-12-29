@@ -35,6 +35,7 @@ pub const NO_PROJECT_CHOSEN: &str = "hay que elegir el archivo del proyecto";
 pub const NOTHING_TO_EXPORT: &str = "sin cifras al día no se exporta";
 pub const NO_COMPARISON_EXPORT: &str =
     "una comparación no se puede exportar: la consola tampoco lo hace";
+pub const NOTHING_TO_RECOVER: &str = "no hay ningún proyecto que recuperar";
 pub const DEFAULT_TABLE_NAME: &str = "estadistica";
 pub const TSV_SEPARATORS: &str = "TSV escrito con tabuladores entre campos y punto decimal.";
 

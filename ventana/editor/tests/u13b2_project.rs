@@ -44,7 +44,9 @@ fn halfway(session: &mut Session, folder: &Folder) -> PathBuf {
     let source = made(session, folder, "origen.zka");
     let writing = Connection::open(&source).unwrap();
     writing
-        .execute_batch("PRAGMA cache_size = 1; BEGIN IMMEDIATE; UPDATE grapheme SET id = id + 100000;")
+        .execute_batch(
+            "PRAGMA cache_size = 1; BEGIN IMMEDIATE; UPDATE grapheme SET id = id + 100000;",
+        )
         .unwrap();
     let path = folder.join("p.zka");
     std::fs::copy(&source, &path).unwrap();
@@ -57,7 +59,12 @@ fn a_project_left_halfway_says_so_and_is_recovered_only_when_asked() {
     let (mut session, _home) = session("medias");
     let folder = Folder::new("medias-textos");
     let path = halfway(&mut session, &folder);
-    let left = || (std::fs::read(&path).unwrap(), std::fs::read(journal(&path)).unwrap());
+    let left = || {
+        (
+            std::fs::read(&path).unwrap(),
+            std::fs::read(journal(&path)).unwrap(),
+        )
+    };
     let found = left();
 
     let refused = session.open_project(path.clone()).unwrap_err();
@@ -94,7 +101,10 @@ fn a_project_another_program_is_writing_is_said_to_be_in_use() {
 
     let refused = session.open_project(path.clone()).unwrap_err();
     assert_eq!(refused.kind, ProblemKind::Refused);
-    let expected = format!("el proyecto está ocupado, lo está usando otro programa: {}", path.display());
+    let expected = format!(
+        "el proyecto está ocupado, lo está usando otro programa: {}",
+        path.display()
+    );
     assert_eq!(refused.message, expected);
     let refused = session.recover_project(&path).unwrap_err();
     assert_eq!(refused.message, expected);

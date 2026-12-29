@@ -148,3 +148,17 @@ test("echarse atrás en lo sin guardar no cancela la importación", async () => 
   assert.ok(!rust.ordenes.includes("cancel_import"));
   assert.equal(rust.cerrada, false);
 });
+
+test("un proyecto a medias solo se recupera si se acepta, y entonces se abre", async () => {
+  const no = monta([null]);
+  no.rust.aMedias = true;
+  assert.equal(await no.flujo.abreProyecto(no.api.openProject), null);
+  assert.deepEqual(no.visto.preguntas, [es.dialogo.aMediasTitulo]);
+  assert.equal(no.rust.recuperado, false);
+  assert.deepEqual(no.visto.avisos, []);
+
+  const si = monta(["si"]);
+  si.rust.aMedias = true;
+  assert.deepEqual(await si.flujo.abreProyecto(si.api.openProject), { path: "/p.zka", targets: [] });
+  assert.equal(si.rust.recuperado, true);
+});

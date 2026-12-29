@@ -1,5 +1,5 @@
 /** Lo que la ventana hace en varios pasos. */
-import type { Api, Offer, Problem } from "./api.ts";
+import type { Api, Offer, Problem, Project } from "./api.ts";
 import type { Borrador, Borradores } from "./borradores.ts";
 import type { Textos } from "./textos/es.ts";
 
@@ -198,13 +198,37 @@ export function flujos(ventana: Ventana) {
     }
   }
 
+  /**
+   * Abre un proyecto. Uno que quedó a medias solo se recupera si se acepta;
+   * `null` si no se abre ninguno.
+   */
+  async function abreProyecto(abrir: () => Promise<Project | null>): Promise<Project | null> {
+    try {
+      return await abrir();
+    } catch (error) {
+      const { kind, message } = problema(error, v.textos);
+      if (kind !== "interrupted") throw error;
+      if (!(await preguntaRecuperar(message))) return null;
+      return v.api.recoverProject(true);
+    }
+  }
+
+  async function preguntaRecuperar(mensaje: string): Promise<boolean> {
+    const d = v.textos.dialogo;
+    const respuesta = await v.pregunta(d.aMediasTitulo, mensaje, [
+      { id: "si", texto: d.recuperarSi },
+      { id: "no", texto: d.cancelar },
+    ]);
+    return respuesta === "si";
+  }
+
   /** Para lo que cambia lo que hay debajo del panel, o de tecla. */
   const continua = (accion: () => unknown) =>
     hace(async () => {
       if (await resuelto()) await accion();
     });
 
-  return { guarda, guardaComo, abre, exporta, recupera, olvida, cierra, continua, hace, pregunta: v.pregunta };
+  return { guarda, guardaComo, abre, exporta, recupera, olvida, cierra, continua, hace, pregunta: v.pregunta, abreProyecto, preguntaRecuperar };
 }
 
 export function problema(error: unknown, textos: Textos): Problem {

@@ -17,6 +17,9 @@ export function monta(respuestas: (string | null)[] = []) {
     sucio: false,
     cerrada: false,
     importando: false,
+    /** El proyecto quedó a medias. */
+    aMedias: false,
+    recuperado: false,
     abierto: "mio",
     ordenes: [] as string[],
     copias: [] as string[],
@@ -54,6 +57,13 @@ export function monta(respuestas: (string | null)[] = []) {
       case "discard_recovery":
         rust.copias.push(`${orden} ${datos.id}`);
         return undefined;
+      case "open_project":
+        if (rust.aMedias) throw { kind: "interrupted", message: "quedó a medias; no borres «p.zka-journal»" };
+        return { path: "/p.zka", targets: [] };
+      case "recover_project":
+        rust.aMedias = false;
+        rust.recuperado = true;
+        return datos.open ? { path: "/p.zka", targets: [] } : null;
       case "cancel_import":
         rust.importando = false;
         return true;

@@ -259,6 +259,7 @@ export const es = {
     guardar: "Guardar",
     descartar: "Descartar",
     cancelar: "Cancelar",
+    aMediasTitulo: "El proyecto quedó a medias",
     importandoTitulo: "Hay una importación en marcha",
     importando: "Si cierras, se cancela y el proyecto queda como estaba. Si ya se está guardando, se termina antes de cerrar.",
     importandoSeguir: "Seguir importando",

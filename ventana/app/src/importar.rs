@@ -13,6 +13,8 @@ pub struct Memory {
     /// El de otro proyecto que ya existe.
     pub existing: Option<PathBuf>,
     open: Option<PathBuf>,
+    /// El que se ha rechazado por haber quedado a medias: el que se recupera.
+    pub interrupted: Option<PathBuf>,
     /// Cuántos proyectos se han abierto.
     opened: u64,
     /// El de la importación sin acabar y cuántos había abiertos al empezarla.

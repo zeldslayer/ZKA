@@ -8,6 +8,7 @@ const avance = (state: Avance["state"], mas: Partial<Avance> = {}): Avance => ({
 
 /** Rust contesta a cada `empieza` con lo que toque: nada, o un problema. */
 function monta(problemas: ({ kind: string; message: string } | null)[] = [], respuesta = true) {
+  const recuperaciones: string[] = [];
   const enviadas: Peticion[] = [];
   const preguntas: string[] = [];
   const este = importador({
@@ -20,11 +21,15 @@ function monta(problemas: ({ kind: string; message: string } | null)[] = [], res
       preguntas.push(mensaje);
       return respuesta;
     },
+    recuperar: async (mensaje) => {
+      recuperaciones.push(mensaje);
+      return respuesta;
+    },
     motivo: (e) => e as { kind: string; message: string },
   });
   este.abre(true);
   este.pon({ fuentes: { archivos: 1, nombre: "a.txt", carpeta: false }, nombre: "mio", unidad: "file" });
-  return { este, enviadas, preguntas };
+  return { este, enviadas, preguntas, recuperaciones };
 }
 
 test("al empezar, el diálogo se quita y se ve el avance", async () => {
@@ -89,4 +94,18 @@ test("con una importación en marcha, el diálogo no empieza otra", async () => 
   assert.equal(este.enMarcha(), true);
   await este.envia();
   assert.equal(enviadas.length, 1);
+});
+
+test("importar en un proyecto a medias ofrece recuperarlo antes, y solo entonces importa", async () => {
+  const roto = { kind: "interrupted", message: "quedó a medias" };
+  const si = monta([roto]);
+  await si.este.envia();
+  assert.deepEqual(si.recuperaciones, ["quedó a medias"]);
+  assert.equal(si.enviadas.length, 2);
+  assert.equal(si.este.estado().abierto, false);
+
+  const no = monta([roto], false);
+  await no.este.envia();
+  assert.equal(no.enviadas.length, 1);
+  assert.equal(no.este.estado().abierto, true);
 });

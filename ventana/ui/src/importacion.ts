@@ -127,6 +127,8 @@ export interface SalidasImportar {
   empieza: (peticion: Peticion) => Promise<unknown>;
   /** Pregunta si se convierte un proyecto de una versión anterior. */
   convertir: (mensaje: string) => Promise<boolean>;
+  /** Ofrece recuperar un proyecto que quedó a medias, y lo recupera. */
+  recuperar: (mensaje: string) => Promise<boolean>;
   motivo: (error: unknown) => { kind: string; message: string };
 }
 
@@ -185,7 +187,13 @@ export function importador(salidas: SalidasImportar) {
             }
             return pon({ enviando: false });
           }
-          return pon({ enviando: false, error: message });
+          if (kind !== "interrupted") return pon({ enviando: false, error: message });
+          try {
+            if (await salidas.recuperar(message)) continue;
+          } catch (fallo) {
+            return pon({ enviando: false, error: salidas.motivo(fallo).message });
+          }
+          return pon({ enviando: false });
         }
       }
       const avance: Avance = { state: "reading", read: 0, total: 0, message: null, summary: null, warnings: [], project: null };

@@ -123,7 +123,7 @@ export interface Project {
   targets: Target[];
 }
 export interface Problem {
-  kind: "refused" | "changed" | "missing" | "exists" | "needs_path" | "outdated";
+  kind: "refused" | "changed" | "missing" | "exists" | "needs_path" | "outdated" | "interrupted";
   message: string;
 }
 export interface Recent {
@@ -239,6 +239,7 @@ export function creaApi(directo: Invoca) {
     pickImportProject: (existing: boolean) => invoke<string | null>("pick_import_project", { existing }),
     importStart: (request: Peticion) => invoke<void>("import_start", { request }),
     importProgress: () => invoke<Avance>("import_progress"),
+    recoverProject: (open: boolean) => invoke<Project | null>("recover_project", { open }),
     cancelImport: () => invoke<boolean>("cancel_import"),
     recover: (id: string) => invoke<void>("recover", { id }),
     discardRecovery: (id: string) => invoke<void>("discard_recovery", { id }),

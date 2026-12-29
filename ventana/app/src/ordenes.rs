@@ -273,12 +273,30 @@ fn svg(app: AppHandle, layer: Option<String>, fingers: bool) -> Answer<String> {
 
 fn project(app: &AppHandle, path: PathBuf) -> Answer<Project> {
     let shown = path.display().to_string();
-    let targets = change(app, |session| session.open_project(path.clone()))?;
+    let targets = change(app, |session| session.open_project(path.clone()))
+        .inspect_err(|problem| noted(app, problem, &path))?;
     memory(app, |memory| memory.opened(path));
     Ok(Project {
         path: shown,
         targets,
     })
+}
+
+/// Recuerda cuál quedó a medias, por si se pide recuperarlo.
+fn noted(app: &AppHandle, problem: &Problem, path: &Path) {
+    if problem.kind == ProblemKind::Interrupted {
+        memory(app, |memory| memory.interrupted = Some(path.to_owned()));
+    }
+}
+
+/// Recupera el que se acaba de rechazar por haber quedado a medias y, con
+/// `open`, lo abre.
+#[tauri::command(async)]
+fn recover_project(app: AppHandle, open: bool) -> Answer<Option<Project>> {
+    let path = memory(&app, |memory| memory.interrupted.take())
+        .ok_or_else(|| refused(textos::NOTHING_TO_RECOVER))?;
+    look(&app, |session| session.recover_project(&path))??;
+    open.then(|| project(&app, path)).transpose()
 }
 
 #[tauri::command(async)]
@@ -529,7 +547,11 @@ fn import_start(app: AppHandle, request: ImportForm) -> Answer<()> {
         encoding: request.encoding,
         replace_invalid: request.replace_invalid,
     };
-    change(&app, |session| session.import(request))?;
+    change(&app, |session| session.import(request)).inspect_err(|problem| {
+        if let Some(path) = &path {
+            noted(&app, problem, path);
+        }
+    })?;
     memory(&app, |memory| memory.started(path));
     app.state::<App>().importing.store(true, Ordering::SeqCst);
     Ok(())
@@ -650,6 +672,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         pick_import_project,
         import_start,
         import_progress,
-        cancel_import
+        cancel_import,
+        recover_project
     ]
 }
