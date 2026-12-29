@@ -46,6 +46,13 @@ out = [
     "https://www.sqlite.org/copyright.html",
     "",
 ]
+# Las tablas de las distribuciones van dentro, sacadas de estos datos (U13-C).
+letters = pathlib.Path(__file__).resolve().parent.parent / "src/keyboard/letters"
+for what, file in (
+    ("Unicode CLDR 43.1, keyboards/windows", "LICENSE-cldr.txt"),
+    ("xkeyboard-config, symbols", "LICENSE-xkeyboard-config.txt"),
+):
+    out += [f"== {what}", (letters / file).read_text(encoding="utf-8-sig").strip(), ""]
 texts = {}
 bare = []
 for package in sorted(packages, key=lambda package: (package["name"], package["version"])):
