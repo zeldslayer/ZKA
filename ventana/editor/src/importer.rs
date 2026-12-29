@@ -552,9 +552,12 @@ fn run(shared: &Arc<Shared>, told: &Told, job: &Job) -> Result<Option<Done>, Str
     }
     shared.lock().progress.state = ImportState::Writing;
     tell(told);
+    // Las lecturas de la ventana se dejan acabar antes de confirmar.
+    let mut alone = None;
     let go = || {
+        alone = project::alone(cancelled);
         let mut state = shared.lock();
-        state.committing = !cancelled();
+        state.committing = alone.is_some() && !cancelled();
         state.committing
     };
     let Some(added) = publish(job, &profile, go)? else {
@@ -700,4 +703,67 @@ fn publish(
     };
     draft.publish(NAME).map_err(|error| said(error).message)?;
     Ok(Some(added))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Una lectura de esta misma ventana que dura más de lo que SQLite espera.
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Un proyecto, el pedido de importar en él y una lectura en marcha.
+    fn reading(name: &str) -> (PathBuf, Job, rusqlite::Connection) {
+        let folder = std::env::temp_dir().join(format!("zka-lee-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("p.zka");
+        drop(Store::create(&path).unwrap());
+        std::fs::write(folder.join("a.txt"), "ab").unwrap();
+        let request = ImportRequest {
+            sources: vec![folder.join("a.txt")],
+            unit: Some(Unit::File),
+            ..ImportRequest::new(ImportInto::new("t"))
+        };
+        let job = check(request, Some(&path), 0).unwrap();
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute_batch("BEGIN; SELECT * FROM corpus;")
+            .unwrap();
+        (folder, job, connection)
+    }
+
+    #[test]
+    fn publishing_waits_for_what_this_window_is_reading() {
+        let (folder, job, connection) = reading("espera");
+        let reader = project::store(&folder.join("p.zka")).unwrap();
+        let mut importer = Importer::default();
+        importer.start(job).unwrap();
+        // Más de lo que se espera a otro programa.
+        std::thread::sleep(Duration::from_secs(7));
+        assert_eq!(importer.progress().state, ImportState::Writing);
+        connection.execute_batch("COMMIT").unwrap();
+        drop(reader);
+        importer.wait();
+        let progress = importer.progress();
+        assert_eq!(progress.state, ImportState::Done, "{:?}", progress.message);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn it_can_be_cancelled_while_it_waits() {
+        let (folder, job, connection) = reading("cancela");
+        let reader = project::store(&folder.join("p.zka")).unwrap();
+        let before = std::fs::read(folder.join("p.zka")).unwrap();
+        let mut importer = Importer::default();
+        importer.start(job).unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(importer.cancel());
+        let asked = Instant::now();
+        importer.wait();
+        assert!(asked.elapsed() < Duration::from_secs(2));
+        assert_eq!(importer.progress().state, ImportState::Cancelled);
+        drop((connection, reader));
+        assert_eq!(std::fs::read(folder.join("p.zka")).unwrap(), before);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

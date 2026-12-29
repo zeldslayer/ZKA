@@ -1,7 +1,8 @@
 //! El proyecto, abierto solo para leer: nunca se crea, se migra ni se cambia.
 
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{Condvar, Mutex, RwLock};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use zka_core::composite::Composite;
@@ -165,18 +166,98 @@ pub(crate) fn recover(path: &Path) -> Result<(), Problem> {
     Store::recover_at(path).map_err(|error| words(path, error))
 }
 
+/// Quién lee ahora en esta ventana y si se está confirmando una escritura: el
+/// que confirma no puede con alguien leyendo, y SQLite solo espera un tiempo.
+#[derive(Default)]
+struct Turns {
+    reading: usize,
+    committing: bool,
+}
+
+static TURNS: (Mutex<Turns>, Condvar) = (
+    Mutex::new(Turns {
+        reading: 0,
+        committing: false,
+    }),
+    Condvar::new(),
+);
+
+fn turns() -> std::sync::MutexGuard<'static, Turns> {
+    TURNS.0.lock().unwrap_or_else(|it| it.into_inner())
+}
+
+/// Turno de lectura, que se deja al soltarlo.
+struct Pass;
+
+impl Pass {
+    fn taken() -> Self {
+        let mut held = turns();
+        while held.committing {
+            held = TURNS.1.wait(held).unwrap_or_else(|it| it.into_inner());
+        }
+        held.reading += 1;
+        Self
+    }
+}
+
+impl Drop for Pass {
+    fn drop(&mut self) {
+        turns().reading -= 1;
+        TURNS.1.notify_all();
+    }
+}
+
+/// Nadie de esta ventana lee, ni empieza a leer, mientras viva.
+pub(crate) struct Alone;
+
+impl Drop for Alone {
+    fn drop(&mut self) {
+        turns().committing = false;
+        TURNS.1.notify_all();
+    }
+}
+
+/// Espera a que acaben las lecturas en marcha; `None` si entretanto se desiste.
+pub(crate) fn alone(give_up: impl Fn() -> bool) -> Option<Alone> {
+    let mut held = turns();
+    while held.reading > 0 || held.committing {
+        if give_up() {
+            return None;
+        }
+        let woken = TURNS.1.wait_timeout(held, Duration::from_millis(20));
+        held = woken.unwrap_or_else(|it| it.into_inner()).0;
+    }
+    held.committing = true;
+    Some(Alone)
+}
+
+/// Un almacén abierto para leer, con su turno.
+pub(crate) struct Reader {
+    store: Store,
+    _turn: Pass,
+}
+
+impl std::ops::Deref for Reader {
+    type Target = Store;
+
+    fn deref(&self) -> &Store {
+        &self.store
+    }
+}
+
 /// Abre el almacén si abrirlo no lo cambia.
-fn opened(path: &Path) -> Result<Result<Store, StoreError>, Problem> {
+fn opened(path: &Path) -> Result<Result<Reader, StoreError>, Problem> {
+    let turn = Pass::taken();
     let writing = WRITING.read().unwrap_or_else(|it| it.into_inner());
     // Si escribe esta ventana, el diario es suyo, y además no se puede mirar el
     // archivo: en Linux, cerrar otro descriptor suelta los bloqueos de SQLite.
     if !writing.contains(&whole(path)) {
         unchanged(path)?;
     }
-    Ok(Store::open(path))
+    Ok(Store::open(path).map(|store| Reader { store, _turn: turn }))
 }
 
-pub(crate) fn store(path: &Path) -> Result<Store, Problem> {
+pub(crate) fn store(path: &Path) -> Result<Reader, Problem> {
     opened(path)?.map_err(|error| words(path, error))
 }
 
