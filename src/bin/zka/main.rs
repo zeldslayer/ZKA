@@ -8,7 +8,6 @@ mod args;
 mod cmd;
 mod fail;
 mod help;
-mod input;
 mod output;
 mod progress;
 mod project;

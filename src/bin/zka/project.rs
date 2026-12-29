@@ -3,12 +3,13 @@
 use std::path::PathBuf;
 
 use unicode_normalization::UnicodeNormalization;
+use zka_core::files::WriteError;
 use zka_core::store::{CompositeEntry, Entry, ExternalEntry, Store, StoreError};
 
 use crate::args::Args;
-use crate::fail::{Failure, Owner, CONFLICT};
+use crate::fail::{Failure, Owner};
 use crate::note;
-use crate::output::{Destination, Draft, SIDECARS};
+use crate::output::{self, Destination, Draft, SIDECARS};
 use crate::target::Target;
 use crate::text::Lang;
 
@@ -140,14 +141,14 @@ impl Project {
             overwrite: false,
             keep: None,
         };
-        Draft::beside(destination, self.lang)
+        output::draft(destination, self.lang)
     }
 
     /// Da al archivo de ese nombre del borrador el nombre del proyecto.
     pub fn publish_draft(&self, draft: Draft<'_>, name: &str) -> Result<(), Failure> {
-        draft.publish(name).map_err(|failure| match failure.code() {
-            CONFLICT => self.failed(StoreError::AlreadyExists),
-            _ => failure,
+        draft.publish(name).map_err(|error| match error {
+            WriteError::Exists(_) => self.failed(StoreError::AlreadyExists),
+            other => output::failure(other, self.lang),
         })
     }
 

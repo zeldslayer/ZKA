@@ -1,46 +1,31 @@
 //! `corpus import`: archivos y carpetas convertidos en un corpus.
 
 use std::ffi::OsString;
-use std::fs::File;
-use std::io::Stderr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use zka_core::import::{Encoding, EncodingChoice, ImportError, InvalidPolicy, Options};
-use zka_core::profile::{CorpusProfile, ProfileBuilder, Source};
+use zka_core::files::{self, ExpandError, Reading};
+use zka_core::import::{Encoding, EncodingChoice, ImportError, InvalidPolicy};
+use zka_core::profile::{CorpusProfile, ProfileBuilder};
 
 use crate::args::Args;
-use crate::fail::Failure;
-use crate::input;
+use crate::fail::{Failure, INVALID, SYSTEM};
 use crate::progress::Meter;
 use crate::text::{self, Lang};
 
 /// Las opciones que dicen cómo leer los archivos.
 pub const FILE_OPTIONS: &[&str] = &["--encoding", "--lines", "--replace-invalid"];
 
-/// Cómo se leen los archivos.
-struct Reading {
-    lines: bool,
-    options: Options,
-}
-
-impl Reading {
-    fn from(args: &Args, lang: Lang) -> Result<Self, Failure> {
-        let encoding = encoding(args, lang)?;
-        let lines = args.flag("--lines");
-        Ok(Self {
-            lines,
-            options: Options {
-                encoding,
-                invalid: if args.flag("--replace-invalid") {
-                    InvalidPolicy::Replace
-                } else {
-                    InvalidPolicy::Reject
-                },
-                // Por línea hay que retener el texto; un archivo entero no.
-                max_text_bytes: if lines { 256 << 20 } else { usize::MAX },
-            },
-        })
-    }
+fn reading(args: &Args, lang: Lang) -> Result<Reading, Failure> {
+    let encoding = encoding(args, lang)?;
+    Ok(Reading {
+        lines: args.flag("--lines"),
+        encoding,
+        invalid: if args.flag("--replace-invalid") {
+            InvalidPolicy::Replace
+        } else {
+            InvalidPolicy::Reject
+        },
+    })
 }
 
 /// El valor de `--encoding`.
@@ -63,50 +48,32 @@ pub fn add(
     args: &Args,
     lang: Lang,
 ) -> Result<CorpusProfile, Failure> {
-    let reading = Reading::from(args, lang)?;
-    let files = input::expand(paths, lang)?;
+    let reading = reading(args, lang)?;
+    let files = expand(paths, lang)?;
     let meter = Meter::on_stderr(lang);
-    let profile = read(builder, &files, &reading, &meter);
+    let wrap = |file, weight| meter.reader(file, weight);
+    let added = files::add(builder, &files, reading, wrap);
+    let profile = added.map(ProfileBuilder::finish);
     meter.end();
-    profile
+    profile.map_err(|failed| Failure::reading(failed.path, failed.line, failed.cause))
 }
 
-fn read(
-    mut builder: ProfileBuilder,
-    files: &[PathBuf],
-    reading: &Reading,
-    meter: &Meter<Stderr>,
-) -> Result<CorpusProfile, Failure> {
-    for (at, path) in files.iter().enumerate() {
-        builder = if reading.lines {
-            let file = File::open(path).map_err(|error| Failure::read(path, error))?;
-            let added = builder.add_lines(meter.reader(file, 2), reading.options);
-            added.map_err(|error| {
-                let read = &files[..=at];
-                let line = in_a_line(&error.cause)
-                    .then(|| input::line_of(read, error.document, reading.options.encoding))
-                    .flatten();
-                Failure::reading(path.clone(), line, error.cause)
-            })?
-        } else {
-            let open = || Ok(meter.reader(File::open(path)?, 1));
-            let options = reading.options;
-            let added = builder.add_file(Source { open, options });
-            added.map_err(|error| Failure::reading(path.clone(), None, error.cause))?
-        };
-    }
-    Ok(builder.finish())
-}
-
-/// El fallo está en una línea, no en el archivo o en el corpus enteros.
-fn in_a_line(cause: &ImportError) -> bool {
-    matches!(
-        cause,
-        ImportError::Invalid { .. }
-            | ImportError::Truncated { .. }
-            | ImportError::TooLarge { .. }
-            | ImportError::GraphemeTooLong { .. }
-            | ImportError::TooManyEntries { .. }
-            | ImportError::CountOverflow
-    )
+/// Las rutas de los archivos, o por qué no se saben.
+fn expand(paths: &[OsString], lang: Lang) -> Result<Vec<PathBuf>, Failure> {
+    let said = |es: &str, en: &str, code, path: &Path| {
+        let what = lang.pick(es, en);
+        Failure::new(code, format!("{what}: {}", path.display()))
+    };
+    files::expand(paths).map_err(|error| match error {
+        ExpandError::Unreadable(path, error) => {
+            Failure::reading(path, None, ImportError::Read(error))
+        }
+        ExpandError::NoText(path) => said(
+            "carpeta sin archivos .txt",
+            "folder without .txt files",
+            INVALID,
+            &path,
+        ),
+        ExpandError::NotAFile(path) => said("no es un archivo", "not a file", SYSTEM, &path),
+    })
 }

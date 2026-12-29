@@ -8,20 +8,18 @@ use std::path::Path;
 use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zka_core::files::SQLITE_HEADER;
 use zka_core::store::{Store, StoreError};
 
 use crate::args::Args;
 use crate::fail::{Failure, INVALID, SYSTEM};
-use crate::output::{Destination, Draft};
+use crate::output::{self, Destination};
 use crate::project::Project;
 use crate::text::Lang;
 use crate::{confirm, note};
 
 /// La única entrada que se restaura.
 const PROJECT: &str = "project.zka";
-
-/// Los primeros bytes de toda base de SQLite.
-const SQLITE_HEADER: &[u8] = b"SQLite format 3\0";
 
 /// Bytes descomprimidos que se admiten: el ZIP puede declarar otra cosa.
 const LARGEST_PROJECT: u64 = 16 << 30;
@@ -65,7 +63,7 @@ pub fn export(
         overwrite: args.flag("--overwrite"),
         keep: Some(&project.path),
     };
-    let draft = Draft::beside(written, lang)?;
+    let draft = output::draft(written, lang)?;
     let copy = draft.path(PROJECT);
     store.back_up(&copy)?;
     let archive = draft.path("respaldo.zip");
@@ -74,7 +72,9 @@ pub fn export(
         let path = destination.display();
         Failure::new(SYSTEM, format!("{what} {path}: {error}"))
     })?;
-    draft.publish("respaldo.zip")?;
+    draft
+        .publish("respaldo.zip")
+        .map_err(|error| output::failure(error, lang))?;
     let what = lang.pick("respaldo creado", "backup created");
     confirm(&format!("{what}: {}", destination.display()), lang);
     let warning = lang.pick("aviso", "warning");

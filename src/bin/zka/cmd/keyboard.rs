@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use unicode_normalization::UnicodeNormalization;
 use zka_core::keyboard::{
@@ -19,10 +19,8 @@ use crate::project::Project;
 use crate::table;
 use crate::text::{self, Lang};
 use crate::{confirm, note};
+use zka_core::files::{self, Links};
 use zka_core::presentation::idle_labels;
-
-/// Lo que empieza así es una base de SQLite, como cualquier proyecto.
-const SQLITE: &[u8] = b"SQLite format 3\0";
 
 /// Cómo se escribe lo que no hay. `·` no sirve: es un carácter que algunas
 /// teclas escriben.
@@ -637,48 +635,10 @@ fn set(
     Ok(())
 }
 
-/// La ruta entera, aunque el archivo no exista.
-fn whole(path: &Path) -> Option<PathBuf> {
-    let found = path.canonicalize().ok().or_else(|| {
-        let parent = path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty());
-        let parent = parent.unwrap_or(Path::new(".")).canonicalize().ok()?;
-        Some(parent.join(path.file_name()?))
-    })?;
-    // Windows y macOS no distinguen mayúsculas en los nombres.
-    Some(match cfg!(any(windows, target_os = "macos")) {
-        true => PathBuf::from(found.as_os_str().to_ascii_lowercase()),
-        false => found,
-    })
-}
-
 /// Devuelve la ruta si se puede escribir en ella: no es el proyecto elegido ni
 /// un diario suyo, ni una base de SQLite.
 pub(super) fn protect<'a>(path: &'a Path, keep: &Path, lang: Lang) -> Result<&'a Path, Failure> {
-    let refused = |es: &str, en: &str| {
-        let what = lang.pick(es, en);
-        Failure::new(CONFLICT, format!("{what}: {}", path.display()))
-    };
-    output::not_the_project(path, keep, lang)?;
-    if whole(path).is_some_and(|found| Some(found) == whole(keep)) {
-        return Err(refused(
-            "el destino es el proyecto",
-            "the destination is the project",
-        ));
-    }
-    // Solo de un archivo: leer de una tubería no acabaría.
-    if path.is_file() {
-        let mut head = Vec::new();
-        let read =
-            File::open(path).and_then(|file| file.take(SQLITE.len() as u64).read_to_end(&mut head));
-        if read.is_ok() && head == SQLITE {
-            return Err(refused(
-                "el destino es una base de SQLite, como un proyecto",
-                "the destination is an SQLite database, like a project",
-            ));
-        }
-    }
+    files::protect(path, Some(keep), Links::Kept).map_err(|error| output::failure(error, lang))?;
     Ok(path)
 }
 

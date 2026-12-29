@@ -13,7 +13,7 @@
 //! - U11: en [`keyboard`], niveles, capas, teclas muertas y funciones;
 //!   [`evaluation`], rutas y métricas de un teclado con un texto.
 //! - U13: [`presentation`], cómo se nombra y se escribe cada cifra;
-//!   [`explore`], la estadística de lo guardado.
+//!   [`explore`], la estadística de lo guardado; [`files`], escribir e importar.
 //!
 //! El núcleo prioriza la corrección verificable sobre el rendimiento (Q8).
 
@@ -23,6 +23,7 @@ pub mod evaluation;
 pub mod exchange;
 pub mod explore;
 pub mod external;
+pub mod files;
 pub mod identity;
 pub mod import;
 pub mod keyboard;
