@@ -106,3 +106,10 @@ Los fija quien revisa, con guiones aparte: los idiomas, contra xkeyboard-config;
 ## Terminado
 
 Comprobación de `CLAUDE.md` y la de `ventana/`; siguen las pruebas anteriores; cada caso y cada error de arriba tiene prueba.
+
+## Correcciones de la primera vuelta
+
+1. **Repetidos de fábrica.** Un repetido es nuevo solo si no venía de fábrica en ninguna distribución de esa forma y tamaño: se compara con la que más se parece a lo que hay. Esperado: ningún teclado recién creado, en ninguna combinación que se pueda construir, enseña la señal fuerte; repetir a mano una letra la enseña, también tras guardar, cerrar y abrir.
+2. **Orden.** `colemak-es` y `colemak-latam` van detrás de `colemak`, en la ventana y en la consola.
+3. **Nombre.** El teclado creado en la ventana se llama como la línea de lo elegido, sin el 60 % ni la distribución si es la de siempre: `ISO`, `ISO · 100 % · Dvorak latinoamericano`. La consola sigue con el nombre de la forma.
+4. **Menores.** No se repite debajo el nombre interno si dice lo mismo que el título (`ANSI`/`ansi`, `60 %`/`60`). F1 a F12, del mismo tamaño de letra. El SVG no corta `Bloq Despl`. «Olvidar» dice también que olvida la última elección.
