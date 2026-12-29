@@ -97,12 +97,15 @@ pub(super) fn narrowed(size: Size, keys: &mut Vec<Key>) {
 }
 
 /// Las teclas que un tamaño añade a una forma.
-pub(super) fn added(size: Size, shape: Preset) -> Vec<Extra> {
+pub(super) fn added(size: Size, shape: Preset, comma: bool) -> Vec<Extra> {
     match size {
         Size::S65 => compact(false),
         Size::S75 => compact(true),
         Size::Tkl => tenkeyless(),
-        Size::Full => tenkeyless().into_iter().chain(numpad(shape)).collect(),
+        Size::Full => {
+            let pad = numpad(shape, comma);
+            tenkeyless().into_iter().chain(pad).collect()
+        }
         Size::S60 => Vec::new(),
     }
 }
@@ -140,7 +143,7 @@ fn compact(functions: bool) -> Vec<Extra> {
 }
 
 /// El teclado numérico, en las columnas 19 a 22.
-fn numpad(shape: Preset) -> Vec<Extra> {
+fn numpad(shape: Preset, comma: bool) -> Vec<Extra> {
     let abnt2 = shape == Preset::Abnt2;
     let written = |id: &str, x: f64, y: f64, text: &str, finger| Extra {
         legend: Legend::Text(text.to_owned()),
@@ -167,7 +170,8 @@ fn numpad(shape: Preset) -> Vec<Extra> {
         }
     }
     keys.push(written("NUM0", 19.5, 4.5, "0", Finger::Rt).sized(2.0, 1.0));
-    keys.push(written("NUMDEC", 21.0, 4.5, ".", ring));
+    let decimal = if comma { "," } else { "." };
+    keys.push(written("NUMDEC", 21.0, 4.5, decimal, ring));
     // En ABNT2 el `+` es de una tecla y deja sitio al separador.
     if abnt2 {
         keys.push(written("NUMADD", 22.0, 1.5, "+", little));

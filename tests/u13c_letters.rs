@@ -40,3 +40,94 @@ fn latam_on_iso_has_everything_at_and_the_dead_accents() {
     assert_eq!(cell(&iso, "A03", Level::Plain), " ");
     assert_eq!(cell(&iso, "B99", Level::Plain), "{Shift}");
 }
+
+#[test]
+fn french_and_german_move_their_letters_and_dead_keys() {
+    let (french, unplaced) = built(Preset::Iso, "french");
+    assert_eq!(unplaced, []);
+    assert_eq!(key(&french, "D01")[0], "a");
+    assert_eq!(key(&french, "C10")[0], "m");
+    assert_eq!(key(&french, "E02"), ["é", "2", "†~", "-"]);
+    assert_eq!(key(&french, "D11"), ["†^", "†¨", "-", "-"]);
+
+    let (german, unplaced) = built(Preset::Iso, "german");
+    assert_eq!(unplaced, []);
+    assert_eq!(key(&german, "D06")[0], "z");
+    assert_eq!(key(&german, "B01")[0], "y");
+    assert_eq!(key(&german, "E11"), ["ß", "?", "\\", "ẞ"]);
+    assert_eq!(key(&german, "D11")[0], "ü");
+    // La micra no tiene mayúscula en la fuente.
+    assert_eq!(key(&german, "B07"), ["m", "M", "µ", "-"]);
+}
+
+#[test]
+fn ansi_spanish_still_lacks_the_key_left_of_z() {
+    let (_, unplaced) = built(Preset::Ansi, "spanish");
+    assert_eq!(unplaced, ["<", ">"].map(|t| Legend::Text(t.to_owned())));
+}
+
+#[test]
+fn only_german_and_brazilian_have_a_decimal_comma() {
+    for (name, decimal) in [("german", ","), ("brazilian", ","), ("french", ".")] {
+        let letters = Letters::from_name(name).unwrap();
+        let recipe = Recipe {
+            letters,
+            size: zka_core::keyboard::Size::Full,
+            ..Recipe::of(Preset::Iso)
+        };
+        let (full, _) = recipe.build().unwrap();
+        assert_eq!(cell(&full, "NUMDEC", Level::Plain), decimal, "{name}");
+    }
+}
+
+#[test]
+fn us_international_cannot_type_the_apostrophe_or_the_quote() {
+    let (ansi, unplaced) = built(Preset::Ansi, "us-intl");
+    assert_eq!(key(&ansi, "C11"), ["†´", "†¨", "´", "¨"]);
+    assert_eq!(unplaced, ["'", "\""].map(|t| Legend::Text(t.to_owned())));
+    // En un teclado con capa de signos sí hay sitio para los dos.
+    let (_, unplaced) = built(Preset::Corne, "us-intl");
+    assert!(!unplaced.contains(&Legend::Text("'".to_owned())));
+}
+
+#[test]
+fn every_language_is_built_on_its_keyboard_without_loss() {
+    for (name, shape) in [
+        ("latam", Preset::Iso),
+        ("uk", Preset::Iso),
+        ("french", Preset::Iso),
+        ("german", Preset::Iso),
+        ("italian", Preset::Iso),
+        ("portuguese", Preset::Iso),
+        ("brazilian", Preset::Abnt2),
+        ("dvorak", Preset::Ansi),
+        ("dvorak-es", Preset::Iso),
+        ("dvorak-latam", Preset::Iso),
+        ("colemak", Preset::Ansi),
+    ] {
+        let (_, unplaced) = built(shape, name);
+        assert_eq!(unplaced, [], "{name}");
+    }
+}
+
+#[test]
+fn abnt2_takes_brazilian_letters_by_default() {
+    let (built, _) = Recipe::of(Preset::Abnt2).build().unwrap();
+    assert_eq!(key(&built, "B11"), ["/", "?", "°", "-"]);
+    assert_eq!(key(&built, "C10")[0], "ç");
+}
+
+#[test]
+fn the_alternatives_follow_their_sources() {
+    let (colemak, _) = built(Preset::Ansi, "colemak");
+    assert_eq!(key(&colemak, "C07")[2], "ñ");
+    assert_eq!(key(&colemak, "C01")[2], "á");
+    // La barra invertida de ANSI es D13.
+    assert_eq!(key(&colemak, "D13")[0], "\\");
+    let (spanish, _) = built(Preset::Iso, "dvorak-es");
+    assert_eq!(key(&spanish, "C07")[0], "r");
+    assert_eq!(key(&spanish, "D09")[0], "h");
+    let (dvorak, _) = built(Preset::Ansi, "dvorak");
+    assert_eq!(key(&dvorak, "D01"), ["'", "\"", "-", "-"]);
+    assert_eq!(key(&dvorak, "B10")[0], "z");
+}

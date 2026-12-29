@@ -7,14 +7,36 @@ use super::{Legend, Level, Preset, DEAD_KEYS};
 pub enum Letters {
     /// QWERTY de España.
     Spanish,
-    /// QWERTY de Estados Unidos.
-    Us,
-    /// Japonesa.
-    Japanese,
-    /// Ninguna, tampoco rótulos.
-    None,
     /// QWERTY de Latinoamérica.
     Latam,
+    /// QWERTY de Estados Unidos.
+    Us,
+    /// QWERTY de Estados Unidos, internacional.
+    UsIntl,
+    /// QWERTY del Reino Unido.
+    Uk,
+    /// AZERTY francesa.
+    French,
+    /// QWERTZ alemana.
+    German,
+    /// QWERTY italiana.
+    Italian,
+    /// QWERTY de Portugal.
+    Portuguese,
+    /// ABNT2 de Brasil.
+    Brazilian,
+    /// Japonesa.
+    Japanese,
+    /// Dvorak.
+    Dvorak,
+    /// Dvorak en español.
+    DvorakEs,
+    /// Dvorak latinoamericana.
+    DvorakLatam,
+    /// Colemak multilingüe.
+    Colemak,
+    /// Ninguna, tampoco rótulos.
+    None,
 }
 
 /// De dónde salen las letras.
@@ -31,17 +53,46 @@ pub(super) enum Source {
 
 impl Letters {
     /// Todas, en su orden.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 16] = [
         Self::Spanish,
-        Self::Us,
-        Self::Japanese,
-        Self::None,
         Self::Latam,
+        Self::Us,
+        Self::UsIntl,
+        Self::Uk,
+        Self::French,
+        Self::German,
+        Self::Italian,
+        Self::Portuguese,
+        Self::Brazilian,
+        Self::Japanese,
+        Self::Dvorak,
+        Self::DvorakEs,
+        Self::DvorakLatam,
+        Self::Colemak,
+        Self::None,
     ];
 
     /// El nombre con que se pide.
     pub fn name(self) -> &'static str {
-        ["spanish", "us", "japanese", "none", "latam"][self as usize]
+        const NAMES: [&str; 16] = [
+            "spanish",
+            "latam",
+            "us",
+            "us-intl",
+            "uk",
+            "french",
+            "german",
+            "italian",
+            "portuguese",
+            "brazilian",
+            "japanese",
+            "dvorak",
+            "dvorak-es",
+            "dvorak-latam",
+            "colemak",
+            "none",
+        ];
+        NAMES[self as usize]
     }
 
     /// La de ese nombre.
@@ -56,6 +107,17 @@ impl Letters {
             Self::Japanese => Source::Japanese,
             Self::None => Source::Nothing,
             Self::Latam => Source::Table(include_str!("letters/latam.tsv")),
+            Self::UsIntl => Source::Table(include_str!("letters/us-intl.tsv")),
+            Self::Uk => Source::Table(include_str!("letters/uk.tsv")),
+            Self::French => Source::Table(include_str!("letters/french.tsv")),
+            Self::German => Source::Table(include_str!("letters/german.tsv")),
+            Self::Italian => Source::Table(include_str!("letters/italian.tsv")),
+            Self::Portuguese => Source::Table(include_str!("letters/portuguese.tsv")),
+            Self::Brazilian => Source::Table(include_str!("letters/brazilian.tsv")),
+            Self::Dvorak => Source::Table(include_str!("letters/dvorak.tsv")),
+            Self::DvorakEs => Source::Table(include_str!("letters/dvorak-es.tsv")),
+            Self::DvorakLatam => Source::Table(include_str!("letters/dvorak-latam.tsv")),
+            Self::Colemak => Source::Table(include_str!("letters/colemak.tsv")),
         }
     }
 
@@ -63,15 +125,21 @@ impl Letters {
     /// en otro es lo que queda sin sitio.
     pub(super) fn origin(self) -> Preset {
         match self {
-            Self::Us => Preset::Ansi,
+            Self::Us | Self::UsIntl | Self::Dvorak | Self::Colemak => Preset::Ansi,
+            Self::Brazilian => Preset::Abnt2,
             Self::Japanese => Preset::Jis,
-            Self::Spanish | Self::None | Self::Latam => Preset::Iso,
+            _ => Preset::Iso,
         }
+    }
+
+    /// Alemania y Brasil escriben la coma en el teclado numérico.
+    pub(super) fn decimal_comma(self) -> bool {
+        matches!(self, Self::German | Self::Brazilian)
     }
 
     /// Sus signos son los de España.
     pub(super) fn is_spanish(self) -> bool {
-        self == Self::Spanish
+        matches!(self, Self::Spanish | Self::DvorakEs)
     }
 }
 

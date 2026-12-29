@@ -112,6 +112,7 @@ impl Preset {
         match self {
             Self::Ansi => Letters::Us,
             Self::Jis => Letters::Japanese,
+            Self::Abnt2 => Letters::Brazilian,
             _ => Letters::Spanish,
         }
     }
@@ -163,7 +164,7 @@ impl Preset {
             }),
             shared_thumb: row.get(9) == Some(&"shared"),
         };
-        let added = size::added(size, self);
+        let added = size::added(size, self, letters.decimal_comma());
         let geometry = Geometry {
             stagger: Some(self.stagger()),
             split: Some(self.split()),
