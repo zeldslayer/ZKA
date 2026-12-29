@@ -1,0 +1,213 @@
+/**
+ * «Importar textos…»: lo que se va eligiendo, lo que falta y en qué está. Las
+ * rutas no están aquí: las guarda Rust, y aquí solo lo que se enseña de ellas.
+ */
+
+import type { Target } from "./api.ts";
+
+/** Lo elegido con el diálogo de archivos, para enseñarlo. */
+export interface Fuentes {
+  archivos: number;
+  nombre: string;
+  carpeta: boolean;
+}
+
+export type Destino = "open" | "new" | "existing";
+export type Unidad = "file" | "line";
+
+export interface Formulario {
+  destino: Destino;
+  archivoNuevo: string | null;
+  archivoExistente: string | null;
+  fuentes: Fuentes | null;
+  corpus: "new" | "add";
+  nombre: string;
+  /** El corpus al que añadir, como `nombre@1`. */
+  anadirA: string;
+  unidad: Unidad | null;
+  codificacion: "auto" | "utf-8" | "utf-16le" | "utf-16be" | "windows-1252";
+  sustituir: boolean;
+  familias: string[];
+  quitar: string;
+  cortar: string;
+  particiones: string;
+  huellas: boolean;
+}
+
+export const FAMILIAS = ["n1", "n2", "n3", "s1", "s2", "s3"];
+
+export function inicial(hayProyecto: boolean): Formulario {
+  return {
+    destino: hayProyecto ? "open" : "new",
+    archivoNuevo: null,
+    archivoExistente: null,
+    fuentes: null,
+    corpus: "new",
+    nombre: "",
+    anadirA: "",
+    unidad: null,
+    codificacion: "auto",
+    sustituir: false,
+    familias: FAMILIAS.slice(0, 4),
+    quitar: "",
+    cortar: "",
+    particiones: "",
+    huellas: true,
+  };
+}
+
+/** A un corpus solo se añade en el proyecto abierto, del que se saben los que hay. */
+export const anade = (f: Formulario) => f.destino === "open" && f.corpus === "add";
+
+export type Falta = "proyecto" | "archivos" | "nombre" | "corpus" | "unidad" | "familias" | "particiones";
+
+export function falta(f: Formulario): Falta[] {
+  const faltan: [Falta, boolean][] = [
+    ["proyecto", (f.destino === "new" && !f.archivoNuevo) || (f.destino === "existing" && !f.archivoExistente)],
+    ["archivos", !f.fuentes],
+    ["nombre", !anade(f) && f.nombre.trim() === ""],
+    ["corpus", anade(f) && f.anadirA === ""],
+    ["unidad", f.unidad === null],
+    ["familias", !anade(f) && f.familias.length === 0],
+    ["particiones", !anade(f) && particiones(f) === undefined],
+  ];
+  return faltan.filter(([, si]) => si).map(([cual]) => cual);
+}
+
+/** `null` son las de siempre; `undefined`, que no vale. */
+function particiones(f: Formulario): number | null | undefined {
+  const escrito = f.particiones.trim();
+  if (escrito === "") return null;
+  const n = Number(escrito);
+  return /^\d+$/.test(escrito) && n >= 1 && n <= 65536 ? n : undefined;
+}
+
+const grafemas = (escrito: string) => [...new Intl.Segmenter().segment(escrito)].map((s) => s.segment);
+
+export type Peticion = {
+  destination: Destino;
+  migrate: boolean;
+  unit: Unidad;
+  into: Record<string, unknown>;
+  encoding: string;
+  replace_invalid: boolean;
+};
+
+/** Lo que se manda importar; `null` si falta algo. */
+export function peticion(f: Formulario, migrar: boolean): Peticion | null {
+  if (falta(f).length > 0) return null;
+  const [, nombre, version] = /^(.*)@(\d+)$/s.exec(f.anadirA) ?? [];
+  const into = anade(f)
+    ? { add: { name: nombre, version: Number(version) } }
+    : {
+        new: {
+          name: f.nombre.trim(),
+          families: f.familias,
+          remove: grafemas(f.quitar),
+          boundary: grafemas(f.cortar),
+          partitions: particiones(f),
+          fingerprints: f.huellas,
+        },
+      };
+  return { destination: f.destino, migrate: migrar, unit: f.unidad!, into, encoding: f.codificacion, replace_invalid: f.sustituir };
+}
+
+/** Cómo va o cómo acabó, y el proyecto al que ha pasado la ventana. */
+export interface Avance {
+  state: "idle" | "reading" | "writing" | "cancelled" | "failed" | "done";
+  read: number;
+  total: number;
+  message: string | null;
+  summary: string | null;
+  warnings: string[];
+  project: { path: string; targets: Target[]; chosen: Target } | null;
+}
+
+export interface SalidasImportar {
+  empieza: (peticion: Peticion) => Promise<unknown>;
+  /** Pregunta si se convierte un proyecto de una versión anterior. */
+  convertir: (mensaje: string) => Promise<boolean>;
+  motivo: (error: unknown) => { kind: string; message: string };
+}
+
+export type Importador = ReturnType<typeof importador>;
+
+export function importador(salidas: SalidasImportar) {
+  const oyentes = new Set<() => void>();
+  let estado = {
+    abierto: false,
+    form: inicial(false),
+    error: null as string | null,
+    enviando: false,
+    avance: null as Avance | null,
+  };
+  const pon = (cambio: Partial<typeof estado>) => {
+    estado = { ...estado, ...cambio };
+    oyentes.forEach((oye) => oye());
+  };
+  /** El formulario se conserva tras un fallo o al cancelar la importación. */
+  let conservar = false;
+  const enMarcha = () => estado.avance?.state === "reading" || estado.avance?.state === "writing";
+
+  return {
+    estado: () => estado,
+    suscribe(oye: () => void) {
+      oyentes.add(oye);
+      return () => void oyentes.delete(oye);
+    },
+    enMarcha,
+    abre(hayProyecto: boolean) {
+      let form = conservar ? estado.form : inicial(hayProyecto);
+      if (!hayProyecto && form.destino === "open") form = { ...form, destino: "new" };
+      pon({ abierto: true, form, error: conservar ? estado.error : null });
+    },
+    cierra() {
+      conservar = false;
+      pon({ abierto: false, error: null });
+    },
+    pon(cambio: Partial<Formulario>) {
+      pon({ form: { ...estado.form, ...cambio } });
+    },
+    async envia() {
+      let peticionActual = peticion(estado.form, false);
+      if (!peticionActual || estado.enviando || enMarcha()) return;
+      pon({ enviando: true, error: null });
+      for (;;) {
+        try {
+          await salidas.empieza(peticionActual);
+          break;
+        } catch (error) {
+          const { kind, message } = salidas.motivo(error);
+          if (kind === "outdated" && !peticionActual.migrate) {
+            if (await salidas.convertir(message)) {
+              peticionActual = { ...peticionActual, migrate: true };
+              continue;
+            }
+            return pon({ enviando: false });
+          }
+          return pon({ enviando: false, error: message });
+        }
+      }
+      const avance: Avance = { state: "reading", read: 0, total: 0, message: null, summary: null, warnings: [], project: null };
+      pon({ enviando: false, abierto: false, avance });
+    },
+    /** Lo que ha pasado, la primera vez que se sabe. */
+    llega(avance: Avance): "hecho" | "fallo" | "cancelada" | null {
+      if (!enMarcha()) return null;
+      pon({ avance });
+      if (avance.state === "done") {
+        conservar = false;
+        pon({ form: inicial(avance.project !== null), error: null });
+        return "hecho";
+      }
+      if (avance.state !== "failed" && avance.state !== "cancelled") return null;
+      conservar = true;
+      pon({ error: avance.message });
+      return avance.state === "failed" ? "fallo" : "cancelada";
+    },
+    /** Se quita la franja de lo que ya acabó. */
+    olvidaAvance() {
+      if (!enMarcha()) pon({ avance: null });
+    },
+  };
+}

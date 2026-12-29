@@ -121,3 +121,30 @@ test("al exportar se ven todos los avisos, y que se ha exportado", async () => {
   assert.deepEqual(visto.avisos, [es.avisos.exportado]);
   assert.deepEqual(visto.detalles, [perdidas]);
 });
+
+// Encargo U13-B, paso 3: cerrar con una importación en marcha.
+test("cerrar con una importación pregunta, y si se sigue importando no se cierra", async () => {
+  const { rust, flujo, visto } = monta(["seguir"]);
+  rust.importando = true;
+  await flujo.cierra();
+  assert.deepEqual(visto.preguntas, [es.dialogo.importandoTitulo]);
+  assert.equal(rust.cerrada, false);
+  assert.ok(!rust.ordenes.includes("cancel_import"));
+});
+
+test("si se cierra, antes se cancela la importación", async () => {
+  const { rust, flujo } = monta(["cerrar"]);
+  rust.importando = true;
+  await flujo.cierra();
+  assert.deepEqual(rust.ordenes.slice(-2), ["cancel_import", "quit"]);
+});
+
+test("echarse atrás en lo sin guardar no cancela la importación", async () => {
+  const { rust, flujo, visto } = monta(["cerrar", "cancelar"]);
+  rust.importando = true;
+  rust.sucio = true;
+  await flujo.cierra();
+  assert.deepEqual(visto.preguntas, [es.dialogo.importandoTitulo, es.dialogo.cambiosTitulo]);
+  assert.ok(!rust.ordenes.includes("cancel_import"));
+  assert.equal(rust.cerrada, false);
+});

@@ -148,6 +148,10 @@ export const es = {
     guardar: "Guardar",
     descartar: "Descartar",
     cancelar: "Cancelar",
+    importandoTitulo: "Hay una importación en marcha",
+    importando: "Si cierras, se cancela y el proyecto queda como estaba. Si ya se está guardando, se termina antes de cerrar.",
+    importandoSeguir: "Seguir importando",
+    importandoCerrar: "Cancelar y cerrar",
     olvidarTitulo: "Olvidar lo último usado",
     olvidar:
       "Se olvidan las rutas del último teclado y del último proyecto, y se borran las copias de recuperación que no esté usando ninguna ventana.",

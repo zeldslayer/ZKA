@@ -3,7 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -12,6 +12,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use zka_editor::{Origin, Session};
 
 mod cierre;
+mod importar;
 mod motor;
 mod ordenes;
 mod probar;
@@ -26,6 +27,10 @@ pub struct App {
     /// Hay cambios sin guardar: se mira al cerrar sin esperar a nadie.
     dirty: AtomicBool,
     closing: cierre::Closing,
+    /// Hay una importación sin acabar, para preguntar sin la página.
+    importing: AtomicBool,
+    /// Las rutas elegidas para importar.
+    memory: Mutex<importar::Memory>,
     home: PathBuf,
     probe: probar::Probe,
 }
@@ -46,10 +51,8 @@ fn ask_to_close(window: &Window) {
         if closing.wait(id, ANSWER_WITHIN) {
             return;
         }
-        let question = match ordenes::is_dirty(&window) {
-            true => textos::NOT_ANSWERING_WITH_CHANGES,
-            false => textos::NOT_ANSWERING,
-        };
+        let importing = window.state::<App>().importing.load(Ordering::SeqCst);
+        let question = cierre::question(ordenes::is_dirty(&window), importing);
         let close = window
             .dialog()
             .message(question)
@@ -83,6 +86,8 @@ fn main() {
         session: Mutex::new(Some(Session::new(home.clone()))),
         dirty: AtomicBool::new(false),
         closing: cierre::Closing::default(),
+        importing: AtomicBool::new(false),
+        memory: Mutex::default(),
         home: home.clone(),
         probe: probar::Probe::from_args(std::env::args_os().skip(1), started, engine),
     };

@@ -5,6 +5,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cola } from "./cola.ts";
 import type { Dedo } from "./colores.ts";
+import type { Avance, Fuentes, Peticion } from "./importacion.ts";
 
 export type Level = "plain" | "shift" | "altgr" | "shift-altgr";
 export const LEVELS: readonly Level[] = ["plain", "shift", "altgr", "shift-altgr"];
@@ -112,7 +113,7 @@ export interface Options {
   caps_lock: boolean;
 }
 export interface Target {
-  kind: "corpus" | "composite";
+  kind: "corpus" | "composite" | "external";
   name: string;
   version: number;
   label: string;
@@ -122,7 +123,7 @@ export interface Project {
   targets: Target[];
 }
 export interface Problem {
-  kind: "refused" | "changed" | "missing" | "exists" | "needs_path";
+  kind: "refused" | "changed" | "missing" | "exists" | "needs_path" | "outdated";
   message: string;
 }
 export interface Recent {
@@ -158,7 +159,45 @@ export type Edit =
 export type Export =
   | { kle: { layer: string | null } }
   | { svg: { layer: string | null; fingers: boolean } }
+  | { load_svg: { layer: string | null } }
   | { png: number[] };
+
+/** Las columnas del explorador. */
+export type Column = "pattern" | "count" | "share" | "per_hundred" | "share_a" | "share_b" | "difference";
+export interface TableRequest {
+  family: string;
+  compare: Target | null;
+  search: string;
+  invisible: boolean;
+  column: Column;
+  ascending: boolean;
+  decimals: number;
+}
+/** La tabla sin sus filas. */
+export interface Table {
+  state: "no_project" | "no_text" | "not_asked" | "computing" | "current" | "error";
+  message: string | null;
+  revision: number;
+  label: string | null;
+  compared: string | null;
+  family: string;
+  families: string[];
+  columns: Column[];
+  sorted: Column;
+  ascending: boolean;
+  windows: string | null;
+  distinct: number | null;
+  total: number;
+  notes: string[];
+}
+export interface TableRow {
+  pattern: string;
+  cells: string[];
+}
+export interface TableExport {
+  what: "view" | "all";
+  format: "csv" | "tsv" | "html";
+}
 
 /** Cómo sale una orden hacia Rust. */
 export type Invoca = <T>(orden: string, datos?: InvokeArgs) => Promise<T>;
@@ -190,6 +229,17 @@ export function creaApi(directo: Invoca) {
     choose: (target: Target | null) => invoke<void>("choose", { target }),
     setOptions: (options: Options) => invoke<void>("set_options", { options }),
     showAll: (show: boolean) => invoke<void>("show_all", { show }),
+    svgLoad: (layer: string | null) => invoke<string>("svg_load", { layer }),
+    explore: (request: TableRequest) => invoke<void>("explore", { request }),
+    table: () => invoke<Table>("table"),
+    rows: (from: number, to: number) => invoke<{ revision: number; filas: TableRow[] }>("rows", { from, to }),
+    exportTable: (asked: TableExport) => invoke<string[] | null>("export_table", { asked }),
+    pickImportFiles: () => invoke<Fuentes | null>("pick_import_files"),
+    pickImportFolder: () => invoke<Fuentes | null>("pick_import_folder"),
+    pickImportProject: (existing: boolean) => invoke<string | null>("pick_import_project", { existing }),
+    importStart: (request: Peticion) => invoke<void>("import_start", { request }),
+    importProgress: () => invoke<Avance>("import_progress"),
+    cancelImport: () => invoke<boolean>("cancel_import"),
     recover: (id: string) => invoke<void>("recover", { id }),
     discardRecovery: (id: string) => invoke<void>("discard_recovery", { id }),
     quit: (discard: boolean) => invoke<void>("quit", { discard }),

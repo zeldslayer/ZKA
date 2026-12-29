@@ -4,6 +4,18 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+use crate::textos;
+
+/// Lo que se pregunta sin la página, según lo que hay en juego.
+pub fn question(dirty: bool, importing: bool) -> &'static str {
+    match (dirty, importing) {
+        (false, false) => textos::NOT_ANSWERING,
+        (true, false) => textos::NOT_ANSWERING_WITH_CHANGES,
+        (false, true) => textos::NOT_ANSWERING_IMPORTING,
+        (true, true) => textos::NOT_ANSWERING_BOTH,
+    }
+}
+
 #[derive(Default)]
 pub struct Closing {
     state: Mutex<State>,
@@ -65,6 +77,16 @@ mod tests {
     use std::time::Instant;
 
     const SOON: Duration = Duration::from_millis(50);
+
+    #[test]
+    fn without_the_page_the_question_says_what_is_at_stake() {
+        assert_eq!(question(false, false), textos::NOT_ANSWERING);
+        assert_eq!(question(true, false), textos::NOT_ANSWERING_WITH_CHANGES);
+        let importing = question(false, true);
+        assert!(importing.contains("importación") && importing.contains("cancela"));
+        let both = question(true, true);
+        assert!(both.contains("importación") && both.contains("recuperación"));
+    }
 
     #[test]
     fn a_page_that_does_not_answer_is_given_up_after_the_deadline() {

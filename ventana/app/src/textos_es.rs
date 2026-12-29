@@ -4,6 +4,10 @@
 pub const NOT_ANSWERING: &str = "La ventana de ZKA no responde. ¿Cerrarla?";
 pub const NOT_ANSWERING_WITH_CHANGES: &str = "La ventana de ZKA no responde. ¿Cerrarla? \
      Los cambios sin guardar quedan en la copia de recuperación.";
+pub const NOT_ANSWERING_IMPORTING: &str = "La ventana de ZKA no responde. ¿Cerrarla? \
+     La importación en marcha se cancela; si ya se está guardando, se termina antes.";
+pub const NOT_ANSWERING_BOTH: &str = "La ventana de ZKA no responde. ¿Cerrarla? \
+     La importación en marcha se cancela y los cambios sin guardar quedan en la copia de recuperación.";
 pub const CLOSE: &str = "Cerrar";
 pub const WAIT: &str = "Esperar";
 
@@ -22,6 +26,21 @@ pub const NO_PREVIOUS_PROJECT: &str = "no hay ningún proyecto anterior";
 pub const CANNOT_CLOSE: &str = "no se puede cerrar la ventana";
 pub const DEFAULT_NAME: &str = "teclado";
 pub const KLE_KIND: &str = "KLE";
+pub const CSV_KIND: &str = "CSV";
+pub const TSV_KIND: &str = "TSV";
+pub const HTML_KIND: &str = "Informe HTML";
+pub const TEXT_FILES: &str = "Textos (.txt)";
+pub const NEW_PROJECT_NAME: &str = "textos.zka";
+pub const NO_PROJECT_CHOSEN: &str = "hay que elegir el archivo del proyecto";
+pub const NOTHING_TO_EXPORT: &str = "sin cifras al día no se exporta";
+pub const NO_COMPARISON_EXPORT: &str =
+    "una comparación no se puede exportar: la consola tampoco lo hace";
+pub const DEFAULT_TABLE_NAME: &str = "estadistica";
+pub const TSV_SEPARATORS: &str = "TSV escrito con tabuladores entre campos y punto decimal.";
+
+pub fn csv_separators(delimiter: char, decimal: char) -> String {
+    format!("CSV escrito con «{delimiter}» entre campos y «{decimal}» decimal.")
+}
 #[cfg(windows)]
 pub const ENGINE_INCOMPLETE: &str =
     "La carpeta «motor» está incompleta. Extrae otra vez el ZIP entero.";
@@ -59,6 +78,7 @@ mod tests {
             ("motor.rs", include_str!("motor.rs")),
             ("probar.rs", include_str!("probar.rs")),
             ("cierre.rs", include_str!("cierre.rs")),
+            ("importar.rs", include_str!("importar.rs")),
         ];
         let mut found = Vec::new();
         for (name, source) in sources {

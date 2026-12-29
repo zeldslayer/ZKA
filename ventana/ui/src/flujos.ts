@@ -22,6 +22,8 @@ export interface Ventana {
   avisa: (texto: string, error?: boolean, detalles?: string[]) => void;
   /** Lleva el foco al campo rechazado y dice por qué. */
   ensena: (rechazado: Borrador) => void;
+  /** Hay una importación sin acabar. */
+  importando: () => boolean;
   /** Se ha abierto otro teclado. */
   reinicia: () => void;
   refresca: () => void;
@@ -175,7 +177,22 @@ export function flujos(ventana: Ventana) {
     if (cerrando || preguntando) return;
     cerrando = true;
     try {
-      await hace(() => protege((descartar) => v.api.quit(descartar)));
+      await hace(async () => {
+        const importando = v.importando();
+        if (importando) {
+          const d = v.textos.dialogo;
+          const respuesta = await v.pregunta(d.importandoTitulo, d.importando, [
+            { id: "seguir", texto: d.importandoSeguir },
+            { id: "cerrar", texto: d.importandoCerrar },
+          ]);
+          if (respuesta !== "cerrar") return;
+        }
+        // Se cancela al final: hasta entonces aún se puede desistir de cerrar.
+        await protege(async (descartar) => {
+          if (importando) await v.api.cancelImport();
+          await v.api.quit(descartar);
+        });
+      });
     } finally {
       cerrando = false;
     }

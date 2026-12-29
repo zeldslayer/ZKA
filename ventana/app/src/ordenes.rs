@@ -1,17 +1,21 @@
 //! Las órdenes de la ventana. Todas son `async`, así que ninguna corre en su
 //! hilo. La ventana no da rutas: salen del diálogo o de lo último usado.
 
-use std::path::PathBuf;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
-    Edit, Export, FingerView, KeyDetail, Level, Notice, Offer, Options, Origin, PresetChoice,
-    Problem, ProblemKind, Results, Session, Target, View,
+    csv_layout, system_separators, Edit, Export, FingerView, ImportInto, ImportProgress,
+    ImportProject, ImportRequest, ImportState, KeyDetail, Level, Notice, Offer, Options, Origin,
+    PresetChoice, Problem, ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat,
+    TableRequest, TableRow, TableState, Target, Unit, View,
 };
 
+use crate::importar::Memory;
 use crate::{textos, App};
 
 type Answer<T> = Result<T, Problem>;
@@ -85,7 +89,7 @@ struct Start {
     recovery: Offer,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Project {
     path: String,
     targets: Vec<Target>,
@@ -214,6 +218,10 @@ fn save(app: AppHandle, over_changes: bool) -> Answer<()> {
 /// El nombre que se propone, sin lo que un archivo no admite.
 fn file_name(app: &AppHandle, extension: &str) -> Answer<String> {
     let name = look(app, |session| session.view(None, Level::Plain).name)?;
+    Ok(safe_name(&name, textos::DEFAULT_NAME, extension))
+}
+
+fn safe_name(name: &str, otherwise: &str, extension: &str) -> String {
     let name: String = name
         .chars()
         .map(|c| match c.is_alphanumeric() || " -_".contains(c) {
@@ -223,10 +231,10 @@ fn file_name(app: &AppHandle, extension: &str) -> Answer<String> {
         .take(80)
         .collect();
     let name = match name.trim() {
-        "" => textos::DEFAULT_NAME,
+        "" => otherwise,
         name => name,
     };
-    Ok(format!("{name}.{extension}"))
+    format!("{name}.{extension}")
 }
 
 /// Falso si se cancela el diálogo.
@@ -247,6 +255,10 @@ fn export(app: AppHandle, what: Export) -> Answer<Option<Vec<Notice>>> {
         Export::Svg { .. } | Export::LoadSvg { .. } => (textos::SVG_KIND, "svg"),
         Export::Png(_) => (textos::PNG_KIND, "png"),
     };
+    // Sin las cifras al día se dice antes de pedir dónde.
+    if let Export::LoadSvg { layer } = &what {
+        look(&app, |session| session.svg_load(layer.as_deref()))??;
+    }
     let proposed = file_name(&app, extension)?;
     let Some(path) = pick_new(&app, kind, &proposed)? else {
         return Ok(None);
@@ -261,7 +273,8 @@ fn svg(app: AppHandle, layer: Option<String>, fingers: bool) -> Answer<String> {
 
 fn project(app: &AppHandle, path: PathBuf) -> Answer<Project> {
     let shown = path.display().to_string();
-    let targets = change(app, |session| session.open_project(path))?;
+    let targets = change(app, |session| session.open_project(path.clone()))?;
+    memory(app, |memory| memory.opened(path));
     Ok(Project {
         path: shown,
         targets,
@@ -285,6 +298,7 @@ fn open_recent_project(app: AppHandle) -> Answer<Project> {
 
 #[tauri::command(async)]
 fn close_project(app: AppHandle) -> Answer<()> {
+    memory(&app, Memory::closed);
     look(&app, Session::close_project)
 }
 
@@ -311,6 +325,261 @@ fn recover(app: AppHandle, id: String) -> Answer<()> {
 #[tauri::command(async)]
 fn discard_recovery(app: AppHandle, id: String) -> Answer<()> {
     look(&app, |session| session.discard_recovery(&id))
+}
+
+#[tauri::command(async)]
+fn svg_load(app: AppHandle, layer: Option<String>) -> Answer<String> {
+    look(&app, |session| session.svg_load(layer.as_deref()))?
+}
+
+#[tauri::command(async)]
+fn explore(app: AppHandle, request: TableRequest) -> Answer<()> {
+    look(&app, |session| session.explore(request))
+}
+
+#[tauri::command(async)]
+fn table(app: AppHandle) -> Answer<Table> {
+    look(&app, |session| session.table())
+}
+
+#[derive(Serialize)]
+struct Rows {
+    revision: u64,
+    filas: Vec<TableRow>,
+}
+
+/// Las filas con la revisión de la que son. El hilo del explorador puede
+/// publicar otra entre medias: entonces se vuelven a pedir.
+fn rows_of(session: &Session, range: Range<usize>) -> Rows {
+    loop {
+        let revision = session.table().revision;
+        let filas = session.rows(range.clone());
+        if session.table().revision == revision {
+            return Rows { revision, filas };
+        }
+    }
+}
+
+#[tauri::command(async)]
+fn rows(app: AppHandle, from: usize, to: usize) -> Answer<Rows> {
+    look(&app, |session| rows_of(session, from..to))
+}
+
+#[derive(Deserialize)]
+struct AskedExport {
+    what: Scope,
+    format: TableFormat,
+}
+
+/// `None` si se cancela el diálogo. Los avisos dicen también los separadores.
+#[tauri::command(async)]
+fn export_table(app: AppHandle, asked: AskedExport) -> Answer<Option<Vec<Notice>>> {
+    let shown = look(&app, |session| session.table())?;
+    if shown.state != TableState::Current {
+        return Err(refused(textos::NOTHING_TO_EXPORT));
+    }
+    if shown.compared.is_some() {
+        return Err(refused(textos::NO_COMPARISON_EXPORT));
+    }
+    let (kind, extension) = match asked.format {
+        TableFormat::Csv => (textos::CSV_KIND, "csv"),
+        TableFormat::Tsv => (textos::TSV_KIND, "tsv"),
+        TableFormat::Html => (textos::HTML_KIND, "html"),
+    };
+    let label = shown.label.unwrap_or_default();
+    let proposed = safe_name(&label, textos::DEFAULT_TABLE_NAME, extension);
+    let Some(path) = pick_new(&app, kind, &proposed)? else {
+        return Ok(None);
+    };
+    let system = system_separators();
+    let said = match asked.format {
+        TableFormat::Csv => {
+            let layout = csv_layout(&system);
+            // Si no se pueden combinar, lo dice la sesión.
+            (!layout.replaced).then(|| textos::csv_separators(layout.delimiter, layout.decimal))
+        }
+        TableFormat::Tsv => Some(textos::TSV_SEPARATORS.to_owned()),
+        TableFormat::Html => None,
+    };
+    let request = TableExport {
+        what: asked.what,
+        format: asked.format,
+        // El diálogo ya ha preguntado.
+        overwrite: true,
+        separators: Some(system),
+    };
+    let mut notices = look(&app, |session| session.export_table(path, request))??;
+    notices.extend(said);
+    Ok(Some(notices))
+}
+
+fn memory<T>(app: &AppHandle, work: impl FnOnce(&mut Memory) -> T) -> T {
+    let state = app.state::<App>();
+    let mut held = state.memory.lock().unwrap_or_else(|it| it.into_inner());
+    work(&mut held)
+}
+
+/// Lo elegido para importar, para enseñarlo.
+#[derive(Serialize)]
+struct Sources {
+    archivos: usize,
+    nombre: String,
+    carpeta: bool,
+}
+
+fn short_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    name.to_string_lossy().into_owned()
+}
+
+fn remember_sources(app: &AppHandle, paths: Vec<PathBuf>, folder: bool) -> Sources {
+    let mut names: Vec<String> = paths.iter().take(3).map(|it| short_name(it)).collect();
+    if paths.len() > names.len() {
+        names.push("…".to_owned());
+    }
+    let chosen = Sources {
+        archivos: paths.len(),
+        nombre: names.join(", "),
+        carpeta: folder,
+    };
+    memory(app, |memory| memory.sources = paths);
+    chosen
+}
+
+#[tauri::command(async)]
+fn pick_import_files(app: AppHandle) -> Answer<Option<Sources>> {
+    let chosen = dialog(&app)
+        .add_filter(textos::TEXT_FILES, &["txt"])
+        .add_filter(textos::ALL_FILES, &["*"])
+        .blocking_pick_files();
+    let Some(chosen) = chosen else {
+        return Ok(None);
+    };
+    let paths = chosen.into_iter().map(|path| picked(Some(path)));
+    let paths: Answer<Vec<_>> = paths.collect();
+    let paths = paths?.into_iter().flatten().collect();
+    Ok(Some(remember_sources(&app, paths, false)))
+}
+
+#[tauri::command(async)]
+fn pick_import_folder(app: AppHandle) -> Answer<Option<Sources>> {
+    let folder = picked(dialog(&app).blocking_pick_folder())?;
+    Ok(folder.map(|folder| remember_sources(&app, vec![folder], true)))
+}
+
+/// El archivo del proyecto en que importar: uno nuevo o uno que ya existe.
+#[tauri::command(async)]
+fn pick_import_project(app: AppHandle, existing: bool) -> Answer<Option<String>> {
+    let path = match existing {
+        true => pick(&app, textos::PROJECT_KIND, &["zka"])?,
+        false => pick_new(&app, textos::PROJECT_KIND, textos::NEW_PROJECT_NAME)?,
+    };
+    Ok(path.map(|path| {
+        let name = short_name(&path);
+        memory(&app, |memory| match existing {
+            true => memory.existing = Some(path),
+            false => memory.new_project = Some(path),
+        });
+        name
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Destination {
+    Open,
+    New,
+    Existing,
+}
+
+/// Lo que pide la página: todo menos las rutas.
+#[derive(Deserialize)]
+struct ImportForm {
+    destination: Destination,
+    migrate: bool,
+    unit: Unit,
+    into: ImportInto,
+    encoding: String,
+    replace_invalid: bool,
+}
+
+#[tauri::command(async)]
+fn import_start(app: AppHandle, request: ImportForm) -> Answer<()> {
+    let (sources, project, path) = memory(&app, |memory| {
+        let (project, path) = match request.destination {
+            Destination::Open => (Some(ImportProject::Open), memory.open().map(Path::to_owned)),
+            Destination::New => {
+                let path = memory.new_project.clone();
+                (path.clone().map(ImportProject::New), path)
+            }
+            Destination::Existing => {
+                let path = memory.existing.clone();
+                (path.clone().map(ImportProject::Existing), path)
+            }
+        };
+        (memory.sources.clone(), project, path)
+    });
+    let project = project.ok_or_else(|| refused(textos::NO_PROJECT_CHOSEN))?;
+    let request = ImportRequest {
+        project,
+        migrate: request.migrate,
+        sources,
+        unit: Some(request.unit),
+        into: request.into,
+        encoding: request.encoding,
+        replace_invalid: request.replace_invalid,
+    };
+    change(&app, |session| session.import(request))?;
+    memory(&app, |memory| memory.started(path));
+    app.state::<App>().importing.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+/// El proyecto al que ha pasado la ventana al acabar de importar.
+#[derive(Clone, Serialize)]
+struct Moved {
+    path: String,
+    targets: Vec<Target>,
+    chosen: Target,
+}
+
+#[derive(Serialize)]
+struct Progress {
+    #[serde(flatten)]
+    progress: ImportProgress,
+    project: Option<Moved>,
+}
+
+#[tauri::command(async)]
+fn import_progress(app: AppHandle) -> Answer<Progress> {
+    let progress = look(&app, Session::import_progress)?;
+    let running = matches!(progress.state, ImportState::Reading | ImportState::Writing);
+    app.state::<App>()
+        .importing
+        .store(running, Ordering::SeqCst);
+    let mut moved = None;
+    if let (ImportState::Done, Some(chosen)) = (progress.state, &progress.target) {
+        if let Some(path) = memory(&app, Memory::finished) {
+            // La sesión ya ha pasado a él; se vuelve a abrir para saber sus
+            // textos, y se deja elegido el nuevo.
+            let opened = project(&app, path)?;
+            look(&app, |session| session.choose(Some(chosen.clone())))?;
+            moved = Some(Moved {
+                path: opened.path,
+                targets: opened.targets,
+                chosen: chosen.clone(),
+            });
+        }
+    }
+    Ok(Progress {
+        progress,
+        project: moved,
+    })
+}
+
+#[tauri::command(async)]
+fn cancel_import(app: AppHandle) -> Answer<bool> {
+    look(&app, Session::cancel_import)
 }
 
 /// Cierra la ventana. Con `discard`, los cambios sin guardar se pierden.
@@ -370,6 +639,17 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         discard_recovery,
         quit,
         close_ack,
-        ready
+        ready,
+        svg_load,
+        explore,
+        table,
+        rows,
+        export_table,
+        pick_import_files,
+        pick_import_folder,
+        pick_import_project,
+        import_start,
+        import_progress,
+        cancel_import
     ]
 }

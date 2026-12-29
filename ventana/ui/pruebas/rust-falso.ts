@@ -16,6 +16,7 @@ export function monta(respuestas: (string | null)[] = []) {
     disco: { C01: "a", C02: "s" } as Record<string, string>,
     sucio: false,
     cerrada: false,
+    importando: false,
     abierto: "mio",
     ordenes: [] as string[],
     copias: [] as string[],
@@ -53,6 +54,9 @@ export function monta(respuestas: (string | null)[] = []) {
       case "discard_recovery":
         rust.copias.push(`${orden} ${datos.id}`);
         return undefined;
+      case "cancel_import":
+        rust.importando = false;
+        return true;
       case "quit":
         rust.cerrada = true;
         return undefined;
@@ -90,6 +94,7 @@ export function monta(respuestas: (string | null)[] = []) {
       if (detalles) visto.detalles.push(detalles);
     },
     ensena: (b) => void visto.ensenado.push(`${b.sitio.tecla}: ${b.error}`),
+    importando: () => rust.importando,
     reinicia: () => {},
     refresca: () => void visto.repintados++,
   });
