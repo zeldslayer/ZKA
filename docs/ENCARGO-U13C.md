@@ -113,3 +113,15 @@ Comprobación de `CLAUDE.md` y la de `ventana/`; siguen las pruebas anteriores; 
 2. **Orden.** `colemak-es` y `colemak-latam` van detrás de `colemak`, en la ventana y en la consola.
 3. **Nombre.** El teclado creado en la ventana se llama como la línea de lo elegido, sin el 60 % ni la distribución si es la de siempre: `ISO`, `ISO · 100 % · Dvorak latinoamericano`. La consola sigue con el nombre de la forma.
 4. **Menores.** No se repite debajo el nombre interno si dice lo mismo que el título (`ANSI`/`ansi`, `60 %`/`60`). F1 a F12, del mismo tamaño de letra. El SVG no corta `Bloq Despl`. «Olvidar» dice también que olvida la última elección.
+
+## Correcciones de la revisión
+
+La revisión independiente (61e271f) no halló ninguna cifra de fábrica cambiada en 1.051 ejecuciones ni influencia del numérico apagado en 768 casos. Demostró esto:
+
+5. **Nombrar por carácter (media).** Una tecla nombrada por lo que escribe es la del bloque principal, en cualquiera de sus niveles; la del numérico, solo si es la única, o por su id. Esperado: en `iso`, `french`, 100, `finger F 1 LI` cambia E01, `analyze … --key 1=1` da `1=E01`; en español, `*` es D12 y `/` es E07.
+6. **Apagado es apagado.** Una tecla `NUM` sin dedo no afecta al análisis sin `--numpad`. Y con él, sus modificadores y capas no se usan: solo las cifras.
+7. **Búsqueda.** «con numérico» y «teclado numérico» dan solo 100; «sin numérico», los que no lo tienen. «qwerty», todas las que lo son; «flechas» y «funciones», todos los tamaños que las tienen; el nombre de un grupo, sus opciones. Enter antes de que llegue la respuesta la espera y no elige de la lista anterior.
+8. **Guardar sin querer.** En la pregunta de cambios sin guardar, el foco inicial va a «Cancelar», venga de donde venga. Esperado: dos Enter seguidos en «Crear» no tocan el archivo.
+9. **`recientes.json`.** Una elección dañada se pierde ella sola.
+10. **Nombre de archivo propuesto:** `ISO 100 Dvorak latinoamericano`, sin signos.
+11. **`USO.md`** dice que un teclado que pasa por KLE pierde qué teclas son del numérico, y que un id que empieza por `NUM` es del numérico. Al importar de KLE, la nota que ya sale lo añade solo si hay cifras repetidas.
