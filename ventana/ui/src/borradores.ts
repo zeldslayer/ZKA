@@ -21,6 +21,8 @@ export interface Borrador {
   valor: string;
   /** El campo de texto se ha dejado vacío al escribir: es «Vacío». */
   vaciado?: boolean;
+  /** Función de capa: se pide su nombre. */
+  deCapa?: boolean;
   error?: string;
 }
 
@@ -79,16 +81,30 @@ export function borradores(salidas: Salidas) {
   }
   const este = {
     teclea(sitio: Sitio, debajo: Debajo, valor: string) {
-      const clase = lista.get(clave(sitio))?.clase ?? debajo.clase;
+      const antes = lista.get(clave(sitio));
+      const clase = antes?.clase ?? debajo.clase;
       const vaciado = (clase === "function" ? valor.trim() : valor) === "";
       // Lo mismo que había (o vaciar lo ya vacío) no es un borrador.
       if ((vaciado && debajo.clase === "empty") || (!vaciado && clase === debajo.clase && valor === debajo.valor)) {
         lista.delete(clave(sitio));
-      } else lista.set(clave(sitio), { sitio, debajo, clase: clase === "empty" ? "text" : clase, valor, vaciado });
+      } else {
+        lista.set(clave(sitio), {
+          sitio,
+          debajo,
+          clase: clase === "empty" ? "text" : clase,
+          valor,
+          vaciado,
+          ...(antes?.deCapa && { deCapa: true }),
+        });
+      }
     },
     funcion(sitio: Sitio, debajo: Debajo, nombre: string) {
       lista.set(clave(sitio), { sitio, debajo, clase: "function", valor: nombre });
       return este.aplica(clave(sitio));
+    },
+    /** «Capa…»: queda a la espera del nombre. */
+    otraCapa(sitio: Sitio, debajo: Debajo) {
+      lista.set(clave(sitio), { sitio, debajo, clase: "function", valor: "", deCapa: true });
     },
     /** Hay con qué aplicarlo. */
     completo(cual: string): boolean {

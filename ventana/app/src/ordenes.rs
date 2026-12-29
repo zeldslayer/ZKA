@@ -333,6 +333,12 @@ fn quit(app: AppHandle, discard: bool) -> Answer<()> {
     Ok(())
 }
 
+/// La página contesta que se hace cargo de cerrar.
+#[tauri::command(async)]
+fn close_ack(app: AppHandle, id: u64) {
+    app.state::<App>().closing.answer(id);
+}
+
 /// La llama la ventana cuando ya se ve.
 #[tauri::command(async)]
 fn ready(app: AppHandle) {
@@ -366,6 +372,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         recover,
         discard_recovery,
         quit,
+        close_ack,
         ready
     ]
 }

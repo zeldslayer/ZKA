@@ -76,3 +76,10 @@ test("con algo rechazado, ni se intercambia ni se cambia de tecla", async () => 
   assert.ok(!rust.ordenes.includes("undo"));
   assert.equal(visto.ensenado.length, 2);
 });
+
+test("lo aplicado antes de una pregunta ya se ve detrás de ella", async () => {
+  const { lista, flujo, visto } = monta(["cancelar"]);
+  lista.teclea(sitio("C01"), texto("a"), "x");
+  await flujo.cierra();
+  assert.deepEqual(visto.repintadoAlPreguntar, [true]);
+});

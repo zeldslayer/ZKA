@@ -5,14 +5,17 @@
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use tauri::{Emitter, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use zka_editor::{Origin, Session};
 
+mod cierre;
 mod motor;
 mod ordenes;
 mod probar;
+mod textos;
 
 /// Lo que comparten las órdenes.
 pub struct App {
@@ -20,11 +23,49 @@ pub struct App {
     session: Mutex<Option<Session>>,
     /// Hay cambios sin guardar: se mira al cerrar sin esperar a nadie.
     dirty: AtomicBool,
+    closing: cierre::Closing,
     home: PathBuf,
     probe: probar::Probe,
 }
 
 const WINDOW: &str = "principal";
+
+/// Cuánto se espera a que la página conteste antes de preguntar sin ella.
+const ANSWER_WITHIN: Duration = Duration::from_secs(2);
+
+fn ask_to_close(window: &Window) {
+    let Some(id) = window.state::<App>().closing.request() else {
+        return;
+    };
+    let window = window.clone();
+    std::thread::spawn(move || {
+        let _ = window.emit("close-requested", id);
+        let closing = &window.state::<App>().closing;
+        if closing.wait(id, ANSWER_WITHIN) {
+            return;
+        }
+        let question = match ordenes::is_dirty(&window) {
+            true => textos::NOT_ANSWERING_WITH_CHANGES,
+            false => textos::NOT_ANSWERING,
+        };
+        let close = window
+            .dialog()
+            .message(question)
+            .title("ZKA")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                textos::CLOSE.to_owned(),
+                textos::WAIT.to_owned(),
+            ))
+            .parent(&window)
+            .blocking_show();
+        if close {
+            // Al salir, la sesión deja escrita la copia de recuperación.
+            window.app_handle().exit(0);
+        }
+        closing.release();
+    });
+}
 
 fn main() {
     let started = Instant::now();
@@ -39,6 +80,7 @@ fn main() {
     let app = App {
         session: Mutex::new(Some(Session::new(home.clone()))),
         dirty: AtomicBool::new(false),
+        closing: cierre::Closing::default(),
         home: home.clone(),
         probe: probar::Probe::from_args(std::env::args_os().skip(1), started, engine),
     };
@@ -48,11 +90,10 @@ fn main() {
         .invoke_handler(ordenes::handler())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if ordenes::is_dirty(window) {
-                    // La ventana pregunta y, si procede, pide cerrar.
-                    api.prevent_close();
-                    let _ = window.emit("close-requested", ());
-                }
+                // Cerrar es cosa de la página, que sabe lo que hay a medio
+                // escribir; si no contesta, pregunta el sistema.
+                api.prevent_close();
+                ask_to_close(window);
             }
         })
         .setup(move |app| {

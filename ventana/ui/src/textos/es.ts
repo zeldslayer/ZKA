@@ -85,6 +85,7 @@ export const es = {
     funciones: { Shift: "Shift", AltGr: "AltGr", Caps: "Bloq Mayús", Enter: "Intro", capa: "Capa…" },
     elegirFuncion: "Elige la función",
     nombreCapa: "Nombre de la capa",
+    falta: "Falta escribir o elegir lo que hace. Esc para dejarlo.",
     implicita: "Implícita: sale con su letra",
     anulada: "Anulada: no escribe nada",
     espacio: "Es el espacio",

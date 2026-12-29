@@ -183,8 +183,10 @@ export function creaApi(directo: Invoca) {
     discardRecovery: () => invoke<void>("discard_recovery"),
     quit: (discard: boolean) => invoke<void>("quit", { discard }),
     ready: () => invoke<void>("ready"),
+    // Fuera de la cola: hay que contestar aunque una orden tarde.
+    closeAck: (id: number) => directo<void>("close_ack", { id }),
     onChanged: (told: () => void) => listen("changed", told),
-    onCloseRequested: (told: () => void) => listen("close-requested", told),
+    onCloseRequested: (told: (id: number) => void) => listen<number>("close-requested", (event) => told(event.payload)),
   };
 }
 

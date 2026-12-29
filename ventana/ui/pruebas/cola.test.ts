@@ -41,3 +41,12 @@ test("una orden rechazada no detiene las siguientes, y su rechazo llega a quien 
   await vuelta();
   assert.deepEqual(salidas, ["undo", "redo"]);
 });
+
+test("la contestación al cierre no espera a la cola", async () => {
+  const { salidas, invoke, vuelta } = retenido();
+  const api = creaApi(invoke);
+  void api.openFile();
+  void api.closeAck(1);
+  await vuelta();
+  assert.deepEqual(salidas.sort(), ["close_ack", "open_file"]);
+});

@@ -32,7 +32,10 @@ export function flujos(ventana: Ventana) {
   };
   /** Antes de seguir, lo escrito se aplica; si se rechaza, no se sigue. */
   async function resuelto(): Promise<boolean> {
+    if (!v.borradores.hay()) return true;
     const rechazado = await v.borradores.resuelve();
+    // Lo aplicado se ve ya, también detrás de una pregunta.
+    v.refresca();
     if (rechazado) v.ensena(rechazado);
     return !rechazado;
   }
@@ -131,7 +134,7 @@ export function flujos(ventana: Ventana) {
       if (await resuelto()) await accion();
     });
 
-  return { guarda, guardaComo, abre, cierra, continua, hace };
+  return { guarda, guardaComo, abre, cierra, continua, hace, pregunta: v.pregunta };
 }
 
 export function problema(error: unknown, textos: Textos): Problem {

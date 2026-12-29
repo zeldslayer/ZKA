@@ -1,67 +1,63 @@
-import { useId, type KeyboardEvent } from "react";
-import type { Edit, FingerView, Fn, KeyDetail, Level, LevelDetail, LegendKind } from "../api.ts";
+import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import type { Edit, FingerView, KeyDetail, Level, LevelDetail, LegendKind } from "../api.ts";
+import { clave, type Borrador, type Borradores, type Debajo, type Sitio } from "../borradores.ts";
 import type { Dedo } from "../colores.ts";
 import type { Textos } from "../textos/es.ts";
 
-/** Lo escrito y aún no aplicado; se conserva si se rechaza. */
-export interface Borrador {
-  clase: LegendKind;
-  valor: string;
-  error?: string;
-}
-
 const PREDEFINIDAS = ["Shift", "AltGr", "Caps", "Enter"] as const;
-
-function cambio(key: string, layer: string | null, level: Level, borrador: Borrador): Edit {
-  const slot = { key, layer, level };
-  const valor = borrador.valor;
-  switch (borrador.clase) {
-    case "text":
-      return { set_text: { ...slot, text: valor } };
-    case "dead":
-      return { set_dead: { ...slot, mark: valor } };
-    case "label":
-      return { set_label: { ...slot, label: valor } };
-    case "function": {
-      const fija = PREDEFINIDAS.find((nombre) => nombre === valor);
-      return { set_function: { ...slot, function: fija ? (fija.toLowerCase() as Fn) : { layer: valor } } };
-    }
-    case "empty":
-      return { clear: slot };
-  }
-}
 
 function Nivel(props: {
   detalle: LevelDetail;
-  borrador: Borrador | undefined;
+  sitio: Sitio;
+  borradores: Borradores;
   aLaVista: boolean;
   textos: Textos;
-  alEscribir: (borrador: Borrador | null) => void;
-  alAplicar: (borrador: Borrador) => void;
+  /** Aplica lo pendiente de este nivel. */
+  alAplicar: () => void;
   alSalir: () => void;
 }) {
-  const { detalle, borrador, textos } = props;
+  const { detalle, textos, borradores, sitio } = props;
   const t = textos.panel;
   const nombre = textos.niveles[detalle.level];
   const nota = useId();
-  const clase = borrador?.clase ?? detalle.kind;
-  const valor = borrador?.valor ?? detalle.value ?? "";
-  const igual = (b: Borrador) => b.clase === detalle.kind && b.valor === (detalle.value ?? "");
-  const escribe = (b: Borrador) => props.alEscribir(igual(b) ? null : b);
-  const aplica = () => {
-    if (!borrador || borrador.error) return;
-    const escrito = borrador.clase === "function" ? borrador.valor.trim() : borrador.valor;
-    if (escrito !== "") props.alAplicar(borrador);
+  const caja = useRef<HTMLFieldSetElement>(null);
+  const cual = clave(sitio);
+  const borrador: Borrador | undefined = borradores.de(cual);
+  const debajo: Debajo = { clase: detalle.kind, valor: detalle.value ?? "" };
+  const clase = borrador?.clase ?? debajo.clase;
+  const valor = borrador?.valor ?? debajo.valor;
+
+  // Si cambia lo de debajo, lo escrito sobre ello se descarta.
+  useEffect(() => borradores.comprueba(sitio, debajo), [cual, debajo.clase, debajo.valor]);
+
+  // Tras elegir una clase a la que le falta algo, el foco va a su campo.
+  const enfocar = useRef(false);
+  useEffect(() => {
+    if (!enfocar.current) return;
+    enfocar.current = false;
+    requestAnimationFrame(() =>
+      (caja.current?.querySelector<HTMLElement>("input.valor") ?? caja.current?.querySelector<HTMLElement>("select.valor"))?.focus(),
+    );
+  });
+  const pideFoco = () => {
+    enfocar.current = true;
+  };
+
+  // Al salir del campo se aplica lo que se pueda; lo que falte espera.
+  const desenfoca = () => {
+    const ahora = borradores.de(cual);
+    if (ahora && !ahora.error && borradores.completo(cual)) props.alAplicar();
+  };
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    borradores.deja(cual);
+    props.alSalir();
   };
   const tecla = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (borrador) props.alAplicar(borrador);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      props.alEscribir(null);
-      props.alSalir();
-    }
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    props.alAplicar();
   };
   const fija = PREDEFINIDAS.find((f) => f === valor);
   const origen = borrador
@@ -75,15 +71,17 @@ function Nivel(props: {
           : null;
 
   return (
-    <fieldset className={`nivel ${props.aLaVista ? "a-la-vista" : ""}`}>
+    <fieldset ref={caja} data-nivel={detalle.level} className={`nivel ${props.aLaVista ? "a-la-vista" : ""}`} onKeyDown={escape}>
       <legend>{nombre}</legend>
       <select
         aria-label={t.clase(nombre)}
         value={clase}
         onChange={(event) => {
           const nueva = event.target.value as LegendKind;
-          if (nueva === "empty") props.alAplicar({ clase: "empty", valor: "" });
-          else escribe({ clase: nueva, valor: nueva === "function" ? "" : valor });
+          void borradores.elige(sitio, debajo, nueva);
+          // Lo que se haya enviado se vuelve a pedir; lo que falte, se escribe.
+          if (borradores.completo(cual)) props.alAplicar();
+          else pideFoco();
         }}
       >
         {(["text", "dead", "function", "label", "empty"] as const).map((c) => (
@@ -96,12 +94,16 @@ function Nivel(props: {
         <select
           className="valor"
           aria-label={t.valor(nombre)}
-          value={fija ?? (valor === "" ? "" : "capa")}
-          onKeyDown={(event) => event.key === "Escape" && tecla(event)}
+          value={fija ?? (valor !== "" || borrador?.deCapa ? "capa" : "")}
           onChange={(event) => {
             const elegida = event.target.value;
-            if (elegida === "capa") escribe({ clase: "function", valor: " " });
-            else props.alAplicar({ clase: "function", valor: elegida });
+            if (elegida === "capa") {
+              borradores.otraCapa(sitio, debajo);
+              pideFoco();
+            } else {
+              void borradores.funcion(sitio, debajo, elegida);
+              props.alAplicar();
+            }
           }}
         >
           <option value="" disabled>
@@ -115,7 +117,7 @@ function Nivel(props: {
           <option value="capa">{t.funciones.capa}</option>
         </select>
       )}
-      {(clase !== "function" || (!fija && valor !== "")) && (
+      {(clase !== "function" || (!fija && (valor !== "" || borrador?.deCapa))) && (
         <input
           className={`valor ${!borrador && detalle.origin === "implicit" ? "implicita" : ""}`}
           aria-label={clase === "function" ? t.nombreCapa : t.valor(nombre)}
@@ -124,17 +126,13 @@ function Nivel(props: {
           placeholder={clase === "function" ? t.nombreCapa : ""}
           autoComplete="off"
           spellCheck={false}
-          value={clase === "function" ? valor.trimStart() : valor}
-          onChange={(event) => {
-            const escrito = event.target.value;
-            // Un espacio marca que falta el nombre de la capa.
-            escribe({ clase: clase === "empty" ? "text" : clase, valor: clase === "function" ? escrito || " " : escrito });
-          }}
+          value={valor}
+          onChange={(event) => borradores.teclea(sitio, debajo, event.target.value)}
           onFocus={(event) => event.target.select()}
           // Sin esto, soltar el ratón deshace la selección recién hecha.
           onMouseUp={(event) => event.preventDefault()}
           onKeyDown={tecla}
-          onBlur={aplica}
+          onBlur={desenfoca}
         />
       )}
       <p id={nota} className={borrador?.error ? "nota error" : "nota"} role={borrador?.error ? "alert" : undefined}>
@@ -149,11 +147,10 @@ export function Panel(props: {
   dedos: FingerView[];
   nivel: Level;
   capa: string | null;
-  borradores: Record<string, Borrador>;
+  borradores: Borradores;
   esperando: boolean;
   textos: Textos;
-  alBorrador: (clave: string, borrador: Borrador | null) => void;
-  alAplicar: (edit: Edit, clave: string, borrador: Borrador) => void;
+  alAplicar: (sitio: Sitio) => void;
   alDedo: (edit: Edit) => void;
   alIntercambiarCon: () => void;
   alSalir: () => void;
@@ -210,18 +207,16 @@ export function Panel(props: {
       </div>
       <div className="niveles">
         {detalle.levels.map((nivel) => {
-          const clave = `${detalle.id}|${props.capa ?? ""}|${nivel.level}`;
+          const sitio = { tecla: detalle.id, capa: props.capa, nivel: nivel.level };
           return (
             <Nivel
-              key={clave}
+              key={clave(sitio)}
               detalle={nivel}
-              borrador={props.borradores[clave]}
+              sitio={sitio}
+              borradores={props.borradores}
               aLaVista={nivel.level === props.nivel}
               textos={textos}
-              alEscribir={(borrador) => props.alBorrador(clave, borrador)}
-              alAplicar={(borrador) =>
-                props.alAplicar(cambio(detalle.id, props.capa, nivel.level, { ...borrador, valor: borrador.clase === "function" ? borrador.valor.trim() : borrador.valor }), clave, borrador)
-              }
+              alAplicar={() => props.alAplicar(sitio)}
               alSalir={props.alSalir}
             />
           );

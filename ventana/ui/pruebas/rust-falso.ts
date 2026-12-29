@@ -66,19 +66,20 @@ export function monta(respuestas: (string | null)[] = []) {
 
   const api = creaApi(invoke);
   const lista = borradores({ envia: api.edit, motivo: (e) => (e as { message: string }).message, falta: () => "falta algo" });
-  const visto = { avisos: [] as string[], preguntas: [] as string[], ensenado: [] as string[] };
+  const visto = { avisos: [] as string[], preguntas: [] as string[], ensenado: [] as string[], repintados: 0, repintadoAlPreguntar: [] as boolean[] };
   const flujo = flujos({
     api,
     borradores: lista,
     textos: es,
     pregunta: async (titulo) => {
       visto.preguntas.push(titulo);
+      visto.repintadoAlPreguntar.push(visto.repintados > 0);
       return respuestas.shift() ?? null;
     },
     avisa: (dicho) => void visto.avisos.push(dicho),
     ensena: (b) => void visto.ensenado.push(`${b.sitio.tecla}: ${b.error}`),
     reinicia: () => {},
-    refresca: () => {},
+    refresca: () => void visto.repintados++,
   });
   return { rust, api, lista, flujo, visto };
 }

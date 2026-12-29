@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   api,
-  type Edit,
   type KeyDetail,
   type Level,
   type Options,
-  type Problem,
   type Project,
   type Recent,
   type Results,
@@ -17,9 +15,11 @@ import { Barra, Documento } from "./componentes/Barra.tsx";
 import { Dialogo } from "./componentes/Dialogo.tsx";
 import { Leyenda } from "./componentes/Leyenda.tsx";
 import { Metricas } from "./componentes/Metricas.tsx";
-import { Panel, type Borrador } from "./componentes/Panel.tsx";
+import { Panel } from "./componentes/Panel.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
+import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts";
+import { flujos, problema } from "./flujos.ts";
 import { png } from "./imagen.ts";
 import { useTema } from "./tema.ts";
 import { es } from "./textos/es.ts";
@@ -37,11 +37,6 @@ interface Pregunta {
   botones: { id: string; texto: string }[];
   responde: (id: string | null) => void;
 }
-
-const problema = (error: unknown): Problem =>
-  typeof error === "object" && error !== null && "kind" in error
-    ? (error as Problem)
-    : { kind: "refused", message: textos.avisos.fallo(String(error)) };
 
 export function App() {
   const tema = useTema();
@@ -62,12 +57,14 @@ export function App() {
   const [proyecto, setProyecto] = useState<Project | null>(null);
   const [elegido, setElegido] = useState<Target | null>(null);
   const [opciones, setOpciones] = useState<Options>({ scope: "text", thumbs: "include", shift: "opposite", caps_lock: false });
-  const [borradores, setBorradores] = useState<Record<string, Borrador>>({});
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
   const [menuAbrir, setMenuAbrir] = useState(false);
   const enfocarPanel = useRef(false);
+  /** El nivel al que hay que llevar el foco cuando se vea. */
+  const enfocarNivel = useRef<Level | null>(null);
+  const [pideFoco, setPideFoco] = useState(0);
   const numeroDeAviso = useRef(0);
   const visitado = useRef(0);
 
@@ -79,17 +76,6 @@ export function App() {
     // Lo que solo informa de que ha ido bien se quita solo.
     if (!error && (texto === textos.avisos.guardado || texto === textos.avisos.exportado)) {
       setTimeout(() => setAvisos((antes) => antes.filter((a) => a.id !== id)), 4000);
-    }
-  };
-
-  /** Hace algo; lo que se rechaza se dice, y después se vuelve a pedir todo. */
-  const hace = async (accion: () => Promise<unknown>) => {
-    try {
-      await accion();
-    } catch (error) {
-      avisa(problema(error).message, true);
-    } finally {
-      refresca();
     }
   };
 
@@ -106,12 +92,49 @@ export function App() {
       }),
     );
 
+  // Los borradores y los flujos viven fuera de React; se montan una vez.
+  const [{ borradores, flujo }] = useState(() => {
+    const borradores = creaBorradores({
+      envia: api.edit,
+      motivo: (error) => problema(error, textos).message,
+      falta: () => textos.panel.falta,
+    });
+    const flujo = flujos({
+      api,
+      borradores,
+      textos,
+      pregunta: pregunto,
+      avisa,
+      refresca,
+      reinicia: () => {
+        setCapa(null);
+        setElegida(null);
+        setDetalle(null);
+        setPendiente(null);
+        setZoom(1);
+        setAvisos([]);
+      },
+      ensena: (rechazado) => {
+        const { sitio, error } = rechazado;
+        setCapa(sitio.capa);
+        setNivel(sitio.nivel);
+        setElegida(sitio.tecla);
+        enfocarNivel.current = sitio.nivel;
+        setPideFoco((n) => n + 1);
+        avisa(error!, true);
+      },
+    });
+    return { borradores, flujo };
+  });
+  useSyncExternalStore(borradores.suscribe, borradores.foto);
+  const { hace, continua } = flujo;
+
   useEffect(() => {
     void api.start().then(async (s) => {
       setInicio(s);
       if (!s.recovery) return;
       const d = textos.dialogo;
-      const respuesta = await pregunto(d.recuperarTitulo, d.recuperar(s.recovery.name, s.recovery.path), [
+      const respuesta = await flujo.pregunta(d.recuperarTitulo, d.recuperar(s.recovery.name, s.recovery.path), [
         { id: "si", texto: d.recuperarSi },
         { id: "no", texto: d.recuperarNo },
         { id: "luego", texto: d.despues },
@@ -167,79 +190,18 @@ export function App() {
     }
   }, [detalle]);
 
-  const reinicia = () => {
-    setCapa(null);
-    setElegida(null);
-    setDetalle(null);
-    setPendiente(null);
-    setBorradores({});
-    setZoom(1);
-    setAvisos([]);
-  };
-
-  /** Falso si al final no se ha guardado. */
-  const guardaComo = async () => {
-    const hecho = await api.saveAs();
-    if (hecho) avisa(textos.avisos.guardado);
-    return hecho;
-  };
-  const guarda = async (): Promise<boolean> => {
-    try {
-      try {
-        await api.save(false);
-      } catch (error) {
-        const { kind, message } = problema(error);
-        if (kind === "needs_path") return await guardaComo();
-        if (kind !== "changed") throw error;
-        const d = textos.dialogo;
-        const respuesta = await pregunto(d.pisarTitulo, message, [
-          { id: "pisar", texto: d.pisar },
-          { id: "como", texto: textos.barra.guardarComo },
-          { id: "no", texto: d.cancelar },
-        ]);
-        if (respuesta === "como") return await guardaComo();
-        if (respuesta !== "pisar") return false;
-        await api.save(true);
-      }
-      avisa(textos.avisos.guardado);
-      return true;
-    } catch (error) {
-      avisa(problema(error).message, true);
-      return false;
-    } finally {
-      refresca();
-    }
-  };
-
-  /** Antes de perder cambios sin guardar, se pregunta. */
-  const protege = async (accion: (descartar: boolean) => Promise<unknown>) => {
-    const ahora = await api.view(null, "plain");
-    if (ahora.dirty) {
-      const d = textos.dialogo;
-      const respuesta = await pregunto(d.cambiosTitulo, d.cambios(ahora.name), [
-        { id: "guardar", texto: d.guardar },
-        { id: "descartar", texto: d.descartar },
-        { id: "cancelar", texto: d.cancelar },
-      ]);
-      if (respuesta === "guardar") {
-        if (!(await guarda())) return;
-      } else if (respuesta !== "descartar") return;
-      await accion(respuesta === "descartar");
-    } else await accion(false);
-  };
-
-  const abre = (abrir: () => Promise<string[] | null>) =>
-    protege(() =>
-      hace(async () => {
-        const notas = await abrir();
-        if (!notas) return;
-        reinicia();
-        notas.forEach((nota) => avisa(nota));
-      }),
-    );
+  useEffect(() => {
+    const cual = enfocarNivel.current;
+    if (!cual || detalle?.id !== elegida) return;
+    enfocarNivel.current = null;
+    requestAnimationFrame(() => {
+      const campo = document.querySelector(`.panel [data-nivel="${cual}"]`);
+      (campo?.querySelector<HTMLElement>("input.valor") ?? campo?.querySelector<HTMLElement>("select.valor"))?.focus();
+    });
+  }, [pideFoco, detalle]);
 
   const exporta = (que: "kle" | "svg" | "png") =>
-    hace(async () => {
+    continua(async () => {
       let notas: string[] | null;
       if (que === "kle") notas = await api.export({ kle: { layer: capa } });
       else if (que === "svg") notas = await api.export({ svg: { layer: capa, fingers: colores === "dedo" } });
@@ -268,30 +230,15 @@ export function App() {
 
   const intercambia = (una: string, otra: string) => {
     setPendiente(null);
-    void hace(async () => {
+    void continua(async () => {
       await api.edit({ swap: { one: una, other: otra, layer: capa, only: soloNivel ? nivel : null } });
       setElegida(otra);
     });
   };
 
-  const borrador = (clave: string, nuevo: Borrador | null) =>
-    setBorradores((antes) => {
-      const despues = { ...antes };
-      if (nuevo) despues[clave] = nuevo;
-      else delete despues[clave];
-      return despues;
-    });
-
-  const aplica = async (edit: Edit, clave: string, escrito: Borrador) => {
-    try {
-      await api.edit(edit);
-      borrador(clave, null);
-    } catch (error) {
-      borrador(clave, { ...escrito, error: problema(error).message });
-    } finally {
-      refresca();
-    }
-  };
+  const aplica = (sitio: Sitio) => void borradores.aplica(clave(sitio)).finally(refresca);
+  const deshaz = () => void continua(api.undo);
+  const rehaz = () => void continua(api.redo);
 
   const atajos = useRef<(event: KeyboardEvent) => void>(() => {});
   atajos.current = (event) => {
@@ -305,20 +252,19 @@ export function App() {
     if (tecla === "escape" && pendiente) setPendiente(null);
     if (!control || event.altKey) return;
     const enCampo = event.target instanceof HTMLInputElement && event.target.type === "text";
-    const salir = () => (document.activeElement as HTMLElement | null)?.blur?.();
     if (tecla === "o") {
       event.preventDefault();
-      void abre(api.openFile);
+      void flujo.abre(api.openFile);
     } else if (tecla === "s") {
       event.preventDefault();
-      salir();
-      void (event.shiftKey ? hace(guardaComo) : guarda());
+      void (event.shiftKey ? flujo.guardaComo() : flujo.guarda());
     } else if (tecla === "z" && !enCampo) {
       event.preventDefault();
-      void hace(event.shiftKey ? api.redo : api.undo);
+      if (event.shiftKey) rehaz();
+      else deshaz();
     } else if (tecla === "y" && !enCampo) {
       event.preventDefault();
-      void hace(api.redo);
+      rehaz();
     }
   };
   useEffect(() => {
@@ -336,12 +282,15 @@ export function App() {
 
   const cierra = useRef<() => void>(() => {});
   cierra.current = () => {
-    if (pregunta) return;
     setTodas(false);
-    void protege((descartar) => hace(() => api.quit(descartar)));
+    void flujo.cierra();
   };
   useEffect(() => {
-    const escucha = api.onCloseRequested(() => cierra.current());
+    const escucha = api.onCloseRequested((id) => {
+      // Contestar ya: sin esto, el sistema pregunta por su cuenta.
+      void api.closeAck(id);
+      cierra.current();
+    });
     return () => void escucha.then((quita) => quita());
   }, []);
 
@@ -363,16 +312,16 @@ export function App() {
         textos={textos}
         menuAbrir={menuAbrir}
         alMenuAbrir={setMenuAbrir}
-        alAbrirPreset={(preset) => void abre(() => api.openPreset(preset))}
-        alAbrirArchivo={() => void abre(api.openFile)}
-        alAbrirUltimo={() => void abre(api.openRecent)}
+        alAbrirPreset={(preset) => void flujo.abre(() => api.openPreset(preset))}
+        alAbrirArchivo={() => void flujo.abre(api.openFile)}
+        alAbrirUltimo={() => void flujo.abre(api.openRecent)}
         alOlvidar={() => void hace(api.forgetRecent)}
-        alGuardar={() => void guarda()}
-        alGuardarComo={() => void hace(guardaComo)}
+        alGuardar={() => void flujo.guarda()}
+        alGuardarComo={() => void flujo.guardaComo()}
         alExportar={(que) => void exporta(que)}
-        alDeshacer={() => void hace(api.undo)}
-        alRehacer={() => void hace(api.redo)}
-        alCapa={setCapa}
+        alDeshacer={deshaz}
+        alRehacer={rehaz}
+        alCapa={(nueva) => void continua(() => setCapa(nueva))}
         alNivel={setNivel}
         alSoloNivel={setSoloNivel}
         alColores={setColores}
@@ -392,14 +341,14 @@ export function App() {
                 <button
                   type="button"
                   title={textos.teclado.ir}
-                  onClick={() => {
+                  onClick={() => void continua(() => {
                     // Cada pulsación lleva al sitio siguiente.
                     const sitio = repetido.places[visitado.current++ % repetido.places.length]!;
                     setCapa(sitio.layer);
                     setNivel(sitio.level);
                     setElegida(sitio.key);
                     enfocaTecla(sitio.key);
-                  }}
+                  })}
                 >
                   <svg viewBox="0 0 20 20" aria-hidden="true">
                     <path d="M10 1 19 18H1Z" />
@@ -426,13 +375,15 @@ export function App() {
           pendiente={pendiente}
           zoom={zoom}
           alCambiarZoom={setZoom}
-          alElegir={setElegida}
+          alElegir={(id) => void continua(() => setElegida(id))}
           alIntercambiar={intercambia}
           alEditar={(id) => {
             if (detalle?.id === id) enfocaValor();
             else {
-              enfocarPanel.current = true;
-              setElegida(id);
+              void continua(() => {
+                enfocarPanel.current = true;
+                setElegida(id);
+              });
             }
           }}
           alDejar={() => setPendiente(null)}
@@ -446,8 +397,7 @@ export function App() {
           borradores={borradores}
           esperando={pendiente !== null}
           textos={textos}
-          alBorrador={borrador}
-          alAplicar={(edit, clave, escrito) => void aplica(edit, clave, escrito)}
+          alAplicar={aplica}
           alDedo={(edit) => void hace(() => api.edit(edit))}
           alIntercambiarCon={() => {
             setPendiente(pendiente ? null : detalle!.id);
@@ -467,7 +417,7 @@ export function App() {
         textos={textos}
         alAbrirProyecto={() => void abreProyecto(api.openProject)}
         alAbrirUltimoProyecto={() => void abreProyecto(api.openRecentProject)}
-        alAbrirUltimoTeclado={() => void abre(api.openRecent)}
+        alAbrirUltimoTeclado={() => void flujo.abre(api.openRecent)}
         alCerrarProyecto={() => {
           setProyecto(null);
           setElegido(null);
