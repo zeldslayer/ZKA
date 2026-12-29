@@ -234,7 +234,7 @@ impl Session {
         let current = !found.waiting && found.error.is_none();
         let analysis = found.figures.as_ref().filter(|_| current);
         let keyboard = &document.keyboard;
-        repeats::repeats(keyboard, &document.saved, |grapheme| {
+        repeats::repeats(keyboard, |grapheme| {
             used_key(keyboard, &analysis?.1, grapheme)
         })
     }

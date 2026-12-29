@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use zka_core::keyboard::{Keyboard, Legend, Level, Slot};
+use zka_core::keyboard::{Fingering, Keyboard, Legend, Level, Preset, Slot};
 use zka_core::presentation::foreign::visible;
 
 /// Un sitio donde está puesto un grafema.
@@ -42,7 +42,7 @@ pub struct Repeat {
     pub grapheme: String,
     /// La frase que lo dice.
     pub sentence: String,
-    /// Lo ha creado quien edita, desde lo guardado.
+    /// Tiene más sitios que en el teclado de fábrica de la misma forma.
     pub new: bool,
     /// Dónde está, en el orden de las teclas.
     pub places: Vec<Place>,
@@ -98,14 +98,34 @@ fn sentence(grapheme: &str, places: &[Place], in_use: Option<&str>) -> String {
     sentence
 }
 
+/// El teclado de fábrica de la misma forma, con sus letras por defecto. La
+/// forma son las teclas y su sitio; el dedo y quién la comparte, no.
+fn factory(keyboard: &Keyboard) -> Option<Keyboard> {
+    let shape = |keyboard: &Keyboard| {
+        keyboard
+            .keys()
+            .iter()
+            .map(|k| (k.id.clone(), [k.x, k.y, k.w, k.h, k.angle], k.extra))
+            .collect::<Vec<_>>()
+    };
+    let wanted = shape(keyboard);
+    Preset::ALL.into_iter().find_map(|preset| {
+        let (built, _) = preset
+            .build(preset.letters(), Fingering::Traditional)
+            .ok()?;
+        (shape(&built) == wanted).then_some(built)
+    })
+}
+
 /// Los repetidos de un teclado, los nuevos primero. `used` da la tecla que usan
 /// las rutas de un grafema.
 pub(crate) fn repeats(
     keyboard: &Keyboard,
-    saved: &Keyboard,
     used: impl Fn(&str) -> Option<String>,
 ) -> Vec<Repeat> {
-    let before = places(saved);
+    // Sin forma de fábrica conocida, todo repetido es nuevo.
+    let factory = factory(keyboard);
+    let before = factory.as_ref().map(places).unwrap_or_default();
     let mut found: Vec<Repeat> = places(keyboard)
         .into_iter()
         .filter(|(_, places)| places.len() > 1)

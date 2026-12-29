@@ -103,3 +103,42 @@ fn a_preset_repeat_becomes_news_only_when_it_grows() {
     session.edit(text("C02", Level::Plain, "-")).unwrap();
     assert_eq!(new(&session), ["-"]);
 }
+
+/// La señal fuerte compara con el de fábrica de la misma forma, no con lo
+/// guardado: no se apaga al guardar ni al reabrir.
+#[test]
+fn a_repeat_stays_news_after_saving_and_reopening() {
+    let (mut session, _home) = session("sigue-nuevo");
+    let folder = common::Folder::new("sigue-nuevo-destino");
+    let path = folder.join("mio.json");
+    session.open(iso()).unwrap();
+    session.edit(text("C10", Level::Plain, "a")).unwrap();
+    session.save_as(path.clone(), false).unwrap();
+    assert!(session.view(None, Level::Plain).repeated[0].new);
+    session
+        .open(zka_editor::Origin::File(path.clone()))
+        .unwrap();
+    let view = session.view(None, Level::Plain);
+    assert!(view.repeated[0].new);
+    assert!(key(&view, "C10").repeated.as_ref().unwrap().new);
+}
+
+/// Sin una forma de fábrica que mirar, todo repetido es nuevo. Un corne con una
+/// tecla movida ya no es un corne: sus 2 de fábrica cuentan.
+#[test]
+fn without_a_known_factory_shape_every_repeat_is_news() {
+    let (mut session, _home) = session("forma-propia");
+    let folder = common::Folder::new("forma-propia-destino");
+    let path = folder.join("mio.json");
+    session.open(preset(Preset::Corne)).unwrap();
+    session.save_as(path.clone(), false).unwrap();
+    let written = std::fs::read_to_string(&path).unwrap();
+    let mut file: serde_json::Value = serde_json::from_str(&written).unwrap();
+    let x = &mut file["geometry"]["keys"][0]["x"];
+    *x = serde_json::json!(x.as_f64().unwrap() + 0.25);
+    std::fs::write(&path, file.to_string()).unwrap();
+    session.open(zka_editor::Origin::File(path)).unwrap();
+    let view = session.view(None, Level::Plain);
+    assert_eq!(view.repeated.len(), 2);
+    assert!(view.repeated.iter().all(|repeat| repeat.new));
+}
