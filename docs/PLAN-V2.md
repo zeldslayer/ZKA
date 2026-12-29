@@ -1,6 +1,6 @@
 # Plan de V2 — evaluador y editor de teclados
 
-Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y U12 están aceptadas (Q90, Q103, Q115) y **U13** autorizada (Q116). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
+Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y U12 están aceptadas (Q90, Q103, Q115); **U13** autorizada (Q116), con U13-A aceptada (Q131). El reparto en unidades es de este proyecto: la norma solo da el contenido (`norma/ROADMAP.md`, F07–F11 de `norma/SPEC.md`, «V2» de `norma/ACCEPTANCE.md`).
 
 | Unidad | Contenido | Norma |
 |---|---|---|
@@ -44,7 +44,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 ## U13
 
-**Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`U13A.md`), a la espera de que la pruebe el propietario; U13-B, estadística e importar textos.
+**Autorizada (Q116). Decidido: Q117 a Q129** (`APROBACIONES.md`). Dos entregas: U13-A, editor con métricas (`U13A.md`), aceptada (Q131); U13-B, estadística e importar textos.
 
 **Pedido para más adelante:** elegir el esquema de colores desde la ventana.
 
