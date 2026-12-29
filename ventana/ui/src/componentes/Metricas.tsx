@@ -1,7 +1,7 @@
 import type { Figure, Load, Options, Project, Recent, Results, Target } from "../api.ts";
 import { along } from "../color.ts";
 import { esquema, type Dedo, type Tema } from "../colores.ts";
-import { columnaDeDiferencia } from "../rotulos.ts";
+import { columnaDeDiferencia, partesDeDiferencia } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import { Menu } from "./Menu.tsx";
 import type { Colores } from "./Teclado.tsx";
@@ -28,11 +28,13 @@ function Nombre({ figura, corto }: { figura: Figure; corto?: string }) {
 function Diferencia({ figura, textos }: { figura: Figure; textos: Textos["metricas"] }) {
   return (
     <span className="delta">
-      {figura.delta ?? (
+      {figura.delta === null ? (
         <>
           <span aria-hidden="true">—</span>
           <span className="solo-lector">{textos.noDisponible}</span>
         </>
+      ) : (
+        partesDeDiferencia(figura.delta).map((parte, i) => parte && <span key={i} className={i === 0 ? "menos" : ""}>{parte}</span>)
       )}
     </span>
   );

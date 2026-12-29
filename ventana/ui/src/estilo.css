@@ -811,3 +811,8 @@ dialog.todas[open] {
     animation: none !important;
   }
 }
+
+.delta .menos {
+  display: block;
+  font-size: 0.85em;
+}

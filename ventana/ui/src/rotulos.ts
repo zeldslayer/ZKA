@@ -10,3 +10,9 @@ export function columnaDeDiferencia(archivo: string | null, textos: Textos): str
 export function mapaDeAntes(colores: Colores, vigente: boolean): boolean {
   return colores === "carga" && !vigente;
 }
+
+/** «menos de» aparte, que en una línea no cabe en la columna. */
+export function partesDeDiferencia(delta: string): [string | null, string] {
+  const [, antes, resto] = /^(menos de )?(.*)$/.exec(delta)!;
+  return [antes ?? null, resto!];
+}

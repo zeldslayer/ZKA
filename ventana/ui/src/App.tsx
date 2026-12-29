@@ -477,7 +477,7 @@ export function App() {
           )}
           <div className="botones">
             {pregunta.botones.map((boton, i) => (
-              <button type="button" key={boton.id} className={i === 0 ? "principal" : ""} onClick={() => pregunta.responde(boton.id)}>
+              <button type="button" key={boton.id} className={i === 0 && !pregunta.filas ? "principal" : ""} onClick={() => pregunta.responde(boton.id)}>
                 {boton.texto}
               </button>
             ))}
