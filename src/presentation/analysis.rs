@@ -714,22 +714,13 @@ fn heaviest(writer: Writer, board: &Keyboard, numpad: bool, found: &Analysis) ->
 
 /// El escenario con el pulgar contrario, si lo hay.
 fn other_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
-    let other = found.other_thumb()?;
+    let by_thumb = found.by_thumb()?;
+    let (found, other) = (by_thumb.left(), by_thumb.right());
     let mut section = Section::new(writer.pick("Con el pulgar contrario", "With the other thumb"));
-    if !other.is_comparable() {
-        section.notes.push(
-            writer
-                .pick(
-                    "Con el otro pulgar no se escribe lo mismo: sus cifras no se comparan.",
-                    "The other thumb does not type the same: its figures are not compared.",
-                )
-                .to_owned(),
-        );
-    }
     section.row([
         writer.pick("Medida", "Measure"),
-        writer.pick("Dedos asignados", "Assigned fingers"),
-        writer.pick("Pulgar contrario", "Other thumb"),
+        writer.pick("Izquierdo", "Left"),
+        writer.pick("Derecho", "Right"),
     ]);
     let [both, contrary] = [found, other].map(|found| {
         let [_, coverage] = writer.covered(found.coverage());

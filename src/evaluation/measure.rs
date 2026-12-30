@@ -90,7 +90,7 @@ pub(super) fn measure(
     }
     Analysis {
         ids: keyboard.keys().iter().map(|key| key.id.clone()).collect(),
-        fingers,
+        loads: loads(&fingers, &typed.presses, windows.zero()),
         counted,
         two,
         three,
@@ -110,10 +110,21 @@ pub(super) fn measure(
         windows,
         reached,
         comparable: true,
-        other_thumb: None,
+        by_thumb: None,
         capitals: text::capitals(tables),
         starts: text::starts(tables),
     }
+}
+
+/// Las pulsaciones de cada dedo, de las de sus teclas.
+fn loads(fingers: &[Option<Finger>], presses: &[Amount], zero: Amount) -> [Amount; 10] {
+    let mut loads = [zero; 10];
+    for (finger, presses) in fingers.iter().zip(presses) {
+        if let Some(finger) = finger {
+            loads[*finger as usize].add(*presses);
+        }
+    }
+    loads
 }
 
 /// Busca las rutas, y da con ellas las veces de cada grafema del ámbito.

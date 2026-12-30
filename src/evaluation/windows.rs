@@ -182,11 +182,11 @@ pub(super) struct Windows {
     /// Las ventanas con pulgar no cuentan en el ritmo de las manos.
     without_thumbs: bool,
     /// Las ventanas de dos y de tres sin ningún pulgar.
-    hands: [Amount; 2],
-    two: Amount,
-    three: Amount,
+    pub hands: [Amount; 2],
+    pub two: Amount,
+    pub three: Amount,
     /// Por métrica.
-    events: [Amount; COUNTED],
+    pub events: [Amount; COUNTED],
     /// Las veces de cada pareja de pulsaciones seguidas, con pulgares o sin
     /// ellos: las usa [`super::reach`].
     pub pairs: BTreeMap<[usize; 2], Amount>,

@@ -1,8 +1,8 @@
-//! U11-B: el escenario con el pulgar contrario (D-107).
+//! U11-B: el escenario de cada pulgar (D-107, que Q180 amplía).
 
 mod u11_eval_common;
 use u11_eval_common::{board, evaluate, exact, metric, shift, text};
-use zka_core::evaluation::{Metric, Options, Thumbs};
+use zka_core::evaluation::{Metric, Options, Split, Thumbs};
 use zka_core::keyboard::Finger::{Lp, Lt, Rt};
 use zka_core::keyboard::{Fingering, Hand, Keyboard, Letters, Preset};
 
@@ -13,40 +13,41 @@ fn ansi() -> Keyboard {
         .0
 }
 
-/// T-107.3.
+/// T-107.3: cada pulgar por su lado.
 #[test]
-fn a_shared_thumb_key_brings_the_other_thumb() {
+fn a_shared_thumb_key_brings_both_thumbs() {
     let found = evaluate(&ansi(), "a b", &Options::default());
-    assert_eq!(metric(&found, Metric::Alternation), (2, 2));
-    assert_eq!(exact(found.hand(Hand::Left)), (2, 3));
-    let other = found.other_thumb().expect("aviso");
-    assert!(other.is_comparable());
-    assert_eq!(metric(other, Metric::Alternation), (0, 2));
-    assert_eq!(metric(other, Metric::SameHand), (2, 2));
-    assert_eq!(exact(other.hand(Hand::Left)), (3, 3));
-    assert_eq!(metric(other, Metric::Sfb).1, 2);
-    assert_eq!(metric(other, Metric::SfsSame(1)).1, 1);
-    assert_eq!(other.unique(), Some((3, 3)));
-    assert!(other.other_thumb().is_none());
-    // Sin pulsaciones en la tecla compartida no hay nada que comparar.
+    let by_thumb = found.by_thumb().expect("aviso");
+    assert_eq!(by_thumb.split(), Split::Halves);
+    let (left, right) = (by_thumb.left(), by_thumb.right());
+    assert_eq!(metric(right, Metric::Alternation), (2, 2));
+    assert_eq!(exact(right.hand(Hand::Left)), (2, 3));
+    assert_eq!(metric(left, Metric::Alternation), (0, 2));
+    assert_eq!(metric(left, Metric::SameHand), (2, 2));
+    assert_eq!(exact(left.hand(Hand::Left)), (3, 3));
+    assert_eq!(metric(left, Metric::Sfb).1, 2);
+    assert_eq!(metric(left, Metric::SfsSame(1)).1, 1);
+    assert_eq!(left.unique(), Some((3, 3)));
+    assert!(left.by_thumb().is_none());
+    // Sin pulsaciones en la tecla compartida no hay nada que repartir.
     assert!(evaluate(&ansi(), "ab", &Options::default())
-        .other_thumb()
+        .by_thumb()
         .is_none());
 }
 
-/// T-107.4.
+/// T-107.4, que Q180 cambia: excluir los pulgares del ritmo no quita el reparto.
 #[test]
-fn excluding_thumbs_gives_no_other_scenario() {
+fn excluding_thumbs_still_shares_the_key() {
     let options = Options {
         thumbs: Thumbs::Exclude,
         ..Options::default()
     };
-    assert!(evaluate(&ansi(), "a b", &options).other_thumb().is_none());
+    assert!(evaluate(&ansi(), "a b", &options).by_thumb().is_some());
 }
 
-/// T-107.6: con el pulgar contrario, `X` no se puede escribir.
+/// T-107.6: con el pulgar izquierdo, `X` no se puede escribir.
 #[test]
-fn an_invalid_other_thumb_gives_no_figures_and_changes_nothing() {
+fn an_invalid_thumb_gives_no_figures_and_changes_nothing() {
     let keys = |shared: bool| {
         let mut built = board(&[("A01", Lt, shift()), ("A03", Rt, text("x"))]);
         built.set_shared_thumb("A03", shared).unwrap();
@@ -56,8 +57,9 @@ fn an_invalid_other_thumb_gives_no_figures_and_changes_nothing() {
     let alone = evaluate(&keys(false), "X", &Options::default());
     assert_eq!(found.hand(Hand::Left), alone.hand(Hand::Left));
     assert_eq!(found.unique(), Some((1, 1)));
-    let other = found.other_thumb().expect("aviso");
-    assert!(!other.is_comparable());
+    let by_thumb = found.by_thumb().expect("aviso");
+    assert_eq!(by_thumb.split(), Split::Right);
+    let other = by_thumb.left();
     assert_eq!(other.unique(), Some((0, 1)));
     assert_eq!(other.graphemes().unwrap().count(), Some(0));
     assert_eq!(other.metric(Metric::Alternation), None);
@@ -66,6 +68,6 @@ fn an_invalid_other_thumb_gives_no_figures_and_changes_nothing() {
     assert_eq!(other.activations(), None);
     let fixed = board(&[("C01", Lp, text("a"))]);
     assert!(evaluate(&fixed, "a", &Options::default())
-        .other_thumb()
+        .by_thumb()
         .is_none());
 }

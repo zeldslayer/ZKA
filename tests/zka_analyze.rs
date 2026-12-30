@@ -52,7 +52,7 @@ fn it_says_what_was_analysed_and_the_figures() {
     );
     assert_eq!(
         row(&output, "Pulgar derecho (RT)"),
-        "Pulgar derecho (RT)|1|9,09 %"
+        "Pulgar derecho (RT)|0,5|4,55 %"
     );
     assert_eq!(row(&output, "Total"), "Total|11|100,00 %");
     assert_eq!(
@@ -193,7 +193,7 @@ fn capitals_the_other_thumb_and_warnings_are_told() {
     assert!(output.contains("comparten los pulgares"), "{output}");
     assert!(output.contains("no hay saltos de línea"), "{output}");
     let output = analyze(&dir, &["--thumbs", "exclude"]);
-    assert!(!output.contains("pulgar contrario"), "{output}");
+    assert!(output.contains("pulgar contrario"), "{output}");
 }
 
 #[test]

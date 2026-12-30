@@ -202,8 +202,10 @@ fn delta(now: Option<Fraction>, saved: Option<Fraction>) -> Option<String> {
     if now.whole.is_zero() || saved.whole.is_zero() {
         return None;
     }
-    let exact = match (now.part, now.whole, saved.part, saved.whole) {
-        (Amount::Count(a), Amount::Count(b), Amount::Count(c), Amount::Count(d)) => {
+    // En medios, las dos partes de cada cociente siguen siendo enteras.
+    let terms = [now.part, now.whole, saved.part, saved.whole].map(Amount::doubled);
+    let exact = match terms {
+        [Some(a), Some(b), Some(c), Some(d)] => {
             let found = a.checked_mul(d).zip(c.checked_mul(b)).zip(b.checked_mul(d));
             found.map(|((one, other), whole)| {
                 (one.cmp(&other), Value::Exact(one.abs_diff(other), whole))

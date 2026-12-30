@@ -13,7 +13,7 @@ pub fn warnings(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Sectio
     let Analyzed { board, text, .. } = *analyzed;
     let mut section = Section::new(writer.pick("Avisos", "Warnings"));
     let notes = &mut section.notes;
-    if found.other_thumb().is_some() {
+    if found.by_thumb().is_some() {
         let shared = board.keys().iter().filter(|key| {
             key.shared_thumb && found.key(&key.id).is_some_and(|presses| !presses.is_zero())
         });

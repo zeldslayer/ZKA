@@ -131,14 +131,10 @@ impl Router {
         self.fingers.clone()
     }
 
-    /// El mismo teclado con el pulgar contrario en esas teclas.
-    pub fn with_other_thumb(mut self, keys: &[usize]) -> Self {
+    /// El mismo teclado con ese dedo en esas teclas.
+    pub fn with_thumb(mut self, keys: &[usize], thumb: Finger) -> Self {
         for &key in keys {
-            self.fingers[key] = match self.fingers[key] {
-                Some(Finger::Lt) => Some(Finger::Rt),
-                Some(Finger::Rt) => Some(Finger::Lt),
-                other => other,
-            };
+            self.fingers[key] = Some(thumb);
         }
         self
     }

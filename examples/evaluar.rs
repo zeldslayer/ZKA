@@ -4,7 +4,9 @@
 //! [thumbs=exclude] [shift=left|right] [caps]`
 //!
 //! El archivo de texto es un documento. Se cuentan n1, n2, n3 y s1 a s3. Lo que
-//! no está disponible va como `null`. No es parte del producto.
+//! no está disponible va como `null`. En `by_thumb`, si se pulsan teclas que
+//! comparten los pulgares, `split` (`halves`, `left` o `right`) y los dos
+//! escenarios, con los medios como decimales. No es parte del producto.
 
 use std::fs::File;
 use std::num::NonZeroUsize;
@@ -12,7 +14,8 @@ use std::num::NonZeroUsize;
 use serde_json::{json, Map, Value};
 use zka_core::corpus::{process, Document, Profile};
 use zka_core::evaluation::{
-    analyze, Amount, Analysis, Fraction, Frequencies, Metric, Options, Scope, ShiftHand, Thumbs,
+    analyze, Amount, Analysis, Fraction, Frequencies, Metric, Options, Scope, ShiftHand, Split,
+    Thumbs,
 };
 use zka_core::import::{extract, EncodingChoice, InvalidPolicy};
 use zka_core::keyboard::{Finger, Keyboard};
@@ -60,13 +63,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let found = analyze(&keyboard, &Frequencies::from_counts(&counts), &options)?;
 
     let mut all = figures(&keyboard, &found);
-    let other = found.other_thumb();
-    all.insert(
-        "other_thumb".into(),
-        other.map_or(Value::Null, |other| {
-            Value::Object(figures(&keyboard, other))
-        }),
-    );
+    let by_thumb = found.by_thumb().map(|by_thumb| {
+        let split = match by_thumb.split() {
+            Split::Halves => "halves",
+            Split::Left => "left",
+            Split::Right => "right",
+        };
+        json!({
+            "split": split,
+            "left": figures(&keyboard, by_thumb.left()),
+            "right": figures(&keyboard, by_thumb.right()),
+        })
+    });
+    all.insert("by_thumb".into(), json!(by_thumb));
     println!("{}", Value::Object(all));
     Ok(())
 }
