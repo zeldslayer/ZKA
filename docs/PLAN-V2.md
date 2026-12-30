@@ -62,6 +62,8 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 ## U14
 
+**U14-A. Decidido: Q166 a Q175.** Encargo: `ENCARGO-U14A.md`. Hecha y revisada (`U14A.md`); pendiente de aceptación (Q176). **U14-B**, el esfuerzo, después.
+
 **Averiguado el 2026-12-30, antes de decidir:**
 
 - Separación lateral entre dedos contiguos, medida desde el reposo. En ISO: `be` 1,75 u, `te` y `gd` 1,00, `cw` 0,75, `ex` −0,75 (se juntan). En ortolineal, Corne y Sofle: `be`, `te` y `gd`, 1,00.
@@ -82,7 +84,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 | Unidad | Decisión |
 |---|---|
-| U14 | Definición exacta de LSB y scissors, y tecla repetida (TP-023); escalas y pesos (TP-017) |
+| U14-B | Escalas, pesos y severidad por par de dedos (TP-017, TP-023) |
 | U15 | Réplicas, cuantiles y umbral de «exploratorio» (TP-005, TP-009, TP-021); márgenes prácticos (TP-011) |
 
 ## Lo que ya se sabe

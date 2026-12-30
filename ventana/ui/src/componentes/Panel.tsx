@@ -194,7 +194,7 @@ export function Panel(props: {
           return (
             // La ayuda va fuera de la etiqueta, que no es parte del nombre. La
             // casilla no cambia de sitio al marcarse: conserva el foco.
-            <span key={de ?? ""} className="con-frase">
+            <span key={de ?? ""} className={reposos.length === 1 ? "con-frase sola" : "con-frase"}>
               <label title={fija ? undefined : t.reposoAyuda}>
                 <input
                   type="checkbox"

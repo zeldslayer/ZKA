@@ -768,6 +768,10 @@ caption span {
 .cabecera .con-frase {
   position: static;
 }
+/* Una sola casilla nunca empieza línea: la ayuda cabe a su izquierda. */
+.cabecera .con-frase.sola {
+  position: relative;
+}
 .cabecera .frase {
   left: auto;
   right: 0;
