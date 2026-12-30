@@ -10,7 +10,7 @@ Estado al 2026-12-30. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Empieza U14-B, el esfuerzo, por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-U14 autorizada en dos entregas (Q166). La siguiente pregunta libre es la **Q186**: mira en `APROBACIONES.md` si ya hay respuestas de U14-B. A `main` solo se llega por pull request, uno por unidad, que se fusiona cuando el propietario la acepta (Q160).
+U14 autorizada en dos entregas (Q166). U14-B: preguntadas y sin respuesta Q186 a Q191 (qué cifra se da, perfiles, esfuerzo de la tecla, parejas, carga objetivo, ventana). La siguiente libre es la **Q192**. A `main` solo se llega por pull request, uno por unidad, que se fusiona cuando el propietario la acepta (Q160).
 
 ## Cómo se trabaja
 

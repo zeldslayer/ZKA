@@ -82,6 +82,13 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 - Nota: 50 % distancia, 20 % reparto por dedos y 30 % mismo dedo. Quitó la alternancia porque castiga rolls cómodos.
 - No mide LSB ni tijeras. Los pesos son de su autor, sin validar.
 
+**Averiguado para U14-B el 2026-12-30:**
+
+- La norma no fija pesos y pide no presentarlos como validados (METRICS §6, D-028, TP-017). Pide esfuerzo por dedo, posición y transición por separado, coste por grafema, pesos editables, severidad por par de dedos y avisar de redundancias (alcance, SFB y transición). El coste de mantener una tecla (Hold) es de V4.
+- `colemakmods.github.io/mod-dh` (modelo de stevep99, web): factores de dedo 1,0, 1,1, 1,3 y 1,6, y lateral ×2, que su autor llama subjetivos; no publica la constante de distancia, así que no se puede reproducir exacto. Penaliza parejas según filas (misma, una, dos): mismo dedo 2,5, 3 y 4; meñique y anular 0,5, 1 y 1,5; anular y medio 0,1, 0,2 y 0,3.
+- Carpalx suma base (distancia), penalizaciones (mano, dedo, fila) y recorrido de tres teclas. También con parámetros elegidos.
+- Dhakal y otros, CHI 2018 (136 millones de pulsaciones): las parejas de letras de distinta mano o dedo predicen la velocidad más que la repetición. Mide velocidad, no esfuerzo.
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
