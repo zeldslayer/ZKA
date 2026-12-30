@@ -16,7 +16,7 @@ export function mapaDeAntes(colores: Colores, vigente: boolean): boolean {
 /** Qué dice una diferencia ya escrita: el cero justo es «sin cambio». */
 export function claseDeDiferencia(delta: string | null): "igual" | "distinta" | "no-comparable" {
   if (delta === null) return "no-comparable";
-  return delta === "0 pp" || delta === "0 u" ? "igual" : "distinta";
+  return delta === "0 pp" || delta === "0 u" || delta === "0" ? "igual" : "distinta";
 }
 
 /** «menos de» aparte, que en una línea no cabe en la columna. */

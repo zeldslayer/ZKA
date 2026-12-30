@@ -5,6 +5,7 @@ import {
   type Level,
   type LoadScope,
   type Options,
+  type Profiles,
   type Project,
   type Recent,
   type Results,
@@ -29,7 +30,7 @@ import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts
 import { focoDePestanas } from "./foco.ts";
 import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
 import { png } from "./imagen.ts";
-import { cambiadas, deFabrica } from "./opciones.ts";
+import { cambiadas, deFabrica, PERFIL_DE_FABRICA } from "./opciones.ts";
 import { importador as creaImportador, type Avance } from "./importacion.ts";
 import { cargaLetra, ponLetra, type Letra } from "./letra.ts";
 import { useTema } from "./tema.ts";
@@ -76,6 +77,7 @@ export function App() {
   const [elegido, setElegido] = useState<Target | null>(null);
   const [opciones, setOpciones] = useState<Options>(() => deFabrica(textos.opciones.categorias));
   const [verOpciones, setVerOpciones] = useState(false);
+  const [perfiles, setPerfiles] = useState<Profiles | null>(null);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
@@ -207,7 +209,8 @@ export function App() {
       api.results(),
       elegida ? api.key(elegida, capa).catch(() => null) : null,
       api.recent(),
-    ]).then(([v, r, k, usados]) => {
+      api.profiles(),
+    ]).then(([v, r, k, usados, hay]) => {
       if (!vigente) return;
       // La capa a la vista puede haber desaparecido al deshacer.
       if (capa && !v.layers.includes(capa)) return setCapa(null);
@@ -215,11 +218,13 @@ export function App() {
       setResultados(r);
       setDetalle(k);
       setRecientes(usados);
+      setPerfiles(hay);
     });
     return () => {
       vigente = false;
     };
-  }, [version, capa, nivel, pedido, elegida]);
+    // Al abrir «Opciones» se vuelve a mirar la carpeta de perfiles.
+  }, [version, capa, nivel, pedido, elegida, verOpciones]);
 
   // Las secciones solo se calculan mientras «Ver todas» está abierta, se
   // cierre como se cierre.
@@ -625,7 +630,10 @@ export function App() {
         resultados={resultados}
         archivoDelTeclado={vista.path}
         proyecto={proyecto}
-        cambiadas={cambiadas(opciones, textos.opciones.categorias, vista.has_numpad).length}
+        cambiadas={
+          cambiadas(opciones, textos.opciones.categorias, vista.has_numpad).length +
+          (perfiles && perfiles.chosen !== PERFIL_DE_FABRICA ? 1 : 0)
+        }
         recientes={recientes}
         colores={colores}
         tema={tema}
@@ -681,10 +689,12 @@ export function App() {
           opciones={opciones}
           hayNumerico={vista.has_numpad}
           textos={textos}
+          perfiles={perfiles}
           alCambiar={(nuevas) => {
             setOpciones(nuevas);
             void hace(() => api.setOptions(nuevas));
           }}
+          alPerfil={(id) => void hace(() => api.useProfile(id))}
           alCerrar={() => setVerOpciones(false)}
         />
       )}

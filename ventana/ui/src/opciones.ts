@@ -4,6 +4,9 @@
  */
 import type { Options } from "./api.ts";
 
+/** El perfil de esfuerzo de fábrica. */
+export const PERFIL_DE_FABRICA = "balanced";
+
 export interface Opcion {
   id: keyof Options;
   nombre: string;

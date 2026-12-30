@@ -22,15 +22,18 @@ export interface Parte<S> {
   secciones: S[];
 }
 
+/** Las secciones que van en la parte de otra, sin entrada propia. */
+const JUNTAS: Readonly<Record<string, string>> = { missing: "coverage", effort_pairs: "effort", effort_profiles: "effort" };
+
 /**
  * Las partes en el orden en que llegan las secciones. Lo que no se puede
- * escribir va con la cobertura, sin entrada propia.
+ * escribir va con la cobertura, y las parejas y los perfiles del esfuerzo, con él.
  */
 export function partesDe<S extends { id: string; title: string }>(secciones: readonly S[], nombres: Readonly<Record<string, string>>): Parte<S>[] {
   const partes: Parte<S>[] = [];
   for (const seccion of secciones) {
-    const cobertura = seccion.id === "missing" ? partes.find((parte) => parte.id === "coverage") : undefined;
-    if (cobertura) cobertura.secciones.push(seccion);
+    const suya = partes.find((parte) => parte.id === JUNTAS[seccion.id]);
+    if (suya) suya.secciones.push(seccion);
     else partes.push({ id: seccion.id, nombre: nombres[seccion.id] ?? seccion.title, secciones: [seccion] });
   }
   return partes;

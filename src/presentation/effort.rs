@@ -4,8 +4,8 @@
 use super::foreign::visible;
 use super::names::finger_name;
 use super::number::Value;
-use super::{Section, Writer};
-use crate::effort::{Factory, Formula, Profile, SetError, StoreError};
+use super::{profile_read_error, Section, Writer};
+use crate::effort::{Damage, Factory, Formula, Profile, SetError, StoreError};
 use crate::evaluation::{Analysis, Cost, PairKind};
 use crate::keyboard::{Finger, Keyboard};
 
@@ -82,6 +82,22 @@ pub fn effort_sentence(writer: Writer) -> &'static str {
     )
 }
 
+/// Qué es la cifra del esfuerzo, con su perfil: la ayuda de la lista corta.
+pub fn effort_help(writer: Writer, profile: &Profile) -> String {
+    let name = profile_name(writer, profile);
+    let what = writer.pick(
+        format!(
+            "Esfuerzo por carácter con el perfil «{name}»: el peso de cada dedo por lo que \
+             la tecla se aparta de su reposo, más los castigos de las parejas seguidas."
+        ),
+        format!(
+            "Effort per character with the profile \"{name}\": the weight of each finger \
+             times how far the key is from its rest, plus the penalties of consecutive pairs."
+        ),
+    );
+    format!("{what} {}", effort_sentence(writer))
+}
+
 /// Por qué no vale un valor de un perfil.
 pub fn set_error(writer: Writer, error: SetError) -> String {
     let fixed = |es: &str, en: &str| writer.pick(es, en).to_owned();
@@ -112,6 +128,18 @@ pub fn set_error(writer: Writer, error: SetError) -> String {
                 format!("los diez objetivos suman {sum}, no 100"),
                 format!("the ten targets add up to {sum}, not 100"),
             )
+        }
+    }
+}
+
+/// Por qué no se usa un archivo de perfil.
+pub fn damage_sentence(writer: Writer, why: &Damage) -> String {
+    match why {
+        Damage::Unreadable(cause) => cause.clone(),
+        Damage::Format(error) => profile_read_error(error, writer.lang),
+        Damage::Repeated(name) => {
+            let what = writer.pick("su nombre ya lo lleva otro", "its name is already taken");
+            format!("{what}: {}", visible(name))
         }
     }
 }
@@ -233,17 +261,7 @@ fn summary(writer: Writer, profile: &Profile, found: &Analysis) -> Section {
         let cost = effort.map(|effort| effort.fingers[finger as usize]);
         row(&finger_name(writer, finger), cost);
     }
-    section.explain(
-        title,
-        writer.pick(
-            "Cada pulsación cuesta el peso de su dedo por lo que la tecla se aparta del \
-             reposo, y a las parejas seguidas de un mismo dedo o de dos contiguos se les \
-             suma un castigo. Todo, entre los grafemas escritos.",
-            "Each key press costs the weight of its finger times how far the key is from \
-             its rest, and consecutive pairs of one finger or of two neighbouring ones add \
-             a penalty. All of it over the graphemes typed.",
-        ),
-    );
+    section.explain(title, &effort_help(writer, profile));
     section
 }
 

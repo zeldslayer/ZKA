@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::path::PathBuf;
 
+use zka_core::effort;
 use zka_core::evaluation::Analysis;
 use zka_core::keyboard::{svg, Keyboard, KeyboardError, Legend, Preset, Recipe, Slot, MAX_BYTES};
 use zka_core::presentation::keyboard_error;
@@ -26,6 +27,7 @@ mod importer;
 mod open;
 mod preferences;
 mod problem;
+mod profiles;
 mod project;
 mod recovery;
 mod repeats;
@@ -46,6 +48,7 @@ pub use importer::{
 pub use open::{presets, Origin, PresetChoice};
 pub use preferences::Font;
 pub use problem::{Problem, ProblemKind};
+pub use profiles::{ProfileChoice, Profiles};
 pub use project::{Target, TargetKind};
 pub use recovery::Recent;
 pub use repeats::{KeyRepeat, Place, Repeat};
@@ -55,6 +58,7 @@ pub use table_export::{Scope, TableExport, TableFormat};
 pub use view::{
     fingers, FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, LoadScope, View,
 };
+pub use zka_core::effort::data_folder;
 pub use zka_core::keyboard::{Finger, Function, Level};
 
 /// Algo que conviene saber de lo que se ha hecho.
@@ -116,6 +120,11 @@ pub struct Session {
     opened: u64,
     target: Option<Target>,
     options: Options,
+    /// El perfil de esfuerzo en uso.
+    profile: effort::Profile,
+    /// Lo que hay que decir del perfil: que el recordado ya no está o que el
+    /// elegido no se pudo recordar.
+    unsaved_profile: Option<String>,
     computer: Computer,
     explorer: Explorer,
     /// Lo último pedido al explorador, que se repite si cambia el texto.
@@ -131,6 +140,7 @@ pub struct Session {
 impl Session {
     /// Una sesión sin nada abierto. `home` es la carpeta del programa.
     pub fn new(home: PathBuf) -> Self {
+        let (profile, unsaved_profile) = profiles::remembered(&home);
         Self {
             keeper: Keeper::new(home.clone()),
             offered: Vec::new(),
@@ -141,6 +151,8 @@ impl Session {
             opened: 0,
             target: None,
             options: Options::default(),
+            profile,
+            unsaved_profile,
             computer: Computer::new(),
             explorer: Explorer::new(),
             asked: None,
@@ -538,7 +550,11 @@ impl Session {
 
     /// Lo que no se ha podido escribir en la carpeta del programa.
     fn warning(&self) -> Option<String> {
-        let said = [self.keeper.failed(), self.unsaved_font.clone()];
+        let said = [
+            self.keeper.failed(),
+            self.unsaved_font.clone(),
+            self.unsaved_profile.clone(),
+        ];
         let said: Vec<String> = said.into_iter().flatten().collect();
         (!said.is_empty()).then(|| said.join(" "))
     }
@@ -688,6 +704,7 @@ impl Session {
             opened: self.opened,
             target: target.clone(),
             options: self.options,
+            profile: self.profile.clone(),
         });
     }
 

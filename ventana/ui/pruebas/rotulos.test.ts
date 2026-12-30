@@ -194,7 +194,7 @@ test("elegir los dos la comparte y conserva el pulgar que tenía", () => {
 
 // U14-A2 §6 (Q184).
 test("igual, distinta o sin comparación, según lo que escribe Rust", () => {
-  for (const igual of ["0 pp", "0 u"]) assert.equal(claseDeDiferencia(igual), "igual", igual);
+  for (const igual of ["0 pp", "0 u", "0"]) assert.equal(claseDeDiferencia(igual), "igual", igual);
   // Lo que se redondea a cero no es «sin cambio».
   for (const distinta of ["+0,82 pp", "−100,00 pp", "menos de +0,01 pp", "menos de −0,01 u", "0,50 u", "−0,01 pp"]) {
     assert.equal(claseDeDiferencia(distinta), "distinta", distinta);

@@ -81,7 +81,7 @@ fn main() {
         return motor::fail(textos::NO_FOLDER);
     };
     let engine = motor::prepare(&folder);
-    let home = folder.join("datos");
+    let home = zka_editor::data_folder(&folder, std::env::var_os("ZKA_DATA"));
     let app = App {
         session: Mutex::new(Some(Session::new(home.clone()))),
         dirty: AtomicBool::new(false),

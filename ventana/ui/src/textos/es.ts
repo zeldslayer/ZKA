@@ -293,6 +293,12 @@ export const es = {
     deFabrica: (valor: string) => `De fábrica: ${valor}.`,
     sinNumerico: "El teclado abierto no tiene numérico.",
     // Las categorías y las opciones salen de aquí: ver `opciones.ts`.
+    esfuerzo: {
+      nombre: "Esfuerzo",
+      perfil: "Perfil de esfuerzo",
+      deFabrica: "De fábrica",
+      tuyos: "Tuyos",
+    },
     categorias: [
       {
         id: "cuenta",
@@ -399,6 +405,8 @@ export const es = {
       metrics: "Métricas",
       loads: "Carga",
       travel: "Recorrido",
+      effort: "Esfuerzo",
+      target: "Carga objetivo",
       rows: "Filas",
       pairs: "Parejas",
       by_thumb: "Según el pulgar",

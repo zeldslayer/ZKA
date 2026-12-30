@@ -11,8 +11,8 @@ use zka_core::effort::{
 use zka_core::files;
 use zka_core::keyboard::Finger;
 use zka_core::presentation::{
-    factory_origin, finger_name, formula_name, profile_name, profile_read_error, set_error,
-    store_error, Writer,
+    damage_sentence, factory_origin, finger_name, formula_name, profile_name, profile_read_error,
+    set_error, store_error, Writer,
 };
 
 use crate::args::Args;
@@ -67,14 +67,7 @@ fn refused(error: StoreError, lang: Lang) -> Failure {
 /// Avisa de los archivos de la carpeta que no se usan.
 fn warn(store: &Store, lang: Lang) {
     for damaged in store.list().damaged {
-        let why = match &damaged.why {
-            zka_core::effort::Damage::Unreadable(cause) => cause.clone(),
-            zka_core::effort::Damage::Format(error) => profile_read_error(error, lang),
-            zka_core::effort::Damage::Repeated(name) => format!(
-                "{}: {name}",
-                lang.pick("su nombre ya lo lleva otro", "its name is already taken")
-            ),
-        };
+        let why = damage_sentence(writer(lang), &damaged.why);
         let what = lang.pick("aviso: no se usa", "warning: not used");
         note(&format!("{what} {}: {why}", damaged.path.display()));
     }

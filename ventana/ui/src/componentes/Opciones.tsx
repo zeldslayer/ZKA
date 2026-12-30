@@ -1,6 +1,6 @@
 import { useId, useRef } from "react";
-import type { Options } from "../api.ts";
-import { apagada, cambiadas, deFabrica, valorALaVista, type Opcion } from "../opciones.ts";
+import type { Options, ProfileChoice, Profiles } from "../api.ts";
+import { apagada, cambiadas, deFabrica, PERFIL_DE_FABRICA as DE_FABRICA, valorALaVista, type Opcion } from "../opciones.ts";
 import type { Textos } from "../textos/es.ts";
 import { ConIndice } from "./ConIndice.tsx";
 import { Dialogo } from "./Dialogo.tsx";
@@ -61,20 +61,67 @@ function Una(props: {
   );
 }
 
+/** El perfil de esfuerzo: los de fábrica y los propios, y de dónde sale. */
+function Esfuerzo(props: { perfiles: Profiles; textos: Textos["opciones"]; alElegir: (id: string) => void }) {
+  const t = props.textos.esfuerzo;
+  const id = useId();
+  const { chosen, factory, own, about, damaged } = props.perfiles;
+  const grupo = (nombre: string, perfiles: ProfileChoice[]) =>
+    perfiles.length > 0 && (
+      <optgroup label={nombre}>
+        {perfiles.map((perfil) => (
+          <option key={perfil.id} value={perfil.id}>
+            {perfil.name}
+          </option>
+        ))}
+      </optgroup>
+    );
+  return (
+    <fieldset aria-describedby={`${id}-explica ${id}-fabrica`}>
+      <legend>
+        {t.perfil}
+        {chosen !== DE_FABRICA && " "}
+        {chosen !== DE_FABRICA && <span className="cambiada">{props.textos.cambiada}</span>}
+      </legend>
+      <p id={`${id}-explica`} className="explica">
+        {about}
+      </p>
+      <div className="valores">
+        <select aria-label={t.perfil} value={chosen} onChange={(event) => props.alElegir(event.target.value)}>
+          {grupo(t.deFabrica, factory)}
+          {grupo(t.tuyos, own)}
+        </select>
+      </div>
+      {damaged.map((aviso) => (
+        <p key={aviso} className="motivo">
+          {aviso}
+        </p>
+      ))}
+      <p id={`${id}-fabrica`} className="de-fabrica">
+        {props.textos.deFabrica(factory.find((perfil) => perfil.id === DE_FABRICA)?.name ?? "")}
+      </p>
+    </fieldset>
+  );
+}
+
 /** La ventana de opciones del análisis: cada cambio se aplica al momento. */
 export function Opciones(props: {
   opciones: Options;
   hayNumerico: boolean;
   textos: Textos;
+  perfiles: Profiles | null;
   alCambiar: (opciones: Options) => void;
+  alPerfil: (id: string) => void;
   alCerrar: () => void;
 }) {
   const t = props.textos.opciones;
   const cerrar = useRef<HTMLButtonElement>(null);
   const distintas = cambiadas(props.opciones, t.categorias, props.hayNumerico);
+  const otroPerfil = props.perfiles !== null && props.perfiles.chosen !== DE_FABRICA;
+  const entradas = [...t.categorias.map(({ id, nombre }) => ({ id, nombre })), { id: "esfuerzo", nombre: t.esfuerzo.nombre }];
   return (
     <Dialogo titulo={t.titulo} clase="opciones" alCancelar={props.alCerrar}>
-      <ConIndice nombre={t.indice} entradas={t.categorias.map(({ id, nombre }) => ({ id, nombre }))}>
+      <ConIndice nombre={t.indice} entradas={entradas}>
         {t.categorias.map((categoria) => (
           <section key={categoria.id} data-parte={categoria.id} tabIndex={-1} aria-label={categoria.nombre}>
             <h3>{categoria.nombre}</h3>
@@ -90,16 +137,21 @@ export function Opciones(props: {
             ))}
           </section>
         ))}
+        <section data-parte="esfuerzo" tabIndex={-1} aria-label={t.esfuerzo.nombre}>
+          <h3>{t.esfuerzo.nombre}</h3>
+          {props.perfiles && <Esfuerzo perfiles={props.perfiles} textos={t} alElegir={props.alPerfil} />}
+        </section>
       </ConIndice>
       <div className="botones">
         <button
           type="button"
           className="a-la-izquierda"
-          disabled={distintas.length === 0}
+          disabled={distintas.length === 0 && !otroPerfil}
           onClick={() => {
             // Apagado ya, se quedaría sin foco.
             cerrar.current?.focus();
             props.alCambiar(deFabrica(t.categorias));
+            if (otroPerfil) props.alPerfil(DE_FABRICA);
           }}
         >
           {t.restaurar}

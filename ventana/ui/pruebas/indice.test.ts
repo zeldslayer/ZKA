@@ -54,3 +54,15 @@ test("una sección que el índice no conoce no se pierde: entra con su título",
   const partes = partesDe([seccion("nueva", "Algo nuevo")], es.todas.indice);
   assert.deepEqual(partes.map((p) => p.nombre), ["Algo nuevo"]);
 });
+
+test("las parejas del esfuerzo y los demás perfiles van en la parte del esfuerzo", () => {
+  const llegan = ["travel", "effort", "effort_pairs", "effort_profiles", "target"].map((id) => seccion(id));
+  assert.deepEqual(
+    partesDe(llegan, es.todas.indice).map((p) => [p.nombre, p.secciones.map((s) => s.id)]),
+    [
+      ["Recorrido", ["travel"]],
+      ["Esfuerzo", ["effort", "effort_pairs", "effort_profiles"]],
+      ["Carga objetivo", ["target"]],
+    ],
+  );
+});

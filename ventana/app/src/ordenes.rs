@@ -11,8 +11,8 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
     csv_layout, system_separators, Choice, Chooser, Edit, Export, FingerView, Font, ImportForm,
     ImportProgress, ImportState, KeyDetail, Level, LoadScope, Notice, Offer, Options, Origin, Pick,
-    Problem, ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat, TableRequest,
-    TableRow, TableState, Target, View,
+    Problem, ProblemKind, Profiles, Results, Scope, Session, Table, TableExport, TableFormat,
+    TableRequest, TableRow, TableState, Target, View,
 };
 
 use crate::importar::Memory;
@@ -363,6 +363,16 @@ fn set_options(app: AppHandle, options: Options) -> Answer<()> {
 }
 
 #[tauri::command(async)]
+fn profiles(app: AppHandle) -> Answer<Profiles> {
+    look(&app, |session| session.profiles())
+}
+
+#[tauri::command(async)]
+fn use_profile(app: AppHandle, name: String) -> Answer<()> {
+    look(&app, |session| session.use_profile(&name))?
+}
+
+#[tauri::command(async)]
 fn show_all(app: AppHandle, show: bool) -> Answer<()> {
     look(&app, |session| session.show_all(show))
 }
@@ -652,6 +662,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         close_project,
         choose,
         set_options,
+        profiles,
+        use_profile,
         show_all,
         recover,
         discard_recovery,

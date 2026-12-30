@@ -117,6 +117,20 @@ export interface Results {
   sections_current: boolean;
   warning: string | null;
 }
+export interface ProfileChoice {
+  id: string;
+  name: string;
+}
+
+/** Los perfiles de esfuerzo que hay y el que está en uso. */
+export interface Profiles {
+  chosen: string;
+  factory: ProfileChoice[];
+  own: ProfileChoice[];
+  about: string;
+  damaged: string[];
+}
+
 export interface Options {
   scope: "text" | "alphabetic";
   thumbs: "include" | "exclude";
@@ -271,6 +285,8 @@ export function creaApi(directo: Invoca) {
     openRecentProject: () => invoke<Project>("open_recent_project"),
     closeProject: () => invoke<void>("close_project"),
     choose: (target: Target | null) => invoke<void>("choose", { target }),
+    profiles: () => invoke<Profiles>("profiles"),
+    useProfile: (name: string) => invoke<void>("use_profile", { name }),
     setOptions: (options: Options) => invoke<void>("set_options", { options }),
     showAll: (show: boolean) => invoke<void>("show_all", { show }),
     svgLoad: (layer: string | null, level: Level | null) => invoke<string>("svg_load", { layer, level }),
