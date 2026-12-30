@@ -244,3 +244,44 @@ fn a_shared_key_can_stop_being_shared() {
     session.edit(give(true)).unwrap();
     assert_eq!(shared(&session), (true, vec!["RT"]));
 }
+
+/// Probado por el propietario en U13-D: con Alt, la barra y AltGr, los dos
+/// pulgares pueden volver a reposar en la barra, cada uno por su lado.
+#[test]
+fn each_thumb_rests_and_leaves_on_its_own() {
+    let (mut session, _folder) = session("pulgares");
+    session.open(iso()).unwrap();
+    let rests = |session: &Session, key: &str| session.key(key, None).unwrap().rests;
+    let set = |key: &str, finger, rest| Edit::SetRest {
+        key: key.into(),
+        finger,
+        rest,
+    };
+    let (alt, bar, altgr) = ("A02", "A03", "A04");
+    assert_eq!(rests(&session, bar), ["LT", "RT"]);
+    session.edit(set(alt, Finger::Lt, true)).unwrap();
+    session.edit(set(altgr, Finger::Rt, true)).unwrap();
+    assert!(rests(&session, bar).is_empty());
+    assert_eq!(rests(&session, alt), ["LT"]);
+    assert_eq!(rests(&session, altgr), ["RT"]);
+    // La barra la pulsa el derecho; el izquierdo vuelve sin tocar eso.
+    session.edit(set(bar, Finger::Lt, true)).unwrap();
+    assert_eq!(rests(&session, bar), ["LT"]);
+    assert!(rests(&session, alt).is_empty());
+    session.edit(set(bar, Finger::Rt, true)).unwrap();
+    assert_eq!(rests(&session, bar), ["LT", "RT"]);
+    assert_eq!(session.key(bar, None).unwrap().finger.unwrap().code, "RT");
+    // Quitar el de una tecla en que no reposa no lo quita de la otra.
+    session.edit(set(alt, Finger::Lt, false)).unwrap();
+    assert_eq!(rests(&session, bar), ["LT", "RT"]);
+    session.edit(set(bar, Finger::Lt, false)).unwrap();
+    assert_eq!(rests(&session, bar), ["RT"]);
+    // Y solo donde ese dedo pulsa.
+    let refused = session.edit(set(altgr, Finger::Lt, true)).unwrap_err();
+    assert_eq!(refused.kind, ProblemKind::Refused);
+    assert_eq!(rests(&session, bar), ["RT"]);
+    let written: Edit =
+        serde_json::from_str(r#"{"set_rest":{"key":"A03","finger":"LT","rest":true}}"#).unwrap();
+    session.edit(written).unwrap();
+    assert_eq!(rests(&session, bar), ["LT", "RT"]);
+}

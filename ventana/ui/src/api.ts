@@ -188,7 +188,8 @@ export type Edit =
   | { set_function: Slot & { function: Fn } }
   | { set_label: Slot & { label: string } }
   | { clear: Slot }
-  | { set_finger: { key: string; finger: Dedo | null; rest: boolean; shared: boolean } };
+  | { set_finger: { key: string; finger: Dedo | null; rest: boolean; shared: boolean } }
+  | { set_rest: { key: string; finger: Dedo; rest: boolean } };
 export type Export =
   | { kle: { layer: string | null } }
   | { svg: { layer: string | null; fingers: boolean } }

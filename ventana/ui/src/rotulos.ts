@@ -1,5 +1,6 @@
 /** Lo que la interfaz dice o atenúa según en qué esté el teclado. */
 import type { KeyView, LevelDetail, TableRow, View, LoadScope } from "./api.ts";
+import type { Dedo } from "./colores.ts";
 import type { Colores } from "./componentes/Teclado.tsx";
 import type { Textos } from "./textos/es.ts";
 
@@ -18,10 +19,24 @@ export function partesDeDiferencia(delta: string): [string | null, string] {
   return [antes ?? null, resto!];
 }
 
-/** Los bytes leídos, en kB o MB. */
-export function bytes(n: number): string {
-  const [valor, unidad] = n >= 1e6 ? [n / 1e6, "MB"] : [n / 1e3, "kB"];
-  return `${valor.toLocaleString("es-ES", { maximumFractionDigits: 1 })} ${unidad}`;
+/**
+ * Lo leído y el total, en la unidad del total y siempre con un decimal: así el
+ * texto no cambia de largo a cada paso.
+ */
+export function avanceEscrito(leido: number, total: number): { leido: string; total: string } {
+  const [parte, unidad] = total >= 1e6 ? [1e6, "MB"] : [1e3, "kB"];
+  const cifra = (n: number) =>
+    `${(n / parte).toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${unidad}`;
+  return { leido: cifra(leido), total: cifra(total) };
+}
+
+/**
+ * Las casillas de reposo de una tecla: la de su dedo o, si la comparten los
+ * pulgares, una por cada uno. Sin dedo, una que no se puede marcar.
+ */
+export function casillasDeReposo(dedo: Dedo | null, compartida: boolean, reposan: readonly string[]): { de: Dedo | null; reposa: boolean }[] {
+  const de: (Dedo | null)[] = compartida ? ["LT", "RT"] : [dedo];
+  return de.map((uno) => ({ de: uno, reposa: uno !== null && reposan.includes(uno) }));
 }
 
 /** Las filas como texto con tabuladores, para pegar en otro programa. */

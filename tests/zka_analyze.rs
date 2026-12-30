@@ -64,7 +64,7 @@ fn it_says_what_was_analysed_and_the_figures() {
         row(&output, "SKB"),
         "SKB: la misma tecla dos veces seguidas|0|0 %|0"
     );
-    assert!(output.contains("community.roll_in"), "{output}");
+    assert!(output.contains("Comunidad: roll con cambio de mano, hacia dentro"), "{output}");
     assert!(output.contains("SFS a 1"), "{output}");
 }
 

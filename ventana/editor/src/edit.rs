@@ -107,6 +107,16 @@ pub enum Edit {
         #[serde(default)]
         shared: bool,
     },
+    /// Pone o quita el reposo de un dedo en una tecla que puede pulsar.
+    SetRest {
+        /// La tecla.
+        key: String,
+        /// El dedo; en una compartida, cualquiera de los dos pulgares.
+        #[serde(deserialize_with = "one_finger")]
+        finger: Finger,
+        /// Reposa en ella; sin ello, deja de reposar.
+        rest: bool,
+    },
 }
 
 fn level<'de, D: Deserializer<'de>>(from: D) -> Result<Level, D::Error> {
@@ -136,6 +146,10 @@ fn function<'de, D: Deserializer<'de>>(from: D) -> Result<Function, D::Error> {
         }
         Written::Layer { layer } => Ok(Function::Layer(layer)),
     }
+}
+
+fn one_finger<'de, D: Deserializer<'de>>(from: D) -> Result<Finger, D::Error> {
+    finger(from)?.ok_or_else(|| D::Error::custom("falta el dedo"))
 }
 
 fn finger<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Finger>, D::Error> {
@@ -276,6 +290,13 @@ impl Edit {
                     if changed.rest(thumb) == Some(key) && changed.rest(other).is_none() {
                         changed.set_rest(other, Some(key)).map_err(refused)?;
                     }
+                }
+            }
+            Self::SetRest { key, finger, rest } => {
+                if *rest {
+                    changed.set_rest(*finger, Some(key)).map_err(refused)?;
+                } else if changed.rest(*finger) == Some(key) {
+                    changed.set_rest(*finger, None).map_err(refused)?;
                 }
             }
         }

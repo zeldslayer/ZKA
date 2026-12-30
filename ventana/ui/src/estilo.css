@@ -1187,6 +1187,17 @@ dialog.importar .botones {
   overflow-wrap: anywhere;
   user-select: text;
 }
+/* Los dos textos en el mismo sitio: manda el ancho del más largo, que no se ve. */
+.leyendo {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+}
+.leyendo > * {
+  grid-area: 1 / 1;
+}
+.leyendo > [aria-hidden] {
+  visibility: hidden;
+}
 .franja-importar progress {
   flex: 1;
   min-width: 6rem;

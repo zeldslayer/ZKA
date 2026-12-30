@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import type { Edit, FingerView, KeyDetail, Level, LevelDetail, LegendKind } from "../api.ts";
 import { clave, type Borrador, type Borradores, type Debajo, type Sitio } from "../borradores.ts";
 import type { Dedo } from "../colores.ts";
-import { notaDeNivel } from "../rotulos.ts";
+import { casillasDeReposo, notaDeNivel } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 
 const PREDEFINIDAS = ["Shift", "AltGr", "Caps", "Enter"] as const;
@@ -159,7 +159,7 @@ export function Panel(props: {
   }
   const dedo = detalle.finger?.code ?? null;
   const esPulgar = dedo === "LT" || dedo === "RT";
-  const reposa = dedo !== null && detalle.rests.includes(dedo);
+  const reposos = casillasDeReposo(dedo, detalle.shared_thumb, detalle.rests);
   const da = (finger: Dedo | null, rest: boolean, shared: boolean) =>
     props.alDedo({ set_finger: { key: detalle.id, finger, rest, shared } });
 
@@ -187,10 +187,17 @@ export function Panel(props: {
             ))}
           </select>
         </label>
-        <label title={t.reposoAyuda}>
-          <input type="checkbox" checked={reposa} disabled={dedo === null || reposa} onChange={() => da(dedo, true, detalle.shared_thumb)} />
-          {t.reposo}
-        </label>
+        {reposos.map(({ de, reposa }) => (
+          <label key={de ?? ""} title={t.reposoAyuda}>
+            <input
+              type="checkbox"
+              checked={reposa}
+              disabled={de === null}
+              onChange={(event) => de && props.alDedo({ set_rest: { key: detalle.id, finger: de, rest: event.target.checked } })}
+            />
+            {reposos.length === 1 ? t.reposo : de === "LT" ? t.reposoIzquierdo : t.reposoDerecho}
+          </label>
+        ))}
         {(esPulgar || detalle.shared_thumb) && (
           <label>
             <input type="checkbox" checked={detalle.shared_thumb} onChange={(event) => da(dedo, false, event.target.checked)} />

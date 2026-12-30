@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, avanceEscrito, casillasDeReposo, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido } from "../src/rotulos.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -22,10 +22,22 @@ test("«menos de» va en su línea, con el mismo texto", () => {
   assert.deepEqual(partesDeDiferencia("+0,82 pp"), [null, "+0,82 pp"]);
 });
 
-test("los bytes del avance, con una cifra decimal y coma", () => {
-  assert.equal(bytes(0), "0 kB");
-  assert.equal(bytes(1500), "1,5 kB");
-  assert.equal(bytes(12_345_678), "12,3 MB");
+test("el avance no cambia de largo cuando la cifra es redonda", () => {
+  assert.deepEqual(avanceEscrito(12_000_000, 31_250_000), { leido: "12,0 MB", total: "31,3 MB" });
+  assert.deepEqual(avanceEscrito(12_100_000, 31_250_000), { leido: "12,1 MB", total: "31,3 MB" });
+  // Todo en la unidad del total.
+  assert.deepEqual(avanceEscrito(0, 2_000_000), { leido: "0,0 MB", total: "2,0 MB" });
+  assert.deepEqual(avanceEscrito(1500, 20_000), { leido: "1,5 kB", total: "20,0 kB" });
+  for (const total of [900, 20_000, 999_949, 31_250_000, 1_234_567_890]) {
+    const ancho = avanceEscrito(total, total).total.length;
+    for (let i = 0; i <= 200; i += 1) assert.ok(avanceEscrito((total * i) / 200, total).leido.length <= ancho);
+  }
+});
+
+test("cada pulgar tiene su casilla en la tecla que comparten", () => {
+  assert.deepEqual(casillasDeReposo("RT", true, ["RT"]), [{ de: "LT", reposa: false }, { de: "RT", reposa: true }]);
+  assert.deepEqual(casillasDeReposo("LP", false, ["LP"]), [{ de: "LP", reposa: true }]);
+  assert.deepEqual(casillasDeReposo(null, false, []), [{ de: null, reposa: false }]);
 });
 
 test("las filas copiadas, una por línea y con tabuladores", () => {

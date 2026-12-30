@@ -1,6 +1,6 @@
 import type { Target } from "../api.ts";
 import { anade, entendido, falta, FAMILIAS, nombrado, type Destino, type Formulario, type Importador, type Unidad } from "../importacion.ts";
-import { bytes } from "../rotulos.ts";
+import { avanceEscrito } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import { Dialogo } from "./Dialogo.tsx";
 import { claveDe } from "./Estadistica.tsx";
@@ -184,6 +184,18 @@ export function Importar(props: {
 }
 
 /** Cómo va la importación, sin tapar nada. */
+/** Ocupa desde el principio lo que ocupará al acabar: la barra no se mueve. */
+function Leyendo({ leido, total, textos }: { leido: number; total: number; textos: Textos["importar"] }) {
+  if (!total) return textos.leyendo("", null);
+  const { leido: van, total: todo } = avanceEscrito(leido, total);
+  return (
+    <span className="leyendo">
+      <span aria-hidden="true">{textos.leyendo(todo, todo)}</span>
+      <span>{textos.leyendo(van, todo)}</span>
+    </span>
+  );
+}
+
 export function Franja(props: { importador: Importador; textos: Textos; alCancelar: () => void; alCorregir: () => void }) {
   const t = props.textos.importar;
   const { avance } = props.importador.estado();
@@ -192,7 +204,7 @@ export function Franja(props: { importador: Importador; textos: Textos; alCancel
   return (
     <div className={avance.state === "failed" ? "franja-importar fallo" : "franja-importar"}>
       <p role="status">
-        {avance.state === "reading" && t.leyendo(bytes(avance.read), avance.total ? bytes(avance.total) : null)}
+        {avance.state === "reading" && <Leyendo leido={avance.read} total={avance.total} textos={t} />}
         {avance.state === "writing" && t.guardando}
         {avance.state === "cancelled" && t.cancelada}
         {avance.state === "failed" && t.fallo(avance.message ?? "")}
