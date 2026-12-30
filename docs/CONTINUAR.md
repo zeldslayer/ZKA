@@ -10,7 +10,7 @@ Estado al 2026-12-30. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Empieza U14 por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-Preguntadas y sin respuesta, sobre U14 (rama `u14`): Q166 (dos entregas), Q167 (tecla repetida), Q168 (dedo sin reposo), Q169 (pulgares en la distancia), Q170 (LSB desde 1 u, dedos contiguos), Q171 (tijeras por filas), Q172 (qué va en el panel). La siguiente libre es la **Q173**. A `main` solo se llega por pull request, uno por unidad, que se fusiona cuando el propietario la acepta (Q160).
+U14 autorizada en dos entregas (Q166), con Q167 a Q172 respondidas; rama `u14`, pull request nº 2 en borrador. Preguntadas y sin respuesta: Q173 (forzar el reposo en el editor), Q174 (dónde se cambian los umbrales), Q175 (uso por fila). La siguiente libre es la **Q176**. A `main` solo se llega por pull request, uno por unidad, que se fusiona cuando el propietario la acepta (Q160).
 
 ## Cómo se trabaja
 

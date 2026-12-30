@@ -131,3 +131,11 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q164 | 2026-12-29 | «Si» | El nombre del teclado abre la elección con lo actual marcado; lo elegido sustituye al teclado abierto, con aviso si hay cambios sin guardar |
 | Probado en U13-D | 2026-12-29 | «Cuando se carga los textos, existe un glitch cuando los valores de MB son exactos»; «No hay traduccion para community.*** ¿aun falta ajustar?»; «Cuando se cambian las opciones de los pulgares con ALT, barra espacioadora y ALTGR, hay errores que incluso hace casi imposible que ambos dedos tenga en base la barra espaciodora» | Corregido en la rama `u13d` antes de aceptar: barra de importación quieta, nombres traducidos en ventana y consola, y una casilla de reposo por pulgar. Q165 sigue sin respuesta |
 | Q165 | 2026-12-30 | «Si lo acepto, tanto Segoe UI con Noto Sans se observa correctamente. Los dedos funcionan correctamente, no salta la barra de carga» | U13-D aceptada con los límites de `U13D.md`; desde aquí Q42 protege su código. Se fusiona el pull request nº 1 a `main` |
+| Q166 | 2026-12-30 | «Si» | Autoriza U14 en dos entregas: U14-A, distancias, LSB y tijeras; U14-B, esfuerzo |
+| Q167 | 2026-12-30 | «Si» | La tecla repetida suma 0 de recorrido |
+| Q168 | 2026-12-30 | «Siempre forzar que tenga un dedo en reposo, no se debe calcular y dar advertencia.» | Sin el reposo de un dedo que se usa, no se calculan distancias, LSB ni tijeras, y se avisa. Cómo se fuerza en el editor se pregunta en Q173 |
+| Q169 | 2026-12-30 | «Si» | Distancia desde el centro de la tecla, como la norma; se muestra el total y sin pulgares |
+| Q170 | 2026-12-30 | «Si» | LSB: dedos contiguos de una mano, sin pulgares, separados al menos 1 u más que en reposo |
+| Q171 | 2026-12-30 | «Si» | Tijeras: dedos contiguos, una fila y dos o más por separado, y aparte las que dejan abajo el medio o el anular |
+| Q172 | 2026-12-30 | «Si» | Lista corta: recorrido por carácter, LSB y tijeras de dos filas. En «Métricas completas», desglose por dedo y pares que más pesan |
+| Referencias | 2026-12-30 | «Te mando otra referencia de pagina que puedes tener en cuenta»: ieants.cc/kla/klatest y klanext.keyboard-design.com | Miradas para U14: ver `PLAN-V2.md` |

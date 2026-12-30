@@ -69,6 +69,9 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 - Diferencia de filas: `be`, `cw` y `ex`, 2 u en ISO. En Corne y Sofle la columna interior del índice está 0,12 a 0,14 u más baja respecto a su reposo: contar filas exige margen.
 - Otros analizadores: LSB, dedos contiguos separados 2 u o más, es decir, 1 u más que en reposo (layouts.wiki). Tijera: media, una fila; completa, dos. KeySolve solo la cuenta si el dedo de abajo es el medio o el anular.
 
+- KLAnext 0.06 (referencia del propietario): distancia por dedo en tabla, incluidos los pulgares; repeticiones de dedo y de mano, con o sin tecla repetida; uso por fila; clasificación con una nota única. El resumen dice que la nota es 40 % distancia, 40 % mismo dedo y 20 % mano, y la pestaña de distancia, que pesa 2/7: se toma como idea, no como oráculo. Usa penalizaciones propias por dedo. ieants.cc no respondió.
+- La clasificación de varias distribuciones es de U15.
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
