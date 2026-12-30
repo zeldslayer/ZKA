@@ -1,9 +1,8 @@
-import type { Figure, Load, Options, Project, Recent, Results } from "../api.ts";
+import type { Figure, Load, Project, Recent, Results } from "../api.ts";
 import { along } from "../color.ts";
 import { esquema, type Dedo, type Tema } from "../colores.ts";
-import { columnaDeDiferencia, partesDeDiferencia, umbralesDeLsb } from "../rotulos.ts";
+import { columnaDeDiferencia, partesDeDiferencia } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
-import { Menu } from "./Menu.tsx";
 import type { Colores } from "./Teclado.tsx";
 
 /** El último trozo de una ruta, de Windows o no. */
@@ -75,52 +74,12 @@ function Barras(props: {
   );
 }
 
-function ElegirOpciones(props: { opciones: Options; hayNumerico: boolean; textos: Textos; alCambiar: (opciones: Options) => void }) {
-  const t = props.textos.opciones;
-  const grupo = <V extends string>(titulo: string, nombres: Record<V, string>, valor: V, alElegir: (v: V) => void, apagado = false) => (
-    <fieldset disabled={apagado} title={apagado ? t.sinNumerico : undefined}>
-      <legend>{titulo}</legend>
-      {(Object.keys(nombres) as V[]).map((v) => (
-        <label key={v}>
-          <input type="radio" name={titulo} checked={valor === v} onChange={() => alElegir(v)} />
-          {nombres[v]}
-        </label>
-      ))}
-    </fieldset>
-  );
-  const o = props.opciones;
-  const pon = (cambio: Partial<Options>) => props.alCambiar({ ...o, ...cambio });
-  return (
-    <Menu titulo={props.textos.texto.opciones}>
-      {() => (
-        <div className="opciones">
-          {grupo(t.ambito, t.scope, o.scope, (scope) => pon({ scope }))}
-          {grupo(t.pulgares, t.thumbs, o.thumbs, (thumbs) => pon({ thumbs }))}
-          {grupo(t.shift, t.mano, o.shift, (shift) => pon({ shift }))}
-          {grupo(t.bloq, t.caps, o.caps_lock ? "si" : "no", (v) => pon({ caps_lock: v === "si" }))}
-          {grupo(t.numerico, t.numpad, props.hayNumerico && o.numpad ? "si" : "no", (v) => pon({ numpad: v === "si" }), !props.hayNumerico)}
-          <fieldset>
-            <legend>{t.lsb}</legend>
-            <select aria-label={t.lsb} value={o.lsb} onChange={(event) => pon({ lsb: Number(event.target.value) })}>
-              {umbralesDeLsb().map(({ valor, nombre }) => (
-                <option key={valor} value={valor}>
-                  {nombre}
-                </option>
-              ))}
-            </select>
-          </fieldset>
-        </div>
-      )}
-    </Menu>
-  );
-}
-
 export function Metricas(props: {
   resultados: Results | null;
   archivoDelTeclado: string | null;
   proyecto: Project | null;
-  opciones: Options;
-  hayNumerico: boolean;
+  /** Cuántas opciones no están como de fábrica. */
+  cambiadas: number;
   recientes: Recent;
   colores: Colores;
   tema: Tema;
@@ -129,7 +88,7 @@ export function Metricas(props: {
   alAbrirUltimoProyecto: () => void;
   alAbrirUltimoTeclado: () => void;
   alImportar: () => void;
-  alCambiarOpciones: (opciones: Options) => void;
+  alVerOpciones: () => void;
   alVerTodas: () => void;
 }) {
   const { textos, resultados, proyecto, recientes } = props;
@@ -140,7 +99,9 @@ export function Metricas(props: {
   return (
     <aside className="metricas" aria-label={m.nombre}>
       <div className="fila">
-        <ElegirOpciones opciones={props.opciones} hayNumerico={props.hayNumerico} textos={textos} alCambiar={props.alCambiarOpciones} />
+        <button type="button" onClick={props.alVerOpciones}>
+          {t.opcionesCambiadas(props.cambiadas)}
+        </button>
       </div>
 
       {!proyecto && (

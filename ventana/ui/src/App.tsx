@@ -20,6 +20,7 @@ import { Franja, Importar } from "./componentes/Importar.tsx";
 import { Leyenda } from "./componentes/Leyenda.tsx";
 import { archivo, Metricas } from "./componentes/Metricas.tsx";
 import { NuevoTeclado } from "./componentes/NuevoTeclado.tsx";
+import { Opciones } from "./componentes/Opciones.tsx";
 import { Panel } from "./componentes/Panel.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
@@ -28,6 +29,7 @@ import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts
 import { focoDePestanas } from "./foco.ts";
 import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
 import { png } from "./imagen.ts";
+import { cambiadas, deFabrica } from "./opciones.ts";
 import { importador as creaImportador, type Avance } from "./importacion.ts";
 import { cargaLetra, ponLetra, type Letra } from "./letra.ts";
 import { useTema } from "./tema.ts";
@@ -72,7 +74,8 @@ export function App() {
   const [pendiente, setPendiente] = useState<string | null>(null);
   const [proyecto, setProyecto] = useState<Project | null>(null);
   const [elegido, setElegido] = useState<Target | null>(null);
-  const [opciones, setOpciones] = useState<Options>({ scope: "text", thumbs: "include", shift: "opposite", caps_lock: false, numpad: false, lsb: 100 });
+  const [opciones, setOpciones] = useState<Options>(() => deFabrica(textos.opciones.categorias));
+  const [verOpciones, setVerOpciones] = useState(false);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
@@ -404,6 +407,7 @@ export function App() {
   const cierra = useRef<() => void>(() => {});
   cierra.current = () => {
     setTodas(false);
+    setVerOpciones(false);
     setNuevo(null);
     void flujo.cierra();
   };
@@ -621,8 +625,7 @@ export function App() {
         resultados={resultados}
         archivoDelTeclado={vista.path}
         proyecto={proyecto}
-        opciones={opciones}
-        hayNumerico={vista.has_numpad}
+        cambiadas={cambiadas(opciones, textos.opciones.categorias, vista.has_numpad).length}
         recientes={recientes}
         colores={colores}
         tema={tema}
@@ -631,10 +634,7 @@ export function App() {
         alAbrirUltimoProyecto={() => void abreProyecto(api.openRecentProject)}
         alAbrirUltimoTeclado={() => void flujo.abre(api.openRecent)}
         alImportar={abreImportar}
-        alCambiarOpciones={(nuevas) => {
-          setOpciones(nuevas);
-          void hace(() => api.setOptions(nuevas));
-        }}
+        alVerOpciones={() => setVerOpciones(true)}
         alVerTodas={() => setTodas(true)}
       />
         </div>
@@ -674,6 +674,18 @@ export function App() {
             setPestana("teclado");
             void flujo.abre(() => api.newKeyboard(elegido));
           }}
+        />
+      )}
+      {verOpciones && (
+        <Opciones
+          opciones={opciones}
+          hayNumerico={vista.has_numpad}
+          textos={textos}
+          alCambiar={(nuevas) => {
+            setOpciones(nuevas);
+            void hace(() => api.setOptions(nuevas));
+          }}
+          alCerrar={() => setVerOpciones(false)}
         />
       )}
       {todas && (
