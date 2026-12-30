@@ -143,3 +143,9 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q174 | 2026-12-30 | «Si» | El umbral de LSB se cambia en «Opciones» y en la consola. La severidad por par de dedos, en U14-B |
 | Q175 | 2026-12-30 | «Si» | Uso por fila en «Métricas completas», medido desde el reposo de cada dedo, con los pulgares aparte |
 | Referencias | 2026-12-30 | «Este es el codigo de otra pagina, verifica si es útil»: github.com/stevep99/keyboard-layout-analyzer | Útil como idea para U14-B; sin licencia, no se copia código: ver `PLAN-V2.md` |
+| Barra espaciadora | 2026-12-30 | «en teclados ISO o ANSI, donde la barra es larga, cualquiera de los dos pulgares puede pulsar la tecla, creando una sobrecarga articial sobre una mano. Como se puede arreglar este conteo. El resto del programa funciona correctamente.» | Se le explica y decide en Q177 a Q179 |
+| Q176 | 2026-12-30 | «Sí» | U14-A aceptada con los límites de `U14A.md`; desde aquí Q42 protege su código. Se fusiona el pull request nº 2 a `main` |
+| Q177 | 2026-12-30 | «Sí» | La barra compartida puede repartirse mitad y mitad entre los dos pulgares, además de ir al asignado. Afecta a carga, alternancia, rolls, SFB y recorrido, solo en teclas compartidas |
+| Q178 | 2026-12-30 | «Sí» | Mitad y mitad, de fábrica en las barras compartidas. Cambian cifras ya vistas en ISO, ANSI y JIS |
+| Q179 | 2026-12-30 | «Si» | Entrega corta con su propio pull request, antes de U14-B (U14-A2), con permiso para tocar el cálculo aceptado de U11 |
+| Pedido con Q176 | 2026-12-30 | «Sobre las opciones de dedo para la barra espaciador, ¿es factible agregar ambos pulgares?, ¿cambiaría el cálculo?» y «Como se van a agregar más opciones […] dime opciones de como mejorarla» | Se le responde y decide en Q180 y Q181 |
