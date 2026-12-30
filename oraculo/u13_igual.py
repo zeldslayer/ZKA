@@ -45,6 +45,10 @@ R=[]
 for b in(viejo,nuevo):
     d=tempfile.mkdtemp();s=os.path.join(d,'zona');os.mkdir(s);R.append((correr(shutil.copy(b,os.path.join(d,'zka')),s),d))
 (a,fa),(b,fb)=R[0][0],R[1][0]
+if '-medio' in sys.argv:
+    import re
+    M=lambda t:re.sub(b' +',b' ',t.replace('Corazón'.encode(),b'Medio').replace('corazón'.encode(),b'medio'))
+    a,b=[[(x[0],x[1],M(x[2]),M(x[3])) for x in l] for l in(a,b)];fa,fb=[{k:M(v) for k,v in f.items()} for f in(fa,fb)]
 mal=0
 for x,y in zip(a,b):
     da,db=R[0][1].encode(),R[1][1].encode()
