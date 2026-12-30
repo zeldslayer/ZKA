@@ -530,7 +530,7 @@ Se abre con el navegador y no necesita internet: da primero de qué es y los avi
 
 ## Elegir teclado en la ventana
 
-**＋ Nuevo teclado**, el primer botón de la barra, tiene a la izquierda un buscador (por ejemplo «azerty», «aleman», «tkl» o «dvorak latam») y tres pestañas: forma, tamaño y distribución. A la derecha se ve el dibujo, lo elegido y lo que queda sin sitio. Lo que no combina sale apagado, con el motivo; si al cambiar de forma algo deja de caber, se dice qué se pone en su lugar. **Crear** abre el teclado y recuerda la elección; el teclado se llama como lo elegido, sin el 60 % ni la distribución si es la de su forma (`ISO`, `ISO · 100 % · Dvorak latinoamericano`). Con el ratón o con las flechas, Inicio, Fin, Enter y Esc.
+**+ Nuevo teclado**, el primer botón de la barra, tiene a la izquierda un buscador (por ejemplo «azerty», «aleman», «tkl» o «dvorak latam») y tres pestañas: forma, tamaño y distribución. A la derecha se ve el dibujo, lo elegido y lo que queda sin sitio. Lo que no combina sale apagado, con el motivo; si al cambiar de forma algo deja de caber, se dice qué se pone en su lugar. **Crear** abre el teclado y recuerda la elección; el teclado se llama como lo elegido, sin el 60 % ni la distribución si es la de su forma (`ISO`, `ISO · 100 % · Dvorak latinoamericano`). Con el ratón o con las flechas, Inicio, Fin, Enter y Esc.
 
 El nombre del teclado, con **cambiar ▾**, abre el mismo diálogo con lo del teclado abierto ya marcado. **Cambiar** lo sustituye: lo que hayas cambiado en él no pasa al nuevo, y si hay cambios sin guardar se pregunta antes. Un teclado cuya forma no es de las de fábrica, como uno importado de KLE, no marca nada suyo. **Abrir** queda para archivos.
 

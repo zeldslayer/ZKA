@@ -167,7 +167,7 @@ export const es = {
   barra: {
     nombre: "Barra de herramientas",
     abrir: "Abrir",
-    nuevo: "＋ Nuevo teclado",
+    nuevo: "Nuevo teclado",
     archivo: "Archivo de ZKA o de KLE…",
     ultimo: (archivo: string) => `Lo último usado: ${archivo}`,
     sinUltimo: "No hay nada usado antes",
@@ -196,6 +196,7 @@ export const es = {
     ajustar: "Ajustar al espacio",
     cambios: "Cambios sin guardar",
     cambiar: "cambiar",
+    cambiarDe: (nombre: string) => `Cambiar de teclado: ${nombre}…`,
     sinArchivo: "Sin archivo",
   },
   atajos: {

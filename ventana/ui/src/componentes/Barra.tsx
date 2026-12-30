@@ -36,8 +36,10 @@ export function Documento(props: {
   return (
     <div className="linea-documento">
       <p className="documento" title={vista.path ?? t.sinArchivo}>
-        <button type="button" className="nombre-teclado" onClick={props.alCambiar}>
-          <strong title={vista.name}>{vista.name}</strong> <em>{t.cambiar} ▾</em>
+        <button type="button" className="nombre-teclado" aria-label={t.cambiarDe(vista.name)} onClick={props.alCambiar}>
+          <strong title={vista.name}>{vista.name}</strong> <em>
+            {t.cambiar} <span aria-hidden="true">▾</span>
+          </em>
         </button>{" "}
         <span>{vista.path ? archivo(vista.path) : t.sinArchivo}</span>
         {vista.dirty && <span className="cambios">{t.cambios}</span>}
@@ -90,6 +92,7 @@ export function Barra(props: {
     <header className="barra" aria-label={t.nombre}>
       <div className="grupo">
         <button type="button" className="principal" onClick={props.alNuevo}>
+          <span aria-hidden="true">+ </span>
           {t.nuevo}
         </button>
         <Menu titulo={t.abrir} abierto={props.menuAbrir} alCambiar={props.alMenuAbrir}>
