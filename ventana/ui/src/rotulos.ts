@@ -43,6 +43,28 @@ export function casillasDeReposo(dedo: Dedo | null, compartida: boolean, reposan
   });
 }
 
+/** El valor de la lista «Dedo» que no es un dedo: la pulsan los dos pulgares. */
+const AMBOS = "ambos";
+
+/** Las opciones de la lista «Dedo»: los diez y, tras el pulgar derecho, los dos pulgares. */
+export function opcionesDeDedo(dedos: readonly { code: Dedo; name: string }[], losDos: string): { value: string; name: string }[] {
+  return dedos.flatMap(({ code, name }) => [{ value: code, name }, ...(code === "RT" ? [{ value: AMBOS, name: losDos }] : [])]);
+}
+
+/** Lo que la lista marca de una tecla. */
+export function dedoEnLaLista(dedo: Dedo | null, compartida: boolean): string {
+  return compartida ? AMBOS : (dedo ?? "");
+}
+
+/**
+ * Lo que se pide al elegir en la lista. Con los dos, se guarda el pulgar que ya
+ * tenía, que cuál sea no importa; un dedo solo deja de compartirla.
+ */
+export function dedoElegido(valor: string, actual: Dedo | null): { finger: Dedo | null; shared: boolean } {
+  if (valor !== AMBOS) return { finger: (valor || null) as Dedo | null, shared: false };
+  return { finger: actual === "RT" ? "RT" : "LT", shared: true };
+}
+
 /** Las filas como texto con tabuladores, para pegar en otro programa. */
 export function comoTexto(filas: TableRow[]): string {
   return filas.map((f) => `${[f.pattern, ...f.cells].join("\t")}\n`).join("");

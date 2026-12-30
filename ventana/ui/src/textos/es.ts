@@ -267,7 +267,7 @@ export const es = {
     reposaDerecho: "Reposa el pulgar derecho",
     reposoAyuda: "Cada dedo reposa en una sola tecla: al marcarlo aquí, deja la que tuviera",
     reposoFijo: "Para moverlo, márcalo en otra tecla de ese dedo",
-    compartida: "La comparten los pulgares",
+    losDos: "Los dos pulgares (mitad y mitad)",
     repetidos: "Repetido",
   },
   texto: {

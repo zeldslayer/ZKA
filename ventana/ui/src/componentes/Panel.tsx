@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import type { Edit, FingerView, KeyDetail, Level, LevelDetail, LegendKind } from "../api.ts";
 import { clave, type Borrador, type Borradores, type Debajo, type Sitio } from "../borradores.ts";
 import type { Dedo } from "../colores.ts";
-import { casillasDeReposo, notaDeNivel } from "../rotulos.ts";
+import { casillasDeReposo, dedoElegido, dedoEnLaLista, notaDeNivel, opcionesDeDedo } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 
 const PREDEFINIDAS = ["Shift", "AltGr", "Caps", "Enter"] as const;
@@ -159,7 +159,6 @@ export function Panel(props: {
     );
   }
   const dedo = detalle.finger?.code ?? null;
-  const esPulgar = dedo === "LT" || dedo === "RT";
   const reposos = casillasDeReposo(dedo, detalle.shared_thumb, detalle.rests);
   const da = (finger: Dedo | null, rest: boolean, shared: boolean) =>
     props.alDedo({ set_finger: { key: detalle.id, finger, rest, shared } });
@@ -174,16 +173,16 @@ export function Panel(props: {
         <label>
           {t.dedo}{" "}
           <select
-            value={dedo ?? ""}
+            value={dedoEnLaLista(dedo, detalle.shared_thumb)}
             onChange={(event) => {
-              const nuevo = (event.target.value || null) as Dedo | null;
-              da(nuevo, false, detalle.shared_thumb && (nuevo === "LT" || nuevo === "RT"));
+              const { finger, shared } = dedoElegido(event.target.value, dedo);
+              da(finger, false, shared);
             }}
           >
             <option value="">{t.sinDedo}</option>
-            {props.dedos.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.name}
+            {opcionesDeDedo(props.dedos, t.losDos).map((opcion) => (
+              <option key={opcion.value} value={opcion.value}>
+                {opcion.name}
               </option>
             ))}
           </select>
@@ -215,12 +214,6 @@ export function Panel(props: {
             </span>
           );
         })}
-        {(esPulgar || detalle.shared_thumb) && (
-          <label>
-            <input type="checkbox" checked={detalle.shared_thumb} onChange={(event) => da(dedo, false, event.target.checked)} />
-            {t.compartida}
-          </label>
-        )}
       </div>
       <div className="niveles">
         {detalle.levels.map((nivel) => {

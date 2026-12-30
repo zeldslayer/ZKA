@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, avanceEscrito, casillasDeReposo, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, avanceEscrito, casillasDeReposo, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido, opcionesDeDedo, dedoEnLaLista, dedoElegido } from "../src/rotulos.ts";
+import type { Dedo } from "../src/colores.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -165,4 +166,28 @@ test("«LSB desde» va de 0,25 a 3 u de cuarto en cuarto, en centésimas", async
     { valor: 125, nombre: "1,25 u" },
   ]);
   assert.deepEqual(umbrales[11], { valor: 300, nombre: "3 u" });
+});
+
+// U14-A2 §4: «Los dos pulgares» es un valor más de la lista «Dedo».
+test("los dos pulgares van en la lista tras el pulgar derecho", () => {
+  const dedos = ["LP", "LR", "LM", "LI", "LT", "RT", "RI"].map((code) => ({ code: code as Dedo, name: code }));
+  const lista = opcionesDeDedo(dedos, "Los dos");
+  assert.deepEqual(lista.map((o) => o.value), ["LP", "LR", "LM", "LI", "LT", "RT", "ambos", "RI"]);
+  assert.equal(lista[6]!.name, "Los dos");
+});
+
+test("la lista marca los dos en una compartida, sea de cuál pulgar", () => {
+  assert.equal(dedoEnLaLista("LT", true), "ambos");
+  assert.equal(dedoEnLaLista("RT", true), "ambos");
+  assert.equal(dedoEnLaLista("RT", false), "RT");
+  assert.equal(dedoEnLaLista(null, false), "");
+});
+
+test("elegir los dos la comparte y conserva el pulgar que tenía", () => {
+  assert.deepEqual(dedoElegido("ambos", "RT"), { finger: "RT", shared: true });
+  assert.deepEqual(dedoElegido("ambos", "LP"), { finger: "LT", shared: true });
+  assert.deepEqual(dedoElegido("ambos", null), { finger: "LT", shared: true });
+  // Un dedo solo deja de compartirla.
+  assert.deepEqual(dedoElegido("LT", "RT"), { finger: "LT", shared: false });
+  assert.deepEqual(dedoElegido("", "RT"), { finger: null, shared: false });
 });
