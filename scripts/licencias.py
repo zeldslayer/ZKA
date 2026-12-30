@@ -15,8 +15,8 @@ import sys
 
 TARGET = "x86_64-pc-windows-msvc"
 REVIEWED = {"MIT", "Apache-2.0", "Zlib", "Unicode-3.0", "Unlicense", "CC0-1.0", "MIT-0"}
-# Solo en la ventana. MPL-2.0 (Q110) obliga a decir dónde está el código, sin cambiar.
-WINDOW = {"MPL-2.0", "0BSD", "BSD-3-Clause", "BSD-2-Clause", "ISC", "Apache-2.0 WITH LLVM-exception"}
+# Solo en la ventana. OFL-1.1 es la de Noto Sans (Q163). MPL-2.0 (Q110) obliga a decir dónde está el código, sin cambiar.
+WINDOW = {"MPL-2.0", "0BSD", "BSD-3-Clause", "BSD-2-Clause", "ISC", "Apache-2.0 WITH LLVM-exception", "OFL-1.1"}
 manifest, ui = (sys.argv[3], pathlib.Path(sys.argv[4])) if len(sys.argv) > 3 else (None, None)
 if manifest:
     REVIEWED |= WINDOW

@@ -24,6 +24,7 @@ mod export;
 mod files;
 mod importer;
 mod open;
+mod preferences;
 mod problem;
 mod project;
 mod recovery;
@@ -43,6 +44,7 @@ pub use importer::{
     ImportInto, ImportProgress, ImportProject, ImportRequest, ImportState, Moved, Unit,
 };
 pub use open::{presets, Origin, PresetChoice};
+pub use preferences::Font;
 pub use problem::{Problem, ProblemKind};
 pub use project::{Target, TargetKind};
 pub use recovery::Recent;
@@ -522,6 +524,16 @@ impl Session {
         self.document = None;
         self.keeper.clear();
         self.computer.forget();
+    }
+
+    /// La letra elegida.
+    pub fn font(&self) -> Font {
+        preferences::font(&self.home)
+    }
+
+    /// Elige la letra y la recuerda.
+    pub fn set_font(&mut self, font: Font) {
+        preferences::set_font(&self.home, font);
     }
 
     /// Lo último usado.

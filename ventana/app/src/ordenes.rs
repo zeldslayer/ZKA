@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
-    csv_layout, system_separators, Choice, Chooser, Edit, Export, FingerView, ImportForm,
+    csv_layout, system_separators, Choice, Chooser, Edit, Export, FingerView, Font, ImportForm,
     ImportProgress, ImportState, KeyDetail, Level, LoadScope, Notice, Offer, Options, Origin, Pick,
     Problem, ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat, TableRequest,
     TableRow, TableState, Target, View,
@@ -85,6 +85,7 @@ fn recent_view(session: &Session) -> RecentView {
 #[derive(Serialize)]
 struct Start {
     fingers: Vec<FingerView>,
+    font: Font,
     recovery: Offer,
 }
 
@@ -98,8 +99,14 @@ struct Project {
 fn start(app: AppHandle) -> Answer<Start> {
     look(&app, |session| Start {
         fingers: zka_editor::fingers(),
+        font: session.font(),
         recovery: session.recovery(),
     })
+}
+
+#[tauri::command(async)]
+fn set_font(app: AppHandle, font: Font) -> Answer<()> {
+    look(&app, |session| session.set_font(font))
 }
 
 fn level_named(name: &str) -> Level {
@@ -658,7 +665,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         cancel_import,
         recover_project,
         stop_import,
-        import_corpora
+        import_corpora,
+        set_font
     ]
 }
 

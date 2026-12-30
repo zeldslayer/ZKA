@@ -4,7 +4,8 @@
   box-sizing: border-box;
 }
 html {
-  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  /* La elegida la pone `letra.ts`; Noto es la de siempre. */
+  font-family: var(--letra, "Noto Sans Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif);
   font-size: 14px;
   line-height: 1.35;
 }
@@ -123,7 +124,8 @@ input[type="checkbox"] {
   white-space: nowrap;
 }
 .comun > button:not([role="tab"]),
-.comun > select {
+.comun > select,
+.comun > .menu {
   margin-bottom: 0.35rem;
 }
 .comun .ruta {
@@ -283,6 +285,25 @@ input[type="checkbox"] {
   justify-content: space-between;
   gap: 1rem;
   flex: none;
+}
+.desplegable fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.2rem 0.4rem 0.3rem;
+  border: 0;
+}
+.desplegable legend {
+  float: left;
+  padding: 0;
+  font-weight: 600;
+}
+.desplegable fieldset label {
+  clear: both;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 kbd {
   font: inherit;

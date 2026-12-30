@@ -6,6 +6,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cola } from "./cola.ts";
 import type { Dedo } from "./colores.ts";
+import type { Letra } from "./letra.ts";
 import type { Avance, Eleccion, Fuentes, Peticion } from "./importacion.ts";
 
 export type Level = "plain" | "shift" | "altgr" | "shift-altgr";
@@ -150,6 +151,7 @@ export interface Offer {
 }
 export interface Start {
   fingers: FingerView[];
+  font: Letra;
   recovery: Offer;
 }
 /** Una opción de «Nuevo teclado…». */
@@ -239,6 +241,7 @@ export function creaApi(directo: Invoca) {
   const invoke: Invoca = <T>(orden: string, datos?: InvokeArgs) => enOrden(() => directo<T>(orden, datos));
   return {
     start: () => invoke<Start>("start"),
+    setFont: (font: Letra) => invoke<void>("set_font", { font }),
     view: (layer: string | null, level: Level, scope: LoadScope = "all") => invoke<View>("view", { layer, level, scope }),
     key: (id: string, layer: string | null) => invoke<KeyDetail>("key", { id, layer }),
     results: () => invoke<Results>("results"),

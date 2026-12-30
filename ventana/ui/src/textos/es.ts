@@ -156,6 +156,11 @@ export const es = {
     crear: "Crear",
     cancelar: "Cancelar",
   },
+  apariencia: {
+    titulo: "Apariencia",
+    letra: "Letra",
+    letras: { noto: "Noto Sans", segoe: "Segoe UI (la de Windows)" },
+  },
   barra: {
     nombre: "Barra de herramientas",
     abrir: "Abrir",

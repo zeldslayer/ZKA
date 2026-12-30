@@ -12,6 +12,7 @@ import {
   type Target,
   type View,
 } from "./api.ts";
+import { Apariencia } from "./componentes/Apariencia.tsx";
 import { Barra, Documento } from "./componentes/Barra.tsx";
 import { Dialogo } from "./componentes/Dialogo.tsx";
 import { claveDe, Estadistica } from "./componentes/Estadistica.tsx";
@@ -27,6 +28,7 @@ import { focoDePestanas } from "./foco.ts";
 import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
 import { png } from "./imagen.ts";
 import { importador as creaImportador, type Avance } from "./importacion.ts";
+import { cargaLetra, ponLetra, type Letra } from "./letra.ts";
 import { useTema } from "./tema.ts";
 import { es } from "./textos/es.ts";
 
@@ -51,6 +53,7 @@ interface Pregunta {
 export function App() {
   const tema = useTema();
   const [inicio, setInicio] = useState<Start | null>(null);
+  const [letra, setLetra] = useState<Letra>("noto");
   const [vista, setVista] = useState<View | null>(null);
   const [resultados, setResultados] = useState<Results | null>(null);
   const [detalle, setDetalle] = useState<KeyDetail | null>(null);
@@ -177,6 +180,10 @@ export function App() {
 
   useEffect(() => {
     void api.start().then(async (s) => {
+      // Antes del primer dibujo.
+      ponLetra(s.font);
+      setLetra(s.font);
+      await cargaLetra();
       setInicio(s);
       await flujo.recupera(s.recovery);
     });
@@ -475,6 +482,15 @@ export function App() {
         <button type="button" className="importar-textos" onClick={abreImportar}>
           {textos.importar.abrir}
         </button>
+        <Apariencia
+          letra={letra}
+          textos={textos.apariencia}
+          alElegir={(nueva) => {
+            setLetra(nueva);
+            ponLetra(nueva);
+            void hace(() => api.setFont(nueva));
+          }}
+        />
       </header>
       <Franja importador={importador} textos={textos} alCancelar={cancelaImportacion} alCorregir={corrigeImportar} />
       <div className="paneles">
