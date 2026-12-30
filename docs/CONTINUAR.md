@@ -8,9 +8,9 @@ Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
 2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 646 pruebas en la rama `u13c`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (125) y 135 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Con Q161 a Q164 respondidas, haz U13-D y después empieza U14 por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
+4. Acaba U13-D, pide su aceptación y después empieza U14 por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-U13-D autorizada (Q159). Preguntadas y sin respuesta, con opciones en el artefacto «Decisiones visuales de ZKA»: Q161 (azul del tema oscuro), Q162 (aclarar el reposo), Q163 (Segoe UI y Noto Sans), Q164 (qué hace el nombre del teclado). La siguiente libre es la **Q165**. A `main` solo se llega por pull request (Q160).
+U13-D autorizada (Q159) y decidida (Q151 a Q164): se está programando en la rama `u13d`, pull request nº 1, con `ENCARGO-U13D.md`. La siguiente libre es la **Q165**. A `main` solo se llega por pull request (Q160).
 
 ## Cómo se trabaja
 

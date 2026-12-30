@@ -125,3 +125,7 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q158 | 2026-12-29 | «A y E» | Segoe UI y Noto Sans. Cómo conviven se pregunta en Q163 |
 | Q159 | 2026-12-29 | «Si» | Autoriza U13-D antes de U14, con permiso para tocar el código aceptado que haga falta, sin cambiar ninguna cifra |
 | Q160 | 2026-12-29 | «Si» | Un pull request por unidad, que se fusiona a `main` solo cuando el propietario la acepta. Nada se sube directo a `main` |
+| Q161 | 2026-12-29 | «B» | «Azul vivo» en el tema oscuro: lo más cargado es azul. El tema claro y la imagen exportada no cambian de azul |
+| Q162 | 2026-12-29 | «D» | En la vista por dedos, las teclas que no son de reposo van un poco más oscuras; en el mapa de calor, solo la raya |
+| Q163 | 2026-12-29 | «Si, en caso que falten signos, usar NOTO, pero prefiero que NOTO sea la letra por defecto.» | Selector de letra con Noto Sans por defecto, incluida en el programa, y Segoe UI. Lo que falte en Segoe UI sale en Noto Sans |
+| Q164 | 2026-12-29 | «Si» | El nombre del teclado abre la elección con lo actual marcado; lo elegido sustituye al teclado abierto, con aviso si hay cambios sin guardar |
