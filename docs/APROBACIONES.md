@@ -149,3 +149,10 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q178 | 2026-12-30 | «Sí» | Mitad y mitad, de fábrica en las barras compartidas. Cambian cifras ya vistas en ISO, ANSI y JIS |
 | Q179 | 2026-12-30 | «Si» | Entrega corta con su propio pull request, antes de U14-B (U14-A2), con permiso para tocar el cálculo aceptado de U11 |
 | Pedido con Q176 | 2026-12-30 | «Sobre las opciones de dedo para la barra espaciador, ¿es factible agregar ambos pulgares?, ¿cambiaría el cálculo?» y «Como se van a agregar más opciones […] dime opciones de como mejorarla» | Se le responde y decide en Q180 y Q181 |
+| Q180 | 2026-12-30 | «Sí» | «Los dos pulgares (mitad y mitad)» es un valor de la lista «Dedo» de la tecla, y de la consola. Sustituye a la opción de Q177 y a la casilla «La comparten los pulgares». Los teclados guardados con la barra compartida pasan a los dos pulgares |
+| Q181 | 2026-12-30 | «Opción C, ventana propia, pensando en opciones futuras imprevistas, además es adecuado explicar que hacer cada opción a modificar.» | Las opciones del análisis van en su propia ventana, con categorías a un lado y cada opción explicada |
+| Pedido con Q181 | 2026-12-30 | «Además, hay partes de la ventana a optimizar?» | Se le proponen tres mejoras y decide en Q182 a Q184 |
+| Q182 | 2026-12-30 | «Sí» | «Opciones» y «Ver todas» van en la línea del título «Métricas»; el panel, sin desplazarse a 1280×720 |
+| Q183 | 2026-12-30 | «Sí» | «Ver todas» con índice a la izquierda y las métricas primero. La consola y el informe no cambian de orden |
+| Q184 | 2026-12-30 | «Sí» | Sin cambio, un guion tenue; lo que cambia, en negrita. Sin verde ni rojo. «No disponible» sigue con palabras |
+| Q185 | 2026-12-30 | «Acepto U14-A2» | U14-A2 aceptada con los límites de `U14A2.md`; desde aquí Q42 protege su código. Se fusiona el pull request nº 3 a `main`. Sigue U14-B, por sus preguntas |

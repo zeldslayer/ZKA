@@ -451,7 +451,7 @@ fn the_report_says_what_and_the_warnings_before_the_figures() {
         ]
     );
     assert_eq!(headings.iter().filter(|h| **h == "Avisos").count(), 1);
-    assert_eq!(report.matches("comparten los pulgares (").count(), 1);
+    assert_eq!(report.matches("las teclas que comparten (").count(), 1);
     // El rótulo se recorta: ni el texto entero ni más ancho que su tecla,
     // contando 0,7 em por letra, como el SVG.
     let key = report.split("<g id=\"k-D01\"").nth(1).unwrap();

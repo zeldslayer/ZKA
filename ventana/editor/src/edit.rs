@@ -274,10 +274,6 @@ impl Edit {
                 changed
                     .give(key, *finger, *rest, *shared)
                     .map_err(refused)?;
-                // `give` no deja de compartir la tecla de un pulgar; aquí se pide.
-                if !*shared {
-                    changed.set_shared_thumb(key, false).map_err(refused)?;
-                }
                 // Al volver a compartirla queda como estaba: si su pulgar reposa
                 // en ella y el otro en ninguna, reposa también.
                 if let Some(thumb) = finger.filter(|_| *shared && !was_shared) {

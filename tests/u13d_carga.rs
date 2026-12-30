@@ -3,7 +3,7 @@
 
 mod u11_eval_common;
 use u11_eval_common::{all_families, board, counts_of, evaluate, exact, shift, text};
-use zka_core::evaluation::{analyze, Analysis, AnalysisError, Frequencies, Options};
+use zka_core::evaluation::{analyze, Analysis, AnalysisError, Frequencies, Options, Split};
 use zka_core::keyboard::Finger::{Li, Lp, Rp, Rt};
 use zka_core::keyboard::{Fingering, Function, Keyboard, Legend, Letters, Level, Preset, Slot};
 
@@ -102,14 +102,15 @@ fn adds_up(keyboard: &Keyboard, found: &Analysis) {
         .chain(keyboard.layers().into_iter().map(Some))
         .collect();
     for key in keyboard.keys() {
+        // En medios: con la barra repartida puede haber mitades.
         let mut sum = 0;
         for &layer in &layers {
             for level in Level::ALL {
                 let there = found.key_in(&key.id, Slot { layer, level }).unwrap();
-                sum += there.count().unwrap();
+                sum += there.doubled().unwrap();
             }
         }
-        let all = found.key(&key.id).unwrap().count().unwrap();
+        let all = found.key(&key.id).unwrap().doubled().unwrap();
         assert_eq!(sum, all, "{} {}", keyboard.name(), key.id);
     }
 }
@@ -127,10 +128,10 @@ fn the_sites_of_each_key_add_up_to_its_load_on_every_factory_keyboard() {
             let found = counted(&keyboard, &options);
             let Some(found) = found else { continue };
             adds_up(&keyboard, &found);
-            if let Some(other) = found.other_thumb() {
-                if other.is_comparable() {
-                    adds_up(&keyboard, other);
-                }
+            let by_thumb = found.by_thumb();
+            if let Some(by_thumb) = by_thumb.filter(|it| it.split() == Split::Halves) {
+                adds_up(&keyboard, by_thumb.left());
+                adds_up(&keyboard, by_thumb.right());
             }
         }
     }

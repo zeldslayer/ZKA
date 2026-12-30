@@ -664,26 +664,6 @@ input[aria-invalid="true"] {
   white-space: nowrap;
   flex: none;
 }
-.opciones {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.opciones fieldset {
-  display: flex;
-  flex-direction: column;
-  border: 0;
-  margin: 0;
-  padding: 0 0.3rem;
-}
-.opciones legend {
-  font-weight: 600;
-  padding: 0;
-}
-.opciones label {
-  display: flex;
-  gap: 0.4rem;
-}
 .estado {
   color: var(--suave);
   min-height: 1.2rem;
@@ -702,14 +682,6 @@ table {
   width: 100%;
   font-variant-numeric: tabular-nums;
 }
-caption {
-  text-align: left;
-  font-weight: 700;
-}
-caption span {
-  font-weight: 400;
-  color: var(--suave);
-}
 .principales th,
 .principales td {
   padding: 0.1rem 0;
@@ -726,13 +698,41 @@ caption span {
   font-weight: 400;
   font-size: 0.82rem;
 }
+/* Sin ancho propio y con todo el de la columna. */
+.del-texto {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.metricas .titulo {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+.metricas .titulo h2 {
+  margin-right: auto;
+}
 .principales td,
 .principales thead th + th {
   padding-left: 0.7rem;
 }
+/* Con sitio propio: si no, lo que solo se lee en voz alta alarga la ventana. */
 .delta {
+  position: relative;
   color: var(--suave);
   font-variant-numeric: tabular-nums;
+}
+.delta.distinta {
+  color: var(--texto);
+  font-weight: 700;
+}
+.delta .frase {
+  left: auto;
+  right: 0;
 }
 .con-frase {
   position: relative;
@@ -779,6 +779,12 @@ caption span {
 }
 /* Las columnas se miden con todas las filas: ningún nombre ni cifra toca lo de
    al lado. */
+/* Las ayudas del final se abren hacia arriba: colgando, aun sin verse,
+   alargarían el panel y habría que desplazarlo. */
+.cifras > section:last-child .frase {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
 .barras {
   display: grid;
   grid-template-columns: minmax(8.6rem, max-content) minmax(1.2rem, 1fr) minmax(3.9rem, max-content) minmax(4.5rem, max-content);
@@ -810,9 +816,6 @@ caption span {
 }
 .barras .delta {
   font-size: 0.86rem;
-}
-.ver-todas {
-  flex: none;
 }
 
 @media (max-width: 1100px) {
@@ -879,14 +882,15 @@ dialog.todas[open] {
   top: 0.8rem;
   right: 1rem;
 }
-.secciones {
-  overflow: auto;
+.secciones.de-antes .contenido {
+  opacity: 0.5;
+}
+.secciones section {
   display: flex;
   flex-direction: column;
   gap: 1.2rem;
-  padding-right: 0.5rem;
 }
-.secciones section {
+.secciones .seccion {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -1332,4 +1336,102 @@ dialog.nuevo[open] {
 }
 .nuevo .botones {
   margin-top: 0;
+}
+
+/* Índice a la izquierda y lista a la derecha, en «Opciones» y «Ver todas». */
+.con-indice {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / 11rem minmax(0, 1fr);
+  gap: 1rem;
+}
+.con-indice nav {
+  min-height: 0;
+  overflow: auto;
+  /* Sitio para el marco del foco. */
+  padding: 3px;
+}
+.con-indice nav button {
+  width: 100%;
+  height: auto;
+  min-height: 2.1rem;
+  padding: 0.25rem 0.55rem;
+  border-color: transparent;
+  border-left: 4px solid transparent;
+  background: none;
+  text-align: left;
+}
+.con-indice nav button[aria-current] {
+  border-left-color: var(--acento);
+  font-weight: 700;
+}
+.contenido {
+  overflow: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+  padding: 3px 0.5rem 3px 3px;
+}
+/* Con el desplazamiento, las partes no encogen. */
+.contenido > * {
+  flex: none;
+}
+
+/* Opciones del análisis */
+dialog.opciones {
+  width: min(48rem, 94vw);
+  max-width: none;
+  height: min(36rem, 90vh);
+  overflow: hidden;
+}
+dialog.opciones[open] {
+  display: flex;
+  flex-direction: column;
+}
+.opciones h3 {
+  color: var(--suave);
+  margin-bottom: 0.5rem;
+}
+.opciones fieldset {
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+.opciones legend {
+  font-weight: 700;
+  padding: 0;
+}
+.opciones .valores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  padding: 0.25rem 0;
+}
+.opciones .valores label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.opciones .explica,
+.opciones .de-fabrica {
+  font-size: 0.9rem;
+  color: var(--suave);
+}
+.opciones .motivo {
+  color: var(--aviso);
+}
+.cambiada {
+  margin-left: 0.5rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--acento);
+  border-radius: 4px;
+  color: var(--acento);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.botones .a-la-izquierda {
+  margin-right: auto;
 }

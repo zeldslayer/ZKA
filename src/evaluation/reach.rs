@@ -112,8 +112,26 @@ pub(super) struct Reached {
     pub rows: Rows,
     /// Las veces de cada métrica de parejas.
     pub events: BTreeMap<Metric, Amount>,
-    /// Las parejas que más pesan de [`HEAVIEST_OF`].
-    pub heaviest: BTreeMap<Metric, Vec<([usize; 2], Amount)>>,
+    /// Las veces de cada pareja de teclas en las métricas de
+    /// [`HEAVIEST_OF`].
+    pub weighted: BTreeMap<Metric, Weighted>,
+}
+
+/// Las veces de cada pareja de teclas.
+pub(super) type Weighted = BTreeMap<[usize; 2], Amount>;
+
+/// Las parejas que más pesan, las más pesadas primero. En los empates, por
+/// orden de teclas. Las tasas se comparan por las cifras que valen: el ruido no
+/// decide.
+pub(super) fn heaviest(pairs: &Weighted) -> Vec<([usize; 2], Amount)> {
+    let weight = |times: Amount| match times {
+        Amount::Count(_) | Amount::Halves(_) => times.value(),
+        Amount::Rate(rate) => significant(rate),
+    };
+    let mut found: Vec<_> = pairs.iter().map(|(keys, times)| (*keys, *times)).collect();
+    found.sort_by(|one, other| weight(other.1).total_cmp(&weight(one.1)));
+    found.truncate(HEAVIEST);
+    found
 }
 
 /// De qué métricas se dan las parejas, y cuántas.
@@ -247,7 +265,7 @@ pub(super) fn measure(
         thumbs,
     };
     let mut events = BTreeMap::from(Metric::OF_REACH.map(|metric| (metric, graphemes.zero())));
-    let mut heaviest = BTreeMap::from(HEAVIEST_OF.map(|metric| (metric, Vec::new())));
+    let mut weighted = BTreeMap::from(HEAVIEST_OF.map(|metric| (metric, Weighted::new())));
     for (&keys, times) in pairs {
         let [Some(one), Some(other)] = keys.map(|key| fingers[key]) else {
             continue;
@@ -259,20 +277,10 @@ pub(super) fn measure(
         for metric in stretches(keyboard, pair, lsb).into_iter().flatten() {
             let count = events.get_mut(&metric).expect("puesta antes");
             count.add(*times);
-            if let Some(found) = heaviest.get_mut(&metric) {
-                found.push((keys, *times));
+            if let Some(found) = weighted.get_mut(&metric) {
+                found.insert(keys, *times);
             }
         }
-    }
-    // Vienen por orden de teclas, que se conserva en los empates. Las tasas
-    // se comparan por las cifras que valen: el ruido no decide.
-    let weight = |times: Amount| match times {
-        Amount::Count(_) => times.value(),
-        Amount::Rate(rate) => significant(rate),
-    };
-    for found in heaviest.values_mut() {
-        found.sort_by(|one, other| weight(other.1).total_cmp(&weight(one.1)));
-        found.truncate(HEAVIEST);
     }
     let length = |wanted: &dyn Fn(Finger) -> bool| {
         let own = Finger::ALL.into_iter().filter(|finger| wanted(*finger));
@@ -298,6 +306,6 @@ pub(super) fn measure(
         reach,
         rows,
         events,
-        heaviest,
+        weighted,
     }
 }

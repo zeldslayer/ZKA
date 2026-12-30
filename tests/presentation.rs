@@ -121,7 +121,7 @@ fn an_analysis_gives_its_warnings_and_sections() {
             "Métricas",
             "Modos de Shift",
             "Mayúsculas seguidas",
-            "Con el pulgar contrario",
+            "Según el pulgar",
             "Recorrido",
             "Filas",
             "Parejas que más pesan",
@@ -136,8 +136,8 @@ fn an_analysis_gives_its_warnings_and_sections() {
     assert_eq!(
         warnings(es, &analyzed, &found).notes,
         [
-            "Se pulsan teclas que comparten los pulgares (A03): el ritmo de las manos depende \
-             de con cuál se pulsen.",
+            "Los dos pulgares se reparten a medias las teclas que comparten (A03): si usas \
+             siempre el mismo, asígnasela.",
             "Inicios de línea: no aplicable, no hay saltos de línea en el texto.",
         ]
     );

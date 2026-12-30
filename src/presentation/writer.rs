@@ -34,10 +34,13 @@ impl Writer {
         let Some(found) = found else {
             return self.unavailable();
         };
-        let value = match (found.part, found.whole) {
-            _ if found.whole.is_zero() => return self.undefined(),
-            (Amount::Count(part), Amount::Count(whole)) => Value::Exact(part, whole * hundred),
-            (part, whole) => Value::Float(part.value() / (whole.value() * hundred as f64)),
+        let Fraction { part, whole, .. } = found;
+        if whole.is_zero() {
+            return self.undefined();
+        }
+        let value = match (part.doubled(), whole.doubled()) {
+            (Some(part), Some(whole)) => Value::Exact(part, whole * hundred),
+            _ => Value::Float(part.value() / (whole.value() * hundred as f64)),
         };
         self.format.percent(value)
     }
@@ -47,9 +50,11 @@ impl Writer {
         let defined = found.is_some_and(|found| !found.whole.is_zero());
         let mut text = self.quotient(found, 1);
         // Lo que no llega al total no se escribe como el total.
-        let short = found.is_some_and(|found| match (found.part, found.whole) {
-            (Amount::Count(part), Amount::Count(whole)) => part < whole,
-            (part, whole) => number::significant(part.value() / whole.value()) < 1.0,
+        let short = found.is_some_and(|Fraction { part, whole, .. }| {
+            match (part.doubled(), whole.doubled()) {
+                (Some(part), Some(whole)) => part < whole,
+                _ => number::significant(part.value() / whole.value()) < 1.0,
+            }
         });
         if defined && short && text == self.format.percent(Value::Exact(1, 1)) {
             // La mayor cantidad por debajo de 100 que se puede escribir.
@@ -77,6 +82,9 @@ impl Writer {
         match amount {
             None => self.unavailable(),
             Some(Amount::Count(count)) => count.to_string(),
+            Some(Amount::Halves(halves)) => {
+                format!("{}{}5", halves / 2, self.format.separator)
+            }
             Some(Amount::Rate(_)) => "—".to_owned(),
         }
     }
@@ -98,10 +106,11 @@ impl Writer {
         let of = self.pick("de", "of");
         let counted = match found.map(|found| (found.part, found.whole)) {
             None => self.unavailable(),
-            Some((Amount::Count(produced), Amount::Count(required))) => {
+            Some((Amount::Rate(_), _) | (_, Amount::Rate(_))) => "—".to_owned(),
+            Some((produced, required)) => {
+                let [produced, required] = [produced, required].map(|it| self.amount(Some(it)));
                 format!("{produced} {of} {required}")
             }
-            Some(_) => "—".to_owned(),
         };
         [counted, self.percent(found)]
     }

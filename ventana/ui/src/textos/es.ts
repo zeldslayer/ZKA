@@ -2,6 +2,8 @@
  * Todos los textos propios de la ventana (Q123). Los de cifras, avisos y errores
  * llegan ya escritos de `zka-editor`. Para el inglés, un `en.ts` con lo mismo.
  */
+import type { Categoria } from "../opciones.ts";
+import { umbralesDeLsb } from "../rotulos.ts";
 
 const niveles = { plain: "Normal", shift: "Shift", altgr: "AltGr", "shift-altgr": "Shift + AltGr" };
 
@@ -214,6 +216,7 @@ export const es = {
     muerta: "muerta",
     mayusculaImplicita: "mayúscula implícita",
     sinDedo: "sin dedo",
+    dosPulgares: "los dos pulgares",
     reposo: "reposo",
     repetida: (veces: number) => `repetida ${veces} veces`,
     enUso: "en uso",
@@ -267,7 +270,7 @@ export const es = {
     reposaDerecho: "Reposa el pulgar derecho",
     reposoAyuda: "Cada dedo reposa en una sola tecla: al marcarlo aquí, deja la que tuviera",
     reposoFijo: "Para moverlo, márcalo en otra tecla de ese dedo",
-    compartida: "La comparten los pulgares",
+    losDos: "Los dos pulgares (mitad y mitad)",
     repetidos: "Repetido",
   },
   texto: {
@@ -279,20 +282,86 @@ export const es = {
     elegir: "Elige corpus o mezcla",
     sinTextos: "El proyecto no tiene ningún corpus ni mezcla.",
     opciones: "Opciones",
+    opcionesCambiadas: (n: number) => (n ? `Opciones (${n})` : "Opciones"),
   },
   opciones: {
-    ambito: "Ámbito",
-    scope: { text: "todo lo escrito", alphabetic: "solo lo alfabético" },
-    pulgares: "Pulgares",
-    thumbs: { include: "incluidos", exclude: "excluidos" },
-    shift: "Shift preferido",
-    mano: { opposite: "la mano contraria", left: "el izquierdo", right: "el derecho" },
-    bloq: "Bloq Mayús",
-    caps: { no: "no se usa", si: "en las rachas de mayúsculas" },
-    numerico: "Teclado numérico",
-    numpad: { no: "no se usa", si: "para las cifras" },
+    titulo: "Opciones del análisis",
+    indice: "Categorías",
+    restaurar: "Restaurar",
+    cerrar: "Cerrar",
+    cambiada: "Cambiada",
+    deFabrica: (valor: string) => `De fábrica: ${valor}.`,
     sinNumerico: "El teclado abierto no tiene numérico.",
-    lsb: "LSB desde",
+    // Las categorías y las opciones salen de aquí: ver `opciones.ts`.
+    categorias: [
+      {
+        id: "cuenta",
+        nombre: "Qué se cuenta",
+        opciones: [
+          {
+            id: "scope",
+            nombre: "Ámbito",
+            explica:
+              "Qué caracteres del texto entran en las cifras. Con solo lo alfabético, los demás no cuentan y cortan la secuencia, así que cambian la cobertura, las cargas y las parejas. Conviene para comparar dónde van las letras sin el peso de la puntuación y las cifras.",
+            fabrica: "text",
+            valores: [["text", "todo lo escrito"], ["alphabetic", "solo lo alfabético"]],
+          },
+          {
+            id: "thumbs",
+            nombre: "Pulgares",
+            explica:
+              "Si las pulsaciones de los pulgares cuentan en el ritmo de las manos. Al excluirlos, lo que lleva un pulgar sale de la alternancia, la misma mano, los rolls y los redirects, y la carga por mano se da sin ellos. Conviene para comparar solo el trabajo de los demás dedos.",
+            fabrica: "include",
+            valores: [["include", "incluidos"], ["exclude", "excluidos"]],
+          },
+        ],
+      },
+      {
+        id: "teclea",
+        nombre: "Cómo se teclea",
+        opciones: [
+          {
+            id: "shift",
+            nombre: "Shift preferido",
+            explica:
+              "Con qué Shift se escriben las mayúsculas y los símbolos que lo piden. Cambia la carga de los meñiques, los SFB y la alternancia; si el preferido no puede ser, se usa el otro. Conviene elegir el que usas de verdad.",
+            fabrica: "opposite",
+            valores: [["opposite", "la mano contraria"], ["left", "el izquierdo"], ["right", "el derecho"]],
+          },
+          {
+            id: "caps_lock",
+            nombre: "Bloq Mayús",
+            explica:
+              "Cómo se escriben las rachas de dos o más mayúsculas. Con Bloq Mayús se pulsa Caps al empezar y al acabar la racha, lo que ahorra Shift, pero con rachas faltan las cifras que miran tres pulsaciones; hace falta una tecla Caps con dedo. Úsalo si escribes así las siglas o los títulos.",
+            fabrica: false,
+            valores: [[false, "no se usa"], [true, "en las rachas de mayúsculas"]],
+          },
+          {
+            id: "numpad",
+            nombre: "Teclado numérico",
+            explica:
+              "Con qué teclas se escriben las cifras. Al usarlo, van por el numérico, lo que cambia la carga de la mano derecha y el recorrido. Conviene si metes muchas cifras seguidas.",
+            fabrica: false,
+            numerico: true,
+            valores: [[false, "no se usa"], [true, "para las cifras"]],
+          },
+        ],
+      },
+      {
+        id: "umbrales",
+        nombre: "Umbrales",
+        opciones: [
+          {
+            id: "lsb",
+            nombre: "LSB desde",
+            explica:
+              "Cuánto más separados que en reposo tienen que estar dos dedos contiguos para contar un estiramiento lateral (LSB). Al subirlo cuentan menos parejas y al bajarlo, más. Cámbialo si tus manos estiran con más o menos facilidad de lo corriente.",
+            fabrica: 100,
+            valores: umbralesDeLsb().map(({ valor, nombre }) => [valor, nombre] as const),
+          },
+        ],
+      },
+    ] satisfies Categoria[],
   },
   metricas: {
     nombre: "Métricas",
@@ -316,12 +385,32 @@ export const es = {
     valor: "Valor",
     diferencia: "vs. guardado",
     diferenciaAlAbrir: "vs. al abrir",
-    noDisponible: "sin diferencia",
+    sinCambio: "sin cambio",
+    noComparable: "n/d",
+    noComparableAyuda: "No se puede comparar: la cifra falta ahora, al abrir o en los dos casos.",
     dedos: "Carga por dedo",
     manos: "Carga por mano",
     verTodas: "Ver todas",
   },
-  todas: { titulo: "Todas las métricas", cerrar: "Cerrar" },
+  todas: {
+    titulo: "Todas las métricas",
+    cerrar: "Cerrar",
+    indice: {
+      metrics: "Métricas",
+      loads: "Carga",
+      travel: "Recorrido",
+      rows: "Filas",
+      pairs: "Parejas",
+      by_thumb: "Según el pulgar",
+      shifts: "Shift",
+      capitals: "Mayúsculas",
+      coverage: "Cobertura",
+      missing: "Lo que no se puede escribir",
+      warnings: "Avisos",
+      subject: "Datos del análisis",
+    } as Record<string, string>,
+    nombreDelIndice: "Partes",
+  },
   dialogo: {
     cambiosTitulo: "Hay cambios sin guardar",
     cambios: (teclado: string) => `Los cambios de «${teclado}» se perderán si no los guardas.`,

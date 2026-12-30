@@ -4,35 +4,20 @@ use super::analysis::{Analyzed, Section, Text};
 use super::foreign::readable;
 use super::names::finger_name;
 use super::{Lang, Writer};
-use crate::evaluation::{Analysis, Starts};
+use crate::evaluation::{Analysis, Split, Starts};
 use crate::keyboard::{Finger, Keyboard};
 use crate::statistics::Family;
 
 /// Lo que hay que saber antes de fiarse de las cifras.
 pub fn warnings(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Section {
     let Analyzed { board, text, .. } = *analyzed;
-    let mut section = Section::new(writer.pick("Avisos", "Warnings"));
+    let mut section = Section::new("warnings", writer.pick("Avisos", "Warnings"));
     let notes = &mut section.notes;
-    if found.other_thumb().is_some() {
-        let shared = board.keys().iter().filter(|key| {
-            key.shared_thumb && found.key(&key.id).is_some_and(|presses| !presses.is_zero())
-        });
-        let shared: Vec<&str> = shared.map(|key| key.id.as_str()).collect();
-        // Sin pulsaciones que decir no hay teclas que nombrar.
-        let shared = match shared.is_empty() {
-            true => String::new(),
-            false => format!(" ({})", shared.join(" ")),
-        };
-        notes.push(writer.pick(
-            format!(
-                "Se pulsan teclas que comparten los pulgares{shared}: el ritmo de las manos \
-                 depende de con cuál se pulsen."
-            ),
-            format!(
-                "Keys shared by both thumbs are pressed{shared}: hand rhythm depends on \
-                 which thumb presses them."
-            ),
-        ));
+    if let Some(by_thumb) = found.by_thumb() {
+        match one_thumb(writer, by_thumb.split()) {
+            Some(said) => notes.push(said),
+            None => notes.push(halved(writer, board, found)),
+        }
     }
     notes.extend(unrested(writer, found.unrested()));
     if let Some(labels) = idle_labels(board, writer.lang) {
@@ -101,6 +86,47 @@ pub fn warnings(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Sectio
         notes.push(writer.pick("ninguno", "none").to_owned());
     }
     section
+}
+
+/// Qué teclas compartidas se han repartido.
+fn halved(writer: Writer, board: &Keyboard, found: &Analysis) -> String {
+    let shared = board.keys().iter().filter(|key| {
+        key.shared_thumb && found.key(&key.id).is_some_and(|presses| !presses.is_zero())
+    });
+    let shared: Vec<&str> = shared.map(|key| key.id.as_str()).collect();
+    // Sin pulsaciones que decir no hay teclas que nombrar.
+    let shared = match shared.is_empty() {
+        true => String::new(),
+        false => format!(" ({})", shared.join(" ")),
+    };
+    writer.pick(
+        format!(
+            "Los dos pulgares se reparten a medias las teclas que comparten{shared}: si usas \
+             siempre el mismo, asígnasela."
+        ),
+        format!(
+            "Both thumbs share the keys they have in common half and half{shared}: if you \
+             always use the same one, assign the key to it."
+        ),
+    )
+}
+
+/// Lo que se dice cuando solo vale un pulgar; `None` si se reparten.
+pub(super) fn one_thumb(writer: Writer, split: Split) -> Option<String> {
+    let said = match split {
+        Split::Halves => return None,
+        Split::Left => writer.pick(
+            "Con el pulgar derecho no se puede escribir todo: las teclas compartidas van solo \
+             con el izquierdo.",
+            "The right thumb cannot type everything: the shared keys go only with the left one.",
+        ),
+        Split::Right => writer.pick(
+            "Con el pulgar izquierdo no se puede escribir todo: las teclas compartidas van solo \
+             con el derecho.",
+            "The left thumb cannot type everything: the shared keys go only with the right one.",
+        ),
+    };
+    Some(said.to_owned())
 }
 
 /// Lo que hay que decir de los dedos que pulsan y no tienen reposo, en una

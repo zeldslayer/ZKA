@@ -3,7 +3,7 @@
 import type { KeyView } from "./api.ts";
 import type { Textos } from "./textos/es.ts";
 
-type Nombrable = Pick<KeyView, "id" | "label" | "kind" | "implicit" | "repeated"> & {
+type Nombrable = Pick<KeyView, "id" | "label" | "kind" | "implicit" | "repeated" | "shared_thumb"> & {
   rests: readonly string[];
   finger: { name: string } | null;
   load: { text: string } | null;
@@ -20,7 +20,8 @@ export function nombreDeTecla(tecla: Nombrable, textos: Textos["teclado"], enNiv
           ? `${tecla.label} ${textos.muerta}`
           : tecla.label;
   // El dedo llega como «Meñique izquierdo (LP)».
-  const dedo = tecla.finger?.name.replace(/ \(..\)$/, "").toLowerCase() ?? textos.sinDedo;
+  const suyo = tecla.finger?.name.replace(/ \(..\)$/, "").toLowerCase() ?? textos.sinDedo;
+  const dedo = tecla.shared_thumb ? textos.dosPulgares : suyo;
   return [
     textos.tecla(tecla.id),
     rotulo,

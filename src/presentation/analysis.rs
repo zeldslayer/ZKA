@@ -4,13 +4,13 @@
 use super::foreign::{readable, visible};
 use super::names::{finger_name, named, reason, shift_name};
 use super::rules::{self, component_rules};
-use super::warnings::warnings;
+use super::warnings::{one_thumb, warnings};
 use super::Writer;
 use crate::composite::Composite;
 use crate::corpus::{Action, Profile};
 use crate::evaluation::{
     analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Length, LsbThreshold, Metric,
-    Options, Scope, ShiftHand, Thumbs,
+    Options, Scope, ShiftHand, Split, Thumbs,
 };
 use crate::keyboard::{Finger, Hand, Key, Keyboard, Legend};
 use crate::profile::CorpusProfile;
@@ -22,6 +22,8 @@ const MOST_MISSING: usize = 10;
 /// Una parte de lo que se dice: un título, unas frases y una tabla.
 #[derive(Debug, Clone)]
 pub struct Section {
+    /// Cuál es, sea cual sea el idioma: `coverage`, `metrics`…
+    pub id: &'static str,
     /// El título de la parte.
     pub title: String,
     /// Las frases que van antes de la tabla.
@@ -37,8 +39,9 @@ pub struct Section {
 }
 
 impl Section {
-    pub(super) fn new(title: &str) -> Self {
+    pub(super) fn new(id: &'static str, title: &str) -> Self {
         Self {
+            id,
             title: title.to_owned(),
             notes: Vec::new(),
             rows: Vec::new(),
@@ -141,7 +144,7 @@ pub fn sections_while(
         shifts,
         capitals(writer, found),
     ];
-    sections.extend(other_thumb(writer, found));
+    sections.extend(by_thumb(writer, found));
     sections.extend([
         travel(writer, found),
         rows(writer, found),
@@ -160,7 +163,10 @@ fn subject(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Section {
         text,
         options,
     } = *analyzed;
-    let mut section = Section::new(writer.pick("Análisis de teclado", "Keyboard analysis"));
+    let mut section = Section::new(
+        "subject",
+        writer.pick("Análisis de teclado", "Keyboard analysis"),
+    );
     let name = visible(board.name());
     let file = visible(file);
     let scope = match options.scope {
@@ -238,7 +244,7 @@ fn subject(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Section {
 
 /// Cuánto del texto se puede escribir.
 fn coverage(writer: Writer, found: &Analysis) -> Section {
-    let mut section = Section::new(writer.pick("Cobertura", "Coverage"));
+    let mut section = Section::new("coverage", writer.pick("Cobertura", "Coverage"));
     section.row([
         writer.pick("Medida", "Measure"),
         writer.pick("Cuántos", "How many"),
@@ -292,7 +298,7 @@ fn missing(writer: Writer, found: &Analysis) -> Section {
         "Lo que no se puede escribir (los diez más frecuentes)",
         "What cannot be typed (the ten most frequent)",
     );
-    let mut section = Section::new(title);
+    let mut section = Section::new("missing", title);
     let mut missing: Vec<(&String, Amount)> = match found.missing() {
         Some(missing) => missing.iter().map(|(g, n)| (g, *n)).collect(),
         None => {
@@ -328,7 +334,10 @@ fn missing(writer: Writer, found: &Analysis) -> Section {
 
 /// La carga de cada dedo y de cada mano.
 fn loads(writer: Writer, found: &Analysis, thumbs: Thumbs) -> Section {
-    let mut section = Section::new(writer.pick("Carga por dedo y mano", "Load by finger and hand"));
+    let mut section = Section::new(
+        "loads",
+        writer.pick("Carga por dedo y mano", "Load by finger and hand"),
+    );
     section.row([
         writer.pick("Dedo o mano", "Finger or hand"),
         writer.pick("Pulsaciones", "Key presses"),
@@ -407,7 +416,7 @@ fn loads(writer: Writer, found: &Analysis, thumbs: Thumbs) -> Section {
 
 /// Las métricas, con las que se miden desde los reposos junto a SFB.
 fn metrics(writer: Writer, found: &Analysis, lsb: LsbThreshold) -> Section {
-    let mut section = Section::new(writer.pick("Métricas", "Metrics"));
+    let mut section = Section::new("metrics", writer.pick("Métricas", "Metrics"));
     section.row([
         writer.pick("Métrica", "Metric"),
         writer.pick("Veces", "Times"),
@@ -464,7 +473,7 @@ fn shifts(
     proceed: &dyn Fn() -> bool,
 ) -> Result<Option<Section>, AnalysisError> {
     let title = writer.pick("Modos de Shift", "Ways to use Shift");
-    let mut section = Section::new(title);
+    let mut section = Section::new("shifts", title);
     let modes = [ShiftHand::Opposite, ShiftHand::Left, ShiftHand::Right];
     let measures = [
         "SFB",
@@ -520,7 +529,10 @@ fn shifts(
 }
 
 fn capitals(writer: Writer, found: &Analysis) -> Section {
-    let mut section = Section::new(writer.pick("Mayúsculas seguidas", "Capitals in a row"));
+    let mut section = Section::new(
+        "capitals",
+        writer.pick("Mayúsculas seguidas", "Capitals in a row"),
+    );
     let capitals = found.capitals();
     section.row([
         writer.pick("Medida", "Measure"),
@@ -560,7 +572,7 @@ pub fn travel_sentence(writer: Writer) -> &'static str {
 
 /// Lo que se mueven los dedos desde su reposo.
 fn travel(writer: Writer, found: &Analysis) -> Section {
-    let mut section = Section::new(writer.pick("Recorrido", "Travel"));
+    let mut section = Section::new("travel", writer.pick("Recorrido", "Travel"));
     section.row([writer.pick("Medida", "Measure"), "u"]);
     let travel = found.travel();
     let each = writer.pick("por carácter", "per character");
@@ -591,7 +603,7 @@ fn travel(writer: Writer, found: &Analysis) -> Section {
 
 /// En qué fila, desde el reposo de su dedo, cae cada pulsación.
 fn rows(writer: Writer, found: &Analysis) -> Section {
-    let mut section = Section::new(writer.pick("Filas", "Rows"));
+    let mut section = Section::new("rows", writer.pick("Filas", "Rows"));
     section.row([
         writer.pick("Fila", "Row"),
         writer.pick("Pulsaciones", "Key presses"),
@@ -661,7 +673,7 @@ fn distinct_name(board: &Keyboard, id: &str, numpad: bool) -> String {
 /// Las parejas de teclas con más LSB y más tijeras de dos filas.
 fn heaviest(writer: Writer, board: &Keyboard, numpad: bool, found: &Analysis) -> Section {
     let title = writer.pick("Parejas que más pesan", "Heaviest pairs");
-    let mut section = Section::new(title);
+    let mut section = Section::new("pairs", title);
     let measured = [
         (Metric::Lsb, "LSB".to_owned()),
         (Metric::ScissorsTwo, named(writer, Metric::ScissorsTwo).0),
@@ -712,38 +724,19 @@ fn heaviest(writer: Writer, board: &Keyboard, numpad: bool, found: &Analysis) ->
     section
 }
 
-/// El escenario con el pulgar contrario, si lo hay.
-fn other_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
-    let other = found.other_thumb()?;
-    let mut section = Section::new(writer.pick("Con el pulgar contrario", "With the other thumb"));
-    if !other.is_comparable() {
-        section.notes.push(
-            writer
-                .pick(
-                    "Con el otro pulgar no se escribe lo mismo: sus cifras no se comparan.",
-                    "The other thumb does not type the same: its figures are not compared.",
-                )
-                .to_owned(),
-        );
+/// Las cifras con cada pulgar, si se pulsan teclas que comparten.
+fn by_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
+    let by_thumb = found.by_thumb()?;
+    let title = writer.pick("Según el pulgar", "By thumb");
+    let mut section = Section::new("by_thumb", title);
+    section.notes.extend(one_thumb(writer, by_thumb.split()));
+    let mut columns = vec![
+        (writer.pick("Izquierdo", "Left"), by_thumb.left()),
+        (writer.pick("Derecho", "Right"), by_thumb.right()),
+    ];
+    if by_thumb.split() == Split::Halves {
+        columns.insert(0, (writer.pick("Los dos", "Both"), found));
     }
-    section.row([
-        writer.pick("Medida", "Measure"),
-        writer.pick("Dedos asignados", "Assigned fingers"),
-        writer.pick("Pulgar contrario", "Other thumb"),
-    ]);
-    let [both, contrary] = [found, other].map(|found| {
-        let [_, coverage] = writer.covered(found.coverage());
-        [
-            coverage,
-            writer.percent(found.metric(Metric::Alternation)),
-            writer.percent(found.metric(Metric::SameHand)),
-            writer.percent(found.hand(Hand::Left)),
-            writer.percent(found.hand(Hand::Right)),
-            writer.percent(found.metric(Metric::Sfb)),
-            writer.percent(found.metric(Metric::SfsSame(1))),
-            writer.percent(found.metric(Metric::SfsOther(1))),
-        ]
-    });
     let names = [
         writer.pick("Cobertura", "Coverage").to_owned(),
         named(writer, Metric::Alternation).0,
@@ -758,15 +751,39 @@ fn other_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
         named(writer, Metric::SfsSame(1)).0,
         named(writer, Metric::SfsOther(1)).0,
     ];
-    for ((name, one), other) in names.iter().zip(&both).zip(&contrary) {
-        section.row([name, one, other]);
+    let mut header = vec![writer.pick("Medida", "Measure").to_owned()];
+    let mut rows = names.map(|name| vec![name]);
+    for (name, found) in columns {
+        header.push(name.to_owned());
+        let [_, coverage] = writer.covered(found.coverage());
+        let figures = [
+            coverage,
+            writer.percent(found.metric(Metric::Alternation)),
+            writer.percent(found.metric(Metric::SameHand)),
+            writer.percent(found.hand(Hand::Left)),
+            writer.percent(found.hand(Hand::Right)),
+            writer.percent(found.metric(Metric::Sfb)),
+            writer.percent(found.metric(Metric::SfsSame(1))),
+            writer.percent(found.metric(Metric::SfsOther(1))),
+        ];
+        for (row, figure) in rows.iter_mut().zip(figures) {
+            row.push(figure);
+        }
     }
-    section.explain(
-        writer.pick("Pulgar contrario", "Other thumb"),
-        writer.pick(
-            "El mismo análisis pulsando con el otro pulgar las teclas que comparten los dos.",
-            "The same analysis pressing the keys shared by both thumbs with the other one.",
-        ),
+    section.rows.push(header);
+    section.rows.extend(rows);
+    let each = writer.pick(
+        "Izquierdo y derecho: el texto entero pulsando con ese pulgar las teclas que comparten \
+         los dos.",
+        "Left and right: the whole text pressing the keys shared by both thumbs with that one.",
     );
+    let mean = match by_thumb.split() {
+        Split::Halves => writer.pick(
+            " Los dos: la media, que es la de las demás cifras.",
+            " Both: their mean, which is what every other figure gives.",
+        ),
+        Split::Left | Split::Right => "",
+    };
+    section.explain(title, &format!("{each}{mean}"));
     Some(section)
 }

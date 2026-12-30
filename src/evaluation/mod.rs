@@ -15,6 +15,7 @@ mod measure;
 mod reach;
 mod routes;
 mod text;
+mod thumbs;
 mod windows;
 
 pub use amount::{Amount, Fraction};
@@ -24,6 +25,7 @@ use reach::Reached;
 pub use reach::{Length, LsbThreshold, Rows, Travel};
 use routes::{Route, Router, Spot};
 pub use text::{Capitals, Starts};
+pub use thumbs::{ByThumb, Split};
 pub use windows::Metric;
 use windows::Windows;
 
@@ -160,7 +162,8 @@ pub struct HeavyPair<'a> {
 pub struct Analysis {
     /// El id de cada tecla.
     ids: Vec<String>,
-    fingers: Vec<Option<Finger>>,
+    /// Las pulsaciones de cada dedo, en el orden de [`Finger::ALL`].
+    loads: [Amount; 10],
     /// Están los grafemas sueltos: sin ellos no hay pulsaciones ni cobertura.
     counted: bool,
     /// Hay las familias que dan las ventanas de dos y de tres pulsaciones.
@@ -186,8 +189,9 @@ pub struct Analysis {
     fallbacks: Amount,
     windows: Windows,
     reached: Reached,
+    /// Falso en el escenario que se descarta por escribir menos.
     comparable: bool,
-    other_thumb: Option<Box<Analysis>>,
+    by_thumb: Option<Box<ByThumb>>,
     capitals: Capitals,
     starts: Starts,
 }
@@ -203,28 +207,11 @@ impl Analysis {
         &self.starts
     }
 
-    /// Las teclas que comparten los pulgares y tienen pulsaciones de uno.
-    fn shared_pressed(&self, keyboard: &Keyboard) -> Vec<usize> {
-        let keys = keyboard.keys().iter().enumerate();
-        keys.filter(|(at, key)| {
-            key.shared_thumb
-                && self.fingers[*at].is_some_and(Finger::is_thumb)
-                && !self.presses[*at].is_zero()
-        })
-        .map(|(at, _)| at)
-        .collect()
-    }
-
-    /// Lo mismo con el pulgar contrario en las teclas compartidas que se
-    /// pulsan, con sus rutas rehechas (D-107). Solo al incluir los pulgares.
-    pub fn other_thumb(&self) -> Option<&Analysis> {
-        self.other_thumb.as_deref()
-    }
-
-    /// Falso en un escenario contrario que no cubre lo mismo: solo da su
-    /// cobertura.
-    pub fn is_comparable(&self) -> bool {
-        self.comparable
+    /// Cada pulgar por su lado, si se pulsa alguna tecla de las que comparten
+    /// (D-107, Q180). Las cifras de [`Analysis`] salen de los dos según
+    /// [`ByThumb::split`].
+    pub fn by_thumb(&self) -> Option<&ByThumb> {
+        self.by_thumb.as_deref()
     }
 
     /// Hay grafemas sueltos y las pulsaciones se pueden mostrar.
@@ -297,9 +284,9 @@ impl Analysis {
 
     fn load(&self, wanted: impl Fn(Finger) -> bool) -> Option<Fraction> {
         let mut part = self.activations.zero();
-        for (presses, finger) in self.presses.iter().zip(&self.fingers) {
-            if finger.is_some_and(&wanted) {
-                part.add(*presses);
+        for (finger, presses) in Finger::ALL.into_iter().zip(self.loads) {
+            if wanted(finger) {
+                part.add(presses);
             }
         }
         self.pressed()
@@ -411,10 +398,10 @@ impl Analysis {
     /// o si no está disponible.
     pub fn heaviest(&self, metric: Metric) -> Option<Vec<HeavyPair<'_>>> {
         let whole = self.metric(metric)?.whole;
-        let found = self.reached.heaviest.get(&metric)?.iter();
+        let found = reach::heaviest(self.reached.weighted.get(&metric)?).into_iter();
         let pairs = found.map(|(keys, times)| HeavyPair {
             keys: keys.map(|at| self.ids[at].as_str()),
-            share: Fraction::new(*times, whole),
+            share: Fraction::new(times, whole),
         });
         Some(pairs.collect())
     }
@@ -514,17 +501,16 @@ pub fn analyze(
             && keyboard.finger(&key.id).is_none()
             && !keyboard.slots(&key.id).is_empty()
     };
-    if !router.types_something() && keyboard.keys().iter().any(unfingered) {
+    let shared = thumbs::shared(keyboard, &router);
+    let types_something = match shared.is_empty() {
+        true => router.types_something(),
+        false => thumbs::types_something(keyboard, options, &shared),
+    };
+    if !types_something && keyboard.keys().iter().any(unfingered) {
         return Err(AnalysisError::NoFingers);
     }
-    let mut found = measure(keyboard, &router, &tables, options);
-    let shared = found.shared_pressed(keyboard);
-    if options.thumbs == Thumbs::Include && !shared.is_empty() {
-        let router = router.with_other_thumb(&shared);
-        let mut other = measure(keyboard, &router, &tables, options);
-        // Con otra cobertura no hay cifras que comparar.
-        other.comparable = other.missing == found.missing;
-        found.other_thumb = Some(Box::new(other));
-    }
-    Ok(found)
+    Ok(match shared.is_empty() {
+        true => measure(keyboard, &router, &tables, options),
+        false => thumbs::measured(keyboard, router, &tables, options, &shared),
+    })
 }

@@ -52,7 +52,7 @@ fn it_says_what_was_analysed_and_the_figures() {
     );
     assert_eq!(
         row(&output, "Pulgar derecho (RT)"),
-        "Pulgar derecho (RT)|1|9,09 %"
+        "Pulgar derecho (RT)|0,5|4,55 %"
     );
     assert_eq!(row(&output, "Total"), "Total|11|100,00 %");
     assert_eq!(
@@ -182,18 +182,16 @@ fn capitals_the_other_thumb_and_warnings_are_told() {
     );
     assert_eq!(row(&output, "Rachas"), "Rachas|1");
     // La barra la comparten los pulgares.
-    let at = output
-        .find("Con el pulgar contrario")
-        .expect("el escenario");
+    let at = output.find("Según el pulgar\n").expect("los escenarios");
     let other = &output[at..];
     assert_eq!(
         row(other, "Mano izquierda, con pulgar").split('|').count(),
-        3
+        4
     );
-    assert!(output.contains("comparten los pulgares"), "{output}");
+    assert!(output.contains("Los dos pulgares se reparten"), "{output}");
     assert!(output.contains("no hay saltos de línea"), "{output}");
     let output = analyze(&dir, &["--thumbs", "exclude"]);
-    assert!(!output.contains("pulgar contrario"), "{output}");
+    assert!(output.contains("Según el pulgar"), "{output}");
 }
 
 #[test]
@@ -288,7 +286,7 @@ fn a_report_has_the_figures_a_heat_map_and_nothing_that_runs() {
         "<th scope=\"row\">SKB: la misma tecla dos veces seguidas</th>",
         "Modos de Shift",
         "Mayúsculas seguidas",
-        "Con el pulgar contrario",
+        "Según el pulgar",
         "Avisos",
         // Cada métrica, explicada; los límites y la privacidad.
         "<dt>SKB: la misma tecla dos veces seguidas</dt><dd>",

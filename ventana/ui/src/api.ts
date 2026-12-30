@@ -36,6 +36,7 @@ export interface KeyView {
   kind: LegendKind;
   implicit: boolean;
   finger: FingerView | null;
+  shared_thumb: boolean;
   rests: Dedo[];
   repeated: KeyRepeat | null;
   load: { text: string; ratio: number; heat: number } | null;
@@ -97,6 +98,8 @@ export interface Load extends Figure {
   heat: number;
 }
 export interface Section {
+  /** Cuál es: `metrics`, `coverage`… */
+  id: string;
   title: string;
   notes: string[];
   rows: string[][];

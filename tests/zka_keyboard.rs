@@ -186,7 +186,7 @@ fn a_keyboard_is_shown_as_a_diagram_and_a_table() {
     for row in [
         "tecla|letra|Shift|AltGr|Shift+AltGr|dedo|reposo|x|y",
         "C01|a|A|--|--|LP|LP|2,25|2,5",
-        "A03|␠|--|--|--|RT+LT|LT+RT|6,875|4,5",
+        "A03|␠|--|--|--|LT+RT|LT+RT|6,875|4,5",
         "C13|‹Enter›|--|--|--|RP|--|14,375|2",
     ] {
         assert!(lines.iter().any(|line| line == row), "{row}: {shown}");
@@ -409,8 +409,8 @@ fn a_key_changes_finger_and_the_rest_it_was_is_withdrawn_with_a_warning() {
     assert_eq!(found.rest(Finger::Lr), Some("C01"));
     assert_eq!(found.rest(Finger::Lp), None);
 
-    // El mismo dedo no cambia nada.
-    assert_eq!(finger(&dir, &["A03", "RT"]), "");
+    // La barra ya es de los dos: darla así no cambia nada.
+    assert_eq!(finger(&dir, &["A03", "LT+RT"]), "");
     assert_eq!(
         board(&dir, "k.json").resting("A03"),
         [Finger::Lt, Finger::Rt]
@@ -425,12 +425,13 @@ fn a_key_changes_finger_and_the_rest_it_was_is_withdrawn_with_a_warning() {
 #[test]
 fn only_the_thumbs_share_a_key() {
     let dir = iso("pulgares");
-    // Al pasar la barra al pulgar izquierdo, el derecho deja de reposar en ella.
+    // Al dar la barra solo al pulgar izquierdo, deja de compartirse y el derecho
+    // ya no reposa en ella.
     contains(&finger(&dir, &["A03", "LT"]), &["A03", "RT"]);
     let found = board(&dir, "k.json");
     assert_eq!(found.resting("A03"), [Finger::Lt]);
-    assert!(shared(&found, "A03"));
-    // Con --shared-thumb se declara compartida y el otro sigue.
+    assert!(!shared(&found, "A03"));
+    // Con --shared-thumb se declara compartida, y con --rest reposan los dos.
     assert_eq!(finger(&dir, &["A03", "RT", "--rest", "--shared-thumb"]), "");
     let found = board(&dir, "k.json");
     assert_eq!(found.finger("A03"), Some(Finger::Rt));

@@ -556,9 +556,9 @@ impl Keyboard {
         Ok(self.retire(at))
     }
 
-    /// Da la tecla a un dedo o a ninguno. Solo un pulgar la comparte, y el reposo
-    /// del dedo que la pierde se retira, salvo que se declare compartida al pasarla
-    /// al otro pulgar. Devuelve los reposos retirados.
+    /// Da la tecla a un dedo o a ninguno, compartida por los dos pulgares o no, y
+    /// el reposo del dedo que la pierde se retira. Darla sin compartir deja de
+    /// compartirla. Devuelve los reposos retirados.
     pub fn give(
         &mut self,
         id: &str,
@@ -568,10 +568,15 @@ impl Keyboard {
     ) -> Result<Vec<Finger>, KeyboardError> {
         let previous = self.finger(id);
         let mut withdrawn = Vec::new();
-        if shared || !chosen.is_some_and(Finger::is_thumb) {
-            withdrawn.extend(self.set_shared_thumb(id, shared)?);
+        // Se comparte antes de asignar y se deja de compartir después: así un
+        // pulgar no pierde por el camino un reposo que va a conservar.
+        if shared {
+            withdrawn.extend(self.set_shared_thumb(id, true)?);
         }
         withdrawn.extend(self.assign(id, chosen)?);
+        if !shared {
+            withdrawn.extend(self.set_shared_thumb(id, false)?);
+        }
         let lost = previous.filter(|previous| {
             chosen != Some(*previous)
                 && !(shared && previous.is_thumb())

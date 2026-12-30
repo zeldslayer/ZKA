@@ -13,6 +13,12 @@ export function mapaDeAntes(colores: Colores, vigente: boolean): boolean {
   return colores === "carga" && !vigente;
 }
 
+/** Qué dice una diferencia ya escrita: el cero justo es «sin cambio». */
+export function claseDeDiferencia(delta: string | null): "igual" | "distinta" | "no-comparable" {
+  if (delta === null) return "no-comparable";
+  return delta === "0 pp" || delta === "0 u" ? "igual" : "distinta";
+}
+
 /** «menos de» aparte, que en una línea no cabe en la columna. */
 export function partesDeDiferencia(delta: string): [string | null, string] {
   const [, antes, resto] = /^(menos de )?(.*)$/.exec(delta)!;
@@ -41,6 +47,28 @@ export function casillasDeReposo(dedo: Dedo | null, compartida: boolean, reposan
     const reposa = uno !== null && reposan.includes(uno);
     return { de: uno, reposa, fija: reposa, apagada: uno === null };
   });
+}
+
+/** El valor de la lista «Dedo» que no es un dedo: la pulsan los dos pulgares. */
+const AMBOS = "ambos";
+
+/** Las opciones de la lista «Dedo»: los diez y, tras el pulgar derecho, los dos pulgares. */
+export function opcionesDeDedo(dedos: readonly { code: Dedo; name: string }[], losDos: string): { value: string; name: string }[] {
+  return dedos.flatMap(({ code, name }) => [{ value: code, name }, ...(code === "RT" ? [{ value: AMBOS, name: losDos }] : [])]);
+}
+
+/** Lo que la lista marca de una tecla. */
+export function dedoEnLaLista(dedo: Dedo | null, compartida: boolean): string {
+  return compartida ? AMBOS : (dedo ?? "");
+}
+
+/**
+ * Lo que se pide al elegir en la lista. Con los dos, se guarda el pulgar que ya
+ * tenía, que cuál sea no importa; un dedo solo deja de compartirla.
+ */
+export function dedoElegido(valor: string, actual: Dedo | null): { finger: Dedo | null; shared: boolean } {
+  if (valor !== AMBOS) return { finger: (valor || null) as Dedo | null, shared: false };
+  return { finger: actual === "RT" ? "RT" : "LT", shared: true };
 }
 
 /** Las filas como texto con tabuladores, para pegar en otro programa. */

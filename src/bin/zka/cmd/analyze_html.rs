@@ -4,7 +4,7 @@
 
 use std::io::Write;
 
-use zka_core::evaluation::Analysis;
+use zka_core::evaluation::{Analysis, Split};
 use zka_core::keyboard::{svg, Key, Keyboard, Legend};
 
 use super::{Section, Writer};
@@ -90,11 +90,28 @@ pub(super) fn write(
         }
     }
     let heading = writer.pick("Límites", "Limits");
+    let halves = found
+        .by_thumb()
+        .is_some_and(|by_thumb| by_thumb.split() == Split::Halves);
+    let shared = match halves {
+        true => writer.pick(
+            "; las que comparten los pulgares, a medias",
+            "; keys shared by both thumbs go half and half",
+        ),
+        false => "",
+    };
+    let fixed = writer.pick(
+        format!(
+            "La digitación fija: cada tecla se pulsa siempre con el dedo que tiene \
+             asignado{shared}."
+        ),
+        format!("Fingering is fixed: each key is always pressed with its assigned finger{shared}."),
+    );
     let limits = writer.pick(
         [
             "Los modificadores se pulsan en este orden: Shift, AltGr, capa y tecla; el orden \
              de los modificadores es una convención.",
-            "La digitación fija: cada tecla se pulsa siempre con el dedo que tiene asignado.",
+            &fixed,
             "Se pulsa Shift en cada letra que lo necesita, sin mantenerlo de una a otra.",
             "El recorrido es una estimación desde el centro de las teclas, no un movimiento \
              observado. No se mide el esfuerzo ni la comodidad. Este informe no dice que un \
@@ -103,7 +120,7 @@ pub(super) fn write(
         [
             "Modifiers are pressed in this order: Shift, AltGr, layer and key; the order of \
              modifiers is a convention.",
-            "Fingering is fixed: each key is always pressed with its assigned finger.",
+            &fixed,
             "Shift is pressed for each letter that needs it, never held from one to the next.",
             "Travel is an estimate from the centres of the keys, not observed movement. Effort \
              and comfort are not measured. This report does not say that any keyboard is \

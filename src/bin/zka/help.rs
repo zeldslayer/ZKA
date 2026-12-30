@@ -96,7 +96,8 @@ Teclados:    --preset ansi|iso|abnt2|jis|corne|sofle|ferris|ergodox|ortho4x12
              --level plain|shift|altgr|shift-altgr  --layer NOMBRE|base  (set, swap; export: --layer)
              --dead ´ ` ¨ ^ ~ ¸ ˇ ° ˘ ˛ ˙ ˝ ¯  --function shift|altgr|caps|enter
              --hold-layer NOMBRE  (la tecla que se mantiene para esa capa)
-             DEDO: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
+             DEDO: LP LR LM LI LT RT RI RM RR RP, o LT+RT (la pulsan los dos pulgares)
+             --rest  --shared-thumb (con LT o RT, lo mismo que LT+RT)
              --format kle|svg (si no, .json o .svg)  --with-fingers (SVG)  --overwrite  (export)
 Analizar:    --scope text|alphabetic  --thumbs include|exclude
              --shift opposite|left|right  --caps-lock  --key CARÁCTER=TECLA (repetible)
@@ -162,7 +163,8 @@ Keyboards:   --preset ansi|iso|abnt2|jis|corne|sofle|ferris|ergodox|ortho4x12
              --level plain|shift|altgr|shift-altgr  --layer NAME|base  (set, swap; export: --layer)
              --dead ´ ` ¨ ^ ~ ¸ ˇ ° ˘ ˛ ˙ ˝ ¯  --function shift|altgr|caps|enter
              --hold-layer NAME  (the key held for that layer)
-             FINGER: LP LR LM LI LT RT RI RM RR RP; --rest  --shared-thumb (LT, RT)
+             FINGER: LP LR LM LI LT RT RI RM RR RP, or LT+RT (pressed by both thumbs)
+             --rest  --shared-thumb (with LT or RT, the same as LT+RT)
              --format kle|svg (else .json or .svg)  --with-fingers (SVG)  --overwrite  (export)
 Analysing:   --scope text|alphabetic  --thumbs include|exclude
              --shift opposite|left|right  --caps-lock  --key CHARACTER=KEY (repeatable)

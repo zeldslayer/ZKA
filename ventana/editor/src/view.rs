@@ -1,7 +1,7 @@
 //! Lo que la ventana dibuja: ya escrito y medido, sin nada que calcular.
 
 use serde::{Deserialize, Serialize};
-use zka_core::evaluation::{Amount, Analysis, Fraction};
+use zka_core::evaluation::{Analysis, Fraction};
 use zka_core::keyboard::{Finger, Function, Key, Keyboard, Legend, Level, Slot};
 use zka_core::presentation::finger_name;
 use zka_core::presentation::foreign::visible;
@@ -73,6 +73,8 @@ pub struct KeyView {
     pub implicit: bool,
     /// El dedo que la pulsa.
     pub finger: Option<FingerView>,
+    /// La pulsan los dos pulgares.
+    pub shared_thumb: bool,
     /// Los dedos que reposan en ella.
     pub rests: Vec<&'static str>,
     /// Lleva algo que está también en otro sitio.
@@ -101,7 +103,7 @@ pub(crate) struct Loads {
 }
 
 /// Los pasos de la escala de color.
-const STEPS: u128 = 8;
+const STEPS: usize = 8;
 
 /// Qué pulsaciones se miran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -142,10 +144,7 @@ pub(crate) fn loads(keyboard: &Keyboard, analysis: Option<&Analysis>, only: Opti
         let mut shares = shares.iter().flatten();
         let first = *shares.next()?;
         let sum = shares.fold(first, |mut sum, share| {
-            sum.part = match (sum.part, share.part) {
-                (Amount::Count(one), Amount::Count(other)) => Amount::Count(one + other),
-                (one, other) => Amount::Rate(one.value() + other.value()),
-            };
+            sum.part = sum.part.plus(share.part);
             sum
         });
         Some(sum)
@@ -162,16 +161,9 @@ pub(crate) fn loads(keyboard: &Keyboard, analysis: Option<&Analysis>, only: Opti
         (0..=STEPS)
             .map(|step| {
                 let square = step * step;
-                let part = match most.part {
-                    Amount::Count(count) => Amount::Count(count * square),
-                    Amount::Rate(rate) => Amount::Rate(rate * square as f64),
-                };
-                let whole = match most.whole {
-                    Amount::Count(count) => Amount::Count(count * STEPS * STEPS),
-                    Amount::Rate(rate) => Amount::Rate(rate * (STEPS * STEPS) as f64),
-                };
                 let mut of = most;
-                (of.part, of.whole) = (part, whole);
+                of.part = most.part.times(square);
+                of.whole = most.whole.times(STEPS * STEPS);
                 WRITER.percent(Some(of))
             })
             .collect()
@@ -276,6 +268,7 @@ pub(crate) fn key_view(keyboard: &Keyboard, key: &Key, slot: Slot) -> KeyView {
         kind,
         implicit,
         finger: keyboard.finger(&key.id).map(finger_view),
+        shared_thumb: key.shared_thumb && keyboard.finger(&key.id).is_some_and(Finger::is_thumb),
         rests: keyboard
             .resting(&key.id)
             .into_iter()

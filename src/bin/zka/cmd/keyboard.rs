@@ -323,15 +323,23 @@ fn finger(
     lang: Lang,
 ) -> Result<(), Failure> {
     let rest = args.flag("--rest");
-    let shared = args.flag("--shared-thumb");
+    // `LT+RT` la comparten; vale lo mismo que `--shared-thumb`.
+    let both = code.is_some_and(|code| {
+        let code = code.to_ascii_uppercase();
+        code == "LT+RT" || code == "RT+LT"
+    });
+    let shared = both || args.flag("--shared-thumb");
     let chosen = match (code, args.flag("--clear")) {
         (None, true) if !rest && !shared => None,
         (Some(code), false) => {
-            let found = Finger::from_code(&code.to_ascii_uppercase());
+            let found = match both {
+                true => Some(Finger::Lt),
+                false => Finger::from_code(&code.to_ascii_uppercase()),
+            };
             Some(found.ok_or_else(|| {
                 let what = lang.pick("dedo desconocido", "unknown finger");
                 let codes = Finger::ALL.map(Finger::code).join(" ");
-                Failure::usage(format!("{what}: {} ({codes})", table::cited(code)))
+                Failure::usage(format!("{what}: {} ({codes} LT+RT)", table::cited(code)))
             })?)
         }
         _ => {
@@ -349,17 +357,36 @@ fn finger(
     }
     let (mut keyboard, version) = load_versioned(file)?;
     let id = key_of(&keyboard, key, lang)?;
-    // Dónde reposaba el dedo, si el reposo se va a otra tecla.
-    let left = chosen
-        .filter(|_| rest)
-        .and_then(|finger| Some((finger, keyboard.rest(finger)?.to_owned())))
-        .filter(|(_, from)| *from != id);
+    // Con los dos pulgares, el que la tenía la conserva: cuál sea no importa.
+    let chosen = match keyboard.finger(&id) {
+        Some(own) if both && own.is_thumb() => Some(own),
+        _ => chosen,
+    };
+    // Los dedos que pasan a reposar en ella: compartida, los dos pulgares.
+    let resting: Vec<Finger> = match chosen.filter(|_| rest) {
+        Some(_) if shared => vec![Finger::Lt, Finger::Rt],
+        found => found.into_iter().collect(),
+    };
+    // Dónde reposaban, si el reposo se va a otra tecla.
+    let left: Vec<(Finger, String)> = resting
+        .iter()
+        .filter_map(|finger| Some((*finger, keyboard.rest(*finger)?.to_owned())))
+        .filter(|(_, from)| *from != id)
+        .collect();
     let withdrawn = keyboard
         .give(&id, chosen, rest, shared)
         .map_err(|error| refused(error, lang))?;
+    for finger in &resting {
+        keyboard
+            .set_rest(*finger, Some(&id))
+            .map_err(|error| refused(error, lang))?;
+    }
     rewrite(&keyboard, file, keep, version, lang)?;
     let what = lang.pick("cambiado", "changed");
-    let now = chosen.map_or(EMPTY, Finger::code);
+    let now = match chosen {
+        Some(_) if shared => "LT+RT",
+        chosen => chosen.map_or(EMPTY, Finger::code),
+    };
     confirm(&format!("{what}: {id} {now}"), lang);
     let warn = |key: &str, fingers: &[Finger]| {
         let what = lang.pick("deja de ser el reposo de", "is no longer the rest of");
@@ -370,7 +397,7 @@ fn finger(
     if !withdrawn.is_empty() {
         warn(&id, &withdrawn);
     }
-    if let Some((finger, from)) = left {
+    for (finger, from) in left {
         warn(&from, &[finger]);
     }
     Ok(())
@@ -986,9 +1013,8 @@ fn show(file: &Path, lang: Lang) -> Result<(), Failure> {
     rows[0].extend(more.map(str::to_owned));
     for key in keyboard.keys() {
         let finger = match keyboard.finger(&key.id) {
-            // Una compartida: su pulgar y después el otro.
-            Some(Finger::Lt) if key.shared_thumb => "LT+RT",
-            Some(Finger::Rt) if key.shared_thumb => "RT+LT",
+            // Una compartida es de los dos, sea cual sea el guardado.
+            Some(Finger::Lt | Finger::Rt) if key.shared_thumb => "LT+RT",
             finger => finger.map_or(EMPTY, Finger::code),
         };
         let resting: Vec<&str> = keyboard
