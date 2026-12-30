@@ -251,6 +251,30 @@ fn the_limits_of_the_report_say_that_travel_is_an_estimate() {
     }
 }
 
+/// Las teclas del numérico solo repiten nombre si este se usa.
+#[test]
+fn an_unused_numeric_pad_repeats_no_name() {
+    let dir = Dir::new("u14-numerico");
+    dir.ok(&[
+        "keyboard", "new", "k.json", "--preset", "iso", "--size", "100",
+    ]);
+    dir.ok(&["corpus", "text", "c", "1x"]);
+    let pairs = |options: &[&str]| section(&analyze(&dir, options), "Parejas que más pesan");
+    let without = pairs(&[]);
+    assert!(
+        without.iter().any(|row| row.contains("|1|x|1|")),
+        "{without:?}"
+    );
+    // Con el numérico, las cifras se escriben en él; el «!» sigue arriba.
+    dir.ok(&["corpus", "text", "d", "!x"]);
+    let asked = ["keyboard", "analyze", "k.json", "d", "--numpad"];
+    let with = section(&dir.ok(&asked), "Parejas que más pesan");
+    assert!(
+        with.iter().any(|row| row.contains("|1 (E01)|x|1|")),
+        "{with:?}"
+    );
+}
+
 /// Un pulgar se nombra sin «finger».
 #[test]
 fn a_thumb_without_rest_is_the_right_thumb() {

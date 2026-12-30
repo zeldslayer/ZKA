@@ -145,7 +145,7 @@ pub fn sections_while(
     sections.extend([
         travel(writer, found),
         rows(writer, found),
-        heaviest(writer, board, found),
+        heaviest(writer, board, options.numpad, found),
     ]);
     sections.push(warnings(writer, analyzed, found));
     Ok(Some(sections))
@@ -646,10 +646,12 @@ fn key_name(board: &Keyboard, id: &str) -> String {
     }
 }
 
-/// Como [`key_name`], con el id si otra tecla del teclado se llama igual.
-fn distinct_name(board: &Keyboard, id: &str) -> String {
+/// Como [`key_name`], con el id si otra tecla en uso se llama igual. Las del
+/// numérico solo están en uso si se pide.
+fn distinct_name(board: &Keyboard, id: &str, numpad: bool) -> String {
     let name = key_name(board, id);
-    let mut others = board.keys().iter().filter(|key| key.id != id);
+    let used = board.keys().iter().filter(|key| numpad || !key.is_numpad());
+    let mut others = used.filter(|key| key.id != id);
     match others.any(|key| key_name(board, &key.id) == name) {
         true => format!("{name} ({id})"),
         false => name,
@@ -657,7 +659,7 @@ fn distinct_name(board: &Keyboard, id: &str) -> String {
 }
 
 /// Las parejas de teclas con más LSB y más tijeras de dos filas.
-fn heaviest(writer: Writer, board: &Keyboard, found: &Analysis) -> Section {
+fn heaviest(writer: Writer, board: &Keyboard, numpad: bool, found: &Analysis) -> Section {
     let title = writer.pick("Parejas que más pesan", "Heaviest pairs");
     let mut section = Section::new(title);
     let measured = [
@@ -689,7 +691,7 @@ fn heaviest(writer: Writer, board: &Keyboard, found: &Analysis) -> Section {
         "%",
     ]);
     for (name, pair) in listed {
-        let [first, second] = pair.keys.map(|id| distinct_name(board, id));
+        let [first, second] = pair.keys.map(|id| distinct_name(board, id, numpad));
         section.row([
             &name,
             &first,
