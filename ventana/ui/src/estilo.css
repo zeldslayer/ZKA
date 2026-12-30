@@ -961,11 +961,6 @@ dialog.todas[open] {
   }
 }
 
-.delta .menos {
-  display: block;
-  font-size: 0.85em;
-}
-
 /* Estadística */
 .estadistica {
   display: flex;
@@ -1506,7 +1501,29 @@ dialog.perfil[open] {
 }
 
 .perfil .motivo {
-  font-weight: 600;
+  font-weight: 400;
+  color: var(--aviso);
+}
+
+.perfil th[scope],
+.perfil td .motivo {
+  overflow-wrap: anywhere;
+}
+
+/* Un nombre largo sin espacios se parte. */
+.con-indice nav button,
+.perfil h3 {
+  overflow-wrap: anywhere;
+}
+
+.perfil > .error,
+.perfil > .dicho {
+  margin: 0.4rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.perfil > .dicho:empty {
+  display: none;
 }
 
 .perfil .formula,

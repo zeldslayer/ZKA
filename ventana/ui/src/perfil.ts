@@ -43,3 +43,45 @@ export function sinObjetivo(borrador: Draft): Draft {
   const resto = Object.entries(borrador.values).filter(([clave]) => !clave.startsWith("target."));
   return { ...borrador, values: Object.fromEntries(resto) };
 }
+
+/**
+ * Guarda sin pisar lo que cambió por fuera desde que se abrió la ficha: en ese
+ * caso pregunta. `true` si queda guardado.
+ */
+export async function guardaSinPisar(pasos: {
+  guarda: (pisando: boolean) => Promise<unknown>;
+  pregunta: (mensaje: string) => Promise<string | null>;
+  recarga: () => Promise<unknown>;
+}): Promise<boolean> {
+  try {
+    await pasos.guarda(false);
+    return true;
+  } catch (error) {
+    const { kind, message } = error as { kind?: string; message?: string };
+    if (kind !== "changed") throw error;
+    const respuesta = await pasos.pregunta(message ?? "");
+    if (respuesta === "pisar") {
+      await pasos.guarda(true);
+      return true;
+    }
+    if (respuesta === "recargar") await pasos.recarga();
+    return false;
+  }
+}
+
+/** `borrador` con la carga objetivo de `visto`, la tenga o no. */
+export function conElObjetivoDe(borrador: Draft, visto: Draft): Draft {
+  const objetivo = Object.entries(visto.values).filter(([clave]) => clave.startsWith("target."));
+  const resto = sinObjetivo(borrador);
+  return { ...resto, values: { ...resto.values, ...Object.fromEntries(objetivo) } };
+}
+
+/** Los pesos de un perfil propio se editan si no se está escribiendo un nombre. */
+export function editable(deFabrica: boolean, nombrando: boolean): boolean {
+  return !deFabrica && !nombrando;
+}
+
+export function focoTras(orden: "copiar" | "renombrar" | "usar" | "guardar" | "borrar"): "titulo" | "cerrar" | "indice" {
+  if (orden === "borrar") return "indice";
+  return orden === "usar" || orden === "guardar" ? "cerrar" : "titulo";
+}

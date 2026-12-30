@@ -19,10 +19,13 @@ export function claseDeDiferencia(delta: string | null): "igual" | "distinta" | 
   return delta === "0 pp" || delta === "0 u" || delta === "0" ? "igual" : "distinta";
 }
 
-/** «menos de» aparte, que en una línea no cabe en la columna. */
-export function partesDeDiferencia(delta: string): [string | null, string] {
-  const [, antes, resto] = /^(menos de )?(.*)$/.exec(delta)!;
-  return [antes ?? null, resto!];
+/**
+ * La diferencia como se ve, en una línea: «menos de +0,01» es «+<0,01», y
+ * `leida` es entonces lo que se dice en voz alta.
+ */
+export function diferenciaEscrita(delta: string): { escrita: string; leida: string | null } {
+  const menos = /^menos de ([+−])(.*)$/.exec(delta);
+  return menos ? { escrita: `${menos[1]}<${menos[2]}`, leida: delta } : { escrita: delta, leida: null };
 }
 
 /**

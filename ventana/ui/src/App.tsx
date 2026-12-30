@@ -80,6 +80,10 @@ export function App() {
   const [verOpciones, setVerOpciones] = useState(false);
   const [perfiles, setPerfiles] = useState<Profiles | null>(null);
   const [verPerfiles, setVerPerfiles] = useState(false);
+  /** Lo que se dice del perfil dentro de su ventana. */
+  const [dichoDePerfil, setDichoDePerfil] = useState("");
+  /** Cuántas veces se ha vuelto a la ventana y releído el perfil. */
+  const [vueltas, setVueltas] = useState(0);
   const salidaDePerfil = useRef<(() => Promise<boolean>) | null>(null);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
@@ -432,22 +436,38 @@ export function App() {
     return () => void escucha.then((quita) => quita());
   }, []);
 
+  /** El perfil en uso puede haber cambiado o desaparecido por fuera. */
+  const relee = () =>
+    hace(async () => {
+      const dicho = await api.rereadProfile();
+      dicho.forEach((texto) => avisa(texto));
+      if (dicho.length) setDichoDePerfil(dicho.join(" "));
+      setPerfiles(await api.profiles());
+    });
+  const releeAhora = useRef(relee);
+  releeAhora.current = relee;
+  useEffect(() => {
+    const vuelve = () => void releeAhora.current().then(() => setVueltas((n) => n + 1));
+    window.addEventListener("focus", vuelve);
+    return () => window.removeEventListener("focus", vuelve);
+  }, []);
+
+  // Lo que se rechace lo dice la ventana de perfiles, dentro de ella.
+  const dentro = <T,>(orden: () => Promise<T>) => orden().finally(refresca);
   const ordenesDePerfil: OrdenesDePerfil = {
-    ficha: (id) => hace(() => api.profileSheet(id)),
+    ficha: (id) => api.profileSheet(id),
     // Mirar no cambia nada: no se vuelve a pedir todo.
     mira: (id, draft) => api.checkProfile(id, draft).catch(() => false as const),
-    guarda: (id, draft) => hace(() => api.saveProfile(id, draft).then(() => true)),
-    usa: (id) => hace(() => api.useProfile(id).then(() => true)),
-    copia: (id, nombre) => hace(() => api.copyProfile(id, nombre)),
-    renombra: (id, nombre) => hace(() => api.renameProfile(id, nombre)),
-    restaura: (id) => hace(() => api.resetProfile(id).then(() => true)),
+    guarda: (id, draft, visto) => dentro(() => api.saveProfile(id, draft, visto)),
+    usa: (id) => dentro(() => api.useProfile(id)),
+    copia: (id, nombre) => dentro(() => api.copyProfile(id, nombre)),
+    renombra: (id, nombre) => dentro(() => api.renameProfile(id, nombre)),
+    restaura: (id) => dentro(() => api.resetProfile(id)),
     borra: (id) =>
-      hace(() =>
-        api.deleteProfile(id).then((dicho) => {
-          dicho.forEach((texto) => avisa(texto));
-          return true;
-        }),
-      ),
+      dentro(() => api.deleteProfile(id)).then((dicho) => {
+        dicho.forEach((texto) => avisa(texto));
+        return dicho.join(" ");
+      }),
   };
 
   if (!vista || !inicio) return null;
@@ -667,7 +687,7 @@ export function App() {
         alAbrirUltimoProyecto={() => void abreProyecto(api.openRecentProject)}
         alAbrirUltimoTeclado={() => void flujo.abre(api.openRecent)}
         alImportar={abreImportar}
-        alVerOpciones={() => setVerOpciones(true)}
+        alVerOpciones={() => void relee().then(() => setVerOpciones(true))}
         alVerTodas={() => setTodas(true)}
       />
         </div>
@@ -720,7 +740,10 @@ export function App() {
             void hace(() => api.setOptions(nuevas));
           }}
           alPerfil={(id) => void hace(() => api.useProfile(id))}
-          alVerPerfiles={() => setVerPerfiles(true)}
+          alVerPerfiles={() => {
+            setDichoDePerfil("");
+            void relee().then(() => setVerPerfiles(true));
+          }}
           alCerrar={() => setVerOpciones(false)}
         />
       )}
@@ -732,6 +755,9 @@ export function App() {
           ordenes={ordenesDePerfil}
           pregunta={pregunto}
           salida={salidaDePerfil}
+          dicho={dichoDePerfil}
+          vueltas={vueltas}
+          motivo={(error) => problema(error, textos).message}
           alCerrar={() => setVerPerfiles(false)}
         />
       )}

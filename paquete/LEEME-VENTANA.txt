@@ -15,6 +15,8 @@ Guarda en la carpeta "datos", junto al programa, los últimos archivos abiertos 
 una copia de lo que no hayas guardado. Bórrala o usa "Olvidar" si vas a compartir la carpeta.
 Allí queda también la letra que elijas en "Apariencia" (preferencias.json): no lleva rutas ni
 textos, y "Olvidar lo último usado" no la borra.
+En "datos\perfiles" están tus perfiles de esfuerzo: borrar "datos" los borra también. Para
+guardarlos, copia antes la carpeta "datos\perfiles".
 Las tablas que exportes pueden revelar partes de los textos. No se conecta a internet.
 
 ZIP completo: lleva en "motor" el Microsoft Edge WebView2 Runtime, tal como lo da Microsoft.

@@ -1,20 +1,23 @@
-import { useEffect, useId, useState, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import type { Checked, Draft, ProfileSheet, Profiles } from "../api.ts";
 import type { Fila, Boton } from "../flujos.ts";
-import { cambiado, conObjetivo, igualadas, iguales, pon, sinObjetivo } from "../perfil.ts";
+import { cambiado, conElObjetivoDe, conObjetivo, editable, focoTras, guardaSinPisar, igualadas, iguales, pon, sinObjetivo } from "../perfil.ts";
 import type { Textos } from "../textos/es.ts";
 import { ConIndice } from "./ConIndice.tsx";
 import { Dialogo } from "./Dialogo.tsx";
 
+/** Lo que se pide a Rust; lo que no se hace, se rechaza con su motivo. */
 export interface OrdenesDePerfil {
-  ficha: (id: string) => Promise<ProfileSheet | false>;
+  ficha: (id: string) => Promise<ProfileSheet>;
   mira: (id: string, draft: Draft) => Promise<Checked | false>;
-  guarda: (id: string, draft: Draft) => Promise<boolean>;
-  usa: (id: string) => Promise<boolean>;
-  copia: (id: string, nombre: string) => Promise<string | false>;
-  renombra: (id: string, nombre: string) => Promise<string | false>;
-  restaura: (id: string) => Promise<boolean>;
-  borra: (id: string) => Promise<boolean>;
+  /** Con `visto`, no pisa lo que haya cambiado desde que se vio. */
+  guarda: (id: string, draft: Draft, visto: Draft | null) => Promise<unknown>;
+  usa: (id: string) => Promise<unknown>;
+  copia: (id: string, nombre: string) => Promise<string>;
+  renombra: (id: string, nombre: string) => Promise<string>;
+  restaura: (id: string) => Promise<unknown>;
+  /** Lo que hay que decir después. */
+  borra: (id: string) => Promise<string>;
 }
 
 /** La ventana «Perfil de esfuerzo»: a la izquierda, los perfiles; a la derecha, el elegido. */
@@ -27,6 +30,10 @@ export function Perfil(props: {
   /** Se deja aquí cómo saber si se puede cerrar: pregunta si hay cambios. */
   salida: MutableRefObject<(() => Promise<boolean>) | null>;
   alCerrar: () => void;
+  /** Lo que haya que decir aquí dentro. */
+  dicho: string;
+  vueltas: number;
+  motivo: (error: unknown) => string;
 }) {
   const t = props.textos;
   const { perfiles, ordenes } = props;
@@ -37,17 +44,54 @@ export function Perfil(props: {
   const [espejo, setEspejo] = useState(true);
   /** Se está escribiendo el nombre de una copia o el nuevo. */
   const [nombrando, setNombrando] = useState<null | { que: "copia" | "nombre"; nombre: string }>(null);
+  /** Lo que no se ha podido hacer: junto al nombre o al pie. */
+  const [fallo, setFallo] = useState<null | { donde: "nombre" | "pie"; texto: string }>(null);
+  const [aviso, setAviso] = useState("");
+  const [enfoca, setEnfoca] = useState<ReturnType<typeof focoTras> | null>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const cerrar = useRef<HTMLButtonElement>(null);
 
-  const abre = async (cual: string) => {
-    const nueva = await ordenes.ficha(cual);
-    if (!nueva) return;
+  useEffect(() => setAviso(props.dicho), [props.dicho]);
+  useEffect(() => {
+    if (!enfoca) return;
+    if (enfoca === "titulo") titulo.current?.focus();
+    else if (enfoca === "cerrar") cerrar.current?.focus();
+    else cerrar.current?.closest("dialog")?.querySelector<HTMLElement>("nav button[aria-current]")?.focus();
+    setEnfoca(null);
+  }, [enfoca]);
+
+  /** Hace algo y, si no se puede, lo dice donde toca. */
+  const intenta = async <T,>(orden: () => Promise<T>, donde: "nombre" | "pie" = "pie"): Promise<{ hecho: T } | null> => {
+    setFallo(null);
+    setAviso("");
+    try {
+      return { hecho: await orden() };
+    } catch (error) {
+      setFallo({ donde, texto: props.motivo(error) });
+      return null;
+    }
+  };
+
+  const muestra = (nueva: ProfileSheet) => {
     setFicha(nueva);
     setEscrito(nueva.draft);
     setMirado(null);
     setNombrando(null);
     setEspejo(iguales(nueva.draft.values));
   };
-  useEffect(() => void abre(perfiles.chosen), []);
+  const abre = async (cual: string) => {
+    try {
+      const nueva = await ordenes.ficha(cual);
+      muestra(nueva);
+      return nueva;
+    } catch (error) {
+      setFallo({ donde: "pie", texto: props.motivo(error) });
+      return null;
+    }
+  };
+  // Nunca vacía: si el que se pide ya no está, el de fábrica.
+  const abreAlguno = async (cual: string) => (await abre(cual)) ?? (await abre("balanced"));
+  useEffect(() => void abreAlguno(perfiles.chosen), []);
 
   useEffect(() => {
     if (!ficha || !escrito) return;
@@ -61,8 +105,30 @@ export function Perfil(props: {
   const sinGuardar = !!ficha && !!escrito && !ficha.factory && cambiado(ficha.draft, escrito);
   const vale = !mirado || Object.keys(mirado.errors).length === 0;
 
+  // Al volver a la ventana, lo que se ve es lo del archivo, si no hay nada a medias.
+  useEffect(() => {
+    if (!props.vueltas || !ficha || sinGuardar || nombrando) return;
+    void ordenes.ficha(ficha.id).then(
+      (nueva) => JSON.stringify(nueva) !== JSON.stringify(ficha) && muestra(nueva),
+      () => abreAlguno(perfiles.chosen),
+    );
+  }, [props.vueltas]);
+
   const guarda = async () => {
-    if (!ficha || !escrito || !(await ordenes.guarda(ficha.id, escrito))) return false;
+    if (!ficha || !escrito) return false;
+    const guardado = await intenta(() =>
+      guardaSinPisar({
+        guarda: (pisando) => ordenes.guarda(ficha.id, escrito, pisando ? null : ficha.draft),
+        pregunta: (mensaje) =>
+          props.pregunta(t.cambiadoTitulo, mensaje, [
+            { id: "recargar", texto: t.recargar },
+            { id: "pisar", texto: t.pisar },
+            { id: "cancelar", texto: t.cancelar, foco: true },
+          ]),
+        recarga: () => abre(ficha.id),
+      }),
+    );
+    if (!guardado?.hecho) return false;
     await abre(ficha.id);
     return true;
   };
@@ -99,6 +165,7 @@ export function Perfil(props: {
     ...perfiles.own.map((p) => ({ ...p, grupo: props.grupos.tuyos })),
   ].map((p) => ({ id: p.id, nombre: p.id === perfiles.chosen ? `${p.name} · ${t.enUso.toLowerCase()}` : p.name, grupo: p.grupo }));
 
+  const puedeEditar = !!ficha && editable(ficha.factory, nombrando !== null);
   const casilla = (clave: string, nombre: string) => {
     const error = mirado?.errors[clave];
     return (
@@ -110,7 +177,7 @@ export function Perfil(props: {
           aria-label={nombre}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-${clave}` : undefined}
-          readOnly={ficha!.factory}
+          readOnly={!puedeEditar}
           value={escrito!.values[clave] ?? ""}
           onChange={(event) => setEscrito(pon(escrito!, clave, event.target.value, espejo))}
         />
@@ -161,9 +228,17 @@ export function Perfil(props: {
         <>
           <button
             type="button"
+            disabled={nombrando !== null}
             onClick={async () => {
               if (!(await confirma(t.restaurarTitulo, t.restaurarMensaje(ficha.name), t.restaurar))) return;
-              if (await ordenes.restaura(ficha.id)) await abre(ficha.id);
+              // La carga objetivo que se ve se queda, guardada o no.
+              const visto = escrito;
+              if (!(await intenta(() => ordenes.restaura(ficha.id)))) return;
+              const nueva = await abre(ficha.id);
+              if (!nueva) return;
+              const queda = conElObjetivoDe(nueva.draft, visto);
+              setEscrito(queda);
+              setEspejo(iguales(queda.values));
             }}
           >
             {t.restaurar}
@@ -181,13 +256,20 @@ export function Perfil(props: {
           type="button"
           onClick={async () => {
             if (!(await confirma(t.borrarTitulo, t.borrarMensaje(ficha.name), t.borrar))) return;
-            if (await ordenes.borra(ficha.id)) await abre("balanced");
+            const borrado = await intenta(() => ordenes.borra(ficha.id));
+            if (!borrado) return;
+            await abre("balanced");
+            setAviso(borrado.hecho);
+            setEnfoca(focoTras("borrar"));
           }}
         >
           {t.borrar}
         </button>
       )}
-      <button type="button" disabled={ficha.id === perfiles.chosen} onClick={() => void ordenes.usa(ficha.id)}>
+      <button type="button" disabled={ficha.id === perfiles.chosen} onClick={async () => {
+          if (await intenta(() => ordenes.usa(ficha.id))) setEnfoca(focoTras("usar"));
+        }}
+      >
         {t.usar}
       </button>
     </div>
@@ -198,7 +280,9 @@ export function Perfil(props: {
       <ConIndice nombre={t.indice} entradas={entradas} eleccion={{ actual: ficha?.id ?? "", alElegir: (cual) => void elige(cual) }}>
         {ficha && escrito && (
           <>
-            <h3>{ficha.name}</h3>
+            <h3 ref={titulo} tabIndex={-1}>
+              {ficha.name}
+            </h3>
             <p className="explica">{ficha.about}</p>
             {ficha.factory && <p className="explica">{t.soloLectura}</p>}
             {acciones}
@@ -207,18 +291,45 @@ export function Perfil(props: {
                 className="nombrar"
                 onSubmit={async (event) => {
                   event.preventDefault();
-                  const hecho = await (nombrando.que === "copia" ? ordenes.copia : ordenes.renombra)(ficha.id, nombrando.nombre);
-                  if (hecho !== false) await abre(hecho);
+                  // También aquí: lo que haya sin guardar no se pierde sin decirlo.
+                  if (!(await puedeSalir())) return;
+                  const orden = nombrando.que === "copia" ? "copiar" : "renombrar";
+                  const con = nombrando.que === "copia" ? ordenes.copia : ordenes.renombra;
+                  const hecho = await intenta(() => con(ficha.id, nombrando.nombre), "nombre");
+                  if (!hecho) return;
+                  await abre(hecho.hecho);
+                  setEnfoca(focoTras(orden));
                 }}
               >
                 <label>
                   {t.nombre}
-                  <input autoFocus type="text" value={nombrando.nombre} onChange={(event) => setNombrando({ ...nombrando, nombre: event.target.value })} />
+                  <input
+                    autoFocus
+                    type="text"
+                    value={nombrando.nombre}
+                    aria-invalid={fallo?.donde === "nombre" || undefined}
+                    aria-describedby={fallo?.donde === "nombre" ? `${id}-nombre` : undefined}
+                    onChange={(event) => {
+                      setFallo(null);
+                      setNombrando({ ...nombrando, nombre: event.target.value });
+                    }}
+                  />
                 </label>
                 <button type="submit">{nombrando.que === "copia" ? t.crear : t.cambiarNombre}</button>
-                <button type="button" onClick={() => setNombrando(null)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFallo(null);
+                    setNombrando(null);
+                  }}
+                >
                   {t.cancelar}
                 </button>
+                {fallo?.donde === "nombre" && (
+                  <p id={`${id}-nombre`} role="alert" className="motivo">
+                    {fallo.texto}
+                  </p>
+                )}
               </form>
             )}
             {parte(
@@ -230,7 +341,7 @@ export function Perfil(props: {
                       <input
                         type="radio"
                         name={`${id}-formula`}
-                        disabled={ficha.factory}
+                        disabled={!puedeEditar}
                         checked={escrito.formula === formula.id}
                         onChange={() => setEscrito({ ...escrito, formula: formula.id })}
                       />
@@ -249,7 +360,7 @@ export function Perfil(props: {
                   <input
                     type="checkbox"
                     checked={espejo}
-                    disabled={ficha.factory}
+                    disabled={!puedeEditar}
                     onChange={(event) => {
                       setEspejo(event.target.checked);
                       if (event.target.checked) setEscrito(igualadas(escrito));
@@ -311,7 +422,7 @@ export function Perfil(props: {
                 <label className="casilla">
                   <input
                     type="checkbox"
-                    disabled={ficha.factory}
+                    disabled={!puedeEditar}
                     checked={"target.LP" in escrito.values}
                     onChange={(event) => setEscrito((event.target.checked ? conObjetivo : sinObjetivo)(escrito))}
                   />
@@ -324,18 +435,29 @@ export function Perfil(props: {
           </>
         )}
       </ConIndice>
+      {fallo?.donde === "pie" && (
+        <p role="alert" className="error">
+          {fallo.texto}
+        </p>
+      )}
+      <p role="status" className="dicho">
+        {aviso}
+      </p>
       <div className="botones">
         {ficha && !ficha.factory && (
           <>
             <p role="status" className="estado">
               {!sinGuardar ? "" : vale ? t.sinGuardarTitulo : t.noVale}
             </p>
-            <button type="button" className="principal" disabled={!sinGuardar || !vale} onClick={() => void guarda()}>
+            <button type="button" className="principal" disabled={!sinGuardar || !vale} onClick={async () => {
+                if (await guarda()) setEnfoca(focoTras("guardar"));
+              }}
+            >
               {t.guardar}
             </button>
           </>
         )}
-        <button type="button" onClick={() => void cierra()}>
+        <button type="button" ref={cerrar} onClick={() => void cierra()}>
           {t.cerrar}
         </button>
       </div>

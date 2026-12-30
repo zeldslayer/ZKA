@@ -512,7 +512,7 @@ El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas exter
 
 ### Esfuerzo
 
-El esfuerzo es **un modelo con pesos elegidos, no una medida**: solo se comparan cifras del mismo perfil. Cada pulsación cuesta el peso de su dedo por lo que la tecla se aparta del reposo, y a dos pulsaciones seguidas de un mismo dedo o de dos contiguos se les suma un castigo, mayor cuantas más filas las separan. Todas las cifras van por carácter escrito. Con la frase de arriba:
+El esfuerzo es **un modelo con pesos elegidos, no una medida**: solo se comparan cifras del mismo perfil. Cada pulsación cuesta el peso del dedo, más lo que la tecla se aparta de su reposo, y a dos teclas distintas seguidas de un mismo dedo o de dos contiguos se les suma un castigo, mayor cuantas más filas las separan; los pulgares no cuentan como contiguos. Todas las cifras van por carácter escrito. Con la frase de arriba:
 
 ```text
 Esfuerzo
@@ -579,7 +579,7 @@ Fuerza             strength  de fábrica  línea recta
 Solo distancia     distance  de fábrica  línea recta
 ```
 
-Las claves de `set` son `formula` (`sum`, `straight` o `log`), los dedos (`LP` … `RP`), `up`, `down`, `side`, `same_finger`, `pinky_ring`, `ring_middle` y `middle_index` con `.same`, `.one` o `.two`, `lsb` y `target`. Los pesos van de 0 a 10. `target` es la carga que se busca: diez porcentajes, de `LP` a `RP`, que suman 100, o `none`. No entra en el esfuerzo; con él, `analyze` dice además cuánto se aparta la carga de cada dedo (con el perfil de arriba y otra frase):
+Las claves de `set` son `formula` (`sum`, `straight` o `log`), los dedos (`LP` … `RP`), `up`, `down`, `side`, `same_finger`, `pinky_ring`, `ring_middle` y `middle_index` con `.same`, `.one` o `.two`, `lsb` y `target`. Los pesos van de 0 a 10. La fórmula `straight` mide la distancia en diagonal, con lo que pese cada dirección. `lsb` se suma a una pareja de dedos contiguos que estira hacia los lados desde el umbral que se elige en **Opciones** (en la consola, `--lsb`). `target` es la carga que se busca: diez porcentajes, de `LP` a `RP`, que suman 100, o `none`. No entra en el esfuerzo; con él, `analyze` dice además cuánto se aparta la carga de cada dedo (con el perfil de arriba y otra frase):
 
 ```text
 Carga objetivo
@@ -592,7 +592,7 @@ Total                                        28,89 pp
 
 `reset` devuelve la fórmula y los pesos del de fábrica del que salió; el nombre y el objetivo se quedan.
 
-Cada perfil tuyo es un archivo de `datos\perfiles`, junto al programa; la ventana y la consola leen los mismos. La variable de entorno `ZKA_DATA` cambia la carpeta `datos`. Un archivo dañado se avisa y no impide usar los demás.
+Cada perfil tuyo es un archivo de `datos\perfiles`, junto al programa; la ventana y la consola leen los mismos. Para guardarlos aparte se copia esa carpeta; borrar `datos` los borra. La variable de entorno `ZKA_DATA` cambia la carpeta `datos`. Un archivo dañado se avisa y no impide usar los demás.
 
 ### Opciones
 
@@ -644,7 +644,7 @@ El nombre del teclado, con **cambiar ▾**, abre el mismo diálogo con lo del te
 
 **Esfuerzo** colorea cada tecla por lo que cuesta pulsarla con el perfil elegido, con dos decimales, de la que menos a la que más de ese teclado. No depende del texto ni de la capa: se ve sin proyecto. Una tecla sin dedo, o cuyo dedo no tiene reposo, va sin cifra y se dice. La imagen y el SVG exportados llevan lo que se ve.
 
-El panel da «Esfuerzo» por carácter tras «Recorrido». El perfil se elige en **Opciones** → **Esfuerzo** y se recuerda en `datos\preferencias.json`. **Ver y editar perfiles…** abre «Perfil de esfuerzo»: a la izquierda los de fábrica y los tuyos; a la derecha, el elegido, con la fórmula, un ejemplo con una tecla del teclado abierto y cada valor con su explicación. Los de fábrica se copian para cambiarlos. Los tuyos se guardan, se restauran, se renombran y se borran; si se borra el que está en uso, se vuelve a «Equilibrado».
+El panel da «Esfuerzo» por carácter tras «Recorrido». El perfil se elige en **Opciones** → **Esfuerzo** y se recuerda en `datos\preferencias.json`. **Ver y editar perfiles…** abre «Perfil de esfuerzo»: a la izquierda los de fábrica y los tuyos; a la derecha, el elegido, con la fórmula, un ejemplo con una tecla del teclado abierto y cada valor con su explicación. Los de fábrica se copian para cambiarlos. Los tuyos se guardan, se restauran, se renombran y se borran; si se borra el que está en uso, se vuelve a «Equilibrado». La ventana vuelve a leer el perfil en uso al abrir **Opciones** o «Perfil de esfuerzo» y al volver a ella; si un archivo cambió desde que se abrió la ficha, **Guardar** pregunta antes de pisarlo. **Restaurar** deja la carga objetivo que se ve.
 
 En cursiva va la mayúscula que sale sola de su letra y el rótulo que no escribe nada.
 

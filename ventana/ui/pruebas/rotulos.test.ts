@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, avanceEscrito, casillasDeReposo, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido, opcionesDeDedo, dedoEnLaLista, dedoElegido, claseDeDiferencia } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, diferenciaEscrita, avanceEscrito, casillasDeReposo, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido, opcionesDeDedo, dedoEnLaLista, dedoElegido, claseDeDiferencia } from "../src/rotulos.ts";
 import type { Dedo } from "../src/colores.ts";
 import { es } from "../src/textos/es.ts";
 
@@ -17,10 +17,11 @@ test("el mapa de carga se atenúa mientras sus cifras son de antes", () => {
   assert.equal(mapaDeAntes("dedo", false), false);
 });
 
-// Punto 14: la frase larga se parte para caber en la columna.
-test("«menos de» va en su línea, con el mismo texto", () => {
-  assert.deepEqual(partesDeDiferencia("menos de −0,01 pp"), ["menos de ", "−0,01 pp"]);
-  assert.deepEqual(partesDeDiferencia("+0,82 pp"), [null, "+0,82 pp"]);
+// U14-B, punto 7: toda diferencia cabe en una línea.
+test("la que no llega al último decimal se escribe «<0,01» con su signo y se lee entera", () => {
+  assert.deepEqual(diferenciaEscrita("menos de −0,01 pp"), { escrita: "−<0,01 pp", leida: "menos de −0,01 pp" });
+  assert.deepEqual(diferenciaEscrita("menos de +0,01"), { escrita: "+<0,01", leida: "menos de +0,01" });
+  assert.deepEqual(diferenciaEscrita("+0,82 pp"), { escrita: "+0,82 pp", leida: null });
 });
 
 test("el avance no cambia de largo cuando la cifra es redonda", () => {
