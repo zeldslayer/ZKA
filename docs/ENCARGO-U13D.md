@@ -25,12 +25,12 @@ Valores a mano, ISO de España (60), opciones por defecto salvo lo dicho:
 
 | Texto | Normal | Shift |
 |---|---|---|
-| `aA1!` y salto de línea (7 pulsaciones) | C01 1, E01 1, C13 1 | C01 1, E01 1, B99 2 |
-| `áÁ` (5) | C11 2, C01 1 | B99 1, C01 1 |
+| `aA1!` y salto de línea (7 pulsaciones) | C01 1, E01 1, C13 1 | C01 1, E01 1, B11 2 |
+| `áÁ` (5) | C11 2, C01 1 | B11 1, C01 1 |
 | `AB` con Bloq Mayús (4) | nada | C00 2, C01 1, B05 1 |
 | `ÁÉ` con Bloq Mayús (6) | C11 2 | C00 2, C01 1, D03 1 |
 
-`B99` es el Shift derecho, `C00` Bloq Mayús, `C11` el acento, `C13` Enter, `B05` la b, `D03` la e. Si algún id no es ese en el teclado, se usa el real y se dice.
+`B11` es el Shift derecho, `C00` Bloq Mayús, `C11` el acento, `C13` Enter, `B05` la b, `D03` la e. Si algún id no es ese en el teclado, se usa el real y se dice.
 
 En la ventana: `Session::view(layer, level, scope)` con `LoadScope::{All, Visible}`, `All` por defecto. Con `Visible`, el porcentaje de cada tecla es `key_share_in` del sitio a la vista; el color y la escala, frente a la mayor **de lo que se ve**. Si no hay ninguna pulsación ahí, todas dicen `0 %` y no hay escala. `View` trae además `visible_share`: la suma de lo que se ve, escrita, para la leyenda; `None` con `All`.
 
