@@ -124,6 +124,8 @@ pub struct Session {
     keeper: Keeper,
     /// Las copias que se han ofrecido recuperar.
     offered: Vec<String>,
+    /// Lo que hay que decir si la letra elegida no se pudo guardar.
+    unsaved_font: Option<String>,
 }
 
 impl Session {
@@ -132,6 +134,7 @@ impl Session {
         Self {
             keeper: Keeper::new(home.clone()),
             offered: Vec::new(),
+            unsaved_font: None,
             home,
             document: None,
             project: None,
@@ -532,6 +535,13 @@ impl Session {
         self.computer.forget();
     }
 
+    /// Lo que no se ha podido escribir en la carpeta del programa.
+    fn warning(&self) -> Option<String> {
+        let said = [self.keeper.failed(), self.unsaved_font.clone()];
+        let said: Vec<String> = said.into_iter().flatten().collect();
+        (!said.is_empty()).then(|| said.join(" "))
+    }
+
     /// La letra elegida.
     pub fn font(&self) -> Font {
         preferences::font(&self.home)
@@ -539,7 +549,7 @@ impl Session {
 
     /// Elige la letra y la recuerda.
     pub fn set_font(&mut self, font: Font) {
-        preferences::set_font(&self.home, font);
+        self.unsaved_font = preferences::set_font(&self.home, font);
     }
 
     /// Lo último usado.
@@ -836,7 +846,10 @@ impl Session {
     /// El teclado en una capa y un nivel; vacío si no hay ninguno abierto.
     pub fn view(&self, layer: Option<&str>, level: Level, scope: LoadScope) -> View {
         let Some(document) = self.document.as_ref() else {
-            return View::default();
+            return View {
+                warning: self.warning(),
+                ..View::default()
+            };
         };
         let keyboard = &document.keyboard;
         let layer = edit::layer_of(layer);
@@ -867,7 +880,7 @@ impl Session {
                 .collect(),
             repeated,
             load_current: analysis.is_some() && current,
-            warning: self.keeper.failed(),
+            warning: self.warning(),
             scale: shares.scale,
             visible_note: only
                 .zip(shares.visible.as_ref())
