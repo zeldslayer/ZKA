@@ -314,7 +314,10 @@ fn ten_sets_at_once_leave_the_ten_changes() {
             command
                 .env("ZKA_DATA", "datos")
                 .args(["effort", "set", "Mío", finger, "7"]);
-            command.stderr(std::process::Stdio::piped()).spawn().unwrap()
+            command
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
         });
         for child in running {
             let output = child.wait_with_output().unwrap();
@@ -323,7 +326,10 @@ fn ten_sets_at_once_leave_the_ten_changes() {
         let path = dir.path("datos/perfiles/Mío.json");
         let saved = std::fs::read_to_string(path).unwrap();
         for finger in fingers {
-            assert!(saved.contains(&format!("\"{finger}\":7")), "{finger}: {saved}");
+            assert!(
+                saved.contains(&format!("\"{finger}\":7")),
+                "{finger}: {saved}"
+            );
         }
     }
 }

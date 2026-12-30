@@ -171,6 +171,13 @@ pub fn store_error(writer: Writer, error: &StoreError) -> String {
                 format!("{name} is a factory profile and cannot be changed"),
             )
         }
+        StoreError::Exists(path) => {
+            let what = writer.pick(
+                "ya hay un archivo, que no se pisa",
+                "there is already a file, which is not overwritten",
+            );
+            format!("{what}: {}", path.display())
+        }
         StoreError::Failed(path, cause) => {
             let what = writer.pick("no se pudo escribir", "could not write");
             format!("{what} {}: {cause}", path.display())

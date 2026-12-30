@@ -72,6 +72,8 @@ pub enum StoreError {
     Missing(String),
     /// Los de fábrica no se modifican.
     Factory(Factory),
+    /// En el destino ya hay un archivo, que no se pisa.
+    Exists(PathBuf),
     /// El sistema no pudo, con lo que dijo.
     Failed(PathBuf, String),
 }
@@ -266,6 +268,7 @@ impl Store {
         })
         .map_err(|error| match error {
             files::WriteError::Failed(path, error) => failed(&path, error),
+            files::WriteError::Exists(path) => StoreError::Exists(path),
             other => failed(path, format!("{other:?}")),
         })
     }
@@ -316,12 +319,16 @@ impl Store {
         }
         profile.name = new.to_owned();
         if same {
+            let renamed = self.folder.join(format!("{}.json", stem(new)));
+            let moves = renamed != path
+                && folded(&renamed.to_string_lossy()) == folded(&path.to_string_lossy());
+            // Donde se distinguen las mayúsculas puede haber otro en el destino.
+            if moves && renamed.symlink_metadata().is_ok() && !files::same_file(&renamed, &path) {
+                return Err(StoreError::Exists(renamed));
+            }
             // En Windows es el mismo archivo: se reescribe y cambia de nombre.
             self.write(&path, &profile, true)?;
-            let renamed = self.folder.join(format!("{}.json", stem(new)));
-            if renamed != path
-                && folded(&renamed.to_string_lossy()) == folded(&path.to_string_lossy())
-            {
+            if moves {
                 std::fs::rename(&path, &renamed).map_err(|error| failed(&path, error))?;
             }
             return Ok(());

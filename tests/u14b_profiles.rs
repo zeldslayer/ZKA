@@ -322,3 +322,23 @@ fn a_name_never_makes_a_profile_a_factory_one() {
     assert_eq!(Profile::factory(Factory::Light).id(), "light");
     assert_eq!(named("Mío").id(), "Mío");
 }
+
+/// Renombrar no pisa un archivo que ya esté en el destino, aunque esté dañado.
+#[test]
+fn renaming_never_overwrites_a_file_at_the_destination() {
+    let data = data("pisar");
+    let store = Store::new(&data);
+    store.create(&named("mio")).unwrap();
+    let damaged = data.join("perfiles/MIO.json");
+    std::fs::write(&damaged, "{").unwrap();
+    // Donde no se distinguen las mayúsculas son el mismo archivo.
+    if std::fs::read(data.join("perfiles/mio.json")).unwrap() == b"{" {
+        return;
+    }
+    assert_eq!(
+        store.rename("mio", "MIO"),
+        Err(StoreError::Exists(damaged.clone()))
+    );
+    assert_eq!(std::fs::read(&damaged).unwrap(), b"{");
+    assert_eq!(names(&store), ["mio"]);
+}

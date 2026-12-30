@@ -52,7 +52,7 @@ fn refused(error: StoreError, lang: Lang) -> Failure {
     let code = match error {
         StoreError::Name => USAGE,
         StoreError::Missing(_) => MISSING,
-        StoreError::Taken(_) | StoreError::Factory(_) => CONFLICT,
+        StoreError::Taken(_) | StoreError::Factory(_) | StoreError::Exists(_) => CONFLICT,
         StoreError::Failed(..) => SYSTEM,
     };
     let mut message = store_error(writer(lang), &error);
