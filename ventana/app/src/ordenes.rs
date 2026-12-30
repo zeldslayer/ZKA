@@ -161,6 +161,12 @@ fn chooser(
     Ok(zka_editor::chooser(from.as_ref(), pick.as_ref(), &search))
 }
 
+/// Lo elegido para el teclado abierto, para «Cambiar de teclado».
+#[tauri::command(async)]
+fn current_choice(app: AppHandle) -> Answer<Option<Choice>> {
+    look(&app, |session| session.current_choice())
+}
+
 #[tauri::command(async)]
 fn new_keyboard(app: AppHandle, choice: Choice) -> Answer<Vec<Notice>> {
     change(&app, |session| session.create(&choice))
@@ -666,7 +672,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         recover_project,
         stop_import,
         import_corpora,
-        set_font
+        set_font,
+        current_choice
     ]
 }
 

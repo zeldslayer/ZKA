@@ -246,6 +246,23 @@ input[type="checkbox"] {
 .documento strong {
   color: var(--texto);
 }
+.documento .nombre-teclado {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  height: auto;
+  padding: 0 0.35rem;
+  margin: -1px 0 0 -0.35rem;
+  background: none;
+  border-color: transparent;
+}
+.documento .nombre-teclado:hover {
+  border-color: var(--acento);
+}
+.documento .nombre-teclado em {
+  font-style: normal;
+  color: var(--acento);
+}
 .documento span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1177,6 +1194,9 @@ dialog.nuevo {
 dialog.nuevo[open] {
   display: flex;
   flex-direction: column;
+}
+.nuevo .sustituye {
+  margin-bottom: 0.6rem;
 }
 .nuevo .columnas {
   flex: 1;

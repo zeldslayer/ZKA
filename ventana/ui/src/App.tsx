@@ -23,6 +23,7 @@ import { NuevoTeclado } from "./componentes/NuevoTeclado.tsx";
 import { Panel } from "./componentes/Panel.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
+import type { Elegido } from "./eleccion.ts";
 import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts";
 import { focoDePestanas } from "./foco.ts";
 import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
@@ -75,7 +76,8 @@ export function App() {
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
   const [menuAbrir, setMenuAbrir] = useState(false);
-  const [nuevo, setNuevo] = useState(false);
+  /** El diálogo de elegir teclado, si está abierto. */
+  const [nuevo, setNuevo] = useState<null | { cambiar?: { elegido: Elegido | null } }>(null);
   const enfocarPanel = useRef(false);
   /** El nivel al que hay que llevar el foco cuando se vea. */
   const enfocarNivel = useRef<Level | null>(null);
@@ -400,7 +402,7 @@ export function App() {
   const cierra = useRef<() => void>(() => {});
   cierra.current = () => {
     setTodas(false);
-    setNuevo(false);
+    setNuevo(null);
     void flujo.cierra();
   };
   useEffect(() => {
@@ -507,7 +509,7 @@ export function App() {
         textos={textos}
         menuAbrir={menuAbrir}
         alMenuAbrir={setMenuAbrir}
-        alNuevo={() => setNuevo(true)}
+        alNuevo={() => setNuevo({})}
         alAbrirArchivo={() => void flujo.abre(api.openFile)}
         alAbrirUltimo={() => void flujo.abre(api.openRecent)}
         alOlvidar={() => void flujo.olvida()}
@@ -524,7 +526,12 @@ export function App() {
         alZoom={setZoom}
       />
       <main>
-        <Documento vista={vista} textos={textos.barra} />
+        <Documento
+          vista={vista}
+          textos={textos.barra}
+          // Lo escrito a medias se aplica antes de mirar qué hay abierto.
+          alCambiar={() => void continua(async () => setNuevo({ cambiar: { elegido: await api.currentChoice() } }))}
+        />
         {vista.warning && (
           <p className="franja" role="alert">
             {vista.warning}
@@ -649,12 +656,13 @@ export function App() {
       )}
       {nuevo && (
         <NuevoTeclado
+          {...nuevo}
           tema={tema}
           textos={textos}
           avisa={(error) => avisa(problema(error, textos).message, true)}
-          alCerrar={() => setNuevo(false)}
+          alCerrar={() => setNuevo(null)}
           alCrear={(elegido) => {
-            setNuevo(false);
+            setNuevo(null);
             setPestana("teclado");
             void flujo.abre(() => api.newKeyboard(elegido));
           }}

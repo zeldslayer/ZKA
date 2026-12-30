@@ -5,10 +5,13 @@ import { archivo } from "./Metricas.tsx";
 import { acota, ZOOM_MAX, ZOOM_MIN, type Colores } from "./Teclado.tsx";
 
 /** El nombre del teclado, su archivo y si tiene cambios. */
-export function Documento({ vista, textos }: { vista: View; textos: Textos["barra"] }) {
+export function Documento({ vista, textos, alCambiar }: { vista: View; textos: Textos["barra"]; alCambiar: () => void }) {
   return (
     <p className="documento" title={vista.path ?? textos.sinArchivo}>
-      <strong>{vista.name}</strong> <span>{vista.path ? archivo(vista.path) : textos.sinArchivo}</span>
+      <button type="button" className="nombre-teclado" onClick={alCambiar}>
+        <strong>{vista.name}</strong> <em>{textos.cambiar} ▾</em>
+      </button>{" "}
+      <span>{vista.path ? archivo(vista.path) : textos.sinArchivo}</span>
       {vista.dirty && <span className="cambios">{textos.cambios}</span>}
     </p>
   );
@@ -60,6 +63,9 @@ export function Barra(props: {
   return (
     <header className="barra" aria-label={t.nombre}>
       <div className="grupo">
+        <button type="button" className="principal" onClick={props.alNuevo}>
+          {t.nuevo}
+        </button>
         <Menu titulo={t.abrir} abierto={props.menuAbrir} alCambiar={props.alMenuAbrir}>
           {(cerrar) => {
             const hace = (accion: () => void) => () => {
@@ -68,9 +74,6 @@ export function Barra(props: {
             };
             return (
               <>
-                <button type="button" onClick={hace(props.alNuevo)}>
-                  {t.nuevo}
-                </button>
                 <button type="button" onClick={hace(props.alAbrirArchivo)}>
                   {t.archivo} <kbd>{a.abrir}</kbd>
                 </button>

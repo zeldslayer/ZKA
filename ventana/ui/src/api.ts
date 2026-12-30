@@ -251,6 +251,7 @@ export function creaApi(directo: Invoca) {
     newKeyboard: (choice: Elegido) => invoke<string[]>("new_keyboard", { choice }),
     // Fuera de la cola: no depende del teclado abierto ni hace esperar.
     chooser: (choice: Elegido | null, pick: Opcion | null, search: string) => directo<Chooser>("chooser", { choice, pick, search }),
+    currentChoice: () => invoke<Elegido | null>("current_choice"),
     openFile: () => invoke<string[] | null>("open_file"),
     openRecent: () => invoke<string[]>("open_recent"),
     recent: () => invoke<Recent>("recent"),

@@ -179,6 +179,12 @@ impl Session {
         Ok(notices)
     }
 
+    /// La forma, el tamaño y la distribución del teclado abierto; `None` si no
+    /// hay ninguno o su forma no es de las de fábrica.
+    pub fn current_choice(&self) -> Option<Choice> {
+        chooser::of_keyboard(&self.document.as_ref()?.keyboard)
+    }
+
     /// El teclado que hay a la vista la primera vez: el ISO de fábrica.
     pub fn start(&mut self) {
         // Siempre se construye.
