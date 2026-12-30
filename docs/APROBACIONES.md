@@ -156,3 +156,9 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q183 | 2026-12-30 | «Sí» | «Ver todas» con índice a la izquierda y las métricas primero. La consola y el informe no cambian de orden |
 | Q184 | 2026-12-30 | «Sí» | Sin cambio, un guion tenue; lo que cambia, en negrita. Sin verde ni rojo. «No disponible» sigue con palabras |
 | Q185 | 2026-12-30 | «Acepto U14-A2» | U14-A2 aceptada con los límites de `U14A2.md`; desde aquí Q42 protege su código. Se fusiona el pull request nº 3 a `main`. Sigue U14-B, por sus preguntas |
+| Q186 | 2026-12-30 | «SI» | «Esfuerzo» por carácter, con sus dos partes (teclas y parejas) y el nombre del perfil. Ni nota de 0 a 100 ni «mejor» |
+| Q187 | 2026-12-30 | «Si» | Dos perfiles de fábrica, «Equilibrado» (por defecto) y «Solo distancia», y los que cree el usuario copiándolos |
+| Q188 | 2026-12-30 | «¿Puedes proponer otros valores para los dedos, así como se calcula la fórmula?, además haz que estos valores para cada dedo sea editable.» | Los valores de cada dedo se editan. Qué valores y fórmula lleva «Equilibrado» se pregunta otra vez con alternativas |
+| Q189 | 2026-12-30 | «Si» | Castigo a las parejas con la tabla de Colemak-DH, y 1,0 por LSB. Repetir la tecla no se castiga. Sustituye a la severidad de 0 a 3 de la norma |
+| Q190 | 2026-12-30 | «Si» | Carga objetivo por dedo aparte, como desviación, sin sumarla al esfuerzo y sin objetivo de fábrica |
+| Q191 | 2026-12-30 | «Sí» | Fila «Esfuerzo» en la lista corta, tercera vista del teclado y ventana «Perfil de esfuerzo»; la consola, lo mismo |
