@@ -12,7 +12,7 @@ use zka_core::evaluation::{analyze, Analysis, Frequencies, Metric, Options as Co
 use zka_core::import::Limits;
 use zka_core::keyboard::{Finger, Fingering, Keyboard, Letters, Preset};
 use zka_core::presentation::number::Format;
-use zka_core::presentation::{Lang, Writer};
+use zka_core::presentation::{sections, Analyzed, Lang, Text, Writer};
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
 use zka_core::store::Store;
@@ -337,7 +337,8 @@ fn the_full_view_names_the_file_the_keyboard_is_in() {
     let path = home.join("mio.json");
     session.save_as(path.clone(), false).unwrap();
     session.wait();
-    let subject = &session.results().sections[0];
+    let results = session.results();
+    let subject = results.sections.iter().find(|s| s.id == "subject").unwrap();
     let expected = format!("iso ({})", path.display());
     assert_eq!(subject.rows[0], ["Teclado", expected.as_str()]);
 }
@@ -461,6 +462,62 @@ fn the_full_view_is_computed_only_when_asked_for() {
     assert_eq!(changed.sections, full.sections);
     assert!(!changed.sections_current);
     assert_ne!(changed.fingers, full.fingers);
+}
+
+/// U14-A2 §7: «Ver todas» empieza por lo que se mira y acaba por los datos.
+#[test]
+fn the_full_view_starts_with_the_figures_and_ends_with_the_data() {
+    let (session, _home) = ready("orden");
+    let results = session.results();
+    let titles: Vec<&str> = results.sections.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Métricas",
+            "Carga por dedo y mano",
+            "Recorrido",
+            "Filas",
+            "Parejas que más pesan",
+            "Según el pulgar",
+            "Modos de Shift",
+            "Mayúsculas seguidas",
+            "Cobertura",
+            "Lo que no se puede escribir (los diez más frecuentes)",
+            "Avisos",
+            "Análisis de teclado",
+        ]
+    );
+}
+
+/// U14-A2 §7: reordenar no quita ninguna sección ni fila de las que se dicen.
+#[test]
+fn reordering_the_full_view_loses_nothing() {
+    let (session, _home) = ready("nada-perdido");
+    let results = session.results();
+    let (board, text) = (board(), corpus(PHRASE));
+    let found = expected(&board);
+    let options = zka_core::evaluation::Options::default();
+    let analyzed = Analyzed {
+        board: &board,
+        file: "",
+        label: "frase@1",
+        text: Text::Corpus(&text),
+        options: &options,
+    };
+    let said = sections(writer(), &analyzed, &found).unwrap();
+    assert_eq!(results.sections.len(), said.len());
+    for section in said {
+        let shown = results
+            .sections
+            .iter()
+            .find(|s| s.id == section.id)
+            .unwrap();
+        assert_eq!(shown.title, section.title);
+        // La primera dice de qué archivo es, que aquí no se sabe.
+        if section.id != "subject" {
+            assert_eq!(shown.rows, section.rows, "{}", section.id);
+        }
+    }
 }
 
 /// Las frases de las cifras son las que `presentation` da en «Ver todas».

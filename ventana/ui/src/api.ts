@@ -97,6 +97,8 @@ export interface Load extends Figure {
   heat: number;
 }
 export interface Section {
+  /** Cuál es: `metrics`, `coverage`… */
+  id: string;
   title: string;
   notes: string[];
   rows: string[][];

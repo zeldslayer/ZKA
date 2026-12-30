@@ -11,7 +11,7 @@ use crate::statistics::Family;
 /// Lo que hay que saber antes de fiarse de las cifras.
 pub fn warnings(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Section {
     let Analyzed { board, text, .. } = *analyzed;
-    let mut section = Section::new(writer.pick("Avisos", "Warnings"));
+    let mut section = Section::new("warnings", writer.pick("Avisos", "Warnings"));
     let notes = &mut section.notes;
     if let Some(by_thumb) = found.by_thumb() {
         match one_thumb(writer, by_thumb.split()) {

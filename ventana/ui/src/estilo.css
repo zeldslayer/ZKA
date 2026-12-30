@@ -880,14 +880,15 @@ dialog.todas[open] {
   top: 0.8rem;
   right: 1rem;
 }
-.secciones {
-  overflow: auto;
+.secciones.de-antes .contenido {
+  opacity: 0.5;
+}
+.secciones section {
   display: flex;
   flex-direction: column;
   gap: 1.2rem;
-  padding-right: 0.5rem;
 }
-.secciones section {
+.secciones .seccion {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;

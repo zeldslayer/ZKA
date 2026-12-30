@@ -14,3 +14,24 @@ export function parteALaVista(inicios: readonly number[], desplazado: number, ma
   if (maximo > 0 && desplazado >= maximo - 1) return inicios.length - 1;
   return Math.max(0, inicios.filter((inicio) => inicio <= desplazado + MARGEN).length - 1);
 }
+
+/** Una entrada del índice de «Ver todas» y las secciones que abarca. */
+export interface Parte<S> {
+  id: string;
+  nombre: string;
+  secciones: S[];
+}
+
+/**
+ * Las partes en el orden en que llegan las secciones. Lo que no se puede
+ * escribir va con la cobertura, sin entrada propia.
+ */
+export function partesDe<S extends { id: string; title: string }>(secciones: readonly S[], nombres: Readonly<Record<string, string>>): Parte<S>[] {
+  const partes: Parte<S>[] = [];
+  for (const seccion of secciones) {
+    const cobertura = seccion.id === "missing" ? partes.find((parte) => parte.id === "coverage") : undefined;
+    if (cobertura) cobertura.secciones.push(seccion);
+    else partes.push({ id: seccion.id, nombre: nombres[seccion.id] ?? seccion.title, secciones: [seccion] });
+  }
+  return partes;
+}

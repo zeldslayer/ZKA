@@ -132,6 +132,8 @@ pub struct Load {
 /// Una parte de «Ver todas».
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SectionView {
+    /// Cuál es: `metrics`, `coverage`…
+    pub id: &'static str,
     /// El título.
     pub title: String,
     /// Frases antes de la tabla.
@@ -358,6 +360,13 @@ pub(crate) fn figures(
     }
 }
 
+/// El orden de «Ver todas» (Q183), de lo que más se mira a los datos. La consola
+/// y el informe tienen el suyo.
+const ORDER: [&str; 12] = [
+    "metrics", "loads", "travel", "rows", "pairs", "by_thumb", "shifts", "capitals", "coverage",
+    "missing", "warnings", "subject",
+];
+
 /// Todas las secciones de un análisis; `None` si `proceed` dice que se dejen.
 pub(crate) fn full_view(
     board: &Keyboard,
@@ -376,13 +385,15 @@ pub(crate) fn full_view(
         text: text.text(),
         options: &core,
     };
-    let Some(all) = sections_while(WRITER, &analyzed, found, proceed)? else {
+    let Some(mut all) = sections_while(WRITER, &analyzed, found, proceed)? else {
         return Ok(None);
     };
+    all.sort_by_key(|section| ORDER.iter().position(|id| *id == section.id));
     let idle = idle_labels(board, LANG);
     Ok(Some(
         all.into_iter()
             .map(|section| SectionView {
+                id: section.id,
                 title: section.title,
                 notes: section
                     .notes
