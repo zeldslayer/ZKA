@@ -130,7 +130,7 @@ export function rayas(tecla: Pick<KeyView, "x" | "y" | "h" | "rests">, carga: bo
 }
 
 /** El alcance que se pide: «solo lo que se ve» es cosa del mapa de calor. */
-export function alcancePedido(colores: "dedo" | "carga", alcance: LoadScope): LoadScope {
+export function alcancePedido(colores: Colores, alcance: LoadScope): LoadScope {
   return colores === "carga" ? alcance : "all";
 }
 

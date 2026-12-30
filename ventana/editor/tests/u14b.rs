@@ -3,13 +3,13 @@
 
 mod common;
 
-use common::{iso, session, Folder};
+use common::{iso, key, session, Folder};
 use zka_core::corpus::Profile;
 use zka_core::import::Limits;
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
 use zka_core::store::Store;
-use zka_editor::{Edit, Font, Level, LoadScope, Results, Session, Target, TargetKind};
+use zka_editor::{Edit, Export, Font, Level, LoadScope, Results, Session, Target, TargetKind};
 
 fn corpus(text: &str) -> CorpusProfile {
     let skip = Family::Skipgrams(std::num::NonZeroUsize::MIN);
@@ -201,4 +201,78 @@ fn the_full_view_has_the_effort_after_travel() {
     session.use_profile("Con objetivo").unwrap();
     let found = ids(&mut session);
     assert_eq!(found[5..8], ["effort_profiles", "target", "rows"]);
+}
+
+/// Cada tecla lleva su esfuerzo, sin proyecto y en cualquier capa: §8, con dos
+/// decimales. La escala va de lo menor a lo mayor de ese teclado.
+#[test]
+fn each_key_carries_its_effort_without_a_project() {
+    let (mut session, _home) = session("u14b-vista");
+    session.open(iso()).unwrap();
+    let view = session.view(None, Level::Shift, LoadScope::All);
+    let said = |id: &str| key(&view, id).effort.as_ref().unwrap().text.clone();
+    // f g e a p b z
+    let ids = ["C04", "C05", "D03", "C01", "D10", "B05", "B01"];
+    assert_eq!(
+        ids.map(said),
+        ["1,00", "3,00", "2,33", "1,60", "3,39", "4,16", "3,86"]
+    );
+    assert_eq!(view.effort_scale.len(), 9);
+    let efforts: Vec<_> = view
+        .keys
+        .iter()
+        .filter_map(|it| it.effort.as_ref())
+        .collect();
+    let least = efforts.iter().find(|it| it.heat == 0.0).unwrap();
+    let most = efforts.iter().find(|it| it.heat == 1.0).unwrap();
+    assert_eq!(view.effort_scale[0], least.text);
+    assert_eq!(view.effort_scale[8], most.text);
+    assert!(efforts.iter().all(|it| (0.0..=1.0).contains(&it.heat)));
+    assert_eq!(
+        view.effort_title,
+        "Esfuerzo de pulsar cada tecla con el perfil «Equilibrado», de lo menor a lo mayor de \
+         este teclado"
+    );
+    assert_eq!(view.effort_missing, None);
+
+    session.use_profile("distance").unwrap();
+    let view = session.view(None, Level::Plain, LoadScope::All);
+    assert_eq!(key(&view, "D03").effort.as_ref().unwrap().text, "2,03");
+}
+
+/// Sin dedo, o con un dedo sin reposo, la tecla va sin cifra y se dice.
+#[test]
+fn a_key_without_finger_or_rest_has_no_effort_and_it_is_said() {
+    let (mut session, _home) = session("u14b-sin");
+    session.open(iso()).unwrap();
+    let free = Edit::SetFinger {
+        key: "B05".to_owned(),
+        finger: None,
+        rest: false,
+        shared: false,
+    };
+    session.edit(free).unwrap();
+    let view = session.view(None, Level::Plain, LoadScope::All);
+    assert_eq!(key(&view, "B05").effort, None);
+    assert!(key(&view, "C04").effort.is_some());
+    assert_eq!(
+        view.effort_missing.as_deref(),
+        Some("Sin cifra, las teclas sin dedo o cuyo dedo no tiene reposo.")
+    );
+}
+
+/// La imagen exportada lleva lo que se ve: las cifras de las teclas, su escala y
+/// de qué perfil son.
+#[test]
+fn the_effort_image_is_exported_with_its_scale_and_profile() {
+    let (mut session, home) = session("u14b-imagen");
+    session.open(iso()).unwrap();
+    let drawn = session.svg_effort(None).unwrap();
+    assert!(drawn.contains(">3,39</text>"), "{drawn}");
+    assert!(drawn.contains("con el perfil «Equilibrado»"));
+    let path = home.join("e.svg");
+    session
+        .export(path.clone(), Export::EffortSvg { layer: None }, false)
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(path).unwrap(), drawn);
 }

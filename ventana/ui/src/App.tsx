@@ -329,10 +329,11 @@ export function App() {
       const porCarga = colores === "carga";
       // Lo mismo que se ve: todo o solo el nivel a la vista.
       const solo = alcance === "visible" ? nivel : null;
+      if (colores === "esfuerzo" && que === "svg") return api.export({ effort_svg: { layer: capa } });
       if (que === "svg") {
         return api.export(porCarga ? { load_svg: { layer: capa, level: solo } } : { svg: { layer: capa, fingers: true } });
       }
-      const dibujo = await (porCarga ? api.svgLoad(capa, solo) : api.svg(capa, true));
+      const dibujo = await (colores === "esfuerzo" ? api.svgEffort(capa) : porCarga ? api.svgLoad(capa, solo) : api.svg(capa, true));
       const bytes = await png(dibujo).catch(() => {
         throw { kind: "refused", message: textos.avisos.sinImagen };
       });

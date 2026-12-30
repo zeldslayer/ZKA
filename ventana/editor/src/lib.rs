@@ -757,6 +757,35 @@ impl Session {
         ))
     }
 
+    /// El dibujo de una capa por esfuerzo, como se ve: cada tecla con lo que
+    /// cuesta pulsarla, la escala y de qué perfil es.
+    pub fn svg_effort(&self, layer: Option<&str>) -> Result<String, Problem> {
+        let document = self.document.as_ref().ok_or_else(nothing_open)?;
+        let keyboard = &document.keyboard;
+        let layer = edit::layer_of(layer);
+        edit::existing(keyboard, layer)?;
+        let effort = view::efforts(keyboard, &self.profile);
+        let shares: Vec<_> = effort
+            .keys
+            .into_iter()
+            .map(|found| {
+                found.map(|found| svg::KeyShare {
+                    heat: found.heat,
+                    text: found.text,
+                })
+            })
+            .collect();
+        let missing = effort.missing.map(|why| format!(". {why}"));
+        let note = effort.title + missing.as_deref().unwrap_or_default();
+        Ok(svg::draw_load_noted(
+            keyboard,
+            layer,
+            &shares,
+            &effort.scale,
+            Some(&note),
+        ))
+    }
+
     /// Escribe en `path` lo que se pide y dice lo que se pierde.
     pub fn export(
         &self,
@@ -779,6 +808,10 @@ impl Session {
         let (bytes, notices) = match export {
             Export::LoadSvg { layer, level } => {
                 let drawn = self.svg_load(layer.as_deref(), level)?;
+                (drawn.into_bytes(), Vec::new())
+            }
+            Export::EffortSvg { layer } => {
+                let drawn = self.svg_effort(layer.as_deref())?;
                 (drawn.into_bytes(), Vec::new())
             }
             other => export::exported(&document.keyboard, other)?,
@@ -878,6 +911,7 @@ impl Session {
         let repeated = self.repeats(document);
         let only = (scope == LoadScope::Visible).then_some(slot);
         let shares = loads(keyboard, analysis, only);
+        let effort = view::efforts(keyboard, &self.profile);
         View {
             name: keyboard.name().to_owned(),
             path: document.file.as_ref().map(|file| files::shown(&file.path)),
@@ -890,9 +924,11 @@ impl Session {
                 .keys()
                 .iter()
                 .zip(&shares.keys)
-                .map(|(key, load)| KeyView {
+                .zip(effort.keys)
+                .map(|((key, load), effort)| KeyView {
                     repeated: repeats::marked(&repeated, &key.id),
                     load: load.clone(),
+                    effort,
                     ..view::key_view(keyboard, key, slot)
                 })
                 .collect(),
@@ -900,6 +936,9 @@ impl Session {
             load_current: analysis.is_some() && current,
             warning: self.warning(),
             scale: shares.scale,
+            effort_scale: effort.scale,
+            effort_title: effort.title,
+            effort_missing: effort.missing,
             visible_note: only
                 .zip(shares.visible.as_ref())
                 .map(|(slot, visible)| view::visible_note(slot, visible)),
