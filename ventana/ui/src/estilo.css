@@ -720,7 +720,9 @@ table {
 .principales thead th + th {
   padding-left: 0.7rem;
 }
+/* Con sitio propio: si no, lo que solo se lee en voz alta alarga la ventana. */
 .delta {
+  position: relative;
   color: var(--suave);
   font-variant-numeric: tabular-nums;
 }

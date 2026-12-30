@@ -96,6 +96,45 @@ fn a_thumb_that_cannot_type_everything_is_said() {
     let english = analyze(&dir, &["--lang", "en"]);
     let said = "The right thumb cannot type everything: the shared keys go only with the left one.";
     assert!(english.contains(said), "{english}");
+    // Sin la columna de los dos, nada habla de ella.
+    dir.ok(&["keyboard", "analyze", "k.json", "c", "--report", "r.html"]);
+    let report = std::fs::read_to_string(dir.path("r.html")).unwrap();
+    assert!(!report.contains("Los dos: la media"), "{report}");
+}
+
+/// Con una cifra que falta con un pulgar, la media falta también, sea cual sea.
+#[test]
+fn a_figure_missing_with_either_thumb_is_missing_for_both() {
+    for thumb in ["LT", "RT"] {
+        let dir = Dir::new(&format!("falta-uno-{thumb}"));
+        let ok = |arguments: &[&str]| {
+            dir.ok(arguments);
+        };
+        std::fs::write(dir.path("t.txt"), "Q Q").unwrap();
+        ok(&["corpus", "import", "c", "t.txt", "--families", "n1"]);
+        ok(&["keyboard", "new", "k.json", "--preset", "iso"]);
+        ok(&["keyboard", "set", "k.json", "D01", "--clear"]);
+        ok(&["keyboard", "set", "k.json", "D01", "Q"]);
+        for level in ["plain", "shift", "altgr", "shift-altgr"] {
+            for key in ["A04", "A05"] {
+                ok(&[
+                    "keyboard", "set", "k.json", key, "--clear", "--level", level,
+                ]);
+            }
+        }
+        ok(&["keyboard", "set", "k.json", "A04", "--hold-layer", "x"]);
+        ok(&["keyboard", "finger", "k.json", "A04", thumb]);
+        ok(&["keyboard", "set", "k.json", "A05", "q", "--layer", "x"]);
+        ok(&["keyboard", "finger", "k.json", "A05", "LT+RT"]);
+        let output = analyze(&dir, &["--caps-lock"]);
+        let found = section(&output, "Según el pulgar");
+        assert_eq!(found[0], "Medida|Los dos|Izquierdo|Derecho", "{output}");
+        let hand = found.iter().find(|row| row.starts_with("Mano izquierda"));
+        let cells: Vec<&str> = hand.expect("la mano").split('|').collect();
+        assert_eq!(cells[1], "no disponible", "{thumb}: {cells:?}");
+        let missing = cells[2..].iter().filter(|cell| **cell == "no disponible");
+        assert_eq!(missing.count(), 1, "{thumb}: {cells:?}");
+    }
 }
 
 fn finger(dir: &Dir, arguments: &[&str]) -> String {

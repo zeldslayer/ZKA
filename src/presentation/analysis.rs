@@ -772,14 +772,18 @@ fn by_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
     }
     section.rows.push(header);
     section.rows.extend(rows);
-    section.explain(
-        title,
-        writer.pick(
-            "Izquierdo y derecho: el texto entero pulsando con ese pulgar las teclas que \
-             comparten los dos. Los dos: la media, que es la de las demás cifras.",
-            "Left and right: the whole text pressing the keys shared by both thumbs with that \
-             one. Both: their mean, which is what every other figure gives.",
-        ),
+    let each = writer.pick(
+        "Izquierdo y derecho: el texto entero pulsando con ese pulgar las teclas que comparten \
+         los dos.",
+        "Left and right: the whole text pressing the keys shared by both thumbs with that one.",
     );
+    let mean = match by_thumb.split() {
+        Split::Halves => writer.pick(
+            " Los dos: la media, que es la de las demás cifras.",
+            " Both: their mean, which is what every other figure gives.",
+        ),
+        Split::Left | Split::Right => "",
+    };
+    section.explain(title, &format!("{each}{mean}"));
     Some(section)
 }

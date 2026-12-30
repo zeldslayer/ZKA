@@ -12,6 +12,7 @@ const tecla = {
   load: null,
   repeated: null,
   rests: [] as string[],
+  shared_thumb: false,
 };
 
 // El ejemplo de `docs/ENCARGO-U13A.md`.
@@ -22,6 +23,12 @@ test("cada tecla se lee con su id, lo que hace y su dedo", () => {
 test("lo repetido y lo que se usa también se dicen", () => {
   const repetida = { ...tecla, repeated: { new: true, places: 2, in_use: true } };
   assert.equal(nombreDeTecla(repetida, es.teclado), "tecla C01, a, meñique izquierdo, repetida 2 veces, en uso");
+});
+
+// U14-A2: la que se reparte no nombra a uno solo.
+test("la tecla de los dos pulgares lo dice", () => {
+  const barra = { ...tecla, id: "A03", label: "␠", finger: { name: "Pulgar derecho (RT)" }, shared_thumb: true };
+  assert.equal(nombreDeTecla(barra, es.teclado), "tecla A03, espacio, los dos pulgares");
 });
 
 // U13-D, punto 4.

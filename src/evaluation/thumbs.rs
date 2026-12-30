@@ -155,6 +155,7 @@ fn mean(left: &Analysis, right: &Analysis) -> Analysis {
         there.iter_mut().zip(other).for_each(|(a, b)| one(a, b));
     }
 
+    found.counted = left.counted && right.counted;
     found.two = left.two && right.two;
     found.three = left.three && right.three;
     for (distance, own) in &mut found.far {

@@ -36,6 +36,7 @@ export interface KeyView {
   kind: LegendKind;
   implicit: boolean;
   finger: FingerView | null;
+  shared_thumb: boolean;
   rests: Dedo[];
   repeated: KeyRepeat | null;
   load: { text: string; ratio: number; heat: number } | null;

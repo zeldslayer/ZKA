@@ -1,16 +1,16 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-30. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B aceptada (Q143) y en `main` (`U13B.md`). U13-C, variantes de ISO y ANSI, aceptada (Q150) y en `main` (`U13C.md`).** **U13-D aceptada (Q165) y en `main` (`U13D.md`).** **U14-A aceptada (Q176) y en `main` (`U14A.md`).** Sigue U14-A2, la barra entre los dos pulgares.
+Estado al 2026-12-30. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B aceptada (Q143) y en `main` (`U13B.md`). U13-C, variantes de ISO y ANSI, aceptada (Q150) y en `main` (`U13C.md`).** **U13-D aceptada (Q165) y en `main` (`U13D.md`).** **U14-A aceptada (Q176) y en `main` (`U14A.md`).** U14-A2, la barra entre los dos pulgares, hecha y revisada; falta que el propietario la pruebe y la acepte (Q185).
 
 ## Arranque
 
 1. Conecta el repositorio privado `zeldslayer/ZKA` con acceso de escritura, clónalo en `/home/claude/zka` y lee `CLAUDE.md`, `docs/APROBACIONES.md`, `docs/PLAN-V2.md` y `docs/OBJETIVOS.md`.
-2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 686 pruebas en `main`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (141) y 153 pruebas.
+2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 702 pruebas en la rama `u14a2`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (157) y 155 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Acaba U14-A2 (Q177 a Q184), en su rama y con su pull request. Después, U14-B, el esfuerzo, por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
+4. Con U14-A2 aceptada (Q185), fusiona el pull request nº 3 y empieza U14-B, el esfuerzo, por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-U14 autorizada en dos entregas (Q166). U14-A2, en curso en la rama `u14a2` (`ENCARGO-U14A2.md`, Q177 a Q184). La siguiente libre es la **Q185**. A `main` solo se llega por pull request, uno por unidad, que se fusiona cuando el propietario la acepta (Q160).
+U14 autorizada en dos entregas (Q166). U14-A2 hecha y revisada en la rama `u14a2`, pull request nº 3 (`U14A2.md`). Preguntada y sin respuesta: Q185 (aceptar U14-A2 y fusionar el pull request). La siguiente libre es la **Q186**. A `main` solo se llega por pull request, uno por unidad, que se fusiona cuando el propietario la acepta (Q160).
 
 ## Cómo se trabaja
 

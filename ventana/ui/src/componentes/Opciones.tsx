@@ -18,9 +18,10 @@ function Una(props: {
   const valor = valorALaVista(props.opciones, opcion, props.hayNumerico);
   const nombreDe = (v: Opcion["fabrica"]) => opcion.valores.find(([uno]) => uno === v)![1];
   return (
-    <fieldset disabled={sinElla} aria-describedby={`${id}-explica ${id}-fabrica`}>
+    <fieldset disabled={sinElla} aria-describedby={`${id}-explica ${sinElla ? `${id}-motivo ` : ""}${id}-fabrica`}>
       <legend>
         {opcion.nombre}
+        {valor !== opcion.fabrica && " "}
         {valor !== opcion.fabrica && <span className="cambiada">{textos.cambiada}</span>}
       </legend>
       <p id={`${id}-explica`} className="explica">
@@ -48,7 +49,11 @@ function Una(props: {
           ))
         )}
       </div>
-      {sinElla && <p className="motivo">{textos.sinNumerico}</p>}
+      {sinElla && (
+        <p id={`${id}-motivo`} className="motivo">
+          {textos.sinNumerico}
+        </p>
+      )}
       <p id={`${id}-fabrica`} className="de-fabrica">
         {textos.deFabrica(nombreDe(opcion.fabrica))}
       </p>

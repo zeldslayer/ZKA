@@ -73,6 +73,8 @@ pub struct KeyView {
     pub implicit: bool,
     /// El dedo que la pulsa.
     pub finger: Option<FingerView>,
+    /// La pulsan los dos pulgares.
+    pub shared_thumb: bool,
     /// Los dedos que reposan en ella.
     pub rests: Vec<&'static str>,
     /// Lleva algo que está también en otro sitio.
@@ -266,6 +268,7 @@ pub(crate) fn key_view(keyboard: &Keyboard, key: &Key, slot: Slot) -> KeyView {
         kind,
         implicit,
         finger: keyboard.finger(&key.id).map(finger_view),
+        shared_thumb: key.shared_thumb && keyboard.finger(&key.id).is_some_and(Finger::is_thumb),
         rests: keyboard
             .resting(&key.id)
             .into_iter()
