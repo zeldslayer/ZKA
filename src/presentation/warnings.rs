@@ -2,9 +2,10 @@
 
 use super::analysis::{Analyzed, Section, Text};
 use super::foreign::readable;
+use super::names::finger_name;
 use super::{Lang, Writer};
 use crate::evaluation::{Analysis, Starts};
-use crate::keyboard::Keyboard;
+use crate::keyboard::{Finger, Keyboard};
 use crate::statistics::Family;
 
 /// Lo que hay que saber antes de fiarse de las cifras.
@@ -33,6 +34,7 @@ pub fn warnings(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Sectio
             ),
         ));
     }
+    notes.extend(unrested(writer, found.unrested()));
     if let Some(labels) = idle_labels(board, writer.lang) {
         notes.push(labels);
     }
@@ -99,6 +101,43 @@ pub fn warnings(writer: Writer, analyzed: &Analyzed, found: &Analysis) -> Sectio
         notes.push(writer.pick("ninguno", "none").to_owned());
     }
     section
+}
+
+/// Lo que hay que decir de los dedos que pulsan y no tienen reposo, en una
+/// frase.
+pub fn unrested(writer: Writer, fingers: &[Finger]) -> Option<String> {
+    let names = fingers.iter().map(|finger| {
+        let name = finger_name(writer, *finger).to_lowercase();
+        // Sin el código.
+        let name = name.split(" (").next().unwrap_or_default();
+        format!(
+            "{} {name}{}",
+            writer.pick("el", "the"),
+            writer.pick("", " finger")
+        )
+    });
+    let names: Vec<String> = names.collect();
+    let (last, others) = names.split_last()?;
+    let mut said = match others.is_empty() {
+        true => last.clone(),
+        false => format!("{} {} {last}", others.join(", "), writer.pick("y", "and")),
+    };
+    said[..1].make_ascii_uppercase();
+    let rest = match others.is_empty() {
+        true => writer.pick(
+            "no tiene reposo: márcalo en una de sus teclas. Sin él no hay recorrido, LSB, \
+             tijeras ni filas.",
+            "has no rest: set it on one of its keys. Without it there is no travel, LSB, \
+             scissors or rows.",
+        ),
+        false => writer.pick(
+            "no tienen reposo: márcalos en una tecla de cada uno. Sin ellos no hay recorrido, \
+             LSB, tijeras ni filas.",
+            "have no rest: set each on one of its keys. Without them there is no travel, \
+             LSB, scissors or rows.",
+        ),
+    };
+    Some(format!("{said} {rest}"))
 }
 
 /// Lo que hay que decir de los rótulos que nombran una función sin hacerla.

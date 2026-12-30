@@ -9,10 +9,10 @@ use super::Writer;
 use crate::composite::Composite;
 use crate::corpus::{Action, Profile};
 use crate::evaluation::{
-    analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Metric, Options, Scope,
-    ShiftHand, Thumbs,
+    analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Length, LsbThreshold, Metric,
+    Options, Scope, ShiftHand, Thumbs,
 };
-use crate::keyboard::{Finger, Hand, Key, Keyboard};
+use crate::keyboard::{Finger, Hand, Key, Keyboard, Legend};
 use crate::profile::CorpusProfile;
 use crate::statistics::Family;
 
@@ -137,11 +137,16 @@ pub fn sections_while(
         coverage(writer, found),
         missing(writer, found),
         loads(writer, found, options.thumbs),
-        metrics(writer, found),
+        metrics(writer, found, options.lsb),
         shifts,
         capitals(writer, found),
     ];
     sections.extend(other_thumb(writer, found));
+    sections.extend([
+        travel(writer, found),
+        rows(writer, found),
+        heaviest(writer, board, found),
+    ]);
     sections.push(warnings(writer, analyzed, found));
     Ok(Some(sections))
 }
@@ -400,7 +405,8 @@ fn loads(writer: Writer, found: &Analysis, thumbs: Thumbs) -> Section {
     section
 }
 
-fn metrics(writer: Writer, found: &Analysis) -> Section {
+/// Las métricas, con las que se miden desde los reposos junto a SFB.
+fn metrics(writer: Writer, found: &Analysis, lsb: LsbThreshold) -> Section {
     let mut section = Section::new(writer.pick("Métricas", "Metrics"));
     section.row([
         writer.pick("Métrica", "Metric"),
@@ -408,9 +414,21 @@ fn metrics(writer: Writer, found: &Analysis) -> Section {
         "%",
         writer.pick("Por 1000 grafemas", "Per 1000 graphemes"),
     ]);
-    for metric in found.metrics() {
+    let mut listed = found.metrics();
+    let after = listed.iter().position(|metric| *metric == Metric::Sfb);
+    let at = after.map_or(0, |at| at + 1);
+    listed.splice(at..at, Metric::OF_REACH);
+    for metric in listed {
         let fraction = found.metric(metric);
-        let (name, sentence) = named(writer, metric);
+        let (mut name, sentence) = named(writer, metric);
+        // El umbral usado se dice con el nombre.
+        if metric == Metric::Lsb {
+            let u = threshold(writer, lsb);
+            name = writer.pick(
+                format!("{name}, desde {u} u"),
+                format!("{name}, from {u} u"),
+            );
+        }
         section.row([
             &name,
             &writer.amount(fraction.map(|f| f.part)),
@@ -420,6 +438,12 @@ fn metrics(writer: Writer, found: &Analysis) -> Section {
         section.explain(&name, &sentence);
     }
     section
+}
+
+/// El umbral de LSB, sin ceros de más.
+fn threshold(writer: Writer, lsb: LsbThreshold) -> String {
+    let written = (f64::from(lsb.hundredths()) / 100.0).to_string();
+    written.replace('.', &writer.format.separator.to_string())
 }
 
 /// Lo mismo con cada Shift preferido.
@@ -508,6 +532,158 @@ fn capitals(writer: Writer, found: &Analysis) -> Section {
         writer.pick(
             "Dos o más mayúsculas seguidas en el texto, con cualquier teclado.",
             "Two or more capitals in a row in the text, whatever the keyboard.",
+        ),
+    );
+    section
+}
+
+/// Lo que se mueven los dedos desde su reposo.
+fn travel(writer: Writer, found: &Analysis) -> Section {
+    let mut section = Section::new(writer.pick("Recorrido", "Travel"));
+    section.row([writer.pick("Medida", "Measure"), "u"]);
+    let travel = found.travel();
+    let each = writer.pick("por carácter", "per character");
+    let mut row = |name: &str, length: Option<Length>| {
+        section.row([&format!("{name}, {each}"), &writer.length(length)]);
+    };
+    row("Total", travel.map(|travel| travel.total));
+    row(
+        writer.pick("Sin pulgares", "Without thumbs"),
+        travel.map(|travel| travel.without_thumbs),
+    );
+    for finger in Finger::ALL {
+        let length = travel.map(|travel| travel.fingers[finger as usize]);
+        row(&finger_name(writer, finger), length);
+    }
+    let reach = writer.pick("Alcance medio, por pulsación", "Mean reach, per key press");
+    section.row([reach, &writer.length(found.reach())]);
+    section.explain(
+        writer.pick("Recorrido", "Travel"),
+        writer.pick(
+            "Estimado, en unidades de tecla (u): cada pulsación va del reposo del dedo al \
+             centro de la tecla y vuelve; seguidas con un mismo dedo, va de una tecla a la \
+             otra. No es un movimiento observado.",
+            "Estimated, in key units (u): each press goes from the finger's rest to the \
+             centre of the key and back; consecutive presses of one finger go from one key \
+             to the other. It is not observed movement.",
+        ),
+    );
+    section.explain(
+        writer.pick("Alcance medio", "Mean reach"),
+        writer.pick(
+            "La distancia media de la tecla pulsada al reposo de su dedo.",
+            "The mean distance from the pressed key to the rest of its finger.",
+        ),
+    );
+    section
+}
+
+/// En qué fila, desde el reposo de su dedo, cae cada pulsación.
+fn rows(writer: Writer, found: &Analysis) -> Section {
+    let mut section = Section::new(writer.pick("Filas", "Rows"));
+    section.row([
+        writer.pick("Fila", "Row"),
+        writer.pick("Pulsaciones", "Key presses"),
+        "%",
+    ]);
+    let rows = found.rows();
+    for (name, share) in [
+        (
+            writer.pick("Dos o más arriba", "Two or more up"),
+            rows.map(|rows| rows.two_up),
+        ),
+        (
+            writer.pick("Una arriba", "One up"),
+            rows.map(|rows| rows.one_up),
+        ),
+        (writer.pick("Reposo", "Home"), rows.map(|rows| rows.home)),
+        (
+            writer.pick("Una abajo", "One down"),
+            rows.map(|rows| rows.one_down),
+        ),
+        (
+            writer.pick("Dos o más abajo", "Two or more down"),
+            rows.map(|rows| rows.two_down),
+        ),
+        (
+            writer.pick("Pulgares", "Thumbs"),
+            rows.map(|rows| rows.thumbs),
+        ),
+    ] {
+        let presses = writer.amount(share.map(|share| share.part));
+        section.row([name, &presses, &writer.percent(share)]);
+    }
+    section.explain(
+        writer.pick("Filas", "Rows"),
+        writer.pick(
+            "La altura de cada tecla pulsada desde el reposo de su dedo, al entero más \
+             próximo; los pulgares, aparte.",
+            "The height of each pressed key from the rest of its finger, to the nearest \
+             whole row; thumbs apart.",
+        ),
+    );
+    section
+}
+
+/// La letra base de una tecla o su función; si no tiene, su id.
+fn key_name(board: &Keyboard, id: &str) -> String {
+    match board.legend(id) {
+        Some(Legend::Text(text)) => readable(&vec![text.clone()], Family::Unigrams),
+        Some(Legend::Dead(mark)) => mark.to_string(),
+        Some(Legend::Function(function)) => visible(function.name()),
+        Some(Legend::Label(_)) | None => id.to_owned(),
+    }
+}
+
+/// Las parejas de teclas con más LSB y más tijeras de dos filas.
+fn heaviest(writer: Writer, board: &Keyboard, found: &Analysis) -> Section {
+    let title = writer.pick("Parejas que más pesan", "Heaviest pairs");
+    let mut section = Section::new(title);
+    let measured = [
+        (Metric::Lsb, "LSB".to_owned()),
+        (Metric::ScissorsTwo, named(writer, Metric::ScissorsTwo).0),
+    ];
+    let mut listed = Vec::new();
+    for (metric, name) in measured {
+        match found.heaviest(metric) {
+            Some(pairs) => listed.extend(pairs.into_iter().map(|pair| (name.clone(), pair))),
+            None => section
+                .notes
+                .push(format!("{name}: {}", writer.unavailable())),
+        }
+    }
+    if listed.is_empty() {
+        if section.notes.is_empty() {
+            section
+                .notes
+                .push(writer.pick("ninguna", "none").to_owned());
+        }
+        return section;
+    }
+    section.row([
+        writer.pick("Métrica", "Metric"),
+        writer.pick("Primera", "First"),
+        writer.pick("Segunda", "Second"),
+        writer.pick("Veces", "Times"),
+        "%",
+    ]);
+    for (name, pair) in listed {
+        let [first, second] = pair.keys.map(|id| key_name(board, id));
+        section.row([
+            &name,
+            &first,
+            &second,
+            &writer.amount(Some(pair.share.part)),
+            &writer.percent(Some(pair.share)),
+        ]);
+    }
+    section.explain(
+        title,
+        writer.pick(
+            "Las diez parejas de teclas, en su orden, con más LSB y con más tijeras de dos \
+             filas, y su parte de todas las parejas seguidas.",
+            "The ten ordered key pairs with most LSB and most two-row scissors, and their \
+             share of all consecutive pairs.",
         ),
     );
     section

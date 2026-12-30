@@ -492,6 +492,18 @@ Se pulsan teclas que comparten los pulgares (A03): el ritmo de las manos depende
 Inicios de línea: no aplicable, no hay saltos de línea en el texto.
 ```
 
+### Recorrido, LSB, tijeras y filas
+
+Todo se mide desde la tecla de reposo de cada dedo, de centro a centro, en `u` (el lado de una tecla normal). Son estimaciones de la geometría, no movimientos observados.
+
+- **LSB**: dos pulsaciones seguidas de dedos contiguos de una mano (sin pulgares) que se separan a lo ancho 1 u más que en reposo; `--lsb` cambia esa medida.
+- **Tijeras**: lo mismo, pero a distinta altura: de una fila, o de dos o más, y cuántas con el medio o el anular abajo. Las cinco van en «Métricas», tras SFB.
+- **Recorrido**: cada pulsación va del reposo a la tecla y vuelve; seguidas con un mismo dedo, va de una tecla a la otra. En u por carácter: total, sin pulgares y por dedo, y el alcance medio por pulsación.
+- **Filas**: en qué fila, desde el reposo de su dedo, cae cada pulsación; los pulgares, aparte.
+- **Parejas que más pesan**: las diez de LSB y de tijeras de dos filas.
+
+Si un dedo que pulsa algo no tiene reposo, todo esto sale como `no disponible` y los avisos dicen qué dedo es. Se marca con `zka keyboard finger ARCHIVO TECLA DEDO --rest`.
+
 El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas externas todavía no. En un compuesto no hay recuentos, solo proporciones: donde iría la cantidad se ve `—`, y en lo que falta queda el porcentaje.
 
 ### Opciones
@@ -504,6 +516,7 @@ El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas exter
 | `--numpad` | Las cifras se escriben con el teclado numérico, si el teclado lo tiene; los signos y Enter, no, salvo un signo que solo esté ahí. Sin la opción, el numérico no cuenta |
 | `--caps-lock` | Escribe las rachas de mayúsculas con Bloq Mayús. El teclado necesita una tecla `Caps` con dedo |
 | `--key CARÁCTER=TECLA` | Si un carácter está en varias teclas, usa esa. La tecla se nombra por su id o por lo que escribe, y debe escribir el carácter. Se puede repetir; el espacio es `U+0020` |
+| `--lsb 0,25..3` | Separación en `u` desde la que hay LSB (1 por defecto), con punto o coma |
 | `--decimals 0..8` | Decimales (2 por defecto) |
 | `--report ARCHIVO.html` | Además, guarda un informe. `--overwrite` reemplaza el que haya |
 
@@ -536,7 +549,7 @@ El nombre del teclado, con **cambiar ▾**, abre el mismo diálogo con lo del te
 
 ## Ver el teclado en la ventana
 
-**Dedo** colorea cada tecla por su dedo. Las teclas de reposo llevan una raya bajo la letra, una por dedo, y un color más marcado que las demás. Cada dedo reposa en una sola tecla: al marcarlo en otra, deja la anterior. En la que comparten los pulgares, cada uno se marca por separado.
+**Dedo** colorea cada tecla por su dedo. Las teclas de reposo llevan una raya bajo la letra, una por dedo, y un color más marcado que las demás. Cada dedo reposa en una sola tecla: al marcarlo en otra, deja la anterior, y la casilla marcada queda bloqueada. En la que comparten los pulgares, cada uno se marca por separado. Si cambiar el dedo de una tecla o dejar de compartirla deja sin reposo a un dedo que pulsa algo, se avisa sobre el teclado.
 
 **Carga** colorea por pulsaciones. Con **Todo**, cada tecla lleva las suyas; con **Solo lo que se ve**, las que cuentan en la capa y el nivel a la vista, también en % de todas las pulsaciones. Lo que se mantiene (Shift, AltGr, la tecla de capa) cuenta donde la tecla que escribe; la tecla muerta, en su sitio; y con Bloq Mayús, las mayúsculas de una racha y las pulsaciones de Bloq Mayús, en Shift. La imagen y el SVG exportados llevan lo mismo que se ve.
 
@@ -544,7 +557,7 @@ En cursiva va la mayúscula que sale sola de su letra y el rótulo que no escrib
 
 **Apariencia** → **Letra** elige entre Noto Sans, que va dentro del programa, y Segoe UI, la de Windows. Se recuerda en `datos\preferencias.json`, y **Olvidar lo último usado** no la borra. La imagen y el SVG exportados usan la letra `sans-serif` de quien los abre.
 
-Con un proyecto abierto, **Opciones** → **Teclado numérico** → «para las cifras» hace lo mismo que `--numpad`.
+Con un proyecto abierto, **Opciones** → **Teclado numérico** → «para las cifras» hace lo mismo que `--numpad`, y **LSB desde**, lo mismo que `--lsb`. La lista de cifras lleva LSB, las tijeras de 2 filas y el recorrido; **Métricas completas**, todo lo de la consola.
 
 ## Si la ventana se interrumpe al importar
 
