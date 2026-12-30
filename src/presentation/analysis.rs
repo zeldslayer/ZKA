@@ -637,6 +637,16 @@ fn key_name(board: &Keyboard, id: &str) -> String {
     }
 }
 
+/// Como [`key_name`], con el id si otra tecla del teclado se llama igual.
+fn distinct_name(board: &Keyboard, id: &str) -> String {
+    let name = key_name(board, id);
+    let mut others = board.keys().iter().filter(|key| key.id != id);
+    match others.any(|key| key_name(board, &key.id) == name) {
+        true => format!("{name} ({id})"),
+        false => name,
+    }
+}
+
 /// Las parejas de teclas con más LSB y más tijeras de dos filas.
 fn heaviest(writer: Writer, board: &Keyboard, found: &Analysis) -> Section {
     let title = writer.pick("Parejas que más pesan", "Heaviest pairs");
@@ -670,7 +680,7 @@ fn heaviest(writer: Writer, board: &Keyboard, found: &Analysis) -> Section {
         "%",
     ]);
     for (name, pair) in listed {
-        let [first, second] = pair.keys.map(|id| key_name(board, id));
+        let [first, second] = pair.keys.map(|id| distinct_name(board, id));
         section.row([
             &name,
             &first,

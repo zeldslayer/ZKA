@@ -500,7 +500,7 @@ Todo se mide desde la tecla de reposo de cada dedo, de centro a centro, en `u` (
 - **Tijeras**: lo mismo, pero a distinta altura: de una fila, o de dos o más, y cuántas con el medio o el anular abajo. Las cinco van en «Métricas», tras SFB.
 - **Recorrido**: cada pulsación va del reposo a la tecla y vuelve; seguidas con un mismo dedo, va de una tecla a la otra. En u por carácter: total, sin pulgares y por dedo, y el alcance medio por pulsación.
 - **Filas**: en qué fila, desde el reposo de su dedo, cae cada pulsación; los pulgares, aparte.
-- **Parejas que más pesan**: las diez de LSB y de tijeras de dos filas.
+- **Parejas que más pesan**: las diez de LSB y de tijeras de dos filas. Si dos teclas se llaman igual, como los dos Shift, se añade su id: `Shift (B11)`.
 
 Si un dedo que pulsa algo no tiene reposo, todo esto sale como `no disponible` y los avisos dicen qué dedo es. Se marca con `zka keyboard finger ARCHIVO TECLA DEDO --rest`.
 

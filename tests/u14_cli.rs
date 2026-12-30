@@ -133,7 +133,8 @@ fn a_key_of_a_pair_is_named_by_what_it_is() {
     // `€` es AltGr y D03; la `A`, el Shift derecho y la `a`.
     dir.ok(&["corpus", "text", "c", "€b lA"]);
     let pairs = section(&analyze(&dir, &[]), "Parejas que más pesan");
-    for row in ["LSB|D03|b|1|", "LSB|l|Shift|1|"] {
+    // Hay dos Shift: se distinguen por su id. La `l` y la `b` son únicas.
+    for row in ["LSB|D03|b|1|", "LSB|l|Shift (B11)|1|"] {
         assert!(
             pairs.iter().any(|found| found.starts_with(row)),
             "{row}: {pairs:?}"
