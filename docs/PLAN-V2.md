@@ -60,6 +60,15 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **A tener en cuenta:** con 1,9 millones de tríos distintos, un análisis tarda 1,5 s (`U11.md`). Las métricas se calculan aparte y no frenan el arrastre.
 
+## U14
+
+**Averiguado el 2026-12-30, antes de decidir:**
+
+- Separación lateral entre dedos contiguos, medida desde el reposo. En ISO: `be` 1,75 u, `te` y `gd` 1,00, `cw` 0,75, `ex` −0,75 (se juntan). En ortolineal, Corne y Sofle: `be`, `te` y `gd`, 1,00.
+- Con umbral de 1 u entran los pares conocidos en todos. Con 1,25, ninguno en ortolineal, Corne ni Sofle.
+- Diferencia de filas: `be`, `cw` y `ex`, 2 u en ISO. En Corne y Sofle la columna interior del índice está 0,12 a 0,14 u más baja respecto a su reposo: contar filas exige margen.
+- Otros analizadores: LSB, dedos contiguos separados 2 u o más, es decir, 1 u más que en reposo (layouts.wiki). Tijera: media, una fila; completa, dos. KeySolve solo la cuenta si el dedo de abajo es el medio o el anular.
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
