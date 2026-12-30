@@ -6,10 +6,12 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+use crate::effort::Profile;
 use crate::figures::significant;
 use crate::keyboard::{Finger, Keyboard};
 
 use super::amount::Amount;
+use super::effort::{self, Effort};
 use super::measure::{measure, Far, Tables};
 use super::reach::{Length, Reached, Weighted};
 use super::routes::Router;
@@ -101,6 +103,29 @@ pub(super) fn measured(
     };
     found.by_thumb = Some(Box::new(ByThumb { left, right, split }));
     found
+}
+
+/// El esfuerzo de un análisis y de sus dos escenarios.
+pub(super) fn exert(keyboard: &Keyboard, found: &mut Analysis, profile: &Profile) {
+    if let Some(by_thumb) = found.by_thumb.as_deref_mut() {
+        for side in [&mut by_thumb.left, &mut by_thumb.right] {
+            side.effort = effort::of(keyboard, side, profile);
+        }
+    }
+    found.effort = weighed(keyboard, found, profile);
+}
+
+/// El esfuerzo que corresponde a un análisis: con reparto, la media de los dos
+/// escenarios.
+pub(super) fn weighed(keyboard: &Keyboard, found: &Analysis, profile: &Profile) -> Option<Effort> {
+    let of = |found| effort::of(keyboard, found, profile);
+    match found.by_thumb() {
+        Some(by_thumb) if by_thumb.split == Split::Halves => {
+            Some(of(&by_thumb.left)?.mean(&of(&by_thumb.right)?))
+        }
+        // Sin reparto es el análisis del lado que vale.
+        _ => of(found),
+    }
 }
 
 /// Se reparte si los dos escriben lo mismo. Si no, vale el que escribe más

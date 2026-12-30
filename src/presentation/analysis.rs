@@ -1,6 +1,7 @@
 //! Las partes de un análisis de teclado, en el orden en que se dan. No calcula
 //! métricas: pide, da formato y ordena.
 
+use super::effort;
 use super::foreign::{readable, visible};
 use super::names::{finger_name, named, reason, shift_name};
 use super::rules::{self, component_rules};
@@ -51,11 +52,11 @@ impl Section {
         }
     }
 
-    fn explain(&mut self, name: &str, sentence: &str) {
+    pub(super) fn explain(&mut self, name: &str, sentence: &str) {
         self.explained.push((name.to_owned(), sentence.to_owned()));
     }
 
-    fn row<const N: usize>(&mut self, cells: [&str; N]) {
+    pub(super) fn row<const N: usize>(&mut self, cells: [&str; N]) {
         self.rows.push(cells.map(str::to_owned).to_vec());
     }
 }
@@ -145,8 +146,16 @@ pub fn sections_while(
         capitals(writer, found),
     ];
     sections.extend(by_thumb(writer, found));
+    sections.push(travel(writer, found));
+    let named = |id: &str| distinct_name(board, id, options.numpad);
+    sections.extend(effort::sections(
+        writer,
+        board,
+        &options.effort,
+        found,
+        named,
+    ));
     sections.extend([
-        travel(writer, found),
         rows(writer, found),
         heaviest(writer, board, options.numpad, found),
     ]);
@@ -750,6 +759,7 @@ fn by_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
         named(writer, Metric::Sfb).0,
         named(writer, Metric::SfsSame(1)).0,
         named(writer, Metric::SfsOther(1)).0,
+        writer.pick("Esfuerzo", "Effort").to_owned(),
     ];
     let mut header = vec![writer.pick("Medida", "Measure").to_owned()];
     let mut rows = names.map(|name| vec![name]);
@@ -765,6 +775,7 @@ fn by_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
             writer.percent(found.metric(Metric::Sfb)),
             writer.percent(found.metric(Metric::SfsSame(1))),
             writer.percent(found.metric(Metric::SfsOther(1))),
+            writer.cost(found.effort().and_then(|effort| effort.total)),
         ];
         for (row, figure) in rows.iter_mut().zip(figures) {
             row.push(figure);

@@ -1,10 +1,12 @@
 //! Lo que la ventana dibuja: ya escrito y medido, sin nada que calcular.
 
 use serde::{Deserialize, Serialize};
-use zka_core::evaluation::{Analysis, Fraction};
+use zka_core::effort::Profile;
+use zka_core::evaluation::{key_effort, Analysis, Fraction};
 use zka_core::keyboard::{Finger, Function, Key, Keyboard, Legend, Level, Slot};
-use zka_core::presentation::finger_name;
 use zka_core::presentation::foreign::visible;
+use zka_core::presentation::number::Value;
+use zka_core::presentation::{finger_name, profile_name};
 
 use crate::words::{level_name, WRITER};
 use crate::{KeyRepeat, Repeat};
@@ -81,6 +83,9 @@ pub struct KeyView {
     pub repeated: Option<KeyRepeat>,
     /// Sus pulsaciones; `None` si no hay cifras.
     pub load: Option<KeyLoad>,
+    /// Lo que cuesta pulsarla; `None` sin dedo o si su dedo no tiene reposo.
+    /// Aquí `ratio` y `heat` van de la tecla que menos a la que más.
+    pub effort: Option<KeyLoad>,
 }
 
 /// La parte de las pulsaciones que hace una tecla.
@@ -189,6 +194,82 @@ pub(crate) fn loads(keyboard: &Keyboard, analysis: Option<&Analysis>, only: Opti
     }
 }
 
+/// El esfuerzo de cada tecla, en su orden, y lo que se dice de él.
+pub(crate) struct Efforts {
+    pub keys: Vec<Option<KeyLoad>>,
+    pub scale: Vec<String>,
+    pub title: String,
+    /// Que alguna tecla va sin cifra, y por qué.
+    pub missing: Option<String>,
+}
+
+/// No depende del texto ni de la capa.
+pub(crate) fn efforts(keyboard: &Keyboard, profile: &Profile) -> Efforts {
+    let found: Vec<Option<f64>> = keyboard
+        .keys()
+        .iter()
+        .map(|key| key_effort(keyboard, profile, &key.id))
+        .collect();
+    let least = found.iter().flatten().copied().reduce(f64::min);
+    // El color se reparte entre las que escriben: si no, Ctrl o Enter se
+    // llevan toda la escala y las letras no se distinguen.
+    let writes = |key: &Key| {
+        let slot = |level| Slot { layer: None, level };
+        let legends = Level::ALL.map(|level| keyboard.effective(&key.id, slot(level)));
+        legends
+            .iter()
+            .flatten()
+            .any(|legend| matches!(legend, Legend::Text(_)))
+    };
+    let typed = keyboard.keys().iter().zip(&found);
+    let typed = typed.filter_map(|(key, value)| value.filter(|_| writes(key)));
+    let top = found.iter().flatten().copied().reduce(f64::max);
+    let most = typed.reduce(f64::max).or(top);
+    let written = |value: f64| WRITER.format.percent(Value::Float(value / 100.0));
+    let ends = least.zip(most);
+    let scale = ends.map_or_else(Vec::new, |(least, most)| {
+        (0..=STEPS)
+            .map(|step| {
+                let value = written(least + (most - least) * step as f64 / STEPS as f64);
+                match step == STEPS && top > Some(most) {
+                    true => format!("{value} o más"),
+                    false => value,
+                }
+            })
+            .collect()
+    });
+    let missing = found
+        .iter()
+        .any(Option::is_none)
+        .then(|| "Sin cifra, las teclas sin dedo o cuyo dedo no tiene reposo.".to_owned());
+    let keys = found
+        .into_iter()
+        .map(|value| {
+            let (value, (least, most)) = value.zip(ends)?;
+            let heat = if most > least {
+                ((value - least) / (most - least)).min(1.0)
+            } else {
+                0.0
+            };
+            Some(KeyLoad {
+                text: written(value),
+                ratio: heat,
+                heat,
+            })
+        })
+        .collect();
+    let title = format!(
+        "Esfuerzo de pulsar cada tecla con el perfil «{}», de lo menor a lo mayor de las que escriben",
+        profile_name(WRITER, profile)
+    );
+    Efforts {
+        keys,
+        scale,
+        title,
+        missing,
+    }
+}
+
 /// El teclado como se dibuja en una capa y un nivel.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct View {
@@ -223,6 +304,13 @@ pub struct View {
     pub scale: Vec<String>,
     /// Con solo lo que se ve, la frase que dice qué es y cuánto suma.
     pub visible_note: Option<String>,
+    /// El esfuerzo de los nueve pasos de su escala, del menor al mayor; vacía
+    /// si ninguna tecla tiene cifra.
+    pub effort_scale: Vec<String>,
+    /// Qué dice la escala del esfuerzo, con su perfil.
+    pub effort_title: String,
+    /// Que alguna tecla va sin esfuerzo, y por qué.
+    pub effort_missing: Option<String>,
     /// La carpeta del programa no se puede escribir.
     pub warning: Option<String>,
 }
@@ -276,6 +364,7 @@ pub(crate) fn key_view(keyboard: &Keyboard, key: &Key, slot: Slot) -> KeyView {
             .collect(),
         repeated: None,
         load: None,
+        effort: None,
     }
 }
 

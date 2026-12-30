@@ -7,7 +7,10 @@ import { cuerpoDeParte, deMuerta, mapaDeAntes, rayas, renglones } from "../rotul
 import { nombreDeTecla } from "../nombres.ts";
 import type { Textos } from "../textos/es.ts";
 
-export type Colores = "dedo" | "carga";
+export type Colores = "dedo" | "carga" | "esfuerzo";
+
+/** La cifra que la vista escribe y colorea en la tecla: ninguna por dedo. */
+const cifraDe = (tecla: KeyView, colores: Colores) => (colores === "carga" ? tecla.load : colores === "esfuerzo" ? tecla.effort : null);
 
 /** Unidades del dibujo por tecla, separación y margen para las etiquetas. */
 const U = 60;
@@ -31,8 +34,9 @@ function pinta(tecla: KeyView, colores: Colores, tema: Tema): { fondo: string; l
     const suyos = tecla.rests.length ? dedos.dedos : dedos.otras;
     return { fondo: tecla.finger ? suyos[tecla.finger.code] : dedos.sinDedo, letra: dedos.letra };
   }
-  if (!tecla.load) return { fondo: dedos.sinDedo, letra: dedos.letra };
-  const fondo = along(esquema.carga[tema], tecla.load.heat);
+  const cifra = cifraDe(tecla, colores);
+  if (!cifra) return { fondo: dedos.sinDedo, letra: dedos.letra };
+  const fondo = along(esquema.carga[tema], cifra.heat);
   return { fondo, letra: letterOn(fondo) };
 }
 
@@ -69,10 +73,10 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
   const { lineas, cuerpo } = renglones(escrito, tecla.w);
   const x = tecla.x * U;
   const y = tecla.y * U;
-  const carga = colores === "carga" && tecla.load;
+  const cifra = cifraDe(tecla, colores);
   // En el mapa de calor, la letra y el porcentaje suben para dejar sitio a la
   // raya: en todas las teclas, repose alguien o no.
-  const calor = colores === "carga";
+  const calor = colores !== "dedo";
   const muerta = tecla.kind === "dead" ? deMuerta(tecla.h, calor) : null;
   return (
     <>
@@ -80,7 +84,7 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
       <text
         className={`rotulo ${tecla.kind} ${tecla.implicit ? "implicita" : ""}`}
         x={x}
-        y={muerta ? y + muerta.signo : carga ? y - 8 : y}
+        y={muerta ? y + muerta.signo : cifra ? y - 8 : y}
         fontSize={muerta ? Math.min(cuerpo, muerta.cuerpo) : cuerpo}
         fill={letra}
       >
@@ -100,16 +104,16 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
       {rayas(tecla, calor).map((raya, i) => (
         <rect key={i} className="reposo" {...raya} rx={1.5} fill={letra} />
       ))}
-      {carga && (
+      {cifra && (
         <text
           className="menudo porcentaje"
           x={x}
           y={y + tecla.h * U * 0.2}
           // Por encima de la hoja de estilos: una cifra nunca se sale de su tecla.
-          style={{ fontSize: cuerpoDeParte(tecla.load!.text, tecla.w, tecla.h) }}
+          style={{ fontSize: cuerpoDeParte(cifra.text, tecla.w, tecla.h) }}
           fill={letra}
         >
-          {tecla.load!.text}
+          {cifra.text}
         </text>
       )}
     </>
@@ -356,7 +360,7 @@ export function Teclado(props: {
             role="button"
             tabIndex={tecla.id === conFoco ? 0 : -1}
             aria-pressed={tecla.id === elegida}
-            aria-label={nombreDeTecla(tecla, textos, vista.visible_note !== null)}
+            aria-label={nombreDeTecla(tecla, textos, vista.visible_note !== null, props.colores)}
             onKeyDown={(event) => teclea(event, tecla.id)}
           >
             <Cara tecla={tecla} colores={props.colores} tema={props.tema} textos={textos} />

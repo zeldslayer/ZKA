@@ -41,3 +41,9 @@ test("con solo lo que se ve, la carga de la tecla es la de este nivel, y se dice
   assert.equal(nombreDeTecla(cargada, es.teclado), "tecla C01, a, meñique izquierdo, 12,34 % de las pulsaciones");
   assert.equal(nombreDeTecla(cargada, es.teclado, true), "tecla C01, a, meñique izquierdo, 12,34 % de las pulsaciones, en este nivel");
 });
+
+test("en la vista de esfuerzo se lee el de la tecla en vez de su carga", () => {
+  const con = { ...tecla, load: { text: "2,00 %" }, effort: { text: "1,60" } };
+  assert.equal(nombreDeTecla(con, es.teclado, false, "esfuerzo"), "tecla C01, a, meñique izquierdo, esfuerzo 1,60");
+  assert.equal(nombreDeTecla({ ...con, effort: null }, es.teclado, false, "esfuerzo"), "tecla C01, a, meñique izquierdo, sin cifra de esfuerzo");
+});

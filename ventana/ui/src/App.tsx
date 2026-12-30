@@ -5,6 +5,7 @@ import {
   type Level,
   type LoadScope,
   type Options,
+  type Profiles,
   type Project,
   type Recent,
   type Results,
@@ -22,6 +23,7 @@ import { archivo, Metricas } from "./componentes/Metricas.tsx";
 import { NuevoTeclado } from "./componentes/NuevoTeclado.tsx";
 import { Opciones } from "./componentes/Opciones.tsx";
 import { Panel } from "./componentes/Panel.tsx";
+import { Perfil, type OrdenesDePerfil } from "./componentes/Perfil.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
 import type { Elegido } from "./eleccion.ts";
@@ -29,7 +31,7 @@ import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts
 import { focoDePestanas } from "./foco.ts";
 import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
 import { png } from "./imagen.ts";
-import { cambiadas, deFabrica } from "./opciones.ts";
+import { cambiadas, deFabrica, PERFIL_DE_FABRICA } from "./opciones.ts";
 import { importador as creaImportador, type Avance } from "./importacion.ts";
 import { cargaLetra, ponLetra, type Letra } from "./letra.ts";
 import { useTema } from "./tema.ts";
@@ -76,6 +78,13 @@ export function App() {
   const [elegido, setElegido] = useState<Target | null>(null);
   const [opciones, setOpciones] = useState<Options>(() => deFabrica(textos.opciones.categorias));
   const [verOpciones, setVerOpciones] = useState(false);
+  const [perfiles, setPerfiles] = useState<Profiles | null>(null);
+  const [verPerfiles, setVerPerfiles] = useState(false);
+  /** Lo que se dice del perfil dentro de su ventana. */
+  const [dichoDePerfil, setDichoDePerfil] = useState("");
+  /** Cuántas veces se ha vuelto a la ventana y releído el perfil. */
+  const [vueltas, setVueltas] = useState(0);
+  const salidaDePerfil = useRef<(() => Promise<boolean>) | null>(null);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
@@ -207,7 +216,8 @@ export function App() {
       api.results(),
       elegida ? api.key(elegida, capa).catch(() => null) : null,
       api.recent(),
-    ]).then(([v, r, k, usados]) => {
+      api.profiles(),
+    ]).then(([v, r, k, usados, hay]) => {
       if (!vigente) return;
       // La capa a la vista puede haber desaparecido al deshacer.
       if (capa && !v.layers.includes(capa)) return setCapa(null);
@@ -215,11 +225,13 @@ export function App() {
       setResultados(r);
       setDetalle(k);
       setRecientes(usados);
+      setPerfiles(hay);
     });
     return () => {
       vigente = false;
     };
-  }, [version, capa, nivel, pedido, elegida]);
+    // Al abrir «Opciones» se vuelve a mirar la carpeta de perfiles.
+  }, [version, capa, nivel, pedido, elegida, verOpciones, verPerfiles]);
 
   // Las secciones solo se calculan mientras «Ver todas» está abierta, se
   // cierre como se cierre.
@@ -324,10 +336,11 @@ export function App() {
       const porCarga = colores === "carga";
       // Lo mismo que se ve: todo o solo el nivel a la vista.
       const solo = alcance === "visible" ? nivel : null;
+      if (colores === "esfuerzo" && que === "svg") return api.export({ effort_svg: { layer: capa } });
       if (que === "svg") {
         return api.export(porCarga ? { load_svg: { layer: capa, level: solo } } : { svg: { layer: capa, fingers: true } });
       }
-      const dibujo = await (porCarga ? api.svgLoad(capa, solo) : api.svg(capa, true));
+      const dibujo = await (colores === "esfuerzo" ? api.svgEffort(capa) : porCarga ? api.svgLoad(capa, solo) : api.svg(capa, true));
       const bytes = await png(dibujo).catch(() => {
         throw { kind: "refused", message: textos.avisos.sinImagen };
       });
@@ -405,7 +418,10 @@ export function App() {
   }, []);
 
   const cierra = useRef<() => void>(() => {});
-  cierra.current = () => {
+  cierra.current = async () => {
+    // Antes, lo que quede sin guardar en un perfil.
+    if (salidaDePerfil.current && !(await salidaDePerfil.current())) return;
+    setVerPerfiles(false);
     setTodas(false);
     setVerOpciones(false);
     setNuevo(null);
@@ -419,6 +435,40 @@ export function App() {
     });
     return () => void escucha.then((quita) => quita());
   }, []);
+
+  /** El perfil en uso puede haber cambiado o desaparecido por fuera. */
+  const relee = () =>
+    hace(async () => {
+      const dicho = await api.rereadProfile();
+      dicho.forEach((texto) => avisa(texto));
+      if (dicho.length) setDichoDePerfil(dicho.join(" "));
+      setPerfiles(await api.profiles());
+    });
+  const releeAhora = useRef(relee);
+  releeAhora.current = relee;
+  useEffect(() => {
+    const vuelve = () => void releeAhora.current().then(() => setVueltas((n) => n + 1));
+    window.addEventListener("focus", vuelve);
+    return () => window.removeEventListener("focus", vuelve);
+  }, []);
+
+  // Lo que se rechace lo dice la ventana de perfiles, dentro de ella.
+  const dentro = <T,>(orden: () => Promise<T>) => orden().finally(refresca);
+  const ordenesDePerfil: OrdenesDePerfil = {
+    ficha: (id) => api.profileSheet(id),
+    // Mirar no cambia nada: no se vuelve a pedir todo.
+    mira: (id, draft) => api.checkProfile(id, draft).catch(() => false as const),
+    guarda: (id, draft, visto) => dentro(() => api.saveProfile(id, draft, visto)),
+    usa: (id) => dentro(() => api.useProfile(id)),
+    copia: (id, nombre) => dentro(() => api.copyProfile(id, nombre)),
+    renombra: (id, nombre) => dentro(() => api.renameProfile(id, nombre)),
+    restaura: (id) => dentro(() => api.resetProfile(id)),
+    borra: (id) =>
+      dentro(() => api.deleteProfile(id)).then((dicho) => {
+        dicho.forEach((texto) => avisa(texto));
+        return dicho.join(" ");
+      }),
+  };
 
   if (!vista || !inicio) return null;
 
@@ -625,7 +675,10 @@ export function App() {
         resultados={resultados}
         archivoDelTeclado={vista.path}
         proyecto={proyecto}
-        cambiadas={cambiadas(opciones, textos.opciones.categorias, vista.has_numpad).length}
+        cambiadas={
+          cambiadas(opciones, textos.opciones.categorias, vista.has_numpad).length +
+          (perfiles && perfiles.chosen !== PERFIL_DE_FABRICA ? 1 : 0)
+        }
         recientes={recientes}
         colores={colores}
         tema={tema}
@@ -634,7 +687,10 @@ export function App() {
         alAbrirUltimoProyecto={() => void abreProyecto(api.openRecentProject)}
         alAbrirUltimoTeclado={() => void flujo.abre(api.openRecent)}
         alImportar={abreImportar}
-        alVerOpciones={() => setVerOpciones(true)}
+        alVerOpciones={() => {
+          setDichoDePerfil("");
+          void relee().then(() => setVerOpciones(true));
+        }}
         alVerTodas={() => setTodas(true)}
       />
         </div>
@@ -681,11 +737,32 @@ export function App() {
           opciones={opciones}
           hayNumerico={vista.has_numpad}
           textos={textos}
+          perfiles={perfiles}
           alCambiar={(nuevas) => {
             setOpciones(nuevas);
             void hace(() => api.setOptions(nuevas));
           }}
+          alPerfil={(id) => void hace(() => api.useProfile(id))}
+          alVerPerfiles={() => void relee().then(() => setVerPerfiles(true))}
+          dicho={dichoDePerfil}
           alCerrar={() => setVerOpciones(false)}
+        />
+      )}
+      {verPerfiles && perfiles && (
+        <Perfil
+          perfiles={perfiles}
+          textos={textos.perfil}
+          grupos={textos.opciones.esfuerzo}
+          ordenes={ordenesDePerfil}
+          pregunta={pregunto}
+          salida={salidaDePerfil}
+          dicho={dichoDePerfil}
+          vueltas={vueltas}
+          motivo={(error) => problema(error, textos).message}
+          alCerrar={() => {
+            setDichoDePerfil("");
+            setVerPerfiles(false);
+          }}
         />
       )}
       {todas && (

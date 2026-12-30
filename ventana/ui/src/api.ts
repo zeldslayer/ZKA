@@ -39,6 +39,8 @@ export interface KeyView {
   shared_thumb: boolean;
   rests: Dedo[];
   repeated: KeyRepeat | null;
+  /** Lo que cuesta pulsarla; `null` sin dedo o sin reposo. */
+  effort: { text: string; ratio: number; heat: number } | null;
   load: { text: string; ratio: number; heat: number } | null;
 }
 export interface Place {
@@ -68,6 +70,9 @@ export interface View {
   repeated: Repeat[];
   load_current: boolean;
   scale: string[];
+  effort_scale: string[];
+  effort_title: string;
+  effort_missing: string | null;
   visible_note: string | null;
   warning: string | null;
 }
@@ -117,6 +122,39 @@ export interface Results {
   sections_current: boolean;
   warning: string | null;
 }
+export interface ProfileChoice {
+  id: string;
+  name: string;
+}
+
+/** Los perfiles de esfuerzo que hay y el que está en uso. */
+export interface Profiles {
+  chosen: string;
+  factory: ProfileChoice[];
+  own: ProfileChoice[];
+  about: string;
+  damaged: string[];
+}
+
+export interface Draft {
+  formula: string;
+  values: Record<string, string>;
+}
+export interface ProfileSheet {
+  id: string;
+  name: string;
+  factory: boolean;
+  in_use: boolean;
+  about: string;
+  formulas: ProfileChoice[];
+  draft: Draft;
+}
+export interface Checked {
+  errors: Record<string, string>;
+  words: string;
+  example: string | null;
+}
+
 export interface Options {
   scope: "text" | "alphabetic";
   thumbs: "include" | "exclude";
@@ -200,6 +238,7 @@ export type Export =
   | { kle: { layer: string | null } }
   | { svg: { layer: string | null; fingers: boolean } }
   | { load_svg: { layer: string | null; level: Level | null } }
+  | { effort_svg: { layer: string | null } }
   | { png: number[] };
 
 /** Las columnas del explorador. */
@@ -271,8 +310,19 @@ export function creaApi(directo: Invoca) {
     openRecentProject: () => invoke<Project>("open_recent_project"),
     closeProject: () => invoke<void>("close_project"),
     choose: (target: Target | null) => invoke<void>("choose", { target }),
+    profiles: () => invoke<Profiles>("profiles"),
+    useProfile: (name: string) => invoke<void>("use_profile", { name }),
+    rereadProfile: () => invoke<string[]>("reread_profile"),
+    profileSheet: (id: string) => invoke<ProfileSheet>("profile_sheet", { id }),
+    checkProfile: (id: string, draft: Draft) => invoke<Checked>("check_profile", { id, draft }),
+    saveProfile: (id: string, draft: Draft, seen: Draft | null) => invoke<void>("save_profile", { id, draft, seen }),
+    copyProfile: (id: string, name: string) => invoke<string>("copy_profile", { id, name }),
+    renameProfile: (id: string, name: string) => invoke<string>("rename_profile", { id, name }),
+    resetProfile: (id: string) => invoke<void>("reset_profile", { id }),
+    deleteProfile: (id: string) => invoke<string[]>("delete_profile", { id }),
     setOptions: (options: Options) => invoke<void>("set_options", { options }),
     showAll: (show: boolean) => invoke<void>("show_all", { show }),
+    svgEffort: (layer: string | null) => invoke<string>("svg_effort", { layer }),
     svgLoad: (layer: string | null, level: Level | null) => invoke<string>("svg_load", { layer, level }),
     explore: (request: TableRequest) => invoke<void>("explore", { request }),
     table: () => invoke<Table>("table"),

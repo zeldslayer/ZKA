@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
+use zka_core::effort::Profile;
 use zka_core::evaluation::{
     Amount, Analysis, AnalysisError, Fraction, LsbThreshold, Metric, Options as Core, Scope,
     ShiftHand, Thumbs,
@@ -12,8 +13,8 @@ use zka_core::evaluation::{
 use zka_core::keyboard::{Finger, Hand, Keyboard};
 use zka_core::presentation::number::Value;
 use zka_core::presentation::{
-    finger_name, idle_labels, lsb_sentence, named, sections_while, travel_sentence, unrested,
-    Analyzed,
+    effort_help, finger_name, idle_labels, lsb_sentence, named, sections_while, travel_sentence,
+    unrested, Analyzed,
 };
 
 use crate::open::idle_words;
@@ -71,7 +72,7 @@ enum ShiftName {
 }
 
 impl Options {
-    pub(crate) fn core(self) -> Core {
+    pub(crate) fn core(self, profile: &Profile) -> Core {
         Core {
             scope: self.scope,
             thumbs: self.thumbs,
@@ -80,6 +81,7 @@ impl Options {
             chosen: Default::default(),
             numpad: self.numpad,
             lsb: self.lsb,
+            effort: profile.clone(),
         }
     }
 }
@@ -245,6 +247,24 @@ fn length_delta(now: Option<f64>, saved: Option<f64>) -> Option<String> {
     })
 }
 
+/// El esfuerzo por carácter; `None` si no está disponible o no hay entre qué
+/// dividirlo.
+fn exerted(found: &Analysis) -> Option<f64> {
+    found.effort()?.total?.mean()
+}
+
+/// Lo que cambia el esfuerzo por carácter, con signo y sin unidad.
+fn effort_delta(now: Option<f64>, saved: Option<f64>) -> Option<String> {
+    let points = now? - saved?;
+    // Lo que no llega al error de un `f64` es cero.
+    let points = if points.abs() < 1e-12 { 0.0 } else { points };
+    let (sign, written) = signed(points.total_cmp(&0.0), Value::Float(points.abs() / 100.0));
+    Some(match written.strip_prefix('<') {
+        Some(least) => format!("menos de {sign}{least}"),
+        None => format!("{sign}{written}"),
+    })
+}
+
 /// El signo y la cifra sin él.
 fn signed(sign: Ordering, value: Value) -> (&'static str, String) {
     let sign = match sign {
@@ -289,6 +309,7 @@ fn loads(mut found: Vec<(Figure, Option<Fraction>)>) -> Vec<Load> {
 pub(crate) fn figures(
     label: &str,
     options: Options,
+    profile: &Profile,
     found: &Analysis,
     saved: Option<&Analysis>,
 ) -> Figures {
@@ -336,6 +357,18 @@ pub(crate) fn figures(
         },
         delta: length_delta(now, saved.and_then(travelled)),
     });
+    let now = exerted(found);
+    let cost = found.effort().and_then(|effort| effort.total);
+    main.push(Figure {
+        id: "effort",
+        name: "Esfuerzo".to_owned(),
+        sentence: effort_help(WRITER, profile),
+        value: match now {
+            Some(_) => format!("{} /car.", WRITER.cost(cost)),
+            None => WRITER.cost(cost),
+        },
+        delta: effort_delta(now, saved.and_then(exerted)),
+    });
     let fingers = Finger::ALL.map(|finger| {
         let name = finger_name(WRITER, finger);
         figure(finger.code(), name, LOAD, &|found| found.finger(finger))
@@ -362,9 +395,23 @@ pub(crate) fn figures(
 
 /// El orden de «Ver todas» (Q183), de lo que más se mira a los datos. La consola
 /// y el informe tienen el suyo.
-const ORDER: [&str; 12] = [
-    "metrics", "loads", "travel", "rows", "pairs", "by_thumb", "shifts", "capitals", "coverage",
-    "missing", "warnings", "subject",
+const ORDER: [&str; 16] = [
+    "metrics",
+    "loads",
+    "travel",
+    "effort",
+    "effort_pairs",
+    "effort_profiles",
+    "target",
+    "rows",
+    "pairs",
+    "by_thumb",
+    "shifts",
+    "capitals",
+    "coverage",
+    "missing",
+    "warnings",
+    "subject",
 ];
 
 /// Todas las secciones de un análisis; `None` si `proceed` dice que se dejen.
@@ -373,17 +420,16 @@ pub(crate) fn full_view(
     file: &str,
     label: &str,
     text: &Loaded,
-    options: Options,
+    core: &Core,
     found: &Analysis,
     proceed: &dyn Fn() -> bool,
 ) -> Result<Option<Vec<SectionView>>, AnalysisError> {
-    let core = options.core();
     let analyzed = Analyzed {
         board,
         file,
         label,
         text: text.text(),
-        options: &core,
+        options: core,
     };
     let Some(mut all) = sections_while(WRITER, &analyzed, found, proceed)? else {
         return Ok(None);

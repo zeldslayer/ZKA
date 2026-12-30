@@ -164,7 +164,7 @@ export function Barra(props: {
         {t.soloEsteNivel}
       </label>
       <div className="grupo">
-        {segmentos<Colores>(t.colores, [["dedo", t.porDedo], ["carga", t.porCarga]], props.colores, props.alColores)}
+        {segmentos<Colores>(t.colores, [["dedo", t.porDedo], ["carga", t.porCarga], ["esfuerzo", t.porEsfuerzo]], props.colores, props.alColores)}
       </div>
     </header>
   );

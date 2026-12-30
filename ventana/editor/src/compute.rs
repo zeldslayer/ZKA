@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
+use zka_core::effort::Profile;
 use zka_core::evaluation::{analyze, Analysis};
 use zka_core::keyboard::Keyboard;
 
@@ -25,6 +26,8 @@ pub(crate) struct Request {
     pub opened: u64,
     pub target: Target,
     pub options: Options,
+    /// El perfil de esfuerzo en uso.
+    pub profile: Profile,
 }
 
 #[derive(Default)]
@@ -199,7 +202,7 @@ impl Drop for Computer {
 #[derive(Default)]
 struct Cache {
     text: Option<(u64, Target, Loaded)>,
-    saved: Option<(Keyboard, Options, Option<Arc<Analysis>>)>,
+    saved: Option<(Keyboard, Options, Profile, Option<Arc<Analysis>>)>,
 }
 
 /// Lo que sale de una etapa.
@@ -285,7 +288,7 @@ fn compute(shared: &Shared, number: u64, request: &Request, cache: &mut Cache) -
         return None;
     }
     let (_, target, loaded) = cache.text.as_ref()?;
-    let options = request.options.core();
+    let options = request.options.core(&request.profile);
     let analyzed = |keyboard: &Keyboard| {
         analyze(keyboard, &loaded.text().frequencies(), &options).map(Arc::new)
     };
@@ -299,14 +302,17 @@ fn compute(shared: &Shared, number: u64, request: &Request, cache: &mut Cache) -
     let kept = cache
         .saved
         .as_ref()
-        .is_some_and(|(saved, options, _)| *saved == request.saved && *options == request.options);
+        .is_some_and(|(saved, options, profile, _)| {
+            *saved == request.saved && *options == request.options && *profile == request.profile
+        });
     if !kept {
         // Lo guardado puede no poder analizarse, como un KLE sin dedos.
         let saved = match request.saved == request.keyboard {
             true => Some(found.clone()),
             false => analyzed(&request.saved).ok(),
         };
-        cache.saved = Some((request.saved.clone(), request.options, saved));
+        let profile = request.profile.clone();
+        cache.saved = Some((request.saved.clone(), request.options, profile, saved));
     }
     if shared.superseded(number) {
         return None;
@@ -314,8 +320,14 @@ fn compute(shared: &Shared, number: u64, request: &Request, cache: &mut Cache) -
     let saved = cache
         .saved
         .as_ref()
-        .and_then(|(_, _, saved)| saved.as_deref());
-    let written = figures(&target.label, request.options, &found, saved);
+        .and_then(|(_, _, _, saved)| saved.as_deref());
+    let written = figures(
+        &target.label,
+        request.options,
+        &request.profile,
+        &found,
+        saved,
+    );
     Some(Done::Figures(written, found))
 }
 
@@ -333,7 +345,7 @@ fn sections(
         &request.file,
         &target.label,
         loaded,
-        request.options,
+        &request.options.core(&request.profile),
         found,
         &|| shared.sections_wanted(number),
     );

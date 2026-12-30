@@ -5,11 +5,13 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::effort::Profile;
 use crate::keyboard::{Finger, Hand, Key, Keyboard, Slot};
 use crate::statistics::Family;
 
 mod amount;
 mod caps;
+mod effort;
 mod frequencies;
 mod measure;
 mod reach;
@@ -19,6 +21,7 @@ mod thumbs;
 mod windows;
 
 pub use amount::{Amount, Fraction};
+pub use effort::{key_effort, key_parts, Cost, Deviation, Effort, EffortPair, KeyParts, PairKind};
 pub use frequencies::Frequencies;
 use measure::{measure, Far, Tables};
 use reach::Reached;
@@ -89,6 +92,8 @@ pub struct Options {
     pub numpad: bool,
     /// La separación desde la que dos dedos contiguos hacen LSB.
     pub lsb: LsbThreshold,
+    /// Los pesos del esfuerzo.
+    pub effort: Profile,
 }
 
 /// Por qué no se puede analizar.
@@ -189,6 +194,13 @@ pub struct Analysis {
     fallbacks: Amount,
     windows: Windows,
     reached: Reached,
+    /// El dedo de cada tecla.
+    fingers: Vec<Option<Finger>>,
+    /// El umbral de LSB de las opciones.
+    lsb: LsbThreshold,
+    effort: Option<Effort>,
+    /// El objetivo del perfil, en centésimas de punto.
+    target: Option<[u32; 10]>,
     /// Falso en el escenario que se descarta por escribir menos.
     comparable: bool,
     by_thumb: Option<Box<ByThumb>>,
@@ -361,6 +373,46 @@ impl Analysis {
         Some(Fraction::new(events.times(1000), self.graphemes()?))
     }
 
+    /// El esfuerzo con los pesos de [`Options::effort`]; `None` si no está
+    /// disponible.
+    pub fn effort(&self) -> Option<&Effort> {
+        self.effort.as_ref()
+    }
+
+    /// El mismo con otros pesos. `keyboard` es el que se analizó.
+    pub fn effort_with(&self, keyboard: &Keyboard, profile: &Profile) -> Option<Effort> {
+        thumbs::weighed(keyboard, self, profile)
+    }
+
+    /// Lo que se aparta la carga de cada dedo del objetivo del perfil; `None`
+    /// sin objetivo o sin carga.
+    pub fn target_deviation(&self) -> Option<Deviation> {
+        let target = self.target?;
+        let mut fingers = [0.0; 10];
+        for ((own, target), finger) in fingers.iter_mut().zip(target).zip(Finger::ALL) {
+            let load = self.finger(finger)?.ratio()?;
+            // Primero en centésimas de punto, que el objetivo da exactas.
+            *own = (load * 10_000.0 - f64::from(target)) / 100.0;
+        }
+        let total = fingers.iter().map(|own: &f64| own.abs()).sum::<f64>() / 2.0;
+        Some(Deviation { fingers, total })
+    }
+
+    /// Las diez parejas ordenadas de teclas con más castigo de esfuerzo; `None`
+    /// sin las parejas del texto o sin [`Analysis::effort`].
+    pub fn effort_heaviest(&self) -> Option<Vec<EffortPair<'_>>> {
+        let effort = self
+            .effort
+            .as_ref()
+            .filter(|effort| effort.pairs.is_some())?;
+        let pairs = effort.heaviest().into_iter();
+        let named = pairs.map(|(keys, cost)| EffortPair {
+            keys: keys.map(|at| self.ids[at].as_str()),
+            cost,
+        });
+        Some(named.collect())
+    }
+
     /// Los dedos que pulsan algo y no tienen reposo: con alguno no hay
     /// recorrido, alcance, LSB, tijeras ni filas (Q168).
     pub fn unrested(&self) -> &[Finger] {
@@ -509,8 +561,11 @@ pub fn analyze(
     if !types_something && keyboard.keys().iter().any(unfingered) {
         return Err(AnalysisError::NoFingers);
     }
-    Ok(match shared.is_empty() {
+    let mut found = match shared.is_empty() {
         true => measure(keyboard, &router, &tables, options),
         false => thumbs::measured(keyboard, router, &tables, options, &shared),
-    })
+    };
+    found.target = options.effort.target;
+    thumbs::exert(keyboard, &mut found, &options.effort);
+    Ok(found)
 }

@@ -13,6 +13,7 @@ use zka_core::presentation::{sections, Analyzed, Section, Text, Writer};
 use zka_core::statistics::Family;
 
 use crate::args::Args;
+use crate::cmd::effort;
 use crate::cmd::keyboard;
 use crate::cmd::unicode;
 use crate::fail::{Failure, CONFLICT, INVALID, MISSING};
@@ -37,6 +38,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
         &[
             "--caps-lock",
             "--decimals",
+            "--effort",
             "--key",
             "--lsb",
             "--numpad",
@@ -57,6 +59,9 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
         },
     };
     let mut options = options(args, lang)?;
+    if let Some(written) = args.text("--effort", lang)? {
+        options.effort = effort::chosen(written, lang)?;
+    }
     let target = unicode(target, lang)?;
     // Llega en otra unidad: no se busca siquiera.
     if target.starts_with("external:") {

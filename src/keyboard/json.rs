@@ -75,13 +75,13 @@ pub enum ReadProblem {
 
 /// Si los nombres de propiedad pueden ir sin comillas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Names {
+pub(crate) enum Names {
     Quoted,
     Bare,
 }
 
 #[derive(Debug)]
-pub(super) enum Value {
+pub(crate) enum Value {
     Null,
     Bool(bool),
     /// Y lo escrito, que dice si es entero.
@@ -92,7 +92,7 @@ pub(super) enum Value {
 }
 
 /// El texto de un archivo, sin la marca inicial.
-pub(super) fn text(bytes: &[u8]) -> Result<&str, ReadError> {
+pub(crate) fn text(bytes: &[u8]) -> Result<&str, ReadError> {
     if bytes.len() > MAX_BYTES {
         let max_bytes = MAX_BYTES;
         return Err(ReadError::TooLarge { max_bytes });
@@ -102,7 +102,7 @@ pub(super) fn text(bytes: &[u8]) -> Result<&str, ReadError> {
 }
 
 /// Un documento de un solo valor.
-pub(super) fn document(text: &str) -> Result<Value, ReadError> {
+pub(crate) fn document(text: &str) -> Result<Value, ReadError> {
     let mut parser = Parser::new(text, Names::Quoted);
     let value = parser.value(0)?;
     parser.space();
@@ -114,7 +114,7 @@ pub(super) fn document(text: &str) -> Result<Value, ReadError> {
 
 /// Los valores de arriba, separados por comas, como en los datos crudos de KLE:
 /// sin el corchete exterior y con nombres sin comillas.
-pub(super) fn sequence(text: &str) -> Result<Vec<Value>, ReadError> {
+pub(crate) fn sequence(text: &str) -> Result<Vec<Value>, ReadError> {
     let mut parser = Parser::new(text, Names::Bare);
     let mut values = Vec::new();
     loop {
@@ -305,13 +305,13 @@ impl<'a> Parser<'a> {
 }
 
 /// Un fallo en un sitio del documento.
-pub(super) fn invalid(place: &str, problem: ReadProblem) -> ReadError {
+pub(crate) fn invalid(place: &str, problem: ReadProblem) -> ReadError {
     let place = place.to_owned();
     ReadError::Invalid { place, problem }
 }
 
 /// El sitio de un campo dentro de otro.
-pub(super) fn inside(place: &str, name: &str) -> String {
+pub(crate) fn inside(place: &str, name: &str) -> String {
     match place {
         "" => name.to_owned(),
         place => format!("{place}.{name}"),
@@ -319,35 +319,35 @@ pub(super) fn inside(place: &str, name: &str) -> String {
 }
 
 impl Value {
-    pub(super) fn object(self, place: &str) -> Result<Vec<(String, Value)>, ReadError> {
+    pub(crate) fn object(self, place: &str) -> Result<Vec<(String, Value)>, ReadError> {
         match self {
             Self::Object(fields) => Ok(fields),
             _ => Err(invalid(place, ReadProblem::Type)),
         }
     }
 
-    pub(super) fn list(self, place: &str) -> Result<Vec<Value>, ReadError> {
+    pub(crate) fn list(self, place: &str) -> Result<Vec<Value>, ReadError> {
         match self {
             Self::List(items) => Ok(items),
             _ => Err(invalid(place, ReadProblem::Type)),
         }
     }
 
-    pub(super) fn text(self, place: &str) -> Result<String, ReadError> {
+    pub(crate) fn text(self, place: &str) -> Result<String, ReadError> {
         match self {
             Self::Text(text) => Ok(text),
             _ => Err(invalid(place, ReadProblem::Type)),
         }
     }
 
-    pub(super) fn number(&self, place: &str) -> Result<f64, ReadError> {
+    pub(crate) fn number(&self, place: &str) -> Result<f64, ReadError> {
         match self {
             Self::Number(value, _) => Ok(*value),
             _ => Err(invalid(place, ReadProblem::Type)),
         }
     }
 
-    pub(super) fn boolean(&self, place: &str) -> Result<bool, ReadError> {
+    pub(crate) fn boolean(&self, place: &str) -> Result<bool, ReadError> {
         match self {
             Self::Bool(value) => Ok(*value),
             _ => Err(invalid(place, ReadProblem::Type)),
@@ -356,30 +356,30 @@ impl Value {
 }
 
 /// Los campos de un objeto, que se van tomando; no puede sobrar ninguno.
-pub(super) struct Fields {
+pub(crate) struct Fields {
     place: String,
     fields: Vec<(String, Value)>,
 }
 
 impl Fields {
-    pub(super) fn new(value: Value, place: &str) -> Result<Self, ReadError> {
+    pub(crate) fn new(value: Value, place: &str) -> Result<Self, ReadError> {
         let fields = value.object(place)?;
         let place = place.to_owned();
         Ok(Self { place, fields })
     }
 
-    pub(super) fn optional(&mut self, name: &str) -> Option<(String, Value)> {
+    pub(crate) fn optional(&mut self, name: &str) -> Option<(String, Value)> {
         let at = self.fields.iter().position(|field| field.0 == name)?;
         Some((inside(&self.place, name), self.fields.remove(at).1))
     }
 
     /// El campo y su sitio.
-    pub(super) fn take(&mut self, name: &str) -> Result<(String, Value), ReadError> {
+    pub(crate) fn take(&mut self, name: &str) -> Result<(String, Value), ReadError> {
         let found = self.optional(name);
         found.ok_or_else(|| invalid(&inside(&self.place, name), ReadProblem::Missing))
     }
 
-    pub(super) fn end(self) -> Result<(), ReadError> {
+    pub(crate) fn end(self) -> Result<(), ReadError> {
         match self.fields.first() {
             None => Ok(()),
             Some((name, _)) => Err(invalid(&inside(&self.place, name), ReadProblem::Unknown)),

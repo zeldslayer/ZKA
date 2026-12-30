@@ -487,6 +487,7 @@ Mano derecha, con pulgar                          51,00 %    44,00 %   58,00 %
 SFB: mismo dedo, otra tecla, seguidas              8,16 %     8,16 %    8,16 %
 SFS a 1: mismo dedo y tecla, con 1 en medio       10,42 %    10,42 %   10,42 %
 SFS a 1: mismo dedo, otra tecla, con 1 en medio   12,50 %    12,50 %   12,50 %
+Esfuerzo                                             5,55       5,55      5,55
 
 Avisos
 Los dos pulgares se reparten a medias las teclas que comparten (A03): si usas siempre el mismo, asígnasela.
@@ -509,6 +510,90 @@ Las teclas que comparten los pulgares se miden dos veces, con cada pulgar, y se 
 
 El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas externas todavía no. En un compuesto no hay recuentos, solo proporciones: donde iría la cantidad se ve `—`, y en lo que falta queda el porcentaje.
 
+### Esfuerzo
+
+El esfuerzo es **un modelo con pesos elegidos, no una medida**: solo se comparan cifras del mismo perfil. Cada pulsación cuesta el peso del dedo, que crece con lo que la tecla se aparta de su reposo, y a dos teclas distintas seguidas de un mismo dedo o de dos contiguos se les suma un castigo, mayor cuantas más filas las separan; los pulgares no cuentan como contiguos. Todas las cifras van por carácter escrito. Con la frase de arriba:
+
+```text
+Esfuerzo
+Perfil: Equilibrado. Fórmula: línea recta.
+Es un modelo con pesos elegidos, no una medida: solo se comparan cifras del mismo perfil.
+Medida                     Por carácter
+Total                              5,55
+Teclas                             5,06
+Parejas                            0,49
+Parejas: mismo dedo                0,36
+Parejas: meñique y anular          0,07
+Parejas: anular y medio               0
+Parejas: medio e índice               0
+Parejas: LSB                       0,06
+Meñique izquierdo (LP)             1,83
+(y los otros nueve dedos)
+
+Parejas que más pesan en el esfuerzo
+Primera      Segunda  Por carácter
+a        Shift (B99)          0,17
+p        Shift (B11)          0,11
+ñ        Shift (B11)          0,08
+
+Según el perfil
+Perfil          Total por carácter
+Equilibrado                   5,55
+Suave                         4,58
+Fuerza                        8,21
+Solo distancia                2,79
+```
+
+`--effort PERFIL` elige el perfil: el id de uno de fábrica, el nombre de uno tuyo o la ruta de un `.json`. Sin un reposo que haga falta, el esfuerzo sale como `no disponible`.
+
+### Perfiles de esfuerzo
+
+Hay cuatro de fábrica, que no se modifican:
+
+| Id | Nombre | De dónde sale |
+|---|---|---|
+| `balanced` | Equilibrado (por defecto) | Factores y tabla del modelo de Colemak-DH, a juicio de su autor; el LSB y el pulgar, de ZKA |
+| `light` | Suave | De ZKA; sigue el orden de velocidad medido |
+| `strength` | Fuerza | Inverso del reparto de la fuerza de agarre medida (Li, 2002), que probablemente exagera el meñique |
+| `distance` | Solo distancia | Sin juicio sobre dedos ni parejas |
+
+Para cambiar algo se copia uno y se edita la copia:
+
+```powershell
+zka effort list
+zka effort copy balanced "El mío"
+zka effort set "El mío" LP 2
+zka effort set "El mío" same_finger.two 5
+zka effort set "El mío" target 8 10 12 15 5 5 15 12 10 8
+zka effort show "El mío"
+zka effort reset "El mío"
+zka effort rename "El mío" Otro
+zka effort delete Otro --yes
+```
+
+```text
+Perfil          Se pide con      Origen      Fórmula
+Equilibrado        balanced  de fábrica  línea recta
+Suave                 light  de fábrica  línea recta
+Fuerza             strength  de fábrica  línea recta
+Solo distancia     distance  de fábrica  línea recta
+```
+
+Las claves de `set` son `formula` (`sum`, `straight` o `log`), los dedos (`LP` … `RP`), `up`, `down`, `side`, `same_finger`, `pinky_ring`, `ring_middle` y `middle_index` con `.same`, `.one` o `.two`, `lsb` y `target`. Los pesos van de 0 a 10. La fórmula `straight` mide la distancia en diagonal, con lo que pese cada dirección. `lsb` se suma a una pareja de dedos contiguos que estira hacia los lados desde el umbral que se elige en **Opciones** (en la consola, `--lsb`). `target` es la carga que se busca: diez porcentajes, de `LP` a `RP`, que suman 100, o `none`. No entra en el esfuerzo; con él, `analyze` dice además cuánto se aparta la carga de cada dedo (con el perfil de arriba y otra frase):
+
+```text
+Carga objetivo
+Dedo                      Carga  Objetivo  Desviación
+Meñique izquierdo (LP)  14,44 %    8,00 %    +6,44 pp
+Anular izquierdo (LR)    6,67 %   10,00 %    −3,33 pp
+(y los otros ocho dedos)
+Total                                        28,89 pp
+```
+
+`reset` devuelve la fórmula y los pesos del de fábrica del que salió; el nombre y el objetivo se quedan.
+
+Cada perfil tuyo es un archivo de `datos\perfiles`, junto al programa; la ventana y la consola leen los mismos. Para guardarlos aparte se copia esa carpeta; borrar `datos` los borra. La variable de entorno `ZKA_DATA` cambia la carpeta `datos`. Un archivo dañado se avisa y no impide usar los demás.
+
 ### Opciones
 
 | Opción | Qué cambia |
@@ -519,6 +604,7 @@ El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas exter
 | `--numpad` | Las cifras se escriben con el teclado numérico, si el teclado lo tiene; los signos y Enter, no, salvo un signo que solo esté ahí. Sin la opción, el numérico no cuenta |
 | `--caps-lock` | Escribe las rachas de mayúsculas con Bloq Mayús. El teclado necesita una tecla `Caps` con dedo |
 | `--key CARÁCTER=TECLA` | Si un carácter está en varias teclas, usa esa. La tecla se nombra por su id o por lo que escribe, y debe escribir el carácter. Se puede repetir; el espacio es `U+0020` |
+| `--effort PERFIL` | El perfil del esfuerzo (`balanced` por defecto) |
 | `--lsb 0,25..3` | Separación en `u` desde la que hay LSB (1 por defecto), con punto o coma |
 | `--decimals 0..8` | Decimales (2 por defecto) |
 | `--report ARCHIVO.html` | Además, guarda un informe. `--overwrite` reemplaza el que haya |
@@ -555,6 +641,10 @@ El nombre del teclado, con **cambiar ▾**, abre el mismo diálogo con lo del te
 **Dedo** colorea cada tecla por su dedo. Las teclas de reposo llevan una raya bajo la letra, una por dedo, y un color más marcado que las demás. Cada dedo reposa en una sola tecla: al marcarlo en otra, deja la anterior, y la casilla marcada queda bloqueada. En **Dedo**, «Los dos pulgares (mitad y mitad)» reparte la tecla entre los dos, y cada uno marca su reposo por separado. Si cambiar el dedo de una tecla o dejar de compartirla deja sin reposo a un dedo que pulsa algo, se avisa sobre el teclado.
 
 **Carga** colorea por pulsaciones. Con **Todo**, cada tecla lleva las suyas; con **Solo lo que se ve**, las que cuentan en la capa y el nivel a la vista, también en % de todas las pulsaciones. Lo que se mantiene (Shift, AltGr, la tecla de capa) cuenta donde la tecla que escribe; la tecla muerta, en su sitio; y con Bloq Mayús, las mayúsculas de una racha y las pulsaciones de Bloq Mayús, en Shift. La imagen y el SVG exportados llevan lo mismo que se ve.
+
+**Esfuerzo** colorea cada tecla por lo que cuesta pulsarla con el perfil elegido, con dos decimales, de la que menos a la que más de ese teclado. No depende del texto ni de la capa: se ve sin proyecto. Una tecla sin dedo, o cuyo dedo no tiene reposo, va sin cifra y se dice. La imagen y el SVG exportados llevan lo que se ve.
+
+El panel da «Esfuerzo» por carácter tras «Recorrido». El perfil se elige en **Opciones** → **Esfuerzo** y se recuerda en `datos\preferencias.json`. **Ver y editar perfiles…** abre «Perfil de esfuerzo»: a la izquierda los de fábrica y los tuyos; a la derecha, el elegido, con la fórmula, un ejemplo con una tecla del teclado abierto y cada valor con su explicación. Los de fábrica se copian para cambiarlos. Los tuyos se guardan, se restauran, se renombran y se borran; si se borra el que está en uso, se vuelve a «Equilibrado». La ventana vuelve a leer el perfil en uso al abrir **Opciones** o «Perfil de esfuerzo» y al volver a ella; si un archivo cambió desde que se abrió la ficha, **Guardar** pregunta antes de pisarlo. **Restaurar** deja la carga objetivo que se ve.
 
 En cursiva va la mayúscula que sale sola de su letra y el rótulo que no escribe nada.
 

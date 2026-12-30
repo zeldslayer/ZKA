@@ -129,6 +129,27 @@ fn read_problem(problem: &ReadProblem, lang: Lang) -> String {
     }
 }
 
+/// Como [`read_error`], de un archivo de perfil de esfuerzo.
+pub fn profile_read_error(error: &ReadError, lang: Lang) -> String {
+    match error {
+        ReadError::Format(found) => {
+            let what = lang.pick(
+                "no es un perfil de esfuerzo, sino",
+                "it is not an effort profile but",
+            );
+            format!("{what} \"{}\"", cited(found))
+        }
+        ReadError::Version(found) => {
+            let what = lang.pick(
+                "este programa no admite esta versión de perfil",
+                "this program does not support this profile version",
+            );
+            format!("{what}: {}", cited(found))
+        }
+        other => read_error(other, lang),
+    }
+}
+
 /// Por qué no se leyó un teclado, propio o de KLE.
 pub fn read_error(error: &ReadError, lang: Lang) -> String {
     let fixed = |es: &str, en: &str| lang.pick(es, en).to_owned();

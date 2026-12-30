@@ -147,7 +147,7 @@ fn between(keyboard: &Keyboard, one: usize, other: usize) -> f64 {
 /// Dónde está una tecla desde el reposo de un dedo, en la mano de este: `x`
 /// positiva hacia el meñique e `y` hacia el pulgar, como
 /// [`Keyboard::local`].
-fn relative(keyboard: &Keyboard, finger: Finger, key: usize) -> Option<(f64, f64)> {
+pub(super) fn relative(keyboard: &Keyboard, finger: Finger, key: usize) -> Option<(f64, f64)> {
     let home = &keyboard.keys()[rest(keyboard, finger)?];
     let key = &keyboard.keys()[key];
     let (turned, pinky) = match finger.hand() {
@@ -161,15 +161,22 @@ fn relative(keyboard: &Keyboard, finger: Finger, key: usize) -> Option<(f64, f64
 
 /// Dos dedos contiguos de una mano, sin pulgares: solo ellos dan LSB y
 /// tijeras.
-fn adjacent(one: Finger, other: Finger) -> bool {
+pub(super) fn adjacent(one: Finger, other: Finger) -> bool {
     one.hand() == other.hand()
         && one.rank().abs_diff(other.rank()) == 1
         && !one.is_thumb()
         && !other.is_thumb()
 }
 
+/// Cuántas filas separan dos teclas con esa diferencia de alto: 0, 1, o 2 o
+/// más.
+pub(super) fn rows_apart(apart: f64) -> usize {
+    let apart = apart.abs();
+    usize::from(apart >= ONE_ROW - TOLERANCE) + usize::from(apart >= TWO_ROWS - TOLERANCE)
+}
+
 /// Lo que es una pareja de pulsaciones, cada una con su dedo.
-fn stretches(
+pub(super) fn stretches(
     keyboard: &Keyboard,
     mut pair: [(usize, Finger); 2],
     lsb: LsbThreshold,
@@ -185,13 +192,10 @@ fn stretches(
     // Abajo está el de mayor `y`.
     let apart = outer.1 - inner.1;
     let below = pair[usize::from(apart < 0.0)].1;
-    let apart = apart.abs();
-    let scissors = if apart >= TWO_ROWS - TOLERANCE {
-        Some((Metric::ScissorsTwo, Metric::ScissorsTwoMiddleDown))
-    } else if apart >= ONE_ROW - TOLERANCE {
-        Some((Metric::ScissorsOne, Metric::ScissorsOneMiddleDown))
-    } else {
-        None
+    let scissors = match rows_apart(apart) {
+        2 => Some((Metric::ScissorsTwo, Metric::ScissorsTwoMiddleDown)),
+        1 => Some((Metric::ScissorsOne, Metric::ScissorsOneMiddleDown)),
+        _ => None,
     };
     if let Some((any, middle_down)) = scissors {
         found.push(any);

@@ -64,7 +64,9 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **U14-A. Decidido: Q166 a Q175.** Encargo: `ENCARGO-U14A.md`. Aceptada (Q176) y en `main` (`U14A.md`).
 
-**U14-A2, la barra entre los dos pulgares**, con su propio pull request (Q177 a Q184). Encargo: `ENCARGO-U14A2.md`. Aceptada (Q185) y en `main` (`U14A2.md`). **U14-B**, el esfuerzo, después.
+**U14-A2, la barra entre los dos pulgares**, con su propio pull request (Q177 a Q184). Encargo: `ENCARGO-U14A2.md`. Aceptada (Q185) y en `main` (`U14A2.md`). **U14-B, el esfuerzo. Decidido: Q186 a Q195.** Encargo: `ENCARGO-U14B.md`. Hecha y revisada (`U14B.md`); pendiente de aceptación (Q198).
+
+**U14-C, distribuciones propias** en `datos\distribuciones`, JSON, con «Guardar como distribución» (Q196 y Q197), después de U14-B y con su propio pull request.
 
 **Averiguado el 2026-12-30, antes de decidir:**
 
@@ -82,11 +84,20 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 - Nota: 50 % distancia, 20 % reparto por dedos y 30 % mismo dedo. Quitó la alternancia porque castiga rolls cómodos.
 - No mide LSB ni tijeras. Los pesos son de su autor, sin validar.
 
+**Averiguado para U14-B el 2026-12-30:**
+
+- La norma no fija pesos y pide no presentarlos como validados (METRICS §6, D-028, TP-017). Pide esfuerzo por dedo, posición y transición por separado, coste por grafema, pesos editables, severidad por par de dedos y avisar de redundancias (alcance, SFB y transición). El coste de mantener una tecla (Hold) es de V4.
+- `colemakmods.github.io/mod-dh` (modelo de stevep99, web): factores de dedo 1,0, 1,1, 1,3 y 1,6, y lateral ×2, que su autor llama subjetivos; no publica la constante de distancia, así que no se puede reproducir exacto. Penaliza parejas según filas (misma, una, dos): mismo dedo 2,5, 3 y 4; meñique y anular 0,5, 1 y 1,5; anular y medio 0,1, 0,2 y 0,3.
+- Carpalx suma base (distancia), penalizaciones (mano, dedo, fila) y recorrido de tres teclas. También con parámetros elegidos.
+- Dhakal y otros, CHI 2018 (136 millones de pulsaciones): las parejas de letras de distinta mano o dedo predicen la velocidad más que la repetición. Mide velocidad, no esfuerzo.
+
+- Medidas de dedos: índice y medio golpean más rápido que anular y meñique (Aoki 2005; sin cifras en el resumen). Reparto de la fuerza de agarre: 32,2, 32,6, 23,5 y 11,7 % (Li 2002). Ninguna mide el esfuerzo de teclear.
+- Ensayo provisional (6 distribuciones en español, ISO y Corne, 5 juegos de dedos y 3 fórmulas, con los textos de `docs/` como muestra): Colemak queda primero y QWERTY último en los 30 casos. Dvorak va del segundo al quinto puesto según lo que pese el meñique. La fórmula cambia poco; los dedos, más.
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
 |---|---|
-| U14-B | Escalas, pesos y severidad por par de dedos (TP-017, TP-023) |
 | U15 | Réplicas, cuantiles y umbral de «exploratorio» (TP-005, TP-009, TP-021); márgenes prácticos (TP-011) |
 
 ## Lo que ya se sabe

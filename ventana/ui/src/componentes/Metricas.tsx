@@ -1,7 +1,7 @@
 import type { Figure, Load, Project, Recent, Results } from "../api.ts";
 import { along } from "../color.ts";
 import { esquema, type Dedo, type Tema } from "../colores.ts";
-import { claseDeDiferencia, columnaDeDiferencia, partesDeDiferencia } from "../rotulos.ts";
+import { claseDeDiferencia, columnaDeDiferencia, diferenciaEscrita } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import type { Colores } from "./Teclado.tsx";
 
@@ -21,6 +21,17 @@ function Nombre({ figura, corto }: { figura: Figure; corto?: string }) {
         {figura.sentence}
       </span>
     </span>
+  );
+}
+
+function Cifra({ delta }: { delta: string }) {
+  const { escrita, leida } = diferenciaEscrita(delta);
+  if (leida === null) return <>{escrita}</>;
+  return (
+    <>
+      <span aria-hidden="true">{escrita}</span>
+      <span className="solo-lector">{leida}</span>
+    </>
   );
 }
 
@@ -44,7 +55,7 @@ function Diferencia({ figura, textos }: { figura: Figure; textos: Textos["metric
           </span>
         </span>
       ) : (
-        partesDeDiferencia(figura.delta!).map((parte, i) => parte && <span key={i} className={i === 0 ? "menos" : ""}>{parte}</span>)
+        <Cifra delta={figura.delta!} />
       )}
     </span>
   );

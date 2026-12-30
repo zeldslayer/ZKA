@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
-    csv_layout, system_separators, Choice, Chooser, Edit, Export, FingerView, Font, ImportForm,
-    ImportProgress, ImportState, KeyDetail, Level, LoadScope, Notice, Offer, Options, Origin, Pick,
-    Problem, ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat, TableRequest,
-    TableRow, TableState, Target, View,
+    csv_layout, system_separators, Checked, Choice, Chooser, Draft, Edit, Export, FingerView, Font,
+    ImportForm, ImportProgress, ImportState, KeyDetail, Level, LoadScope, Notice, Offer, Options,
+    Origin, Pick, Problem, ProblemKind, ProfileSheet, Profiles, Results, Scope, Session, Table,
+    TableExport, TableFormat, TableRequest, TableRow, TableState, Target, View,
 };
 
 use crate::importar::Memory;
@@ -284,7 +284,9 @@ fn save_as(app: AppHandle) -> Answer<bool> {
 fn export(app: AppHandle, what: Export) -> Answer<Option<Vec<Notice>>> {
     let (kind, extension) = match what {
         Export::Kle { .. } => (textos::KLE_KIND, "kle.json"),
-        Export::Svg { .. } | Export::LoadSvg { .. } => (textos::SVG_KIND, "svg"),
+        Export::Svg { .. } | Export::LoadSvg { .. } | Export::EffortSvg { .. } => {
+            (textos::SVG_KIND, "svg")
+        }
         Export::Png(_) => (textos::PNG_KIND, "png"),
     };
     // Sin las cifras al día se dice antes de pedir dónde.
@@ -363,6 +365,59 @@ fn set_options(app: AppHandle, options: Options) -> Answer<()> {
 }
 
 #[tauri::command(async)]
+fn profiles(app: AppHandle) -> Answer<Profiles> {
+    look(&app, |session| session.profiles())
+}
+
+#[tauri::command(async)]
+fn use_profile(app: AppHandle, name: String) -> Answer<()> {
+    look(&app, |session| session.use_profile(&name))?
+}
+
+#[tauri::command(async)]
+fn profile_sheet(app: AppHandle, id: String) -> Answer<ProfileSheet> {
+    look(&app, |session| session.profile_sheet(&id))?
+}
+
+#[tauri::command(async)]
+fn check_profile(app: AppHandle, id: String, draft: Draft) -> Answer<Checked> {
+    look(&app, |session| session.check_profile(&id, &draft))?
+}
+
+#[tauri::command(async)]
+fn save_profile(app: AppHandle, id: String, draft: Draft, seen: Option<Draft>) -> Answer<()> {
+    look(&app, |session| match &seen {
+        Some(seen) => session.save_profile_since(&id, &draft, seen),
+        None => session.save_profile(&id, &draft),
+    })?
+}
+
+#[tauri::command(async)]
+fn reread_profile(app: AppHandle) -> Answer<Vec<Notice>> {
+    look(&app, |session| session.reread_profile())
+}
+
+#[tauri::command(async)]
+fn copy_profile(app: AppHandle, id: String, name: String) -> Answer<String> {
+    look(&app, |session| session.copy_profile(&id, &name))?
+}
+
+#[tauri::command(async)]
+fn rename_profile(app: AppHandle, id: String, name: String) -> Answer<String> {
+    look(&app, |session| session.rename_profile(&id, &name))?
+}
+
+#[tauri::command(async)]
+fn reset_profile(app: AppHandle, id: String) -> Answer<()> {
+    look(&app, |session| session.reset_profile(&id))?
+}
+
+#[tauri::command(async)]
+fn delete_profile(app: AppHandle, id: String) -> Answer<Vec<Notice>> {
+    look(&app, |session| session.delete_profile(&id))?
+}
+
+#[tauri::command(async)]
 fn show_all(app: AppHandle, show: bool) -> Answer<()> {
     look(&app, |session| session.show_all(show))
 }
@@ -375,6 +430,11 @@ fn recover(app: AppHandle, id: String) -> Answer<()> {
 #[tauri::command(async)]
 fn discard_recovery(app: AppHandle, id: String) -> Answer<()> {
     look(&app, |session| session.discard_recovery(&id))
+}
+
+#[tauri::command(async)]
+fn svg_effort(app: AppHandle, layer: Option<String>) -> Answer<String> {
+    look(&app, |session| session.svg_effort(layer.as_deref()))?
 }
 
 #[tauri::command(async)]
@@ -652,6 +712,16 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         close_project,
         choose,
         set_options,
+        profiles,
+        use_profile,
+        reread_profile,
+        profile_sheet,
+        check_profile,
+        save_profile,
+        copy_profile,
+        rename_profile,
+        reset_profile,
+        delete_profile,
         show_all,
         recover,
         discard_recovery,
@@ -659,6 +729,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         close_ack,
         ready,
         svg_load,
+        svg_effort,
         explore,
         table,
         rows,

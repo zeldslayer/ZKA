@@ -237,12 +237,11 @@ fn the_limits_of_the_report_say_that_travel_is_an_estimate() {
         (
             "es",
             "El recorrido es una estimación desde el centro de las teclas, no un movimiento \
-             observado. No se mide el esfuerzo ni la comodidad.",
+             observado.",
         ),
         (
             "en",
-            "Travel is an estimate from the centres of the keys, not observed movement. Effort \
-             and comfort are not measured.",
+            "Travel is an estimate from the centres of the keys, not observed movement.",
         ),
     ] {
         analyze(&dir, &["--lang", lang, "--report", "i.html", "--overwrite"]);

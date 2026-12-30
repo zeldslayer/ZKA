@@ -22,7 +22,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 mod catalogue;
 mod file;
-mod json;
+pub(crate) mod json;
 pub mod kle;
 mod letters;
 mod preset;

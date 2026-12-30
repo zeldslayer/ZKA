@@ -19,6 +19,7 @@
 
 pub mod composite;
 pub mod corpus;
+pub mod effort;
 pub mod evaluation;
 pub mod exchange;
 pub mod explore;

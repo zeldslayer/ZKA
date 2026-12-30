@@ -76,7 +76,7 @@ fn the_short_list_has_lsb_two_row_scissors_and_travel() {
     let (mut session, _home) = ready("u14-cifras", "be");
     let results = session.results();
     let ids: Vec<&str> = results.main.iter().map(|figure| figure.id).collect();
-    assert_eq!(ids[6..], ["redirect", "lsb", "scissors_two", "travel"]);
+    assert_eq!(ids[6..10], ["redirect", "lsb", "scissors_two", "travel"]);
     assert_eq!(value(&results, "scissors_two"), said("100,00 %", "0 pp"));
     assert_eq!(value(&results, "travel"), said("2,83 u/car.", "0 u"));
     let swap = Edit::Swap {

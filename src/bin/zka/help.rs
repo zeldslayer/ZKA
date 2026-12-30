@@ -62,6 +62,9 @@ Uso: zka [--project ARCHIVO] [--lang es|en] GRUPO ORDEN ...
            import KLE ARCHIVO | export ARCHIVO DESTINO [--layer N]
            (ARCHIVO es un teclado; no usan el proyecto)
            analyze TECLADO OBJETIVO   (este sí lee el texto del proyecto)
+  effort   list | show PERFIL | copy PERFIL NOMBRE | rename NOMBRE NUEVO
+           set NOMBRE CLAVE VALOR | reset NOMBRE | delete NOMBRE --yes
+           (perfiles de esfuerzo, en la carpeta datos; no usan el proyecto)
 
 OBJETIVO: NOMBRE, NOMBRE@3, corpus:NOMBRE, compose:NOMBRE o external:NOMBRE.
 
@@ -104,6 +107,11 @@ Analizar:    --scope text|alphabetic  --thumbs include|exclude
              --numpad (las cifras, con el teclado numérico; sin ella no cuenta)
              --lsb 0.25..3  (separación en u desde la que hay LSB; 1)
              --decimals 0..8  --report ARCHIVO.html  --overwrite  (keyboard analyze)
+             --effort PERFIL  (balanced, light, strength, distance, uno propio o un .json)
+Esfuerzo:    CLAVE: formula (sum|straight|log), LP ... RP, up, down, side, lsb,
+             TABLA.same|one|two (TABLA: same_finger, pinky_ring, ring_middle,
+             middle_index) y target (diez porcentajes que suman 100, o none).
+             Pesos de 0 a 10. ZKA_DATA cambia la carpeta datos.
 ";
 
 pub const EN: &str = "\
@@ -129,6 +137,9 @@ Usage: zka [--project FILE] [--lang es|en] GROUP COMMAND ...
            import KLE FILE | export FILE DESTINATION [--layer N]
            (FILE is a keyboard; the project is not used)
            analyze KEYBOARD TARGET   (this one reads the text from the project)
+  effort   list | show PROFILE | copy PROFILE NAME | rename NAME NEW
+           set NAME KEY VALUE | reset NAME | delete NAME --yes
+           (effort profiles, in the datos folder; the project is not used)
 
 TARGET: NAME, NAME@3, corpus:NAME, compose:NAME or external:NAME.
 
@@ -171,4 +182,9 @@ Analysing:   --scope text|alphabetic  --thumbs include|exclude
              --numpad (digits on the numeric pad; without it, it does not count)
              --lsb 0.25..3  (stretch in u from which there is LSB; 1)
              --decimals 0..8  --report FILE.html  --overwrite  (keyboard analyze)
+             --effort PROFILE  (balanced, light, strength, distance, one of yours or a .json)
+Effort:      KEY: formula (sum|straight|log), LP ... RP, up, down, side, lsb,
+             TABLE.same|one|two (TABLE: same_finger, pinky_ring, ring_middle,
+             middle_index) and target (ten percentages adding up to 100, or none).
+             Weights from 0 to 10. ZKA_DATA changes the datos folder.
 ";

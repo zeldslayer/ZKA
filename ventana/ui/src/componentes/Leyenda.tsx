@@ -33,6 +33,22 @@ export function Leyenda(props: { vista: View; colores: Colores; tema: Tema; todo
       </ul>
     );
   }
+  if (props.colores === "esfuerzo") {
+    return (
+      <div className="leyenda carga">
+        {vista.effort_scale.length > 0 && <span>{vista.effort_title}</span>}
+        <ol>
+          {vista.effort_scale.map((cifra, i) => (
+            <li key={i}>
+              <span className="muestra" style={{ background: esquema.carga[tema][i] }} />
+              {cifra}
+            </li>
+          ))}
+        </ol>
+        {vista.effort_missing && <span>{vista.effort_missing}</span>}
+      </div>
+    );
+  }
   // Con solo lo que se ve y ninguna pulsación no hay escala, pero sí se dice.
   if (!vista.scale.length && vista.visible_note === null) return <p className="leyenda">{sinCarga(props.hayProyecto, props.hayTexto, textos)}</p>;
   return (

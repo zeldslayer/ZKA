@@ -114,17 +114,18 @@ pub(super) fn write(
             &fixed,
             "Se pulsa Shift en cada letra que lo necesita, sin mantenerlo de una a otra.",
             "El recorrido es una estimación desde el centro de las teclas, no un movimiento \
-             observado. No se mide el esfuerzo ni la comodidad. Este informe no dice que un \
-             teclado sea mejor que otro.",
+             observado. Este informe no dice que un teclado sea mejor que otro.",
+            "El esfuerzo es un modelo con pesos elegidos, no una medida. No se mide la \
+             comodidad.",
         ],
         [
             "Modifiers are pressed in this order: Shift, AltGr, layer and key; the order of \
              modifiers is a convention.",
             &fixed,
             "Shift is pressed for each letter that needs it, never held from one to the next.",
-            "Travel is an estimate from the centres of the keys, not observed movement. Effort \
-             and comfort are not measured. This report does not say that any keyboard is \
-             better than another.",
+            "Travel is an estimate from the centres of the keys, not observed movement. This \
+             report does not say that any keyboard is better than another.",
+            "Effort is a model with chosen weights, not a measurement. Comfort is not measured.",
         ],
     );
     writeln!(out, "<h2>{heading}</h2>\n<ul>")?;

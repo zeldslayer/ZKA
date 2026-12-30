@@ -16,13 +16,16 @@ export function mapaDeAntes(colores: Colores, vigente: boolean): boolean {
 /** Qué dice una diferencia ya escrita: el cero justo es «sin cambio». */
 export function claseDeDiferencia(delta: string | null): "igual" | "distinta" | "no-comparable" {
   if (delta === null) return "no-comparable";
-  return delta === "0 pp" || delta === "0 u" ? "igual" : "distinta";
+  return delta === "0 pp" || delta === "0 u" || delta === "0" ? "igual" : "distinta";
 }
 
-/** «menos de» aparte, que en una línea no cabe en la columna. */
-export function partesDeDiferencia(delta: string): [string | null, string] {
-  const [, antes, resto] = /^(menos de )?(.*)$/.exec(delta)!;
-  return [antes ?? null, resto!];
+/**
+ * La diferencia como se ve, en una línea: «menos de +0,01» es «+<0,01», y
+ * `leida` es entonces lo que se dice en voz alta.
+ */
+export function diferenciaEscrita(delta: string): { escrita: string; leida: string | null } {
+  const menos = /^menos de ([+−])(.*)$/.exec(delta);
+  return menos ? { escrita: `${menos[1]}<${menos[2]}`, leida: delta } : { escrita: delta, leida: null };
 }
 
 /**
@@ -130,7 +133,7 @@ export function rayas(tecla: Pick<KeyView, "x" | "y" | "h" | "rests">, carga: bo
 }
 
 /** El alcance que se pide: «solo lo que se ve» es cosa del mapa de calor. */
-export function alcancePedido(colores: "dedo" | "carga", alcance: LoadScope): LoadScope {
+export function alcancePedido(colores: Colores, alcance: LoadScope): LoadScope {
   return colores === "carga" ? alcance : "all";
 }
 

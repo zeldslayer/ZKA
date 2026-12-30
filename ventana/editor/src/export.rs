@@ -35,6 +35,12 @@ pub enum Export {
         #[serde(default, deserialize_with = "optional_level")]
         level: Option<Level>,
     },
+    /// El dibujo de una capa por esfuerzo.
+    EffortSvg {
+        /// `None` es la base.
+        #[serde(default)]
+        layer: Option<String>,
+    },
     /// Los bytes de la imagen que la ventana ha hecho con el SVG.
     Png(Vec<u8>),
 }
@@ -62,6 +68,9 @@ pub(crate) fn exported(
         }
         // La sesión la dibuja: hacen falta sus cifras.
         Export::LoadSvg { .. } => Err(Problem::refused("la imagen por carga necesita las cifras")),
+        Export::EffortSvg { .. } => Err(Problem::refused(
+            "la imagen por esfuerzo necesita el perfil",
+        )),
         Export::Kle { layer } => {
             let layer = layer_of(layer.as_deref());
             existing(keyboard, layer)?;
