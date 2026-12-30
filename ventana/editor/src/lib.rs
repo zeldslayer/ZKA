@@ -520,6 +520,7 @@ impl Session {
             results.main = figures.main.clone();
             results.fingers = figures.fingers.clone();
             results.hands = figures.hands.clone();
+            results.warning = figures.warning.clone();
         }
         if let Some(sections) = found.sections {
             results.sections = sections.to_vec();

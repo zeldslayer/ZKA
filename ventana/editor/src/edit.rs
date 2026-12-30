@@ -107,15 +107,14 @@ pub enum Edit {
         #[serde(default)]
         shared: bool,
     },
-    /// Pone o quita el reposo de un dedo en una tecla que puede pulsar.
+    /// Pone el reposo de un dedo en una tecla que puede pulsar. No se quita:
+    /// se mueve marcándolo en otra (Q173).
     SetRest {
         /// La tecla.
         key: String,
         /// El dedo; en una compartida, cualquiera de los dos pulgares.
         #[serde(deserialize_with = "one_finger")]
         finger: Finger,
-        /// Reposa en ella; sin ello, deja de reposar.
-        rest: bool,
     },
 }
 
@@ -292,12 +291,8 @@ impl Edit {
                     }
                 }
             }
-            Self::SetRest { key, finger, rest } => {
-                if *rest {
-                    changed.set_rest(*finger, Some(key)).map_err(refused)?;
-                } else if changed.rest(*finger) == Some(key) {
-                    changed.set_rest(*finger, None).map_err(refused)?;
-                }
+            Self::SetRest { key, finger } => {
+                changed.set_rest(*finger, Some(key)).map_err(refused)?;
             }
         }
         Ok(changed)

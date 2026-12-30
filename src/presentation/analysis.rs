@@ -537,6 +537,18 @@ fn capitals(writer: Writer, found: &Analysis) -> Section {
     section
 }
 
+/// Qué es el recorrido, en una frase: la ventana la da con su cifra.
+pub fn travel_sentence(writer: Writer) -> &'static str {
+    writer.pick(
+        "Estimado, en unidades de tecla (u): cada pulsación va del reposo del dedo al \
+         centro de la tecla y vuelve; seguidas con un mismo dedo, va de una tecla a la \
+         otra. No es un movimiento observado.",
+        "Estimated, in key units (u): each press goes from the finger's rest to the \
+         centre of the key and back; consecutive presses of one finger go from one key to \
+         the other. It is not observed movement.",
+    )
+}
+
 /// Lo que se mueven los dedos desde su reposo.
 fn travel(writer: Writer, found: &Analysis) -> Section {
     let mut section = Section::new(writer.pick("Recorrido", "Travel"));
@@ -557,17 +569,7 @@ fn travel(writer: Writer, found: &Analysis) -> Section {
     }
     let reach = writer.pick("Alcance medio, por pulsación", "Mean reach, per key press");
     section.row([reach, &writer.length(found.reach())]);
-    section.explain(
-        writer.pick("Recorrido", "Travel"),
-        writer.pick(
-            "Estimado, en unidades de tecla (u): cada pulsación va del reposo del dedo al \
-             centro de la tecla y vuelve; seguidas con un mismo dedo, va de una tecla a la \
-             otra. No es un movimiento observado.",
-            "Estimated, in key units (u): each press goes from the finger's rest to the \
-             centre of the key and back; consecutive presses of one finger go from one key \
-             to the other. It is not observed movement.",
-        ),
-    );
+    section.explain(writer.pick("Recorrido", "Travel"), travel_sentence(writer));
     section.explain(
         writer.pick("Alcance medio", "Mean reach"),
         writer.pick(

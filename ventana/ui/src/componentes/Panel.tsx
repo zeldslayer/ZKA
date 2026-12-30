@@ -188,14 +188,14 @@ export function Panel(props: {
           </select>
         </label>
         {reposos.length > 1 && <span aria-hidden="true">{t.reposan}</span>}
-        {reposos.map(({ de, reposa }) => (
-          <label key={de ?? ""} title={t.reposoAyuda}>
+        {reposos.map(({ de, reposa, fija }) => (
+          <label key={de ?? ""} title={reposa ? t.reposoFijo : t.reposoAyuda}>
             <input
               type="checkbox"
               checked={reposa}
-              disabled={de === null}
+              disabled={fija}
               aria-label={reposos.length === 1 ? undefined : de === "LT" ? t.reposaIzquierdo : t.reposaDerecho}
-              onChange={(event) => de && props.alDedo({ set_rest: { key: detalle.id, finger: de, rest: event.target.checked } })}
+              onChange={() => de && props.alDedo({ set_rest: { key: detalle.id, finger: de } })}
             />
             {reposos.length === 1 ? t.reposo : de === "LT" ? t.izquierdo : t.derecho}
           </label>

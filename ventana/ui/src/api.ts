@@ -112,6 +112,7 @@ export interface Results {
   hands: Load[];
   sections: Section[];
   sections_current: boolean;
+  warning: string | null;
 }
 export interface Options {
   scope: "text" | "alphabetic";
@@ -119,6 +120,8 @@ export interface Options {
   shift: "opposite" | "left" | "right";
   caps_lock: boolean;
   numpad: boolean;
+  /** Desde qué separación hay LSB, en centésimas de u. */
+  lsb: number;
 }
 export interface Target {
   kind: "corpus" | "composite" | "external";
@@ -189,7 +192,7 @@ export type Edit =
   | { set_label: Slot & { label: string } }
   | { clear: Slot }
   | { set_finger: { key: string; finger: Dedo | null; rest: boolean; shared: boolean } }
-  | { set_rest: { key: string; finger: Dedo; rest: boolean } };
+  | { set_rest: { key: string; finger: Dedo } };
 export type Export =
   | { kle: { layer: string | null } }
   | { svg: { layer: string | null; fingers: boolean } }

@@ -3,13 +3,17 @@
 
 use std::cmp::Ordering;
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 use zka_core::evaluation::{
-    Amount, Analysis, AnalysisError, Fraction, Metric, Options as Core, Scope, ShiftHand, Thumbs,
+    Amount, Analysis, AnalysisError, Fraction, LsbThreshold, Metric, Options as Core, Scope,
+    ShiftHand, Thumbs,
 };
 use zka_core::keyboard::{Finger, Hand, Keyboard};
 use zka_core::presentation::number::Value;
-use zka_core::presentation::{finger_name, idle_labels, named, sections_while, Analyzed};
+use zka_core::presentation::{
+    finger_name, idle_labels, named, sections_while, travel_sentence, unrested, Analyzed,
+};
 
 use crate::open::idle_words;
 use crate::project::Loaded;
@@ -32,6 +36,15 @@ pub struct Options {
     pub caps_lock: bool,
     /// Las cifras, con el teclado numérico (Q140).
     pub numpad: bool,
+    /// Desde qué separación hay LSB, en centésimas de `u`: de 25 a 300.
+    #[serde(deserialize_with = "threshold")]
+    pub lsb: LsbThreshold,
+}
+
+fn threshold<'de, D: Deserializer<'de>>(from: D) -> Result<LsbThreshold, D::Error> {
+    let written = u32::deserialize(from)?;
+    let found = LsbThreshold::from_hundredths(written);
+    found.ok_or_else(|| D::Error::custom("el umbral de LSB va de 25 a 300 centésimas"))
 }
 
 #[derive(Deserialize)]
@@ -65,6 +78,7 @@ impl Options {
             caps_lock: self.caps_lock,
             chosen: Default::default(),
             numpad: self.numpad,
+            lsb: self.lsb,
         }
     }
 }
@@ -138,7 +152,8 @@ pub struct Results {
     pub message: Option<String>,
     /// El texto de las cifras que se dan.
     pub label: Option<String>,
-    /// Cobertura, SFB, SKB, SFS, alternancia y redirects.
+    /// Cobertura, SFB, SKB, SFS, alternancia, redirects, LSB, tijeras de dos
+    /// filas y recorrido.
     pub main: Vec<Figure>,
     /// Los diez dedos.
     pub fingers: Vec<Load>,
@@ -148,6 +163,8 @@ pub struct Results {
     pub sections: Vec<SectionView>,
     /// Las secciones son las de ahora; si no, son de antes o no las hay.
     pub sections_current: bool,
+    /// Qué dedos pulsan sin reposo, si alguno (Q168).
+    pub warning: Option<String>,
 }
 
 /// Lo calculado de un teclado.
@@ -157,6 +174,7 @@ pub(crate) struct Figures {
     pub main: Vec<Figure>,
     pub fingers: Vec<Load>,
     pub hands: Vec<Load>,
+    pub warning: Option<String>,
 }
 
 /// Las frases que `presentation` da con estas cifras en «Ver todas».
@@ -204,13 +222,36 @@ fn delta(now: Option<Fraction>, saved: Option<Fraction>) -> Option<String> {
     Some(points_written(sign, value))
 }
 
-fn points_written(sign: Ordering, value: Value) -> String {
+/// El recorrido por carácter, escrito; `None` si no está disponible o no hay
+/// entre qué dividirlo.
+fn travelled(found: &Analysis) -> Option<f64> {
+    found.travel()?.total.mean()
+}
+
+/// Lo que cambia el recorrido por carácter, en `u` y con signo.
+fn length_delta(now: Option<f64>, saved: Option<f64>) -> Option<String> {
+    let points = now? - saved?;
+    // Lo que no llega al error de un `f64` es cero.
+    let points = if points.abs() < 1e-12 { 0.0 } else { points };
+    let (sign, written) = signed(points.total_cmp(&0.0), Value::Float(points.abs() / 100.0));
+    Some(match written.strip_prefix('<') {
+        Some(least) => format!("menos de {sign}{least} u"),
+        None => format!("{sign}{written} u"),
+    })
+}
+
+/// El signo y la cifra sin él.
+fn signed(sign: Ordering, value: Value) -> (&'static str, String) {
     let sign = match sign {
         Ordering::Greater => "+",
         Ordering::Less => "−",
         Ordering::Equal => "",
     };
-    let written = WRITER.format.percent(value);
+    (sign, WRITER.format.percent(value))
+}
+
+fn points_written(sign: Ordering, value: Value) -> String {
+    let (sign, written) = signed(sign, value);
     // «menos de +0,01», no «+<0,01».
     match written.strip_prefix('<') {
         Some(least) => format!("menos de {sign}{least} pp"),
@@ -268,10 +309,25 @@ pub(crate) fn figures(
         ("sfs_other", Metric::SfsOther(1)),
         ("alternation", Metric::Alternation),
         ("redirect", Metric::Redirect),
+        ("lsb", Metric::Lsb),
+        ("scissors_two", Metric::ScissorsTwo),
     ] {
         let (name, sentence) = named(WRITER, metric);
         main.push(figure(id, name, &sentence, &|found| found.metric(metric)).0);
     }
+    let now = travelled(found);
+    main.push(Figure {
+        id: "travel",
+        name: "Recorrido".to_owned(),
+        sentence: travel_sentence(WRITER).to_owned(),
+        value: match found.travel() {
+            Some(travel) if now.is_some() => {
+                format!("{} u/car.", WRITER.length(Some(travel.total)))
+            }
+            travel => WRITER.length(travel.map(|travel| travel.total)),
+        },
+        delta: length_delta(now, saved.and_then(travelled)),
+    });
     let fingers = Finger::ALL.map(|finger| {
         let name = finger_name(WRITER, finger);
         figure(finger.code(), name, LOAD, &|found| found.finger(finger))
@@ -292,6 +348,7 @@ pub(crate) fn figures(
         main,
         fingers: loads(fingers.into()),
         hands: loads(hands.into()),
+        warning: unrested(WRITER, found.unrested()),
     }
 }
 
