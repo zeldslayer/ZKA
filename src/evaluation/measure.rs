@@ -8,6 +8,7 @@ use crate::statistics::Pattern;
 use super::amount::Amount;
 use super::caps::{Entry, InRun, Runs};
 use super::frequencies::Table;
+use super::reach;
 use super::routes::{Route, Router, Spot};
 use super::text;
 use super::windows::Windows;
@@ -76,6 +77,17 @@ pub(super) fn measure(
         .into_iter()
         .filter_map(|(grapheme, entry)| Some((grapheme.to_owned(), entry.lone?)))
         .collect();
+    let reached = reach::measure(
+        keyboard,
+        &fingers,
+        &typed.presses,
+        &windows.pairs,
+        typed.graphemes,
+        options.lsb,
+    );
+    for (&metric, &events) in &reached.events {
+        windows.found(metric, events);
+    }
     Analysis {
         ids: keyboard.keys().iter().map(|key| key.id.clone()).collect(),
         fingers,
@@ -96,6 +108,7 @@ pub(super) fn measure(
         activations: typed.activations,
         fallbacks: typed.fallbacks,
         windows,
+        reached,
         comparable: true,
         other_thumb: None,
         capitals: text::capitals(tables),
