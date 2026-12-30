@@ -3,6 +3,10 @@
 
 mod zka_common;
 use zka_common::{assert_english, Dir};
+use zka_core::evaluation::Metric;
+use zka_core::keyboard::Finger;
+use zka_core::presentation::number::Format;
+use zka_core::presentation::{named, unrested, Lang, Writer};
 
 /// Un teclado ISO español en `k.json` y un corpus `c` con ese texto.
 fn ready(name: &str, written: &str) -> Dir {
@@ -245,4 +249,49 @@ fn the_limits_of_the_report_say_that_travel_is_an_estimate() {
         let html = std::fs::read_to_string(dir.path("i.html")).unwrap();
         assert!(html.contains(said), "{said}: {html}");
     }
+}
+
+/// Un pulgar se nombra sin «finger».
+#[test]
+fn a_thumb_without_rest_is_the_right_thumb() {
+    let english = Writer {
+        lang: Lang::En,
+        format: Format {
+            decimals: 2,
+            separator: '.',
+        },
+    };
+    let said = unrested(english, &[Finger::Rt, Finger::Lm]).unwrap();
+    assert!(
+        said.starts_with("The right thumb and the left middle finger have no rest"),
+        "{said}"
+    );
+}
+
+/// Cada tijera se explica sola.
+#[test]
+fn each_scissor_is_explained_on_its_own() {
+    let writer = |lang| Writer {
+        lang,
+        format: Format {
+            decimals: 2,
+            separator: ',',
+        },
+    };
+    for metric in [
+        Metric::ScissorsOne,
+        Metric::ScissorsOneMiddleDown,
+        Metric::ScissorsTwo,
+        Metric::ScissorsTwoMiddleDown,
+    ] {
+        let (_, es) = named(writer(Lang::Es), metric);
+        assert!(es.contains("dos dedos contiguos de una mano"), "{es}");
+        let (_, en) = named(writer(Lang::En), metric);
+        assert!(en.contains("two neighbouring fingers of one hand"), "{en}");
+    }
+    assert_eq!(
+        named(writer(Lang::Es), Metric::ScissorsTwo).1,
+        "Parejas seguidas de dos dedos contiguos de una mano que quedan a dos filas o más de \
+         distancia."
+    );
 }

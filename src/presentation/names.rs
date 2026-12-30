@@ -70,22 +70,22 @@ pub fn named(writer: Writer, metric: Metric) -> (String, String) {
         ScissorsOneMiddleDown => (
             writer.pick("Tijera de 1 fila, medio o anular abajo", "Scissor, one row, middle or ring lower").to_owned(),
             [
-                "Las tijeras de una fila en que el dedo de abajo es el medio o el anular; ya están contadas en ellas.",
-                "One-row scissors where the lower finger is the middle or ring finger; they are already counted there.",
+                "Parejas seguidas de dos dedos contiguos de una mano que quedan a una fila de distancia con el medio o el anular abajo; ya cuentan como tijeras de una fila.",
+                "Consecutive pairs of two neighbouring fingers of one hand that end up one row apart with the middle or ring finger lower; they already count as one-row scissors.",
             ],
         ),
         ScissorsTwo => (
             writer.pick("Tijera de dos filas o más", "Scissor, two rows or more").to_owned(),
             [
-                "Lo mismo a dos filas o más.",
-                "The same, two rows apart or more.",
+                "Parejas seguidas de dos dedos contiguos de una mano que quedan a dos filas o más de distancia.",
+                "Consecutive pairs of two neighbouring fingers of one hand that end up two rows apart or more.",
             ],
         ),
         ScissorsTwoMiddleDown => (
             writer.pick("Tijera de 2 filas, medio o anular abajo", "Scissor, two rows, middle or ring lower").to_owned(),
             [
-                "Las tijeras de dos filas en que el dedo de abajo es el medio o el anular; ya están contadas en ellas.",
-                "Two-row scissors where the lower finger is the middle or ring finger; they are already counted there.",
+                "Parejas seguidas de dos dedos contiguos de una mano que quedan a dos filas o más de distancia con el medio o el anular abajo; ya cuentan como tijeras de dos filas o más.",
+                "Consecutive pairs of two neighbouring fingers of one hand that end up two rows apart or more with the middle or ring finger lower; they already count as scissors of two rows or more.",
             ],
         ),
         SfsSame(between) => (

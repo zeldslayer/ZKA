@@ -110,11 +110,12 @@ pub fn unrested(writer: Writer, fingers: &[Finger]) -> Option<String> {
         let name = finger_name(writer, *finger).to_lowercase();
         // Sin el código.
         let name = name.split(" (").next().unwrap_or_default();
-        format!(
-            "{} {name}{}",
-            writer.pick("el", "the"),
-            writer.pick("", " finger")
-        )
+        // En inglés, «the left middle finger», pero «the right thumb».
+        let noun = match finger.is_thumb() {
+            true => "",
+            false => writer.pick("", " finger"),
+        };
+        format!("{} {name}{noun}", writer.pick("el", "the"))
     });
     let names: Vec<String> = names.collect();
     let (last, others) = names.split_last()?;

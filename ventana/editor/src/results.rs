@@ -12,7 +12,8 @@ use zka_core::evaluation::{
 use zka_core::keyboard::{Finger, Hand, Keyboard};
 use zka_core::presentation::number::Value;
 use zka_core::presentation::{
-    finger_name, idle_labels, named, sections_while, travel_sentence, unrested, Analyzed,
+    finger_name, idle_labels, lsb_sentence, named, sections_while, travel_sentence, unrested,
+    Analyzed,
 };
 
 use crate::open::idle_words;
@@ -312,7 +313,10 @@ pub(crate) fn figures(
         ("lsb", Metric::Lsb),
         ("scissors_two", Metric::ScissorsTwo),
     ] {
-        let (name, sentence) = named(WRITER, metric);
+        let (name, mut sentence) = named(WRITER, metric);
+        if metric == Metric::Lsb {
+            sentence = lsb_sentence(WRITER, options.lsb);
+        }
         main.push(figure(id, name, &sentence, &|found| found.metric(metric)).0);
     }
     let now = travelled(found);

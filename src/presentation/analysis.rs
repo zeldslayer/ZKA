@@ -420,10 +420,11 @@ fn metrics(writer: Writer, found: &Analysis, lsb: LsbThreshold) -> Section {
     listed.splice(at..at, Metric::OF_REACH);
     for metric in listed {
         let fraction = found.metric(metric);
-        let (mut name, sentence) = named(writer, metric);
+        let (mut name, mut sentence) = named(writer, metric);
         // El umbral usado se dice con el nombre.
         if metric == Metric::Lsb {
-            let u = threshold(writer, lsb);
+            sentence = lsb_sentence(writer, lsb);
+            let u = lsb_written(writer, lsb);
             name = writer.pick(
                 format!("{name}, desde {u} u"),
                 format!("{name}, from {u} u"),
@@ -440,8 +441,16 @@ fn metrics(writer: Writer, found: &Analysis, lsb: LsbThreshold) -> Section {
     section
 }
 
+/// Qué cuenta «LSB», con el umbral elegido.
+pub fn lsb_sentence(writer: Writer, lsb: LsbThreshold) -> String {
+    let (_, sentence) = named(writer, Metric::Lsb);
+    let u = lsb_written(writer, lsb);
+    let from = writer.pick(format!("Desde {u} u."), format!("From {u} u."));
+    format!("{sentence} {from}")
+}
+
 /// El umbral de LSB, sin ceros de más.
-fn threshold(writer: Writer, lsb: LsbThreshold) -> String {
+fn lsb_written(writer: Writer, lsb: LsbThreshold) -> String {
     let written = (f64::from(lsb.hundredths()) / 100.0).to_string();
     written.replace('.', &writer.format.separator.to_string())
 }

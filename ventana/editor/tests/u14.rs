@@ -119,3 +119,17 @@ fn a_finger_left_without_rest_is_warned_and_nothing_is_shown_as_zero() {
         assert_eq!(value(&results, id), unavailable, "{id}");
     }
 }
+
+/// La ayuda de «LSB» dice el umbral elegido.
+#[test]
+fn the_lsb_help_says_the_chosen_threshold() {
+    let (mut session, _home) = ready("u14-ayuda", "be");
+    let help = |results: Results| {
+        let figure = results.main.into_iter().find(|figure| figure.id == "lsb");
+        figure.expect("lsb").sentence
+    };
+    assert!(help(session.results()).ends_with(" Desde 1 u."));
+    session.set_options(options(r#"{"lsb":125}"#).unwrap());
+    session.wait();
+    assert!(help(session.results()).ends_with(" Desde 1,25 u."));
+}
