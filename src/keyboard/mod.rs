@@ -137,7 +137,7 @@ pub enum Finger {
     Lp,
     /// Anular izquierdo.
     Lr,
-    /// Corazón izquierdo.
+    /// Medio izquierdo.
     Lm,
     /// Índice izquierdo.
     Li,
@@ -147,7 +147,7 @@ pub enum Finger {
     Rt,
     /// Índice derecho.
     Ri,
-    /// Corazón derecho.
+    /// Medio derecho.
     Rm,
     /// Anular derecho.
     Rr,
@@ -189,7 +189,7 @@ impl Finger {
         }
     }
 
-    /// Su rango anatómico en la mano: meñique 0, anular 1, corazón 2, índice 3
+    /// Su rango anatómico en la mano: meñique 0, anular 1, medio 2, índice 3
     /// y pulgar 4.
     pub fn rank(self) -> usize {
         let at = self as usize;

@@ -11,7 +11,7 @@ export function Leyenda(props: { vista: View; colores: Colores; tema: Tema; text
     const grupos: [string, Dedo | null][] = [
       [textos.meniques, "LP"],
       [textos.anulares, "LR"],
-      [textos.corazones, "LM"],
+      [textos.medios, "LM"],
       [textos.indiceIzquierdo, "LI"],
       [textos.indiceDerecho, "RI"],
       [textos.pulgares, "LT"],

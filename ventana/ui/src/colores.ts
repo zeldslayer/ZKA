@@ -12,18 +12,18 @@ export interface ColoresDedos {
   dedos: Record<Dedo, string>;
 }
 
-/** Los de un meñique, anular, corazón, índices y pulgares en su sitio. */
+/** Los de un meñique, anular, medio, índices y pulgares en su sitio. */
 function porDedo(
   menique: string,
   anular: string,
-  corazon: string,
+  medio: string,
   indiceIzquierdo: string,
   indiceDerecho: string,
   pulgar: string,
 ): Record<Dedo, string> {
   return {
-    LP: menique, LR: anular, LM: corazon, LI: indiceIzquierdo, LT: pulgar,
-    RT: pulgar, RI: indiceDerecho, RM: corazon, RR: anular, RP: menique,
+    LP: menique, LR: anular, LM: medio, LI: indiceIzquierdo, LT: pulgar,
+    RT: pulgar, RI: indiceDerecho, RM: medio, RR: anular, RP: menique,
   };
 }
 

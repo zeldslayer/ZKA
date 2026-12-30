@@ -9,12 +9,12 @@ pub fn finger_name(writer: Writer, finger: Finger) -> String {
     let name = match finger {
         Finger::Lp => writer.pick("Meñique izquierdo", "Left pinky"),
         Finger::Lr => writer.pick("Anular izquierdo", "Left ring"),
-        Finger::Lm => writer.pick("Corazón izquierdo", "Left middle"),
+        Finger::Lm => writer.pick("Medio izquierdo", "Left middle"),
         Finger::Li => writer.pick("Índice izquierdo", "Left index"),
         Finger::Lt => writer.pick("Pulgar izquierdo", "Left thumb"),
         Finger::Rt => writer.pick("Pulgar derecho", "Right thumb"),
         Finger::Ri => writer.pick("Índice derecho", "Right index"),
-        Finger::Rm => writer.pick("Corazón derecho", "Right middle"),
+        Finger::Rm => writer.pick("Medio derecho", "Right middle"),
         Finger::Rr => writer.pick("Anular derecho", "Right ring"),
         Finger::Rp => writer.pick("Meñique derecho", "Right pinky"),
     };

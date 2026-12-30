@@ -218,7 +218,7 @@ export const es = {
     deAntes: "de antes",
     meniques: "Meñiques",
     anulares: "Anulares",
-    corazones: "Corazones",
+    medios: "Medios",
     indiceIzquierdo: "Índice izquierdo",
     indiceDerecho: "Índice derecho",
     pulgares: "Pulgares",

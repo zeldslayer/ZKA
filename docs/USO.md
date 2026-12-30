@@ -415,12 +415,12 @@ Carga por dedo y mano
 Dedo o mano                              Pulsaciones         %
 Meñique izquierdo (LP)                            14   28,00 %
 Anular izquierdo (LR)                              1    2,00 %
-Corazón izquierdo (LM)                             2    4,00 %
+Medio izquierdo (LM)                               2    4,00 %
 Índice izquierdo (LI)                              4    8,00 %
 Pulgar izquierdo (LT)                              0       0 %
 Pulgar derecho (RT)                                7   14,00 %
 Índice derecho (RI)                                7   14,00 %
-Corazón derecho (RM)                               1    2,00 %
+Medio derecho (RM)                                 1    2,00 %
 Anular derecho (RR)                                6   12,00 %
 Meñique derecho (RP)                               8   16,00 %
 Mano izquierda, con pulgar (equilibrio)           21   42,00 %
