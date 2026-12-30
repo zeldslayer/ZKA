@@ -230,5 +230,17 @@ fn a_shared_key_can_stop_being_shared() {
     assert_eq!(shared(&session), (true, vec!["LT", "RT"]));
     session.edit(give(false)).unwrap();
     session.edit(give(true)).unwrap();
+    assert_eq!(shared(&session), (true, vec!["LT", "RT"]));
+    // Si el otro pulgar ya reposa en otra tecla, se queda en ella.
+    session.edit(give(false)).unwrap();
+    session
+        .edit(Edit::SetFinger {
+            key: "A02".into(),
+            finger: Some(Finger::Lt),
+            rest: true,
+            shared: false,
+        })
+        .unwrap();
+    session.edit(give(true)).unwrap();
     assert_eq!(shared(&session), (true, vec!["RT"]));
 }
