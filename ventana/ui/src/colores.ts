@@ -9,7 +9,10 @@ export type Dedo = "LP" | "LR" | "LM" | "LI" | "LT" | "RT" | "RI" | "RM" | "RR" 
 export interface ColoresDedos {
   letra: string;
   sinDedo: string;
+  /** Las teclas en que reposa un dedo, y las barras de carga por dedo. */
   dedos: Record<Dedo, string>;
+  /** Las demás teclas de cada dedo (Q162). */
+  otras: Record<Dedo, string>;
 }
 
 /** Los de un meñique, anular, medio, índices y pulgares en su sitio. */
@@ -35,11 +38,13 @@ export const esquema = {
       letra: "#16181d",
       sinDedo: "#f1f2f4",
       dedos: porDedo("#f8a49d", "#f1c781", "#c7f0ac", "#79daf7", "#caf1fe", "#bdbdc5"),
+      otras: porDedo("#ec9993", "#e5bc76", "#bce4a1", "#6dcfeb", "#bfe6f2", "#b2b2ba"),
     } satisfies ColoresDedos,
     oscuro: {
       letra: "#ffffff",
       sinDedo: "#2a2d35",
       dedos: porDedo("#8a5167", "#655333", "#56753d", "#21527e", "#486e92", "#3d3c43"),
+      otras: porDedo("#7f485d", "#5b492a", "#4c6b33", "#164974", "#3f6488", "#34343a"),
     } satisfies ColoresDedos,
   },
   carga: {

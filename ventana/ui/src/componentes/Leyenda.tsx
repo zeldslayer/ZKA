@@ -22,10 +22,14 @@ export function Leyenda(props: { vista: View; colores: Colores; tema: Tema; todo
       <ul className="leyenda dedos" aria-label={textos.dedos}>
         {grupos.map(([nombre, dedo]) => (
           <li key={nombre}>
-            <span className="muestra" style={{ background: dedo ? de.dedos[dedo] : de.sinDedo }} />
+            <span className="muestra" style={{ background: dedo ? de.otras[dedo] : de.sinDedo }} />
             {nombre}
           </li>
         ))}
+        <li>
+          <span className="muestra reposo" />
+          {textos.reposo}
+        </li>
       </ul>
     );
   }

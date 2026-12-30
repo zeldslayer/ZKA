@@ -204,6 +204,7 @@ export const es = {
     muerta: "muerta",
     mayusculaImplicita: "mayúscula implícita",
     sinDedo: "sin dedo",
+    reposo: "reposo",
     repetida: (veces: number) => `repetida ${veces} veces`,
     enUso: "en uso",
     veces: (veces: number) => `${veces}×`,
@@ -228,6 +229,7 @@ export const es = {
     indiceDerecho: "Índice derecho",
     pulgares: "Pulgares",
     sinDedo: "Sin dedo",
+    reposo: "Reposo",
   },
   panel: {
     nombre: "Tecla elegida",

@@ -61,3 +61,19 @@ test("la escala oscura sube en luminancia y su letra se lee en 100 puntos", () =
   const puntos = [...pasos, ...Array.from({ length: 100 }, (_, i) => along(pasos, (i + 0.5) / 100))];
   for (const fondo of puntos) assert.ok(contrast(letterOn(fondo), fondo) >= 4.5, fondo);
 });
+
+// U13-D, punto 4: los de las teclas en que no reposa nadie, del encargo.
+const OTRAS = {
+  claro: ["#ec9993", "#e5bc76", "#bce4a1", "#6dcfeb", "#bfe6f2", "#b2b2ba"],
+  oscuro: ["#7f485d", "#5b492a", "#4c6b33", "#164974", "#3f6488", "#34343a"],
+};
+
+for (const tema of ["claro", "oscuro"] as const) {
+  test(`las demás teclas tienen sus colores y su letra se lee (${tema})`, () => {
+    const { letra, otras } = esquema.dedos[tema];
+    assert.deepEqual(["LP", "LR", "LM", "LI", "RI", "LT"].map((d) => otras[d as "LP"]), OTRAS[tema]);
+    assert.equal(otras.RP, otras.LP);
+    assert.equal(otras.RT, otras.LT);
+    for (const fondo of Object.values(otras)) assert.ok(contrast(letra, fondo) >= 4.5, fondo);
+  });
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas } from "../src/rotulos.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -83,4 +83,19 @@ test("la leyenda de carga dice qué se mira", () => {
     tituloDeCarga({ ...vista, level: "altgr", scale: [], visible_share: "0 %" }, es),
     "Solo base, AltGr: ninguna pulsación",
   );
+});
+
+// U13-D, punto 4, en unidades del dibujo (60 por tecla): 20 de ancho y 4 de
+// alto, a 13 del borde inferior; en el mapa de calor, 3 de alto y a 10.
+test("la raya de reposo, centrada bajo la letra", () => {
+  const una = { x: 2.25, y: 2.5, h: 1, rests: ["LP" as const] };
+  assert.deepEqual(rayas(una, false), [{ x: 125, y: 167, width: 20, height: 4 }]);
+  assert.deepEqual(rayas(una, true), [{ x: 125, y: 170, width: 20, height: 3 }]);
+  assert.deepEqual(rayas({ ...una, rests: [] }, false), []);
+});
+
+// Con dos, una a cada lado del centro, y caben en una tecla de una unidad.
+test("con dos pulgares, dos rayas", () => {
+  const dos = rayas({ x: 0.5, y: 0.5, h: 1, rests: ["LT" as const, "RT" as const] }, false);
+  assert.deepEqual(dos.map((r) => [r.x, r.x + r.width]), [[8, 28], [32, 52]]);
 });

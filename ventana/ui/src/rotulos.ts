@@ -1,5 +1,5 @@
 /** Lo que la interfaz dice o atenúa según en qué esté el teclado. */
-import type { TableRow, View } from "./api.ts";
+import type { KeyView, TableRow, View } from "./api.ts";
 import type { Colores } from "./componentes/Teclado.tsx";
 import type { Textos } from "./textos/es.ts";
 
@@ -70,4 +70,19 @@ export function tituloDeCarga(vista: Pick<View, "layer" | "level" | "scale" | "v
   if (vista.visible_share === null) return textos.leyenda.carga;
   const sitio = textos.leyenda.solo(vista.layer ?? textos.barra.base, textos.niveles[vista.level]);
   return vista.scale.length ? textos.leyenda.parte(sitio, vista.visible_share) : textos.leyenda.nada(sitio);
+}
+
+/**
+ * Las rayas de reposo, en unidades del dibujo (60 por tecla): una por dedo, bajo
+ * la letra; con dos, una a cada lado del centro. En el mapa de calor son más
+ * finas y van más abajo, bajo el porcentaje.
+ */
+export function rayas(tecla: Pick<KeyView, "x" | "y" | "h" | "rests">, carga: boolean) {
+  const [height, sube] = carga ? [3, 10] : [4, 13];
+  const width = 20;
+  const paso = width + 4;
+  const cuantas = tecla.rests.length;
+  const primera = tecla.x * 60 - (width + paso * (cuantas - 1)) / 2;
+  const y = (tecla.y + tecla.h / 2) * 60 - sube;
+  return tecla.rests.map((_, i) => ({ x: primera + paso * i, y, width, height }));
 }

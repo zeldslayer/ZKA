@@ -73,6 +73,8 @@ pub struct KeyView {
     pub implicit: bool,
     /// El dedo que la pulsa.
     pub finger: Option<FingerView>,
+    /// Los dedos que reposan en ella.
+    pub rests: Vec<&'static str>,
     /// Lleva algo que está también en otro sitio.
     pub repeated: Option<KeyRepeat>,
     /// Sus pulsaciones; `None` si no hay cifras.
@@ -264,6 +266,11 @@ pub(crate) fn key_view(keyboard: &Keyboard, key: &Key, slot: Slot) -> KeyView {
         kind,
         implicit,
         finger: keyboard.finger(&key.id).map(finger_view),
+        rests: keyboard
+            .resting(&key.id)
+            .into_iter()
+            .map(Finger::code)
+            .collect(),
         repeated: None,
         load: None,
     }

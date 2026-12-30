@@ -11,6 +11,7 @@ const tecla = {
   finger: { name: "Meñique izquierdo (LP)" },
   load: null,
   repeated: null,
+  rests: [] as string[],
 };
 
 // El ejemplo de `docs/ENCARGO-U13A.md`.
@@ -21,4 +22,9 @@ test("cada tecla se lee con su id, lo que hace y su dedo", () => {
 test("lo repetido y lo que se usa también se dicen", () => {
   const repetida = { ...tecla, repeated: { new: true, places: 2, in_use: true } };
   assert.equal(nombreDeTecla(repetida, es.teclado), "tecla C01, a, meñique izquierdo, repetida 2 veces, en uso");
+});
+
+// U13-D, punto 4.
+test("una tecla de reposo lo dice", () => {
+  assert.equal(nombreDeTecla({ ...tecla, rests: ["LP"] }, es.teclado), "tecla C01, a, meñique izquierdo, reposo");
 });
