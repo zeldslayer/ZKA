@@ -712,17 +712,7 @@ impl Session {
         let loads = loads(keyboard, analysis, only);
         let note = only
             .zip(loads.visible.as_ref())
-            .map(|(slot, (share, none))| {
-                let place = format!(
-                    "Solo {}, {}",
-                    slot.layer.unwrap_or("base"),
-                    words::level_name(slot.level)
-                );
-                match none {
-                    true => format!("{place}: ninguna pulsación"),
-                    false => format!("{place}: {share} de las pulsaciones"),
-                }
-            });
+            .map(|(slot, visible)| view::visible_note(slot, visible));
         let shares = loads.keys.into_iter().map(|load| {
             load.map(|load| svg::KeyShare {
                 heat: load.heat,
@@ -879,7 +869,9 @@ impl Session {
             load_current: analysis.is_some() && current,
             warning: self.keeper.failed(),
             scale: shares.scale,
-            visible_share: shares.visible.map(|(text, _)| text),
+            visible_note: only
+                .zip(shares.visible.as_ref())
+                .map(|(slot, visible)| view::visible_note(slot, visible)),
             dirty: document.keyboard != document.saved,
             can_undo: !document.past.is_empty(),
             can_redo: !document.future.is_empty(),

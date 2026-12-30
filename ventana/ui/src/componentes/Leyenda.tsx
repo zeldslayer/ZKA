@@ -34,7 +34,7 @@ export function Leyenda(props: { vista: View; colores: Colores; tema: Tema; todo
     );
   }
   // Con solo lo que se ve y ninguna pulsación no hay escala, pero sí se dice.
-  if (!vista.scale.length && vista.visible_share === null) return <p className="leyenda">{sinCarga(props.hayProyecto, props.hayTexto, textos)}</p>;
+  if (!vista.scale.length && vista.visible_note === null) return <p className="leyenda">{sinCarga(props.hayProyecto, props.hayTexto, textos)}</p>;
   return (
     <div className="leyenda carga">
       <span>

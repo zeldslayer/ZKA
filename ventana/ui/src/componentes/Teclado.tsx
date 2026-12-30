@@ -356,7 +356,7 @@ export function Teclado(props: {
             role="button"
             tabIndex={tecla.id === conFoco ? 0 : -1}
             aria-pressed={tecla.id === elegida}
-            aria-label={nombreDeTecla(tecla, textos, vista.visible_share !== null)}
+            aria-label={nombreDeTecla(tecla, textos, vista.visible_note !== null)}
             onKeyDown={(event) => teclea(event, tecla.id)}
           >
             <Cara tecla={tecla} colores={props.colores} tema={props.tema} textos={textos} />

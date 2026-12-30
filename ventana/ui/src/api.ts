@@ -67,7 +67,7 @@ export interface View {
   repeated: Repeat[];
   load_current: boolean;
   scale: string[];
-  visible_share: string | null;
+  visible_note: string | null;
   warning: string | null;
 }
 export interface LevelDetail {

@@ -6,7 +6,7 @@ use zka_core::keyboard::{Finger, Function, Key, Keyboard, Legend, Level, Slot};
 use zka_core::presentation::finger_name;
 use zka_core::presentation::foreign::visible;
 
-use crate::words::WRITER;
+use crate::words::{level_name, WRITER};
 use crate::{KeyRepeat, Repeat};
 
 /// Qué es lo que se rotula en una tecla.
@@ -114,6 +114,16 @@ pub enum LoadScope {
     Visible,
 }
 
+/// La frase de lo que se ve: su sitio y lo que suma, o que no hay nada.
+pub(crate) fn visible_note(slot: Slot, (share, none): &(String, bool)) -> String {
+    let layer = slot.layer.unwrap_or("base");
+    let place = format!("Solo {layer}, {}", level_name(slot.level));
+    match none {
+        true => format!("{place}: ninguna pulsación"),
+        false => format!("{place}: {share} de las pulsaciones"),
+    }
+}
+
 /// Con `only`, la parte de lo que cuenta en ese sitio; sin él, la de todo. El
 /// denominador es siempre el mismo: todas las pulsaciones.
 pub(crate) fn loads(keyboard: &Keyboard, analysis: Option<&Analysis>, only: Option<Slot>) -> Loads {
@@ -219,8 +229,8 @@ pub struct View {
     /// Los porcentajes de los nueve pasos de la escala de carga, del 0 al
     /// máximo; vacía si no hay cifras.
     pub scale: Vec<String>,
-    /// Con solo lo que se ve, lo que suman sus pulsaciones, escrito.
-    pub visible_share: Option<String>,
+    /// Con solo lo que se ve, la frase que dice qué es y cuánto suma.
+    pub visible_note: Option<String>,
     /// La carpeta del programa no se puede escribir.
     pub warning: Option<String>,
 }

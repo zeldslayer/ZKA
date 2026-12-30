@@ -225,9 +225,6 @@ export const es = {
   leyenda: {
     dedos: "Color por dedo",
     carga: "Color por carga, en % de las pulsaciones",
-    solo: (capa: string, nivel: string) => `Solo ${capa}, ${nivel}`,
-    parte: (sitio: string, porcentaje: string) => `${sitio}: ${porcentaje} de las pulsaciones`,
-    nada: (sitio: string) => `${sitio}: ninguna pulsación`,
     sinCifras: "Sin cifras de carga: abre un proyecto y elige un texto.",
     sinTexto: "Sin cifras de carga: elige un texto.",
     sinCifrasAun: "Sin cifras de carga todavía.",

@@ -74,15 +74,11 @@ test("al olvidar se dice que se olvida también la última elección", () => {
   assert.match(es.dialogo.olvidar, /elección/);
 });
 
-// Las frases del encargo U13-D, punto 2.
+// La frase de lo que se ve llega escrita de Rust (encargo U13-D, punto 2).
 test("la leyenda de carga dice qué se mira", () => {
-  const vista = { layer: null, level: "shift" as const, scale: ["0 %"], visible_share: null };
-  assert.equal(tituloDeCarga(vista, es), "Color por carga, en % de las pulsaciones");
-  assert.equal(tituloDeCarga({ ...vista, visible_share: "17,34 %" }, es), "Solo base, Shift: 17,34 % de las pulsaciones");
-  assert.equal(
-    tituloDeCarga({ ...vista, level: "altgr", scale: [], visible_share: "0 %" }, es),
-    "Solo base, AltGr: ninguna pulsación",
-  );
+  assert.equal(tituloDeCarga({ visible_note: null }, es), "Color por carga, en % de las pulsaciones");
+  const nota = "Solo base, Shift: 17,34 % de las pulsaciones";
+  assert.equal(tituloDeCarga({ visible_note: nota }, es), nota);
 });
 
 // U13-D, punto 4, en unidades del dibujo (60 por tecla): 20 de ancho y 4 de
