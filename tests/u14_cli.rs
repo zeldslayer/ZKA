@@ -223,3 +223,25 @@ fn the_report_has_the_new_sections() {
         assert!(html.contains(said), "{said}");
     }
 }
+
+/// Los límites no niegan lo que ya se mide: el recorrido es una estimación.
+#[test]
+fn the_limits_of_the_report_say_that_travel_is_an_estimate() {
+    let dir = ready("u14-limites", "de be");
+    for (lang, said) in [
+        (
+            "es",
+            "El recorrido es una estimación desde el centro de las teclas, no un movimiento \
+             observado. No se mide el esfuerzo ni la comodidad.",
+        ),
+        (
+            "en",
+            "Travel is an estimate from the centres of the keys, not observed movement. Effort \
+             and comfort are not measured.",
+        ),
+    ] {
+        analyze(&dir, &["--lang", lang, "--report", "i.html", "--overwrite"]);
+        let html = std::fs::read_to_string(dir.path("i.html")).unwrap();
+        assert!(html.contains(said), "{said}: {html}");
+    }
+}
