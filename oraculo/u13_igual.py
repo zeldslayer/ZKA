@@ -45,6 +45,16 @@ R=[]
 for b in(viejo,nuevo):
     d=tempfile.mkdtemp();s=os.path.join(d,'zona');os.mkdir(s);R.append((correr(shutil.copy(b,os.path.join(d,'zka')),s),d))
 (a,fa),(b,fb)=R[0][0],R[1][0]
+if '-comunidad' in sys.argv:
+    # nombres y explicaciones de la vista comunitaria fuera; las cifras de su fila quedan
+    import re
+    N=[('roll_in','roll con cambio de mano, hacia dentro','roll with a hand switch, inwards'),('roll_out','roll con cambio de mano, hacia fuera','roll with a hand switch, outwards'),('onehand_in','tres con una mano, hacia dentro','three with one hand, inwards'),('onehand_out','tres con una mano, hacia fuera','three with one hand, outwards'),('alternate','alternancia de tres','three-key alternation'),('bad_redirect','redirect malo','bad redirect'),('redirect','redirect','redirect')]
+    def M(t):
+        s=t.decode('utf-8','surrogateescape')
+        for k,e,i in N: s=s.replace('Comunidad: '+e,'community.'+k).replace('Community: '+i,'community.'+k)
+        s=re.sub(r'(community\.\w+</(?:th|td|dt|b|strong)>\s*<(?:td|dd|span|p)[^>]*>)[^<0-9]*(?=<)',r'\1',s)
+        return re.sub(' +',' ',s).encode('utf-8','surrogateescape')
+    a,b=[[(x[0],x[1],M(x[2]),M(x[3])) for x in l] for l in(a,b)];fa,fb=[{k:M(v) for k,v in f.items()} for f in(fa,fb)]
 if '-medio' in sys.argv:
     import re
     M=lambda t:re.sub(b' +',b' ',t.replace('Corazón'.encode(),b'Medio').replace('corazón'.encode(),b'medio'))
