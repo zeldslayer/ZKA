@@ -4,7 +4,7 @@ mod common;
 
 use common::session;
 use zka_core::keyboard::{Fingering, Letters, Preset, Size};
-use zka_editor::{Edit, KeyView, LegendKind, Level, Origin, Session};
+use zka_editor::{Edit, KeyView, LegendKind, Level, LoadScope, Origin, Session};
 
 /// Todo lo que el catálogo deja construir.
 fn combinations() -> Vec<(Preset, Size, Letters)> {
@@ -37,7 +37,7 @@ fn said((preset, size, letters): (Preset, Size, Letters)) -> String {
 
 /// Los grafemas que la sesión da por repetidos por quien edita.
 fn new_repeats(session: &Session) -> Vec<String> {
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     let new = view.repeated.into_iter().filter(|repeat| repeat.new);
     new.map(|repeat| repeat.grapheme).collect()
 }
@@ -51,7 +51,7 @@ fn no_keyboard_just_created_has_new_repeats() {
     for combination in combinations() {
         open(&mut session, combination);
         let new = new_repeats(&session);
-        let marked = session.view(None, Level::Plain).keys;
+        let marked = session.view(None, Level::Plain, LoadScope::All).keys;
         let marked = marked.iter().any(|key| key.repeated.is_some_and(|r| r.new));
         if !new.is_empty() || marked {
             found.push(format!("{}: {}", said(combination), new.join(" ")));
@@ -66,11 +66,11 @@ fn no_keyboard_just_created_has_new_repeats() {
 fn editing_does_not_get_slow() {
     let (mut session, _home) = session("u13c-rapido");
     open(&mut session, (Preset::Iso, Size::Full, Letters::Spanish));
-    session.view(None, Level::Plain);
+    session.view(None, Level::Plain, LoadScope::All);
     let started = std::time::Instant::now();
     for _ in 0..20 {
         session.edit(swap("C01", "C02")).unwrap();
-        session.view(None, Level::Plain);
+        session.view(None, Level::Plain, LoadScope::All);
         session.key("C01", None).unwrap();
     }
     let taken = started.elapsed();
@@ -89,7 +89,7 @@ fn swap(one: &str, other: &str) -> Edit {
 /// Copia la primera letra de la base sobre la segunda tecla con letra; sin
 /// letras, pone la misma en dos teclas. Devuelve la repetida.
 fn repeat_a_letter(session: &mut Session) -> String {
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     let letter =
         |key: &&KeyView| key.kind == LegendKind::Text && key.label.chars().all(char::is_alphabetic);
     let mut letters = view.keys.iter().filter(letter);

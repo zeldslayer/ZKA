@@ -6,7 +6,7 @@ use std::fs;
 
 use common::{iso, key, preset, session, Folder};
 use zka_core::keyboard::Preset;
-use zka_editor::{Edit, Level, Origin, ProblemKind, Session};
+use zka_editor::{Edit, Level, LoadScope, Origin, ProblemKind, Session};
 
 fn swap(session: &mut Session, one: &str, other: &str) {
     let edit = Edit::Swap {
@@ -19,7 +19,7 @@ fn swap(session: &mut Session, one: &str, other: &str) {
 }
 
 fn letters(session: &Session) -> Vec<String> {
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     view.keys.into_iter().map(|key| key.label).collect()
 }
 
@@ -35,7 +35,7 @@ fn saving_and_opening_again_gives_the_same_keyboard() {
     );
     swap(&mut session, "C01", "D01");
     session.save_as(path.clone(), false).unwrap();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert!(!view.dirty);
     assert_eq!(view.path.as_deref(), path.to_str());
 
@@ -43,13 +43,13 @@ fn saving_and_opening_again_gives_the_same_keyboard() {
     session.save(false).unwrap();
     // Deshacer tras guardar vuelve a marcarlo como cambiado.
     session.undo();
-    assert!(session.view(None, Level::Plain).dirty);
+    assert!(session.view(None, Level::Plain, LoadScope::All).dirty);
     session.redo();
-    assert!(!session.view(None, Level::Plain).dirty);
+    assert!(!session.view(None, Level::Plain, LoadScope::All).dirty);
     let written = letters(&session);
     session.open(Origin::File(path)).unwrap();
     assert_eq!(letters(&session), written);
-    assert!(!session.view(None, Level::Plain).dirty);
+    assert!(!session.view(None, Level::Plain, LoadScope::All).dirty);
     // Nada a medio hacer junto al archivo.
     assert_eq!(folder.files(), ["mio.json"]);
 }
@@ -81,9 +81,9 @@ fn a_file_changed_from_outside_is_only_overwritten_with_confirmation() {
     swap(&mut session, "C01", "D01");
     assert_eq!(session.save(false).unwrap_err().kind, ProblemKind::Changed);
     assert_eq!(fs::read_to_string(&path).unwrap(), "otra cosa");
-    assert!(session.view(None, Level::Plain).dirty);
+    assert!(session.view(None, Level::Plain, LoadScope::All).dirty);
     session.save(true).unwrap();
-    assert!(!session.view(None, Level::Plain).dirty);
+    assert!(!session.view(None, Level::Plain, LoadScope::All).dirty);
     session.save(false).unwrap();
 }
 
@@ -111,7 +111,7 @@ fn a_kle_file_comes_without_fingers_and_is_never_replaced() {
         "{notices:?}"
     );
     assert!(notices.iter().all(|n| !n.contains("zka ")), "{notices:?}");
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert_eq!(view.keys.len(), 4);
     assert!(view.keys.iter().all(|key| key.finger.is_none()));
     assert!(view.path.is_none() && !view.dirty);
@@ -143,7 +143,7 @@ fn a_file_that_is_no_keyboard_says_why_and_leaves_what_was_open() {
             path.display()
         )
     );
-    assert_eq!(session.view(None, Level::Plain).name, "iso");
+    assert_eq!(session.view(None, Level::Plain, LoadScope::All).name, "iso");
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn what_a_preset_has_no_place_for_is_said() {
         ["este teclado no tiene sitio para: ~ (tecla muerta)"]
     );
     assert_eq!(
-        key(&session.view(None, Level::Plain), "LT3").label,
+        key(&session.view(None, Level::Plain, LoadScope::All), "LT3").label,
         "signos"
     );
 }
@@ -164,7 +164,7 @@ fn what_a_preset_has_no_place_for_is_said() {
 #[test]
 fn with_nothing_open_the_view_is_empty() {
     let (mut session, _home) = session("vacia");
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert!(view.keys.is_empty() && !view.dirty && !view.can_undo);
     assert!(!session.undo() && !session.redo());
     assert!(session.save(false).is_err());
@@ -234,5 +234,5 @@ fn a_read_only_file_is_not_replaced_and_it_is_said() {
         assert!(problem.message.contains("de solo lectura"), "{problem}");
     }
     assert_eq!(fs::read(&path).unwrap(), first);
-    assert!(session.view(None, Level::Plain).dirty);
+    assert!(session.view(None, Level::Plain, LoadScope::All).dirty);
 }

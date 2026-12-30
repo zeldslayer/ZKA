@@ -114,7 +114,9 @@ fn level<'de, D: Deserializer<'de>>(from: D) -> Result<Level, D::Error> {
     Level::from_name(&name).ok_or_else(|| D::Error::custom("nivel desconocido"))
 }
 
-fn optional_level<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Level>, D::Error> {
+pub(crate) fn optional_level<'de, D: Deserializer<'de>>(
+    from: D,
+) -> Result<Option<Level>, D::Error> {
     let name = Option::<String>::deserialize(from)?;
     let found = |name: String| Level::from_name(&name);
     name.map(|name| found(name).ok_or_else(|| D::Error::custom("nivel desconocido")))
@@ -253,12 +255,27 @@ impl Edit {
                         "solo una tecla de un pulgar se puede compartir",
                     ));
                 }
+                let was_shared = changed
+                    .position(key)
+                    .is_some_and(|at| changed.keys()[at].shared_thumb);
                 changed
                     .give(key, *finger, *rest, *shared)
                     .map_err(refused)?;
                 // `give` no deja de compartir la tecla de un pulgar; aquí se pide.
                 if !*shared {
                     changed.set_shared_thumb(key, false).map_err(refused)?;
+                }
+                // Al volver a compartirla queda como estaba: si su pulgar reposa
+                // en ella y el otro en ninguna, reposa también.
+                if let Some(thumb) = finger.filter(|_| *shared && !was_shared) {
+                    let other = if thumb == Finger::Lt {
+                        Finger::Rt
+                    } else {
+                        Finger::Lt
+                    };
+                    if changed.rest(thumb) == Some(key) && changed.rest(other).is_none() {
+                        changed.set_rest(other, Some(key)).map_err(refused)?;
+                    }
                 }
             }
         }

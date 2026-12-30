@@ -1,9 +1,12 @@
 //! «Nuevo teclado…»: lo que se puede elegir, lo que no combina y por qué, y el
 //! teclado que saldría. Qué hay y qué combina lo dicen `catalogue` y `Recipe`.
 
+use std::sync::OnceLock;
+
 use serde::{Deserialize, Serialize};
 use zka_core::keyboard::{
-    catalogue, search, Entry, Fingering, Item, Letters, Level, Preset, Recipe, Refusal, Size, Slot,
+    catalogue, search, Entry, Fingering, Geometry, Item, Keyboard, Legend, Letters, Level, Preset,
+    Recipe, Refusal, Size, Slot,
 };
 use zka_core::presentation::refusal_words;
 
@@ -122,6 +125,94 @@ fn named(recipe: &Recipe) -> Choice {
         size: recipe.size.name().to_owned(),
         letters: recipe.letters.name().to_owned(),
     }
+}
+
+/// La forma, sin mirar qué teclas comparten los pulgares.
+fn form(keyboard: &Keyboard) -> Geometry {
+    let mut geometry = keyboard.geometry().clone();
+    for key in &mut geometry.keys {
+        key.shared_thumb = false;
+    }
+    geometry
+}
+
+/// Lo que hace un sitio de una tecla.
+type Filled = ((Option<String>, Level), Legend);
+
+fn filled(keyboard: &Keyboard, id: &str) -> Vec<Filled> {
+    let slots = keyboard.slots(id).into_iter();
+    slots
+        .map(|(slot, legend)| ((slot.layer.map(str::to_owned), slot.level), legend))
+        .collect()
+}
+
+/// Un teclado del catálogo, ya construido.
+struct Made {
+    recipe: Recipe,
+    form: Geometry,
+    /// Por tecla, en el orden de la forma.
+    keys: Vec<Vec<Filled>>,
+}
+
+/// Todos los que combinan, con las distribuciones en el orden del catálogo. Se
+/// construyen una vez.
+fn made() -> &'static [Made] {
+    static MADE: OnceLock<Vec<Made>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let entries = catalogue();
+        let letters = entries.iter().filter_map(|entry| match entry.item {
+            Item::Letters(letters) => Some(letters),
+            _ => None,
+        });
+        let letters: Vec<Letters> = letters.collect();
+        let shapes = Preset::ALL.into_iter();
+        let sized = shapes.flat_map(|shape| shape.sizes().iter().map(move |size| (shape, *size)));
+        sized
+            .flat_map(|(shape, size)| {
+                letters.iter().map(move |letters| Recipe {
+                    size,
+                    letters: *letters,
+                    ..Recipe::of(shape)
+                })
+            })
+            .filter_map(|recipe| {
+                let (keyboard, _) = recipe.build().ok()?;
+                let keys = keyboard.keys().iter();
+                Some(Made {
+                    recipe,
+                    form: form(&keyboard),
+                    keys: keys.map(|key| filled(&keyboard, &key.id)).collect(),
+                })
+            })
+            .collect()
+    })
+}
+
+/// En cuántos sitios llevan cosas distintas. Uno vacío en los dos es un sitio
+/// que comparten: menos distintos es compartir más.
+fn differing(mine: &[Vec<Filled>], theirs: &[Vec<Filled>]) -> usize {
+    let keys = mine.iter().zip(theirs);
+    keys.map(|(mine, theirs)| {
+        let changed = mine.iter().filter(|slot| !theirs.contains(slot)).count();
+        let added = theirs
+            .iter()
+            .filter(|(slot, _)| mine.iter().all(|(own, _)| own != slot));
+        changed + added.count()
+    })
+    .sum()
+}
+
+/// Lo elegido para un teclado: la forma y el tamaño que tienen su geometría y,
+/// de sus distribuciones, la que más sitios comparte con él; si empatan, la
+/// primera del catálogo. `None` si ninguna forma coincide.
+pub(crate) fn of_keyboard(keyboard: &Keyboard) -> Option<Choice> {
+    let wanted = form(keyboard);
+    let keys = keyboard.keys().iter();
+    let mine: Vec<Vec<Filled>> = keys.map(|key| filled(keyboard, &key.id)).collect();
+    let same = made().iter().filter(|made| made.form == wanted);
+    // `min_by_key` se queda con la primera de las que empatan.
+    let found = same.min_by_key(|made| differing(&mine, &made.keys))?;
+    Some(named(&found.recipe))
 }
 
 /// `60 %`, `TKL`, `100 %`.

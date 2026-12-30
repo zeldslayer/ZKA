@@ -24,6 +24,7 @@ mod export;
 mod files;
 mod importer;
 mod open;
+mod preferences;
 mod problem;
 mod project;
 mod recovery;
@@ -43,6 +44,7 @@ pub use importer::{
     ImportInto, ImportProgress, ImportProject, ImportRequest, ImportState, Moved, Unit,
 };
 pub use open::{presets, Origin, PresetChoice};
+pub use preferences::Font;
 pub use problem::{Problem, ProblemKind};
 pub use project::{Target, TargetKind};
 pub use recovery::Recent;
@@ -51,7 +53,7 @@ pub use results::{Figure, Load, Options, Results, SectionView, State};
 pub use separators::{csv_layout, system_separators, CsvLayout, Separators};
 pub use table_export::{Scope, TableExport, TableFormat};
 pub use view::{
-    fingers, FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, View,
+    fingers, FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, LoadScope, View,
 };
 pub use zka_core::keyboard::{Finger, Function, Level};
 
@@ -122,6 +124,8 @@ pub struct Session {
     keeper: Keeper,
     /// Las copias que se han ofrecido recuperar.
     offered: Vec<String>,
+    /// Lo que hay que decir si la letra elegida no se pudo guardar.
+    unsaved_font: Option<String>,
 }
 
 impl Session {
@@ -130,6 +134,7 @@ impl Session {
         Self {
             keeper: Keeper::new(home.clone()),
             offered: Vec::new(),
+            unsaved_font: None,
             home,
             document: None,
             project: None,
@@ -175,6 +180,12 @@ impl Session {
         let notices = self.open_new(&recipe)?;
         recovery::remember(&self.home, |recent| recent.choice = Some(choice.clone()));
         Ok(notices)
+    }
+
+    /// La forma, el tamaño y la distribución del teclado abierto; `None` si no
+    /// hay ninguno o su forma no es de las de fábrica.
+    pub fn current_choice(&self) -> Option<Choice> {
+        chooser::of_keyboard(&self.document.as_ref()?.keyboard)
     }
 
     /// El teclado que hay a la vista la primera vez: el ISO de fábrica.
@@ -524,6 +535,23 @@ impl Session {
         self.computer.forget();
     }
 
+    /// Lo que no se ha podido escribir en la carpeta del programa.
+    fn warning(&self) -> Option<String> {
+        let said = [self.keeper.failed(), self.unsaved_font.clone()];
+        let said: Vec<String> = said.into_iter().flatten().collect();
+        (!said.is_empty()).then(|| said.join(" "))
+    }
+
+    /// La letra elegida.
+    pub fn font(&self) -> Font {
+        preferences::font(&self.home)
+    }
+
+    /// Elige la letra y la recuerda.
+    pub fn set_font(&mut self, font: Font) {
+        self.unsaved_font = preferences::set_font(&self.home, font);
+    }
+
     /// Lo último usado.
     pub fn recent(&self) -> Recent {
         recovery::recent(&self.home)
@@ -670,7 +698,9 @@ impl Session {
 
     /// El dibujo de una capa por carga (Q137): cada tecla con su porcentaje y
     /// debajo la escala. Sin las cifras de lo que se ve no se dibuja: se dice.
-    pub fn svg_load(&self, layer: Option<&str>) -> Result<String, Problem> {
+    /// Con `level`, solo lo que cuenta en esa capa y ese nivel, y el dibujo lo
+    /// dice.
+    pub fn svg_load(&self, layer: Option<&str>, level: Option<Level>) -> Result<String, Problem> {
         let document = self.document.as_ref().ok_or_else(nothing_open)?;
         let keyboard = &document.keyboard;
         let layer = edit::layer_of(layer);
@@ -688,7 +718,11 @@ impl Session {
             return Err(Problem::refused(error));
         }
         let analysis = found.figures.as_ref().map(|(_, analysis)| &**analysis);
-        let loads = loads(keyboard, analysis);
+        let only = level.map(|level| Slot { layer, level });
+        let loads = loads(keyboard, analysis, only);
+        let note = only
+            .zip(loads.visible.as_ref())
+            .map(|(slot, visible)| view::visible_note(slot, visible));
         let shares = loads.keys.into_iter().map(|load| {
             load.map(|load| svg::KeyShare {
                 heat: load.heat,
@@ -696,7 +730,13 @@ impl Session {
             })
         });
         let shares: Vec<_> = shares.collect();
-        Ok(svg::draw_load(keyboard, layer, &shares, &loads.scale))
+        Ok(svg::draw_load_noted(
+            keyboard,
+            layer,
+            &shares,
+            &loads.scale,
+            note.as_deref(),
+        ))
     }
 
     /// Escribe en `path` lo que se pide y dice lo que se pierde.
@@ -719,8 +759,9 @@ impl Session {
             )));
         }
         let (bytes, notices) = match export {
-            Export::LoadSvg { layer } => {
-                (self.svg_load(layer.as_deref())?.into_bytes(), Vec::new())
+            Export::LoadSvg { layer, level } => {
+                let drawn = self.svg_load(layer.as_deref(), level)?;
+                (drawn.into_bytes(), Vec::new())
             }
             other => export::exported(&document.keyboard, other)?,
         };
@@ -803,9 +844,12 @@ impl Session {
     }
 
     /// El teclado en una capa y un nivel; vacío si no hay ninguno abierto.
-    pub fn view(&self, layer: Option<&str>, level: Level) -> View {
+    pub fn view(&self, layer: Option<&str>, level: Level, scope: LoadScope) -> View {
         let Some(document) = self.document.as_ref() else {
-            return View::default();
+            return View {
+                warning: self.warning(),
+                ..View::default()
+            };
         };
         let keyboard = &document.keyboard;
         let layer = edit::layer_of(layer);
@@ -814,7 +858,8 @@ impl Session {
         let current = !found.waiting && found.error.is_none();
         let analysis = found.figures.as_ref().map(|(_, analysis)| &**analysis);
         let repeated = self.repeats(document);
-        let shares = loads(keyboard, analysis);
+        let only = (scope == LoadScope::Visible).then_some(slot);
+        let shares = loads(keyboard, analysis, only);
         View {
             name: keyboard.name().to_owned(),
             path: document.file.as_ref().map(|file| files::shown(&file.path)),
@@ -835,8 +880,11 @@ impl Session {
                 .collect(),
             repeated,
             load_current: analysis.is_some() && current,
-            warning: self.keeper.failed(),
+            warning: self.warning(),
             scale: shares.scale,
+            visible_note: only
+                .zip(shares.visible.as_ref())
+                .map(|(slot, visible)| view::visible_note(slot, visible)),
             dirty: document.keyboard != document.saved,
             can_undo: !document.past.is_empty(),
             can_redo: !document.future.is_empty(),

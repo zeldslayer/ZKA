@@ -5,7 +5,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{iso, key, session, Folder};
-use zka_editor::{Edit, Level, Origin, Session};
+use zka_editor::{Edit, Level, LoadScope, Origin, Session};
 
 fn put(session: &mut Session, text: &str) {
     let edit = Edit::SetText {
@@ -85,7 +85,7 @@ fn what_was_not_saved_is_offered_the_next_time_and_recovered() {
     assert_eq!(offered.name, "iso");
     assert_eq!(offered.path.as_deref(), path.to_str());
     two.recover(&offered.id).unwrap();
-    let view = two.view(None, Level::Plain);
+    let view = two.view(None, Level::Plain, LoadScope::All);
     assert_eq!(key(&view, "C01").label, "z");
     assert!(view.dirty);
     assert!(two.recovery().copies.is_empty());
@@ -139,7 +139,10 @@ fn closing_the_keyboard_discards_its_changes() {
     put(&mut session, "x");
     session.close();
     assert!(copies(&home).is_empty());
-    assert!(session.view(None, Level::Plain).keys.is_empty());
+    assert!(session
+        .view(None, Level::Plain, LoadScope::All)
+        .keys
+        .is_empty());
 }
 
 #[test]
@@ -149,9 +152,12 @@ fn without_a_writable_folder_editing_still_works_and_it_is_said() {
     std::fs::write(&file, "").unwrap();
     let mut session = Session::new(file);
     session.open(iso()).unwrap();
-    assert!(session.view(None, Level::Plain).warning.is_none());
+    assert!(session
+        .view(None, Level::Plain, LoadScope::All)
+        .warning
+        .is_none());
     put(&mut session, "x");
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert_eq!(key(&view, "C01").label, "x");
     let warning = view.warning.unwrap();
     assert!(warning.contains("recuperación"), "{warning}");
@@ -228,7 +234,10 @@ fn all_the_copies_are_offered_each_with_its_name_and_time() {
     assert!(offered[0].modified > offered[1].modified);
     // Se recupera la que se diga; la otra sigue ahí.
     session.recover(&offered[1].id).unwrap();
-    assert_eq!(key(&session.view(None, Level::Plain), "C01").label, "x");
+    assert_eq!(
+        key(&session.view(None, Level::Plain, LoadScope::All), "C01").label,
+        "x"
+    );
     assert_eq!(session.recovery().copies.len(), 1);
 }
 
@@ -297,11 +306,17 @@ fn a_copy_that_cannot_be_written_is_said_at_once_and_retried() {
     std::fs::write(&home, "").unwrap();
     put(&mut session, "y");
     told.recv_timeout(Duration::from_secs(8)).unwrap();
-    assert!(session.view(None, Level::Plain).warning.is_some());
+    assert!(session
+        .view(None, Level::Plain, LoadScope::All)
+        .warning
+        .is_some());
     // Se arregla: se reintenta solo y el aviso se quita.
     std::fs::remove_file(&home).unwrap();
     told.recv_timeout(Duration::from_secs(8)).unwrap();
-    assert!(session.view(None, Level::Plain).warning.is_none());
+    assert!(session
+        .view(None, Level::Plain, LoadScope::All)
+        .warning
+        .is_none());
     let copy = std::fs::read_dir(&home)
         .unwrap()
         .filter_map(Result::ok)

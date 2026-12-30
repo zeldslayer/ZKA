@@ -415,12 +415,12 @@ Carga por dedo y mano
 Dedo o mano                              Pulsaciones         %
 Meñique izquierdo (LP)                            14   28,00 %
 Anular izquierdo (LR)                              1    2,00 %
-Corazón izquierdo (LM)                             2    4,00 %
+Medio izquierdo (LM)                               2    4,00 %
 Índice izquierdo (LI)                              4    8,00 %
 Pulgar izquierdo (LT)                              0       0 %
 Pulgar derecho (RT)                                7   14,00 %
 Índice derecho (RI)                                7   14,00 %
-Corazón derecho (RM)                               1    2,00 %
+Medio derecho (RM)                                 1    2,00 %
 Anular derecho (RR)                                6   12,00 %
 Meñique derecho (RP)                               8   16,00 %
 Mano izquierda, con pulgar (equilibrio)           21   42,00 %
@@ -530,7 +530,19 @@ Se abre con el navegador y no necesita internet: da primero de qué es y los avi
 
 ## Elegir teclado en la ventana
 
-**Abrir** → **Nuevo teclado…** tiene a la izquierda un buscador (por ejemplo «azerty», «aleman», «tkl» o «dvorak latam») y tres pestañas: forma, tamaño y distribución. A la derecha se ve el dibujo, lo elegido y lo que queda sin sitio. Lo que no combina sale apagado, con el motivo; si al cambiar de forma algo deja de caber, se dice qué se pone en su lugar. **Crear** abre el teclado y recuerda la elección; el teclado se llama como lo elegido, sin el 60 % ni la distribución si es la de su forma (`ISO`, `ISO · 100 % · Dvorak latinoamericano`). Con el ratón o con las flechas, Inicio, Fin, Enter y Esc.
+**+ Nuevo teclado**, el primer botón de la barra, tiene a la izquierda un buscador (por ejemplo «azerty», «aleman», «tkl» o «dvorak latam») y tres pestañas: forma, tamaño y distribución. A la derecha se ve el dibujo, lo elegido y lo que queda sin sitio. Lo que no combina sale apagado, con el motivo; si al cambiar de forma algo deja de caber, se dice qué se pone en su lugar. **Crear** abre el teclado y recuerda la elección; el teclado se llama como lo elegido, sin el 60 % ni la distribución si es la de su forma (`ISO`, `ISO · 100 % · Dvorak latinoamericano`). Con el ratón o con las flechas, Inicio, Fin, Enter y Esc.
+
+El nombre del teclado, con **cambiar ▾**, abre el mismo diálogo con lo del teclado abierto ya marcado. **Cambiar** lo sustituye: lo que hayas cambiado en él no pasa al nuevo, y si hay cambios sin guardar se pregunta antes. Un teclado cuya forma no es de las de fábrica, como uno importado de KLE, no marca nada suyo. **Abrir** queda para archivos.
+
+## Ver el teclado en la ventana
+
+**Dedo** colorea cada tecla por su dedo. Las teclas de reposo llevan una raya bajo la letra, una por dedo, y un color más marcado que las demás.
+
+**Carga** colorea por pulsaciones. Con **Todo**, cada tecla lleva las suyas; con **Solo lo que se ve**, las que cuentan en la capa y el nivel a la vista, también en % de todas las pulsaciones. Lo que se mantiene (Shift, AltGr, la tecla de capa) cuenta donde la tecla que escribe; la tecla muerta, en su sitio; y con Bloq Mayús, las mayúsculas de una racha y las pulsaciones de Bloq Mayús, en Shift. La imagen y el SVG exportados llevan lo mismo que se ve.
+
+En cursiva va la mayúscula que sale sola de su letra y el rótulo que no escribe nada.
+
+**Apariencia** → **Letra** elige entre Noto Sans, que va dentro del programa, y Segoe UI, la de Windows. Se recuerda en `datos\preferencias.json`, y **Olvidar lo último usado** no la borra. La imagen y el SVG exportados usan la letra `sans-serif` de quien los abre.
 
 Con un proyecto abierto, **Opciones** → **Teclado numérico** → «para las cifras» hace lo mismo que `--numpad`.
 

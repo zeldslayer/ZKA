@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido } from "../src/rotulos.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -72,4 +72,57 @@ test("F1 a F12 van con la misma letra", () => {
 
 test("al olvidar se dice que se olvida también la última elección", () => {
   assert.match(es.dialogo.olvidar, /elección/);
+});
+
+// La frase de lo que se ve llega escrita de Rust (encargo U13-D, punto 2).
+test("la leyenda de carga dice qué se mira", () => {
+  assert.equal(tituloDeCarga({ visible_note: null }, es), "Color por carga, en % de las pulsaciones");
+  const nota = "Solo base, Shift: 17,34 % de las pulsaciones";
+  assert.equal(tituloDeCarga({ visible_note: nota }, es), nota);
+});
+
+// U13-D, punto 4, en unidades del dibujo (60 por tecla): 20 de ancho y 4 de
+// alto, a 13 del borde inferior; en el mapa de calor, 3 de alto y a 10.
+test("la raya de reposo, centrada bajo la letra", () => {
+  const una = { x: 2.25, y: 2.5, h: 1, rests: ["LP" as const] };
+  assert.deepEqual(rayas(una, false), [{ x: 125, y: 167, width: 20, height: 4 }]);
+  assert.deepEqual(rayas(una, true), [{ x: 125, y: 170, width: 20, height: 3 }]);
+  assert.deepEqual(rayas({ ...una, rests: [] }, false), []);
+});
+
+// Con dos, una a cada lado del centro, y caben en una tecla de una unidad.
+test("con dos pulgares, dos rayas", () => {
+  const dos = rayas({ x: 0.5, y: 0.5, h: 1, rests: ["LT" as const, "RT" as const] }, false);
+  assert.deepEqual(dos.map((r) => [r.x, r.x + r.width]), [[8, 28], [32, 52]]);
+});
+
+// Las frases del encargo U13-D, punto 6.
+test("el panel dice por qué algo va en cursiva", () => {
+  const nivel = { kind: "text" as const, origin: "explicit" as const, value: "a" };
+  assert.equal(notaDeNivel({ ...nivel, origin: "implicit", value: "A" }, es.panel), "En cursiva: sale sola de su letra, no la has puesto tú.");
+  assert.equal(notaDeNivel({ ...nivel, kind: "label", value: "Fn" }, es.panel), "En cursiva: es un rótulo, no escribe nada.");
+  assert.equal(notaDeNivel(nivel, es.panel), null);
+  assert.equal(notaDeNivel({ ...nivel, origin: "silenced", value: null, kind: "empty" }, es.panel), es.panel.anulada);
+  assert.equal(notaDeNivel({ ...nivel, value: " " }, es.panel), es.panel.espacio);
+});
+
+// Tinta medida en Chromium con Noto Sans, en unidades del dibujo desde el centro
+// de cada texto: el signo más alto (¯) y el más bajo (¸) de los trece, a cuerpo
+// 23; «muerta» y el porcentaje, a cuerpo 10.
+test("en el mapa de calor, ningún signo de tecla muerta toca «muerta» ni el porcentaje", () => {
+  const { nombre, signo, cuerpo } = deMuerta(1, true);
+  const porcentaje = 0.2 * 60;
+  const techo = signo - (10.5 * cuerpo) / 23;
+  const suelo = signo + (13.5 * cuerpo) / 23;
+  assert.ok(techo - (nombre + 4) >= 2, `arriba ${techo - (nombre + 4)}`);
+  assert.ok(porcentaje - 3.9 - suelo >= 2, `abajo ${porcentaje - 3.9 - suelo}`);
+  // Y «muerta» no se sale de la tecla, cuyo borde de arriba está a 27,5.
+  assert.ok(nombre - 2.5 >= -27.5 + 2);
+});
+
+test("fuera del mapa de calor se piden todas las pulsaciones", () => {
+  assert.equal(alcancePedido("dedo", "visible"), "all");
+  assert.equal(alcancePedido("dedo", "all"), "all");
+  assert.equal(alcancePedido("carga", "visible"), "visible");
+  assert.equal(alcancePedido("carga", "all"), "all");
 });

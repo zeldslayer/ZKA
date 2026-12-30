@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import type { Edit, FingerView, KeyDetail, Level, LevelDetail, LegendKind } from "../api.ts";
 import { clave, type Borrador, type Borradores, type Debajo, type Sitio } from "../borradores.ts";
 import type { Dedo } from "../colores.ts";
+import { notaDeNivel } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 
 const PREDEFINIDAS = ["Shift", "AltGr", "Caps", "Enter"] as const;
@@ -60,15 +61,7 @@ function Nivel(props: {
     props.alAplicar();
   };
   const fija = PREDEFINIDAS.find((f) => f === valor);
-  const origen = borrador
-    ? null
-    : detalle.origin === "implicit"
-      ? t.implicita
-      : detalle.origin === "silenced"
-        ? t.anulada
-        : detalle.kind === "text" && detalle.value === " "
-          ? t.espacio
-          : null;
+  const origen = borrador ? null : notaDeNivel(detalle, t);
 
   return (
     <fieldset ref={caja} data-nivel={detalle.level} className={`nivel ${props.aLaVista ? "a-la-vista" : ""}`} onKeyDown={escape}>
@@ -119,7 +112,7 @@ function Nivel(props: {
       )}
       {(clase !== "function" || (!fija && (valor !== "" || borrador?.deCapa))) && (
         <input
-          className={`valor ${!borrador && detalle.origin === "implicit" ? "implicita" : ""}`}
+          className={`valor ${!borrador && (detalle.origin === "implicit" || detalle.kind === "label") ? "implicita" : ""}`}
           aria-label={clase === "function" ? t.nombreCapa : t.valor(nombre)}
           aria-invalid={borrador?.error !== undefined}
           aria-describedby={nota}

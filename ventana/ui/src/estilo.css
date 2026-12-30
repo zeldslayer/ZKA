@@ -4,7 +4,8 @@
   box-sizing: border-box;
 }
 html {
-  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  /* La elegida la pone `letra.ts`; Noto es la de siempre. */
+  font-family: var(--letra, "Noto Sans Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif);
   font-size: 14px;
   line-height: 1.35;
 }
@@ -123,7 +124,8 @@ input[type="checkbox"] {
   white-space: nowrap;
 }
 .comun > button:not([role="tab"]),
-.comun > select {
+.comun > select,
+.comun > .menu {
   margin-bottom: 0.35rem;
 }
 .comun .ruta {
@@ -174,7 +176,7 @@ input[type="checkbox"] {
 }
 .panel-teclado {
   display: grid;
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(20rem, 25vw, 28rem);
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(22rem, 25vw, 28rem);
 }
 
 /* Barra */
@@ -233,18 +235,51 @@ input[type="checkbox"] {
   min-width: 4.2rem;
   font-variant-numeric: tabular-nums;
 }
-.documento {
-  padding: 0.3rem 0.7rem 0;
+.linea-documento {
+  flex: none;
   display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem 0 0.7rem;
+}
+.documento {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
   gap: 0.4rem;
   min-width: 0;
   white-space: nowrap;
   color: var(--suave);
 }
 .documento strong {
+  max-width: 20rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--texto);
 }
+.documento .nombre-teclado {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  height: auto;
+  padding: 0 0.35rem;
+  margin: -1px 0 0 -0.35rem;
+  /* Un nombre largo se recorta antes que lo de su derecha. */
+  min-width: 0;
+  background: none;
+  border-color: transparent;
+}
+.documento .nombre-teclado:hover {
+  border-color: var(--acento);
+}
+.documento .nombre-teclado em {
+  font-style: normal;
+  color: var(--acento);
+}
 .documento span {
+  /* El archivo se recorta antes que el nombre del teclado. */
+  min-width: 0;
+  flex-shrink: 4;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 16rem;
@@ -253,6 +288,7 @@ input[type="checkbox"] {
   content: "● ";
 }
 .documento .cambios {
+  flex: none;
   color: var(--texto);
 }
 
@@ -283,6 +319,25 @@ input[type="checkbox"] {
   justify-content: space-between;
   gap: 1rem;
   flex: none;
+}
+.desplegable fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.2rem 0.4rem 0.3rem;
+  border: 0;
+}
+.desplegable legend {
+  float: left;
+  padding: 0;
+  font-weight: 600;
+}
+.desplegable fieldset label {
+  clear: both;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 kbd {
   font: inherit;
@@ -473,6 +528,19 @@ main {
   height: 0.95rem;
   border-radius: 3px;
   border: 1px solid var(--borde);
+}
+/* La muestra de «Reposo»: la raya sobre nada. */
+.muestra.reposo {
+  position: relative;
+}
+.muestra.reposo::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 3px;
+  background: var(--texto);
 }
 .leyenda ol {
   display: flex;
@@ -687,11 +755,18 @@ caption span {
 .con-frase:focus-within .frase {
   visibility: visible;
 }
-.barras li {
+/* Las columnas se miden con todas las filas: ningún nombre ni cifra toca lo de
+   al lado. */
+.barras {
   display: grid;
-  grid-template-columns: 8.6rem minmax(1.2rem, 1fr) 3.9rem 4.5rem;
+  grid-template-columns: minmax(8.6rem, max-content) minmax(1.2rem, 1fr) minmax(3.9rem, max-content) minmax(4.5rem, max-content);
+  column-gap: 6px;
+}
+.barras li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 0.3rem;
   white-space: nowrap;
 }
 .barras .valor,
@@ -722,8 +797,8 @@ caption span {
   .metricas {
     font-size: 0.9rem;
   }
-  .barras li {
-    grid-template-columns: 7.9rem minmax(1.8rem, 1fr) 3.6rem 4.2rem;
+  .barras {
+    grid-template-columns: minmax(7.9rem, max-content) minmax(1.5rem, 1fr) minmax(3.6rem, max-content) minmax(4.2rem, max-content);
   }
 }
 
@@ -829,7 +904,7 @@ dialog.todas[open] {
   flex-direction: column;
   gap: 0.4rem;
   /* Lo ancho de la columna de métricas, para no tapar el teclado ni el panel. */
-  width: calc(clamp(20rem, 25vw, 28rem) - 1.4rem);
+  width: calc(clamp(22rem, 25vw, 28rem) - 1.4rem);
 }
 .aviso {
   display: flex;
@@ -1143,6 +1218,9 @@ dialog.nuevo {
 dialog.nuevo[open] {
   display: flex;
   flex-direction: column;
+}
+.nuevo .sustituye {
+  margin-bottom: 0.6rem;
 }
 .nuevo .columnas {
   flex: 1;

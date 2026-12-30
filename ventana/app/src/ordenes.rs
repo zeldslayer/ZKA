@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
-    csv_layout, system_separators, Choice, Chooser, Edit, Export, FingerView, ImportForm,
-    ImportProgress, ImportState, KeyDetail, Level, Notice, Offer, Options, Origin, Pick, Problem,
-    ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat, TableRequest, TableRow,
-    TableState, Target, View,
+    csv_layout, system_separators, Choice, Chooser, Edit, Export, FingerView, Font, ImportForm,
+    ImportProgress, ImportState, KeyDetail, Level, LoadScope, Notice, Offer, Options, Origin, Pick,
+    Problem, ProblemKind, Results, Scope, Session, Table, TableExport, TableFormat, TableRequest,
+    TableRow, TableState, Target, View,
 };
 
 use crate::importar::Memory;
@@ -33,7 +33,7 @@ pub fn with<T>(app: &AppHandle, work: impl FnOnce(&mut Session) -> T) -> Option<
     let mut held = state.session.lock().unwrap_or_else(|it| it.into_inner());
     let session = held.as_mut()?;
     let done = work(session);
-    let dirty = session.view(None, Level::Plain).dirty;
+    let dirty = session.view(None, Level::Plain, LoadScope::All).dirty;
     state.dirty.store(dirty, Ordering::SeqCst);
     Some(done)
 }
@@ -85,6 +85,7 @@ fn recent_view(session: &Session) -> RecentView {
 #[derive(Serialize)]
 struct Start {
     fingers: Vec<FingerView>,
+    font: Font,
     recovery: Offer,
 }
 
@@ -98,8 +99,14 @@ struct Project {
 fn start(app: AppHandle) -> Answer<Start> {
     look(&app, |session| Start {
         fingers: zka_editor::fingers(),
+        font: session.font(),
         recovery: session.recovery(),
     })
+}
+
+#[tauri::command(async)]
+fn set_font(app: AppHandle, font: Font) -> Answer<()> {
+    look(&app, |session| session.set_font(font))
 }
 
 fn level_named(name: &str) -> Level {
@@ -107,9 +114,9 @@ fn level_named(name: &str) -> Level {
 }
 
 #[tauri::command(async)]
-fn view(app: AppHandle, layer: Option<String>, level: String) -> Answer<View> {
+fn view(app: AppHandle, layer: Option<String>, level: String, scope: LoadScope) -> Answer<View> {
     look(&app, |session| {
-        session.view(layer.as_deref(), level_named(&level))
+        session.view(layer.as_deref(), level_named(&level), scope)
     })
 }
 
@@ -152,6 +159,12 @@ fn chooser(
     };
     // Fuera de la sesión: el dibujo no espera a nada ni hace esperar.
     Ok(zka_editor::chooser(from.as_ref(), pick.as_ref(), &search))
+}
+
+/// Lo elegido para el teclado abierto, para «Cambiar de teclado».
+#[tauri::command(async)]
+fn current_choice(app: AppHandle) -> Answer<Option<Choice>> {
+    look(&app, |session| session.current_choice())
 }
 
 #[tauri::command(async)]
@@ -227,7 +240,9 @@ fn save(app: AppHandle, over_changes: bool) -> Answer<()> {
 
 /// El nombre que se propone, sin lo que un archivo no admite.
 fn file_name(app: &AppHandle, extension: &str) -> Answer<String> {
-    let name = look(app, |session| session.view(None, Level::Plain).name)?;
+    let name = look(app, |session| {
+        session.view(None, Level::Plain, LoadScope::All).name
+    })?;
     Ok(keyboard_file(&name, textos::DEFAULT_NAME, extension))
 }
 
@@ -273,8 +288,8 @@ fn export(app: AppHandle, what: Export) -> Answer<Option<Vec<Notice>>> {
         Export::Png(_) => (textos::PNG_KIND, "png"),
     };
     // Sin las cifras al día se dice antes de pedir dónde.
-    if let Export::LoadSvg { layer } = &what {
-        look(&app, |session| session.svg_load(layer.as_deref()))??;
+    if let Export::LoadSvg { layer, level } = &what {
+        look(&app, |session| session.svg_load(layer.as_deref(), *level))??;
     }
     let proposed = file_name(&app, extension)?;
     let Some(path) = pick_new(&app, kind, &proposed)? else {
@@ -363,8 +378,9 @@ fn discard_recovery(app: AppHandle, id: String) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-fn svg_load(app: AppHandle, layer: Option<String>) -> Answer<String> {
-    look(&app, |session| session.svg_load(layer.as_deref()))?
+fn svg_load(app: AppHandle, layer: Option<String>, level: Option<String>) -> Answer<String> {
+    let level = level.as_deref().map(level_named);
+    look(&app, |session| session.svg_load(layer.as_deref(), level))?
 }
 
 #[tauri::command(async)]
@@ -655,7 +671,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         cancel_import,
         recover_project,
         stop_import,
-        import_corpora
+        import_corpora,
+        set_font,
+        current_choice
     ]
 }
 

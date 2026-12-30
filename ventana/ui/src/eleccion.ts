@@ -23,11 +23,12 @@ export interface Vista {
   found?: (Opcion & { refusal: string | null })[] | null;
 }
 
-export function eleccion<V extends Vista>(pide: Contesta<V>, falla: (error: unknown) => void = () => {}) {
+/** `inicial` es lo elegido al abrir; sin ello, lo dice Rust. */
+export function eleccion<V extends Vista>(pide: Contesta<V>, falla: (error: unknown) => void = () => {}, inicial: Elegido | null = null) {
   const enOrden = cola();
   const escuchan = new Set<() => void>();
   let actual: { vista: V | null; changed: string | null; busqueda: string } = { vista: null, changed: null, busqueda: "" };
-  let elegido: Elegido | null = null;
+  let elegido = inicial;
   let ultimo = 0;
 
   const publica = (cambio: Partial<typeof actual>) => {

@@ -1,10 +1,10 @@
 //! Lo que se saca del teclado para otros programas.
 
 use serde::Deserialize;
-use zka_core::keyboard::{kle, svg, Keyboard};
+use zka_core::keyboard::{kle, svg, Keyboard, Level};
 use zka_core::presentation::foreign::visible;
 
-use crate::edit::{existing, layer_of};
+use crate::edit::{existing, layer_of, optional_level};
 use crate::{Notice, Problem};
 
 /// Qué se exporta.
@@ -31,6 +31,9 @@ pub enum Export {
         /// `None` es la base.
         #[serde(default)]
         layer: Option<String>,
+        /// Solo lo que cuenta en ese nivel; sin él, todo.
+        #[serde(default, deserialize_with = "optional_level")]
+        level: Option<Level>,
     },
     /// Los bytes de la imagen que la ventana ha hecho con el SVG.
     Png(Vec<u8>),

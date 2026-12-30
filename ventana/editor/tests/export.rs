@@ -6,7 +6,7 @@ use std::fs;
 
 use common::{iso, preset, session, Folder};
 use zka_core::keyboard::Preset;
-use zka_editor::{Edit, Export, Level, ProblemKind};
+use zka_editor::{Edit, Export, Level, LoadScope, ProblemKind};
 
 #[test]
 fn kle_says_what_it_loses_and_can_be_opened_again() {
@@ -29,7 +29,10 @@ fn kle_says_what_it_loses_and_can_be_opened_again() {
     let problem = session.export(path.clone(), kle, false).unwrap_err();
     assert_eq!(problem.kind, ProblemKind::Exists);
     session.open(zka_editor::Origin::File(path)).unwrap();
-    assert_eq!(session.view(None, Level::Plain).keys.len(), 42);
+    assert_eq!(
+        session.view(None, Level::Plain, LoadScope::All).keys.len(),
+        42
+    );
 }
 
 #[test]
@@ -79,5 +82,5 @@ fn an_export_never_replaces_the_keyboard_itself_and_needs_a_layer_that_exists() 
         level: Level::Plain,
     };
     session.edit(edit).unwrap();
-    assert!(session.view(None, Level::Plain).dirty);
+    assert!(session.view(None, Level::Plain, LoadScope::All).dirty);
 }

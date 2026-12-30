@@ -1,5 +1,5 @@
 /** Lo que la interfaz dice o atenúa según en qué esté el teclado. */
-import type { TableRow } from "./api.ts";
+import type { KeyView, LevelDetail, TableRow, View, LoadScope } from "./api.ts";
 import type { Colores } from "./componentes/Teclado.tsx";
 import type { Textos } from "./textos/es.ts";
 
@@ -60,4 +60,46 @@ export function renglones(texto: string, w: number): { lineas: string[]; cuerpo:
   const palabras = texto.split(" ");
   if (una >= 13 || palabras.length !== 2) return { lineas: [texto], cuerpo: una };
   return { lineas: palabras, cuerpo: cabe(palabras) };
+}
+
+/** El título de la escala de carga. Con solo lo que se ve, lo que dice Rust. */
+export function tituloDeCarga(vista: Pick<View, "visible_note">, textos: Textos): string {
+  return vista.visible_note ?? textos.leyenda.carga;
+}
+
+/**
+ * Las rayas de reposo, en unidades del dibujo (60 por tecla): una por dedo, bajo
+ * la letra; con dos, una a cada lado del centro. En el mapa de calor son más
+ * finas y van más abajo, bajo el porcentaje.
+ */
+export function rayas(tecla: Pick<KeyView, "x" | "y" | "h" | "rests">, carga: boolean) {
+  const [height, sube] = carga ? [3, 10] : [4, 13];
+  const width = 20;
+  const paso = width + 4;
+  const cuantas = tecla.rests.length;
+  const primera = tecla.x * 60 - (width + paso * (cuantas - 1)) / 2;
+  const y = (tecla.y + tecla.h / 2) * 60 - sube;
+  return tecla.rests.map((_, i) => ({ x: primera + paso * i, y, width, height }));
+}
+
+/** El alcance que se pide: «solo lo que se ve» es cosa del mapa de calor. */
+export function alcancePedido(colores: "dedo" | "carga", alcance: LoadScope): LoadScope {
+  return colores === "carga" ? alcance : "all";
+}
+
+/**
+ * Dónde van «muerta» y su signo, desde el centro de una tecla de `h` de alto. En
+ * el mapa de calor, con el porcentaje debajo, el signo es más pequeño para que
+ * ninguno de los trece toque lo de arriba ni lo de abajo.
+ */
+export function deMuerta(h: number, carga: boolean): { nombre: number; signo: number; cuerpo: number } {
+  return carga ? { nombre: -h * 60 * 0.35, signo: -5.5, cuerpo: 18 } : { nombre: -h * 60 * 0.31, signo: 4, cuerpo: 23 };
+}
+
+/** Lo que el panel dice de un nivel que no tiene nada escrito a medias. */
+export function notaDeNivel(detalle: Pick<LevelDetail, "kind" | "origin" | "value">, textos: Textos["panel"]): string | null {
+  if (detalle.origin === "implicit") return textos.implicita;
+  if (detalle.origin === "silenced") return textos.anulada;
+  if (detalle.kind === "label") return textos.rotulo;
+  return detalle.kind === "text" && detalle.value === " " ? textos.espacio : null;
 }

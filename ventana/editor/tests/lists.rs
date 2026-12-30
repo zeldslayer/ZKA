@@ -35,12 +35,12 @@ fn the_ten_fingers_are_offered_from_left_to_right() {
         [
             "Meñique izquierdo (LP)",
             "Anular izquierdo (LR)",
-            "Corazón izquierdo (LM)",
+            "Medio izquierdo (LM)",
             "Índice izquierdo (LI)",
             "Pulgar izquierdo (LT)",
             "Pulgar derecho (RT)",
             "Índice derecho (RI)",
-            "Corazón derecho (RM)",
+            "Medio derecho (RM)",
             "Anular derecho (RR)",
             "Meñique derecho (RP)",
         ]

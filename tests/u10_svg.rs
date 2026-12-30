@@ -86,7 +86,9 @@ fn fingers_are_told_by_colour_code_and_rest_mark() {
         let from = group(&with, id).split("fill=\"").nth(1).unwrap();
         from.split('"').next().unwrap().to_owned()
     };
-    assert_eq!(fill("C01"), fill("D01"));
+    // Un dedo tiene dos colores: el de su reposo y el de sus demás teclas (Q162).
+    assert_eq!(fill("D01"), fill("B01"));
+    assert_ne!(fill("C01"), fill("D01"));
     assert_ne!(fill("C01"), fill("C02"));
 }
 

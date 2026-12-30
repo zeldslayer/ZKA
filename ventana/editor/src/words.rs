@@ -14,3 +14,14 @@ pub(crate) const WRITER: Writer = Writer {
         separator: ',',
     },
 };
+
+/// Cómo se llama un nivel en la ventana (`textos/es.ts`).
+pub(crate) fn level_name(level: zka_core::keyboard::Level) -> &'static str {
+    use zka_core::keyboard::Level;
+    match level {
+        Level::Plain => "Normal",
+        Level::Shift => "Shift",
+        Level::AltGr => "AltGr",
+        Level::ShiftAltGr => "Shift + AltGr",
+    }
+}
