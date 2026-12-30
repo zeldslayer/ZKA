@@ -3,7 +3,7 @@
 
 mod u11_eval_common;
 use u11_eval_common::{all_families, board, counts_of, evaluate, exact, shift, text};
-use zka_core::evaluation::{analyze, Analysis, Frequencies, Options};
+use zka_core::evaluation::{analyze, Analysis, AnalysisError, Frequencies, Options};
 use zka_core::keyboard::Finger::{Li, Lp, Rp, Rt};
 use zka_core::keyboard::{Fingering, Function, Keyboard, Legend, Letters, Level, Preset, Slot};
 
@@ -139,7 +139,11 @@ fn the_sites_of_each_key_add_up_to_its_load_on_every_factory_keyboard() {
 /// Sin Bloq Mayús no hay nada que analizar con esa opción.
 fn counted(keyboard: &Keyboard, options: &Options) -> Option<Analysis> {
     let counts = counts_of(&[WRITTEN], &all_families());
-    analyze(keyboard, &Frequencies::from_counts(&counts), options).ok()
+    match analyze(keyboard, &Frequencies::from_counts(&counts), options) {
+        Ok(found) => Some(found),
+        Err(AnalysisError::NoCapsKey) => None,
+        Err(error) => panic!("{}: {error}", keyboard.name()),
+    }
 }
 
 #[test]
