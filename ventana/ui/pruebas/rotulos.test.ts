@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido } from "../src/rotulos.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -122,4 +122,11 @@ test("en el mapa de calor, ningún signo de tecla muerta toca «muerta» ni el p
   assert.ok(porcentaje - 3.9 - suelo >= 2, `abajo ${porcentaje - 3.9 - suelo}`);
   // Y «muerta» no se sale de la tecla, cuyo borde de arriba está a 27,5.
   assert.ok(nombre - 2.5 >= -27.5 + 2);
+});
+
+test("fuera del mapa de calor se piden todas las pulsaciones", () => {
+  assert.equal(alcancePedido("dedo", "visible"), "all");
+  assert.equal(alcancePedido("dedo", "all"), "all");
+  assert.equal(alcancePedido("carga", "visible"), "visible");
+  assert.equal(alcancePedido("carga", "all"), "all");
 });

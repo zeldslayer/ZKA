@@ -31,6 +31,7 @@ import { png } from "./imagen.ts";
 import { importador as creaImportador, type Avance } from "./importacion.ts";
 import { cargaLetra, ponLetra, type Letra } from "./letra.ts";
 import { useTema } from "./tema.ts";
+import { alcancePedido } from "./rotulos.ts";
 import { es } from "./textos/es.ts";
 
 const textos = es;
@@ -195,10 +196,11 @@ export function App() {
     return () => void escucha.then((quita) => quita());
   }, []);
 
+  const pedido = alcancePedido(colores, alcance);
   useEffect(() => {
     let vigente = true;
     void Promise.all([
-      api.view(capa, nivel, alcance),
+      api.view(capa, nivel, pedido),
       api.results(),
       elegida ? api.key(elegida, capa).catch(() => null) : null,
       api.recent(),
@@ -214,7 +216,7 @@ export function App() {
     return () => {
       vigente = false;
     };
-  }, [version, capa, nivel, alcance, elegida]);
+  }, [version, capa, nivel, pedido, elegida]);
 
   // Las secciones solo se calculan mientras «Ver todas» está abierta, se
   // cierre como se cierre.

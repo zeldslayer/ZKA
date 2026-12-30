@@ -1,5 +1,5 @@
 /** Lo que la interfaz dice o atenúa según en qué esté el teclado. */
-import type { KeyView, LevelDetail, TableRow, View } from "./api.ts";
+import type { KeyView, LevelDetail, TableRow, View, LoadScope } from "./api.ts";
 import type { Colores } from "./componentes/Teclado.tsx";
 import type { Textos } from "./textos/es.ts";
 
@@ -85,6 +85,11 @@ export function rayas(tecla: Pick<KeyView, "x" | "y" | "h" | "rests">, carga: bo
   const primera = tecla.x * 60 - (width + paso * (cuantas - 1)) / 2;
   const y = (tecla.y + tecla.h / 2) * 60 - sube;
   return tecla.rests.map((_, i) => ({ x: primera + paso * i, y, width, height }));
+}
+
+/** El alcance que se pide: «solo lo que se ve» es cosa del mapa de calor. */
+export function alcancePedido(colores: "dedo" | "carga", alcance: LoadScope): LoadScope {
+  return colores === "carga" ? alcance : "all";
 }
 
 /**

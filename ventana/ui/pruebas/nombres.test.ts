@@ -28,3 +28,9 @@ test("lo repetido y lo que se usa también se dicen", () => {
 test("una tecla de reposo lo dice", () => {
   assert.equal(nombreDeTecla({ ...tecla, rests: ["LP"] }, es.teclado), "tecla C01, a, meñique izquierdo, reposo");
 });
+
+test("con solo lo que se ve, la carga de la tecla es la de este nivel, y se dice", () => {
+  const cargada = { ...tecla, load: { text: "12,34 %" } };
+  assert.equal(nombreDeTecla(cargada, es.teclado), "tecla C01, a, meñique izquierdo, 12,34 % de las pulsaciones");
+  assert.equal(nombreDeTecla(cargada, es.teclado, true), "tecla C01, a, meñique izquierdo, 12,34 % de las pulsaciones, en este nivel");
+});

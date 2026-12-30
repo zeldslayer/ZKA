@@ -218,6 +218,7 @@ export const es = {
     enUso: "en uso",
     veces: (veces: number) => `${veces}×`,
     carga: (porcentaje: string) => `${porcentaje} de las pulsaciones`,
+    enEsteNivel: "en este nivel",
     elegirDestino: (id: string) => `Elige la tecla con la que intercambiar ${id}. Esc para dejarlo.`,
     ir: "Ir a la tecla",
   },

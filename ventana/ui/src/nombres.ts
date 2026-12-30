@@ -9,7 +9,8 @@ type Nombrable = Pick<KeyView, "id" | "label" | "kind" | "implicit" | "repeated"
   load: { text: string } | null;
 };
 
-export function nombreDeTecla(tecla: Nombrable, textos: Textos["teclado"]): string {
+/** `enNivel`: la carga es solo la del nivel a la vista. */
+export function nombreDeTecla(tecla: Nombrable, textos: Textos["teclado"], enNivel = false): string {
   const rotulo =
     tecla.kind === "empty"
       ? textos.vacia
@@ -26,7 +27,7 @@ export function nombreDeTecla(tecla: Nombrable, textos: Textos["teclado"]): stri
     tecla.implicit ? textos.mayusculaImplicita : null,
     dedo,
     tecla.rests.length ? textos.reposo : null,
-    tecla.load ? textos.carga(tecla.load.text) : null,
+    tecla.load ? textos.carga(tecla.load.text) + (enNivel ? `, ${textos.enEsteNivel}` : "") : null,
     tecla.repeated?.new ? textos.repetida(tecla.repeated.places) : null,
     tecla.repeated?.new && tecla.repeated.in_use ? textos.enUso : null,
   ]
