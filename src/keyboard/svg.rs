@@ -425,8 +425,9 @@ pub fn draw_layer(keyboard: &Keyboard, with_fingers: bool, layer: Option<&str>) 
 /// El ancho mínimo de cada paso de la escala y lo que ocupa bajo el teclado.
 const STEP: f64 = 52.0;
 const SCALE_HEIGHT: f64 = 38.0;
-/// Lo que ocupa la frase de lo que se ve.
+/// Lo que ocupan la frase de lo que se ve y su letra.
 const NOTE_HEIGHT: f64 = 18.0;
+const NOTE_SIZE: f64 = 10.0;
 
 /// El teclado de una capa coloreado por carga, con la parte de cada tecla y,
 /// debajo, la escala. `shares` va en el orden de las teclas y `scale` son los
@@ -451,7 +452,11 @@ pub fn draw_load_noted(
     let [left, top, right, bottom] = keyboard.bounds(UNIT);
     let (keys, height) = (right - left + 2.0 * MARGIN, bottom - top + 2.0 * MARGIN);
     let step = (keys - 2.0 * MARGIN).max(STEP * scale.len() as f64) / scale.len().max(1) as f64;
-    let width = keys.max(step * scale.len() as f64 + 2.0 * MARGIN);
+    // La frase, contada por lo alto, tampoco se sale.
+    let said = note.map_or(0.0, |note| {
+        NOTE_SIZE * note.graphemes(true).map(share_ems).sum::<f64>()
+    });
+    let width = keys.max(said.max(step * scale.len() as f64) + 2.0 * MARGIN);
     let start = left - MARGIN - (width - keys) / 2.0;
     let scaled = height + if scale.is_empty() { 0.0 } else { SCALE_HEIGHT };
     let whole = scaled + if note.is_some() { NOTE_HEIGHT } else { 0.0 };
@@ -498,7 +503,7 @@ pub fn draw_load_noted(
     if let Some(note) = note {
         let letter = format!(" fill=\"{LETTER}\"");
         let below = top - MARGIN + scaled + NOTE_HEIGHT - 8.0;
-        drawn += &text(start + width / 2.0, below, 10.0, &letter, note);
+        drawn += &text(start + width / 2.0, below, NOTE_SIZE, &letter, note);
     }
     drawn + "</svg>\n"
 }

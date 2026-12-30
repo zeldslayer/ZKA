@@ -81,3 +81,32 @@ fn the_colours_are_the_ones_of_the_window() {
     assert_eq!(window("dedos: porDedo("), svg::COLOURS);
     assert_eq!(window("otras: porDedo("), svg::OTHER_COLOURS);
 }
+
+/// Con solo dos teclas, la frase es más ancha que el teclado: 190 unidades a
+/// 10 px, medidas en el navegador (revisión de U13-D).
+#[test]
+fn a_narrow_drawing_is_as_wide_as_its_sentence() {
+    let keyboard = zka_core::keyboard::kle::import(br#"[["q","w"]]"#, None)
+        .unwrap()
+        .keyboard;
+    let note = "Solo base, Shift + AltGr: ninguna pulsación";
+    let wide = |drawn: &str| -> (f64, f64) {
+        let view = drawn.split("viewBox=\"").nth(1).unwrap();
+        let mut view = view.split(['"', ' ']).map(|it| it.parse().unwrap());
+        let (start, _, width): (f64, f64, f64) = (
+            view.next().unwrap(),
+            view.next().unwrap(),
+            view.next().unwrap(),
+        );
+        (start, width)
+    };
+    // Sin frase, dos teclas y un cuarto a cada lado.
+    let bare = svg::draw_load(&keyboard, None, &[], &[]);
+    assert_eq!(wide(&bare), (-13.5, 135.0));
+    let drawn = svg::draw_load_noted(&keyboard, None, &[], &[], Some(note));
+    let (start, width) = wide(&drawn);
+    assert!(width >= 190.0, "{width}");
+    // Centrado: las teclas en medio y la frase con ellas.
+    assert!((start + width / 2.0 - 54.0).abs() < 0.01, "{start} {width}");
+    assert!(drawn.contains(&format!("width=\"{width}\"")), "{drawn}");
+}
