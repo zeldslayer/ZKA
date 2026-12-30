@@ -89,6 +89,9 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 - Carpalx suma base (distancia), penalizaciones (mano, dedo, fila) y recorrido de tres teclas. También con parámetros elegidos.
 - Dhakal y otros, CHI 2018 (136 millones de pulsaciones): las parejas de letras de distinta mano o dedo predicen la velocidad más que la repetición. Mide velocidad, no esfuerzo.
 
+- Medidas de dedos: índice y medio golpean más rápido que anular y meñique (Aoki 2005; sin cifras en el resumen). Reparto de la fuerza de agarre: 32,2, 32,6, 23,5 y 11,7 % (Li 2002). Ninguna mide el esfuerzo de teclear.
+- Ensayo provisional (6 distribuciones en español, ISO y Corne, 5 juegos de dedos y 3 fórmulas, con los textos de `docs/` como muestra): Colemak queda primero y QWERTY último en los 30 casos. Dvorak va del segundo al quinto puesto según lo que pese el meñique. La fórmula cambia poco; los dedos, más.
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
