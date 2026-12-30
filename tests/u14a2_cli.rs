@@ -43,7 +43,7 @@ fn by_thumb_gives_both_left_and_right() {
         found[4],
         "Mano izquierda, con pulgar|83,33 %|100,00 %|66,67 %"
     );
-    assert_eq!(found.len(), 9, "{found:?}");
+    assert_eq!(found.len(), 10, "{found:?}");
     assert!(!output.contains("pulgar contrario"), "{output}");
     let loads = section(&output, "Carga por dedo y mano");
     assert!(

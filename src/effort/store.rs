@@ -187,9 +187,9 @@ impl Store {
         found
     }
 
-    /// El que se llama así, propio o de fábrica por su id.
+    /// El que se llama así, propio o de fábrica por su id o su nombre.
     pub fn find(&self, name: &str) -> Result<Profile, StoreError> {
-        if let Some(found) = Factory::from_id(name) {
+        if let Some(found) = factory(name) {
             return Ok(Profile::factory(found));
         }
         Ok(self.own(name)?.profile)

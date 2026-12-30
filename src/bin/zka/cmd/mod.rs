@@ -17,6 +17,7 @@ mod archive;
 mod compare;
 mod compose;
 mod corpus;
+mod effort;
 mod exchange;
 mod export;
 mod external;
@@ -59,6 +60,10 @@ pub fn run(args: Args, lang: Lang) -> Result<(), Failure> {
             return analyze::run(&args, lang);
         }
         return keyboard::run(&args, lang);
+    }
+    // Los perfiles de esfuerzo tampoco.
+    if args.positionals()[0] == "effort" {
+        return effort::run(&args, lang);
     }
     let project = Project::locate(&args, lang)?;
     let words = args.positionals();
