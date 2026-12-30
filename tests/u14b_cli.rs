@@ -333,3 +333,56 @@ fn ten_sets_at_once_leave_the_ten_changes() {
         }
     }
 }
+
+/// `set`, `rename`, `reset` y `delete` avisan del archivo dañado que
+/// corresponde a ese nombre.
+#[test]
+fn changing_a_profile_warns_about_the_damaged_file_of_that_name() {
+    let dir = Dir::new("de su nombre");
+    zka(&dir, &["effort", "copy", "light", "Bueno"]);
+    dir.write("datos/perfiles/Mío.json", "{");
+    dir.write("datos/perfiles/otro.json", "{");
+    for arguments in [
+        &["effort", "set", "Mío", "LP", "1"][..],
+        &["effort", "rename", "Mío", "Nuevo"],
+        &["effort", "reset", "mío"],
+        &["effort", "delete", "Mío", "--yes"],
+    ] {
+        let message = fails(&dir, 3, arguments);
+        assert!(message.contains("Mío.json"), "{message}");
+        assert!(!message.contains("otro.json"), "{message}");
+    }
+    // Con uno bueno de ese nombre y otro que lo repite, también al cambiarlo.
+    let good = std::fs::read(dir.path("datos/perfiles/Bueno.json")).unwrap();
+    dir.write("datos/perfiles/repetido.json", good);
+    let output = dir
+        .command()
+        .env("ZKA_DATA", "datos")
+        .args(["effort", "set", "Bueno", "LP", "1"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(
+        stderr(&output).contains("repetido.json"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// Con `--lang en`, todo en inglés.
+#[test]
+fn what_goes_wrong_with_a_profile_is_said_in_english() {
+    let dir = Dir::new("ingles");
+    std::fs::create_dir_all(dir.path("datos/perfiles/carpeta.json")).unwrap();
+    std::fs::create_dir_all(dir.path("suelto.json")).unwrap();
+    let output = dir
+        .command()
+        .env("ZKA_DATA", "datos")
+        .args(["effort", "list", "--lang", "en"])
+        .output()
+        .unwrap();
+    let warned = stderr(&output);
+    assert!(warned.contains("it is not a file"), "{warned}");
+    let message = fails(&dir, 4, &["effort", "show", "suelto.json", "--lang", "en"]);
+    assert!(message.contains("it is not a file"), "{message}");
+}

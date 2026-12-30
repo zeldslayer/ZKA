@@ -135,6 +135,9 @@ pub fn set_error(writer: Writer, error: SetError) -> String {
 /// Por qué no se usa un archivo de perfil.
 pub fn damage_sentence(writer: Writer, why: &Damage) -> String {
     match why {
+        Damage::NotFile => writer
+            .pick("no es un archivo", "it is not a file")
+            .to_owned(),
         Damage::Unreadable(cause) => cause.clone(),
         Damage::Format(error) => profile_read_error(error, writer.lang),
         Damage::Repeated(name) => {

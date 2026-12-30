@@ -35,6 +35,8 @@ pub struct Stored {
 /// Por qué un archivo de la carpeta no da un perfil.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Damage {
+    /// Es una carpeta u otra cosa que no se lee.
+    NotFile,
     /// No se pudo leer.
     Unreadable(String),
     /// No es un perfil.
@@ -169,20 +171,23 @@ impl Store {
             .collect();
         paths.sort();
         for path in paths {
-            let read = files::read(&path, MAX_BYTES)
-                .map_err(|error| Damage::Unreadable(error.to_string()))
-                .and_then(|bytes| Profile::from_json(&bytes).map_err(Damage::Format))
-                .and_then(|profile| {
-                    let taken = factory_named(&profile.name).is_some()
-                        || found
-                            .profiles
-                            .iter()
-                            .any(|stored| folded(&stored.profile.name) == folded(&profile.name));
-                    match taken {
-                        true => Err(Damage::Repeated(profile.name)),
-                        false => Ok(profile),
-                    }
-                });
+            let read = match std::fs::metadata(&path) {
+                Ok(found) if !found.is_file() => Err(Damage::NotFile),
+                _ => files::read(&path, MAX_BYTES)
+                    .map_err(|error| Damage::Unreadable(error.to_string())),
+            };
+            let read =
+                read.and_then(|bytes| Profile::from_json(&bytes).map_err(Damage::Format))
+                    .and_then(|profile| {
+                        let taken = factory_named(&profile.name).is_some()
+                            || found.profiles.iter().any(|stored| {
+                                folded(&stored.profile.name) == folded(&profile.name)
+                            });
+                        match taken {
+                            true => Err(Damage::Repeated(profile.name)),
+                            false => Ok(profile),
+                        }
+                    });
             match read {
                 Ok(profile) => found.profiles.push(Stored { profile, path }),
                 Err(why) => found.damaged.push(Damaged { path, why }),
@@ -192,6 +197,26 @@ impl Store {
             .profiles
             .sort_by_cached_key(|stored| folded(&stored.profile.name));
         found
+    }
+
+    /// Los archivos que no se usan y que corresponden a ese nombre: el que se
+    /// llamaría así o el que dice ese nombre y lo repite.
+    pub fn damaged_named(&self, name: &str) -> Vec<Damaged> {
+        let wanted = folded(name);
+        let file = folded(&stem(name));
+        let mut damaged = self.list().damaged;
+        damaged.retain(|it| {
+            let found = it.path.file_stem().and_then(|stem| stem.to_str());
+            let found = found.map(folded).unwrap_or_default();
+            // Sin el número que se añade a un nombre de archivo ya ocupado.
+            let numbered = found.strip_prefix(&file).is_some_and(|rest| {
+                let digits = rest.strip_prefix(" (").and_then(|r| r.strip_suffix(')'));
+                digits.is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))
+            });
+            let says = matches!(&it.why, Damage::Repeated(other) if folded(other) == wanted);
+            found == file || numbered || says
+        });
+        damaged
     }
 
     /// El que se llama así, propio o de fábrica por su id o su nombre.

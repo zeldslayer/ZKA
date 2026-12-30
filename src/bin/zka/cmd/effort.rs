@@ -5,8 +5,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use zka_core::effort::{
-    data_folder, factory_named, written, Damage, Factory, Profile, Store, StoreError, CELLS,
-    DATA_VARIABLE, MAX_BYTES, TABLES,
+    data_folder, factory_named, written, Damage, Damaged, Factory, Profile, Store, StoreError,
+    CELLS, DATA_VARIABLE, MAX_BYTES, TABLES,
 };
 use zka_core::files;
 use zka_core::keyboard::Finger;
@@ -65,8 +65,8 @@ fn refused(error: StoreError, lang: Lang) -> Failure {
 }
 
 /// Avisa de los archivos de la carpeta que no se usan.
-fn warn(store: &Store, lang: Lang) {
-    for damaged in store.list().damaged {
+fn warn(damaged: Vec<Damaged>, lang: Lang) {
+    for damaged in damaged {
         let why = damage_sentence(writer(lang), &damaged.why);
         let what = lang.pick("aviso: no se usa", "warning: not used");
         note(&format!("{what} {}: {why}", damaged.path.display()));
@@ -75,8 +75,11 @@ fn warn(store: &Store, lang: Lang) {
 
 /// El perfil de un archivo cualquiera.
 fn from_file(path: &Path, lang: Lang) -> Result<Profile, Failure> {
-    let bytes = files::read(path, MAX_BYTES).map_err(|error| Failure::read(path, error))?;
     let invalid = |cause| Failure::new(INVALID, format!("{}: {cause}", path.display()));
+    if path.is_dir() {
+        return Err(invalid(damage_sentence(writer(lang), &Damage::NotFile)));
+    }
+    let bytes = files::read(path, MAX_BYTES).map_err(|error| Failure::read(path, error))?;
     let profile =
         Profile::from_json(&bytes).map_err(|error| invalid(profile_read_error(&error, lang)))?;
     // Como en la carpeta: el nombre de uno de fábrica no se puede llevar.
@@ -102,7 +105,7 @@ pub(super) fn chosen(written: &str, lang: Lang) -> Result<Profile, Failure> {
         Ok(found) => Ok(found),
         Err(StoreError::Missing(_)) if json => from_file(&path, lang),
         Err(error) => {
-            warn(&store, lang);
+            warn(store.list().damaged, lang);
             Err(refused(error, lang))
         }
     }
@@ -116,7 +119,7 @@ fn weight(hundredths: u32, lang: Lang) -> String {
 
 fn list(lang: Lang) -> Result<(), Failure> {
     let store = store(lang)?;
-    warn(&store, lang);
+    warn(store.list().damaged, lang);
     let writer = writer(lang);
     let factory = lang.pick("de fábrica", "factory");
     let header = lang.pick(
@@ -235,6 +238,7 @@ fn change(
     change: impl FnOnce(&mut Profile) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
     let store = store(lang)?;
+    warn(store.damaged_named(name), lang);
     let found = store.find(name).map_err(|error| refused(error, lang))?;
     if found.is_factory() {
         return Err(refused(StoreError::Factory(found.base), lang));
@@ -282,7 +286,9 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             Ok(())
         }),
         ("rename", [name, new]) => {
-            store(lang)?
+            let store = store(lang)?;
+            warn(store.damaged_named(name), lang);
+            store
                 .rename(name, new)
                 .map_err(|error| refused(error, lang))?;
             let what = lang.pick("renombrado el perfil", "renamed the profile");
@@ -291,6 +297,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
         }
         ("delete", [name]) => {
             let store = store(lang)?;
+            warn(store.damaged_named(name), lang);
             let profile = store.find(name).map_err(|error| refused(error, lang))?;
             if profile.is_factory() {
                 return Err(refused(StoreError::Factory(profile.base), lang));
