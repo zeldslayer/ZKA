@@ -54,7 +54,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 - Distribuciones: Dvorak, Colemak, Norman, Minimak, QWPR y Maltron. Maltron pone la E en un pulgar: decidir cómo se adapta. Minimak tiene varios grados: decidir cuáles.
 - Formas: 100 %, TKL, 75 % y otros porcentajes por concretar. El teclado numérico se dibuja y solo cuenta si se pide.
 
-**Decidido: Q144 a Q149.** Encargo, con fuentes y valores esperados: `ENCARGO-U13C.md`. Aceptada (Q150) y en `main` (`U13C.md`). Lo que pidió al aceptarla es U13-D, antes de U14, autorizada en Q159 (Q151 a Q164). ABNT2 no va en 65 ni 75 %: no hay formato de referencia. Maltron: la base de Q145 pone la X en el anular derecho; deskthority, en el meñique. Se sigue la de Q145.
+**Decidido: Q144 a Q149.** Encargo, con fuentes y valores esperados: `ENCARGO-U13C.md`. Aceptada (Q150) y en `main` (`U13C.md`). Lo que pidió al aceptarla fue U13-D (Q151 a Q164), aceptada en Q165 y en `main` (`U13D.md`). ABNT2 no va en 65 ni 75 %: no hay formato de referencia. Maltron: la base de Q145 pone la X en el anular derecho; deskthority, en el meñique. Se sigue la de Q145.
 
 **Pedido para más adelante:** elegir el esquema de colores desde la ventana.
 
