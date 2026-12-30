@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, avanceEscrito, casillasDeReposo, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido, opcionesDeDedo, dedoEnLaLista, dedoElegido } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, avanceEscrito, casillasDeReposo, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta, alcancePedido, opcionesDeDedo, dedoEnLaLista, dedoElegido, claseDeDiferencia } from "../src/rotulos.ts";
 import type { Dedo } from "../src/colores.ts";
 import { es } from "../src/textos/es.ts";
 
@@ -190,4 +190,14 @@ test("elegir los dos la comparte y conserva el pulgar que tenía", () => {
   // Un dedo solo deja de compartirla.
   assert.deepEqual(dedoElegido("LT", "RT"), { finger: "LT", shared: false });
   assert.deepEqual(dedoElegido("", "RT"), { finger: null, shared: false });
+});
+
+// U14-A2 §6 (Q184).
+test("igual, distinta o sin comparación, según lo que escribe Rust", () => {
+  for (const igual of ["0 pp", "0 u"]) assert.equal(claseDeDiferencia(igual), "igual", igual);
+  // Lo que se redondea a cero no es «sin cambio».
+  for (const distinta of ["+0,82 pp", "−100,00 pp", "menos de +0,01 pp", "menos de −0,01 u", "0,50 u", "−0,01 pp"]) {
+    assert.equal(claseDeDiferencia(distinta), "distinta", distinta);
+  }
+  assert.equal(claseDeDiferencia(null), "no-comparable");
 });

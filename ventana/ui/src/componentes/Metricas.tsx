@@ -1,7 +1,7 @@
 import type { Figure, Load, Project, Recent, Results } from "../api.ts";
 import { along } from "../color.ts";
 import { esquema, type Dedo, type Tema } from "../colores.ts";
-import { columnaDeDiferencia, partesDeDiferencia } from "../rotulos.ts";
+import { claseDeDiferencia, columnaDeDiferencia, partesDeDiferencia } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import type { Colores } from "./Teclado.tsx";
 
@@ -25,15 +25,26 @@ function Nombre({ figura, corto }: { figura: Figure; corto?: string }) {
 }
 
 function Diferencia({ figura, textos }: { figura: Figure; textos: Textos["metricas"] }) {
+  const clase = claseDeDiferencia(figura.delta);
+  const ayuda = `delta-${figura.id}`;
   return (
-    <span className="delta">
-      {figura.delta === null ? (
+    <span className={`delta ${clase}`}>
+      {clase === "igual" ? (
         <>
-          <span aria-hidden="true">—</span>
-          <span className="solo-lector">{textos.noDisponible}</span>
+          <span aria-hidden="true">–</span>
+          <span className="solo-lector">{textos.sinCambio}</span>
         </>
+      ) : clase === "no-comparable" ? (
+        <span className="con-frase">
+          <span tabIndex={0} aria-describedby={ayuda}>
+            {textos.noComparable}
+          </span>
+          <span className="frase" role="tooltip" id={ayuda}>
+            {textos.noComparableAyuda}
+          </span>
+        </span>
       ) : (
-        partesDeDiferencia(figura.delta).map((parte, i) => parte && <span key={i} className={i === 0 ? "menos" : ""}>{parte}</span>)
+        partesDeDiferencia(figura.delta!).map((parte, i) => parte && <span key={i} className={i === 0 ? "menos" : ""}>{parte}</span>)
       )}
     </span>
   );
@@ -98,10 +109,16 @@ export function Metricas(props: {
 
   return (
     <aside className="metricas" aria-label={m.nombre}>
-      <div className="fila">
+      <div className="titulo">
+        <h2>{m.titulo}</h2>
         <button type="button" onClick={props.alVerOpciones}>
           {t.opcionesCambiadas(props.cambiadas)}
         </button>
+        {resultados && resultados.main.length > 0 && (
+          <button type="button" onClick={props.alVerTodas}>
+            {m.verTodas}
+          </button>
+        )}
       </div>
 
       {!proyecto && (
@@ -138,13 +155,14 @@ export function Metricas(props: {
       {resultados && resultados.main.length > 0 && (
         <div className={calculando ? "cifras antes" : "cifras"} aria-busy={calculando}>
           <table className="principales">
-            <caption>
-              {m.titulo} <span>{resultados.label}</span>
-            </caption>
+            <caption className="solo-lector">{m.titulo}</caption>
             <thead>
               <tr>
                 <th scope="col">
-                  <span className="solo-lector">{m.titulo}</span>
+                  {/* Recortado no ensancha la columna; entero, en su ayuda. */}
+                  <span className="del-texto" title={resultados.label ?? undefined}>
+                    {resultados.label}
+                  </span>
                 </th>
                 <th scope="col">{m.valor}</th>
                 <th scope="col">{columnaDeDiferencia(props.archivoDelTeclado, textos)}</th>
@@ -166,9 +184,6 @@ export function Metricas(props: {
           </table>
           <Barras titulo={m.dedos} filas={resultados.fingers} colores={props.colores} tema={props.tema} textos={m} />
           <Barras titulo={m.manos} filas={resultados.hands} colores={props.colores} tema={props.tema} textos={m} />
-          <button type="button" className="ver-todas" onClick={props.alVerTodas}>
-            {m.verTodas}
-          </button>
         </div>
       )}
     </aside>
