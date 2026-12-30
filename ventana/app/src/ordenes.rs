@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use zka_editor::{
-    csv_layout, system_separators, Choice, Chooser, Edit, Export, FingerView, Font, ImportForm,
-    ImportProgress, ImportState, KeyDetail, Level, LoadScope, Notice, Offer, Options, Origin, Pick,
-    Problem, ProblemKind, Profiles, Results, Scope, Session, Table, TableExport, TableFormat,
-    TableRequest, TableRow, TableState, Target, View,
+    csv_layout, system_separators, Checked, Choice, Chooser, Draft, Edit, Export, FingerView, Font,
+    ImportForm, ImportProgress, ImportState, KeyDetail, Level, LoadScope, Notice, Offer, Options,
+    Origin, Pick, Problem, ProblemKind, ProfileSheet, Profiles, Results, Scope, Session, Table,
+    TableExport, TableFormat, TableRequest, TableRow, TableState, Target, View,
 };
 
 use crate::importar::Memory;
@@ -375,6 +375,41 @@ fn use_profile(app: AppHandle, name: String) -> Answer<()> {
 }
 
 #[tauri::command(async)]
+fn profile_sheet(app: AppHandle, id: String) -> Answer<ProfileSheet> {
+    look(&app, |session| session.profile_sheet(&id))?
+}
+
+#[tauri::command(async)]
+fn check_profile(app: AppHandle, id: String, draft: Draft) -> Answer<Checked> {
+    look(&app, |session| session.check_profile(&id, &draft))?
+}
+
+#[tauri::command(async)]
+fn save_profile(app: AppHandle, id: String, draft: Draft) -> Answer<()> {
+    look(&app, |session| session.save_profile(&id, &draft))?
+}
+
+#[tauri::command(async)]
+fn copy_profile(app: AppHandle, id: String, name: String) -> Answer<String> {
+    look(&app, |session| session.copy_profile(&id, &name))?
+}
+
+#[tauri::command(async)]
+fn rename_profile(app: AppHandle, id: String, name: String) -> Answer<String> {
+    look(&app, |session| session.rename_profile(&id, &name))?
+}
+
+#[tauri::command(async)]
+fn reset_profile(app: AppHandle, id: String) -> Answer<()> {
+    look(&app, |session| session.reset_profile(&id))?
+}
+
+#[tauri::command(async)]
+fn delete_profile(app: AppHandle, id: String) -> Answer<Vec<Notice>> {
+    look(&app, |session| session.delete_profile(&id))?
+}
+
+#[tauri::command(async)]
 fn show_all(app: AppHandle, show: bool) -> Answer<()> {
     look(&app, |session| session.show_all(show))
 }
@@ -671,6 +706,13 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         set_options,
         profiles,
         use_profile,
+        profile_sheet,
+        check_profile,
+        save_profile,
+        copy_profile,
+        rename_profile,
+        reset_profile,
+        delete_profile,
         show_all,
         recover,
         discard_recovery,

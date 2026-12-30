@@ -62,7 +62,7 @@ function Una(props: {
 }
 
 /** El perfil de esfuerzo: los de fábrica y los propios, y de dónde sale. */
-function Esfuerzo(props: { perfiles: Profiles; textos: Textos["opciones"]; alElegir: (id: string) => void }) {
+function Esfuerzo(props: { perfiles: Profiles; textos: Textos["opciones"]; alElegir: (id: string) => void; alVer: () => void }) {
   const t = props.textos.esfuerzo;
   const id = useId();
   const { chosen, factory, own, about, damaged } = props.perfiles;
@@ -92,6 +92,9 @@ function Esfuerzo(props: { perfiles: Profiles; textos: Textos["opciones"]; alEle
           {grupo(t.tuyos, own)}
         </select>
       </div>
+      <button type="button" onClick={props.alVer}>
+        {t.ver}
+      </button>
       {damaged.map((aviso) => (
         <p key={aviso} className="motivo">
           {aviso}
@@ -112,6 +115,7 @@ export function Opciones(props: {
   perfiles: Profiles | null;
   alCambiar: (opciones: Options) => void;
   alPerfil: (id: string) => void;
+  alVerPerfiles: () => void;
   alCerrar: () => void;
 }) {
   const t = props.textos.opciones;
@@ -139,7 +143,7 @@ export function Opciones(props: {
         ))}
         <section data-parte="esfuerzo" tabIndex={-1} aria-label={t.esfuerzo.nombre}>
           <h3>{t.esfuerzo.nombre}</h3>
-          {props.perfiles && <Esfuerzo perfiles={props.perfiles} textos={t} alElegir={props.alPerfil} />}
+          {props.perfiles && <Esfuerzo perfiles={props.perfiles} textos={t} alElegir={props.alPerfil} alVer={props.alVerPerfiles} />}
         </section>
       </ConIndice>
       <div className="botones">

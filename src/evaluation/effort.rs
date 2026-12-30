@@ -235,13 +235,48 @@ pub(super) fn of(keyboard: &Keyboard, found: &Analysis, profile: &Profile) -> Op
     })
 }
 
-/// Lo que cuesta pulsar una tecla con ese dedo; `None` sin su reposo.
-fn of_press(keyboard: &Keyboard, profile: &Profile, finger: Finger, key: usize) -> Option<f64> {
+/// Lo que una tecla se aparta del reposo de ese dedo, arriba o abajo y a un
+/// lado, cada parte con su peso.
+fn moved(keyboard: &Keyboard, profile: &Profile, finger: Finger, key: usize) -> Option<(f64, f64)> {
     let (x, y) = reach::relative(keyboard, finger, key)?;
     // Arriba es `y` negativa.
     let v = y.abs() * weight(if y < 0.0 { profile.up } else { profile.down });
-    let l = x.abs() * weight(profile.side);
+    Some((v, x.abs() * weight(profile.side)))
+}
+
+/// Lo que cuesta pulsar una tecla con ese dedo; `None` sin su reposo.
+fn of_press(keyboard: &Keyboard, profile: &Profile, finger: Finger, key: usize) -> Option<f64> {
+    let (v, l) = moved(keyboard, profile, finger, key)?;
     Some(profile.finger(finger) * profile.formula.of(v, l))
+}
+
+/// De qué sale el esfuerzo de una tecla: su dedo y lo que se aparta del reposo,
+/// ya pesado.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct KeyParts {
+    /// El dedo que la pulsa.
+    pub finger: Finger,
+    /// Arriba o abajo, por «sube» o «baja».
+    pub vertical: f64,
+    /// A un lado, por «lado».
+    pub lateral: f64,
+}
+
+/// Las partes de una tecla; `None` sin dedo o reposo, y en la que comparten los
+/// pulgares, cuyo esfuerzo es una media.
+pub fn key_parts(keyboard: &Keyboard, profile: &Profile, id: &str) -> Option<KeyParts> {
+    let at = keyboard.position(id)?;
+    let finger = keyboard.finger(id)?;
+    if keyboard.keys()[at].shared_thumb && finger.is_thumb() {
+        return None;
+    }
+    let (vertical, lateral) = moved(keyboard, profile, finger, at)?;
+    Some(KeyParts {
+        finger,
+        vertical,
+        lateral,
+    })
 }
 
 /// El esfuerzo de pulsar una tecla, sin contar cuánto se usa; `None` sin dedo

@@ -136,6 +136,25 @@ export interface Profiles {
   damaged: string[];
 }
 
+export interface Draft {
+  formula: string;
+  values: Record<string, string>;
+}
+export interface ProfileSheet {
+  id: string;
+  name: string;
+  factory: boolean;
+  in_use: boolean;
+  about: string;
+  formulas: ProfileChoice[];
+  draft: Draft;
+}
+export interface Checked {
+  errors: Record<string, string>;
+  words: string;
+  example: string | null;
+}
+
 export interface Options {
   scope: "text" | "alphabetic";
   thumbs: "include" | "exclude";
@@ -293,6 +312,13 @@ export function creaApi(directo: Invoca) {
     choose: (target: Target | null) => invoke<void>("choose", { target }),
     profiles: () => invoke<Profiles>("profiles"),
     useProfile: (name: string) => invoke<void>("use_profile", { name }),
+    profileSheet: (id: string) => invoke<ProfileSheet>("profile_sheet", { id }),
+    checkProfile: (id: string, draft: Draft) => invoke<Checked>("check_profile", { id, draft }),
+    saveProfile: (id: string, draft: Draft) => invoke<void>("save_profile", { id, draft }),
+    copyProfile: (id: string, name: string) => invoke<string>("copy_profile", { id, name }),
+    renameProfile: (id: string, name: string) => invoke<string>("rename_profile", { id, name }),
+    resetProfile: (id: string) => invoke<void>("reset_profile", { id }),
+    deleteProfile: (id: string) => invoke<string[]>("delete_profile", { id }),
     setOptions: (options: Options) => invoke<void>("set_options", { options }),
     showAll: (show: boolean) => invoke<void>("show_all", { show }),
     svgEffort: (layer: string | null) => invoke<string>("svg_effort", { layer }),

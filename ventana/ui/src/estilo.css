@@ -634,7 +634,7 @@ input[aria-invalid="true"] {
 .metricas {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.4rem;
   min-height: 0;
   overflow: hidden auto;
   padding: 0.6rem 0.7rem;
@@ -1434,4 +1434,82 @@ dialog.opciones[open] {
 }
 .botones .a-la-izquierda {
   margin-right: auto;
+}
+
+/* La ventana «Perfil de esfuerzo» (U14-B). */
+dialog.perfil {
+  max-width: none;
+  overflow: hidden;
+  width: min(62rem, calc(100vw - 2rem));
+  height: min(46rem, calc(100vh - 2rem));
+}
+
+dialog.perfil[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.grupo-del-indice {
+  margin: 0.75rem 0 0.25rem;
+  font-weight: 600;
+  font-size: 0.85em;
+}
+
+.perfil h3 {
+  margin-top: 0;
+}
+
+.perfil h4 {
+  margin: 1.25rem 0 0.25rem;
+}
+
+.perfil .acciones,
+.perfil .nombrar,
+.perfil .en-linea,
+.perfil .valores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-block: 0.5rem;
+}
+
+.perfil .en-linea label,
+.perfil .nombrar label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.perfil input.peso {
+  width: 4.5rem;
+}
+
+.perfil input[readonly] {
+  opacity: 0.7;
+}
+
+.perfil input[aria-invalid] {
+  outline: 2px solid currentcolor;
+}
+
+.perfil th,
+.perfil td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.15rem 0.75rem 0.15rem 0;
+}
+
+.perfil td .motivo {
+  display: block;
+  max-width: 12rem;
+}
+
+.perfil .motivo {
+  font-weight: 600;
+}
+
+.perfil .formula,
+.perfil .ejemplo {
+  margin-block: 0.25rem;
 }

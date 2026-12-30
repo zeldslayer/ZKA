@@ -21,7 +21,7 @@ mod thumbs;
 mod windows;
 
 pub use amount::{Amount, Fraction};
-pub use effort::{key_effort, Cost, Deviation, Effort, EffortPair, PairKind};
+pub use effort::{key_effort, key_parts, Cost, Deviation, Effort, EffortPair, KeyParts, PairKind};
 pub use frequencies::Frequencies;
 use measure::{measure, Far, Tables};
 use reach::Reached;

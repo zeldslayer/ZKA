@@ -8,7 +8,7 @@ use u5_common::{build, component, configuration};
 use zka_core::composite::{Composite, Processing};
 use zka_core::effort::{Factory, Formula, Profile};
 use zka_core::evaluation::{
-    analyze, key_effort, Effort, Frequencies, LsbThreshold, Options, PairKind,
+    analyze, key_effort, key_parts, Effort, Frequencies, LsbThreshold, Options, PairKind,
 };
 use zka_core::keyboard::Finger;
 use zka_core::keyboard::Finger::{Li, Lt, Rt};
@@ -363,4 +363,16 @@ fn a_target_load_gives_the_deviation_of_each_finger() {
     );
     let without = evaluate(&iso(), "as", &Options::default());
     assert!(without.target_deviation().is_none());
+}
+
+/// Para enseñar la fórmula: lo vertical y lo lateral de una tecla, ya pesados.
+/// `b` es 4,1623 = 1 + √(1² + 3²), con el índice izquierdo.
+#[test]
+fn the_parts_of_a_key_are_given_for_the_example() {
+    let parts = key_parts(&iso(), &Profile::default(), "B05").unwrap();
+    assert_eq!(parts.finger, Finger::Li);
+    assert!((parts.vertical - 1.0).abs() < 1e-4, "{}", parts.vertical);
+    assert!((parts.lateral - 3.0).abs() < 1e-4, "{}", parts.lateral);
+    // La que comparten los pulgares no vale de ejemplo: es una media.
+    assert!(key_parts(&iso(), &Profile::default(), "A03").is_none());
 }

@@ -9,7 +9,9 @@ use zka_core::import::Limits;
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
 use zka_core::store::Store;
-use zka_editor::{Edit, Export, Font, Level, LoadScope, Results, Session, Target, TargetKind};
+use zka_editor::{
+    Draft, Edit, Export, Font, Level, LoadScope, Results, Session, Target, TargetKind,
+};
 
 fn corpus(text: &str) -> CorpusProfile {
     let skip = Family::Skipgrams(std::num::NonZeroUsize::MIN);
@@ -275,4 +277,211 @@ fn the_effort_image_is_exported_with_its_scale_and_profile() {
         .export(path.clone(), Export::EffortSvg { layer: None }, false)
         .unwrap();
     assert_eq!(std::fs::read_to_string(path).unwrap(), drawn);
+}
+
+/// La ficha de un perfil: sus valores escritos y de dónde sale; los de fábrica
+/// no se editan.
+#[test]
+fn the_sheet_of_a_profile_has_its_values_and_origin() {
+    let (session, _home) = session("u14b-ficha");
+    let sheet = session.profile_sheet("balanced").unwrap();
+    assert_eq!((&*sheet.id, &*sheet.name), ("balanced", "Equilibrado"));
+    assert!(sheet.factory && sheet.in_use);
+    assert!(sheet.about.starts_with("Factores y tabla"));
+    assert_eq!(sheet.draft.formula, "straight");
+    let value = |key: &str| sheet.draft.values[key].as_str();
+    let keys = ["LP", "LR", "LM", "LI", "LT", "RP", "side", "lsb"];
+    assert_eq!(
+        keys.map(value),
+        ["1,6", "1,3", "1,1", "1", "1", "1,6", "2", "1"]
+    );
+    assert_eq!(value("same_finger.two"), "4");
+    assert!(!sheet.draft.values.contains_key("target.LP"));
+    let formulas: Vec<_> = sheet
+        .formulas
+        .iter()
+        .map(|it| (&*it.id, &*it.name))
+        .collect();
+    assert_eq!(
+        formulas,
+        [
+            ("sum", "suma"),
+            ("straight", "línea recta"),
+            ("log", "logarítmica")
+        ]
+    );
+    assert_eq!(
+        session.profile_sheet("Nada").unwrap_err().message,
+        "no hay ningún perfil: Nada"
+    );
+}
+
+/// Con un perfil propio, `name`, copiado de «Equilibrado».
+fn with_own(home: &Folder, name: &str) {
+    let own = zka_core::effort::Profile {
+        name: name.to_owned(),
+        ..Default::default()
+    };
+    zka_core::effort::Store::new(&home.0).create(&own).unwrap();
+}
+
+fn set(draft: &mut Draft, key: &str, value: &str) {
+    draft.values.insert(key.to_owned(), value.to_owned());
+}
+
+/// Un valor que no vale se dice en su casilla y no deja guardar; se admite
+/// punto o coma.
+#[test]
+fn a_value_that_does_not_count_is_said_by_its_key_and_nothing_is_saved() {
+    let (mut session, home) = session("u14b-casillas");
+    with_own(&home, "Mío");
+    let mut draft = session.profile_sheet("Mío").unwrap().draft;
+    set(&mut draft, "LP", "11");
+    set(&mut draft, "up", "1.5");
+    set(&mut draft, "side", "1,25");
+    set(&mut draft, "lsb", "");
+    for finger in ["LP", "LR", "LM", "LI", "LT", "RT", "RI", "RM", "RR", "RP"] {
+        set(&mut draft, &format!("target.{finger}"), "10");
+    }
+    set(&mut draft, "target.LP", "200");
+    let checked = session.check_profile("Mío", &draft).unwrap();
+    let errors: Vec<_> = checked.errors.iter().map(|(k, v)| (&**k, &**v)).collect();
+    let weight = "va de 0 a 10, con dos decimales como mucho";
+    assert_eq!(
+        errors,
+        [
+            ("LP", weight),
+            ("lsb", weight),
+            ("target.LP", "va de 0 a 100, con dos decimales como mucho"),
+        ]
+    );
+    assert!(session.save_profile("Mío", &draft).is_err());
+    assert_eq!(
+        session.profile_sheet("Mío").unwrap().draft.values["up"],
+        "1"
+    );
+
+    set(&mut draft, "LP", "2");
+    set(&mut draft, "lsb", "1");
+    set(&mut draft, "target.LP", "5");
+    let checked = session.check_profile("Mío", &draft).unwrap();
+    assert_eq!(
+        checked.errors.get("target").map(String::as_str),
+        Some("los diez objetivos suman 95,00, no 100")
+    );
+    set(&mut draft, "target.LP", "10");
+    assert!(session
+        .check_profile("Mío", &draft)
+        .unwrap()
+        .errors
+        .is_empty());
+    session.save_profile("Mío", &draft).unwrap();
+    let saved = session.profile_sheet("Mío").unwrap().draft;
+    assert_eq!((&*saved.values["up"], &*saved.values["LP"]), ("1,5", "2"));
+    assert_eq!(saved.values["target.RP"], "10");
+    // Sin las casillas del objetivo, sin objetivo.
+    let mut draft = saved;
+    draft.values.retain(|key, _| !key.starts_with("target."));
+    session.save_profile("Mío", &draft).unwrap();
+    let saved = session.profile_sheet("Mío").unwrap().draft;
+    assert!(!saved.values.contains_key("target.LP"));
+    let factory = session.profile_sheet("light").unwrap().draft;
+    assert_eq!(
+        session.save_profile("light", &factory).unwrap_err().message,
+        "Suave es de fábrica y no se modifica"
+    );
+}
+
+/// Guardar el perfil en uso recalcula.
+#[test]
+fn saving_the_profile_in_use_recomputes() {
+    let (mut session, home) = ready("u14b-recalcula", "be");
+    with_own(&home, "Mío");
+    session.use_profile("Mío").unwrap();
+    session.wait();
+    assert_eq!(value(&session.results(), "effort").0, "3,75 /car.");
+    let mut draft = session.profile_sheet("Mío").unwrap().draft;
+    set(&mut draft, "lsb", "0");
+    session.save_profile("Mío", &draft).unwrap();
+    session.wait();
+    // Sin el castigo del LSB quedan las teclas: 6,4921 en dos grafemas.
+    assert_eq!(value(&session.results(), "effort").0, "3,25 /car.");
+}
+
+/// La fórmula va con sus palabras y con un ejemplo de una tecla del teclado
+/// abierto, con los valores escritos: `b` es 1 × (1 + √(1² + 3²)) = 4,16.
+#[test]
+fn the_formula_comes_in_words_with_an_example_from_the_open_keyboard() {
+    let (mut session, _home) = session("u14b-ejemplo");
+    let mut draft = session.profile_sheet("balanced").unwrap().draft;
+    assert_eq!(
+        session.check_profile("balanced", &draft).unwrap().example,
+        None
+    );
+    session.open(iso()).unwrap();
+    let checked = session.check_profile("balanced", &draft).unwrap();
+    assert_eq!(
+        checked.words,
+        "peso del dedo × (1 + √(vertical² + lateral²))"
+    );
+    assert_eq!(
+        checked.example.as_deref(),
+        Some(
+            "Con el teclado abierto, «b» (B05), índice izquierdo: peso 1,00, vertical 1,00 y \
+             lateral 3,00. 1,00 × (1 + √(1,00² + 3,00²)) = 4,16."
+        )
+    );
+    draft.formula = "sum".to_owned();
+    set(&mut draft, "LI", "2");
+    let checked = session.check_profile("balanced", &draft).unwrap();
+    assert!(checked
+        .example
+        .unwrap()
+        .ends_with("2,00 × (1 + 1,00 + 3,00) = 10,00."));
+    draft.formula = "log".to_owned();
+    let checked = session.check_profile("balanced", &draft).unwrap();
+    assert!(checked.words.contains("log₂"));
+    assert!(checked
+        .example
+        .unwrap()
+        .contains("2,00 × (1 + log₂(1 + √(1,00² + 3,00²))) = "));
+}
+
+#[test]
+fn profiles_are_copied_renamed_restored_and_deleted() {
+    let (mut session, _home) = session("u14b-ordenes");
+    assert_eq!(session.copy_profile("light", "Mío").unwrap(), "Mío");
+    let taken = session.copy_profile("Mío", "suave").unwrap_err();
+    assert_eq!(taken.message, "ya hay un perfil que se llama así: suave");
+    let mut draft = session.profile_sheet("Mío").unwrap().draft;
+    set(&mut draft, "LP", "3");
+    for finger in ["LP", "LR", "LM", "LI", "LT", "RT", "RI", "RM", "RR", "RP"] {
+        set(&mut draft, &format!("target.{finger}"), "10");
+    }
+    session.save_profile("Mío", &draft).unwrap();
+    session.use_profile("Mío").unwrap();
+
+    session.rename_profile("Mío", "Otro").unwrap();
+    assert_eq!(session.profiles().chosen, "Otro");
+    assert!(session.profile_sheet("Mío").is_err());
+
+    // Restaurar devuelve los pesos de «Suave»; el objetivo se queda.
+    session.reset_profile("Otro").unwrap();
+    let restored = session.profile_sheet("Otro").unwrap();
+    assert_eq!(restored.draft.values["LP"], "1,2");
+    assert_eq!(restored.draft.values["target.LP"], "10");
+    assert_eq!(restored.about, "Perfil tuyo, copiado de «Suave».");
+
+    // Borrar el que está en uso vuelve a «Equilibrado» y lo avisa.
+    let said = session.delete_profile("Otro").unwrap();
+    assert_eq!(
+        said,
+        ["Se usa el perfil «Equilibrado»: «Otro» se ha borrado."]
+    );
+    assert_eq!(session.profiles().chosen, "balanced");
+    assert!(session.profiles().own.is_empty());
+    let gone = session.delete_profile("balanced").unwrap_err();
+    assert_eq!(gone.message, "Equilibrado es de fábrica y no se modifica");
+    session.copy_profile("balanced", "Aparte").unwrap();
+    assert!(session.delete_profile("Aparte").unwrap().is_empty());
 }

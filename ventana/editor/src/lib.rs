@@ -48,7 +48,7 @@ pub use importer::{
 pub use open::{presets, Origin, PresetChoice};
 pub use preferences::Font;
 pub use problem::{Problem, ProblemKind};
-pub use profiles::{ProfileChoice, Profiles};
+pub use profiles::{Checked, Draft, ProfileChoice, ProfileSheet, Profiles};
 pub use project::{Target, TargetKind};
 pub use recovery::Recent;
 pub use repeats::{KeyRepeat, Place, Repeat};

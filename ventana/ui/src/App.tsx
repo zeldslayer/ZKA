@@ -23,6 +23,7 @@ import { archivo, Metricas } from "./componentes/Metricas.tsx";
 import { NuevoTeclado } from "./componentes/NuevoTeclado.tsx";
 import { Opciones } from "./componentes/Opciones.tsx";
 import { Panel } from "./componentes/Panel.tsx";
+import { Perfil, type OrdenesDePerfil } from "./componentes/Perfil.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
 import type { Elegido } from "./eleccion.ts";
@@ -78,6 +79,8 @@ export function App() {
   const [opciones, setOpciones] = useState<Options>(() => deFabrica(textos.opciones.categorias));
   const [verOpciones, setVerOpciones] = useState(false);
   const [perfiles, setPerfiles] = useState<Profiles | null>(null);
+  const [verPerfiles, setVerPerfiles] = useState(false);
+  const salidaDePerfil = useRef<(() => Promise<boolean>) | null>(null);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
@@ -224,7 +227,7 @@ export function App() {
       vigente = false;
     };
     // Al abrir «Opciones» se vuelve a mirar la carpeta de perfiles.
-  }, [version, capa, nivel, pedido, elegida, verOpciones]);
+  }, [version, capa, nivel, pedido, elegida, verOpciones, verPerfiles]);
 
   // Las secciones solo se calculan mientras «Ver todas» está abierta, se
   // cierre como se cierre.
@@ -411,7 +414,10 @@ export function App() {
   }, []);
 
   const cierra = useRef<() => void>(() => {});
-  cierra.current = () => {
+  cierra.current = async () => {
+    // Antes, lo que quede sin guardar en un perfil.
+    if (salidaDePerfil.current && !(await salidaDePerfil.current())) return;
+    setVerPerfiles(false);
     setTodas(false);
     setVerOpciones(false);
     setNuevo(null);
@@ -425,6 +431,24 @@ export function App() {
     });
     return () => void escucha.then((quita) => quita());
   }, []);
+
+  const ordenesDePerfil: OrdenesDePerfil = {
+    ficha: (id) => hace(() => api.profileSheet(id)),
+    // Mirar no cambia nada: no se vuelve a pedir todo.
+    mira: (id, draft) => api.checkProfile(id, draft).catch(() => false as const),
+    guarda: (id, draft) => hace(() => api.saveProfile(id, draft).then(() => true)),
+    usa: (id) => hace(() => api.useProfile(id).then(() => true)),
+    copia: (id, nombre) => hace(() => api.copyProfile(id, nombre)),
+    renombra: (id, nombre) => hace(() => api.renameProfile(id, nombre)),
+    restaura: (id) => hace(() => api.resetProfile(id).then(() => true)),
+    borra: (id) =>
+      hace(() =>
+        api.deleteProfile(id).then((dicho) => {
+          dicho.forEach((texto) => avisa(texto));
+          return true;
+        }),
+      ),
+  };
 
   if (!vista || !inicio) return null;
 
@@ -696,7 +720,19 @@ export function App() {
             void hace(() => api.setOptions(nuevas));
           }}
           alPerfil={(id) => void hace(() => api.useProfile(id))}
+          alVerPerfiles={() => setVerPerfiles(true)}
           alCerrar={() => setVerOpciones(false)}
+        />
+      )}
+      {verPerfiles && perfiles && (
+        <Perfil
+          perfiles={perfiles}
+          textos={textos.perfil}
+          grupos={textos.opciones.esfuerzo}
+          ordenes={ordenesDePerfil}
+          pregunta={pregunto}
+          salida={salidaDePerfil}
+          alCerrar={() => setVerPerfiles(false)}
         />
       )}
       {todas && (
