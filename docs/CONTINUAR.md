@@ -5,7 +5,7 @@ Estado al 2026-12-29. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 a
 ## Arranque
 
 1. Conecta el repositorio privado `zeldslayer/ZKA` con acceso de escritura, clónalo en `/home/claude/zka` y lee `CLAUDE.md`, `docs/APROBACIONES.md`, `docs/PLAN-V2.md` y `docs/OBJETIVOS.md`.
-2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 655 pruebas en la rama `u13d`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (138) y 148 pruebas.
+2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 655 pruebas en la rama `u13d`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (139) y 149 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
 4. Con U13-D aceptada (Q165), fusiona el pull request nº 1 y empieza U14 por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.

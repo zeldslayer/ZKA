@@ -536,7 +536,7 @@ El nombre del teclado, con **cambiar ▾**, abre el mismo diálogo con lo del te
 
 ## Ver el teclado en la ventana
 
-**Dedo** colorea cada tecla por su dedo. Las teclas de reposo llevan una raya bajo la letra, una por dedo, y un color más marcado que las demás.
+**Dedo** colorea cada tecla por su dedo. Las teclas de reposo llevan una raya bajo la letra, una por dedo, y un color más marcado que las demás. Cada dedo reposa en una sola tecla: al marcarlo en otra, deja la anterior. En la que comparten los pulgares, cada uno se marca por separado.
 
 **Carga** colorea por pulsaciones. Con **Todo**, cada tecla lleva las suyas; con **Solo lo que se ve**, las que cuentan en la capa y el nivel a la vista, también en % de todas las pulsaciones. Lo que se mantiene (Shift, AltGr, la tecla de capa) cuenta donde la tecla que escribe; la tecla muerta, en su sitio; y con Bloq Mayús, las mayúsculas de una racha y las pulsaciones de Bloq Mayús, en Shift. La imagen y el SVG exportados llevan lo mismo que se ve.
 

@@ -568,7 +568,7 @@ main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem 0.9rem;
+  gap: 0.4rem 0.6rem;
   margin-bottom: 0.4rem;
 }
 .cabecera label {

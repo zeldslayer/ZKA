@@ -187,15 +187,17 @@ export function Panel(props: {
             ))}
           </select>
         </label>
+        {reposos.length > 1 && <span aria-hidden="true">{t.reposan}</span>}
         {reposos.map(({ de, reposa }) => (
           <label key={de ?? ""} title={t.reposoAyuda}>
             <input
               type="checkbox"
               checked={reposa}
               disabled={de === null}
+              aria-label={reposos.length === 1 ? undefined : de === "LT" ? t.reposaIzquierdo : t.reposaDerecho}
               onChange={(event) => de && props.alDedo({ set_rest: { key: detalle.id, finger: de, rest: event.target.checked } })}
             />
-            {reposos.length === 1 ? t.reposo : de === "LT" ? t.reposoIzquierdo : t.reposoDerecho}
+            {reposos.length === 1 ? t.reposo : de === "LT" ? t.izquierdo : t.derecho}
           </label>
         ))}
         {(esPulgar || detalle.shared_thumb) && (
