@@ -64,7 +64,9 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **U14-A. Decidido: Q166 a Q175.** Encargo: `ENCARGO-U14A.md`. Aceptada (Q176) y en `main` (`U14A.md`).
 
-**U14-A2, la barra entre los dos pulgares**, con su propio pull request (Q177 a Q184). Encargo: `ENCARGO-U14A2.md`. Aceptada (Q185) y en `main` (`U14A2.md`). **U14-B**, el esfuerzo, después.
+**U14-A2, la barra entre los dos pulgares**, con su propio pull request (Q177 a Q184). Encargo: `ENCARGO-U14A2.md`. Aceptada (Q185) y en `main` (`U14A2.md`). **U14-B, el esfuerzo. Decidido: Q186 a Q195.** Encargo: `ENCARGO-U14B.md`. Hecha y revisada (`U14B.md`); pendiente de aceptación (Q198).
+
+**U14-C, distribuciones propias** en `datos\distribuciones`, JSON, con «Guardar como distribución» (Q196 y Q197), después de U14-B y con su propio pull request.
 
 **Averiguado el 2026-12-30, antes de decidir:**
 
@@ -96,7 +98,6 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 | Unidad | Decisión |
 |---|---|
-| U14-B | Escalas, pesos y severidad por par de dedos (TP-017, TP-023) |
 | U15 | Réplicas, cuantiles y umbral de «exploratorio» (TP-005, TP-009, TP-021); márgenes prácticos (TP-011) |
 
 ## Lo que ya se sabe

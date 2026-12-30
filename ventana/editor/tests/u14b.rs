@@ -63,8 +63,8 @@ fn the_short_list_has_the_effort_after_travel() {
     assert_eq!(figure.name, "Esfuerzo");
     assert_eq!(
         figure.sentence,
-        "Esfuerzo por carácter con el perfil «Equilibrado»: el peso del dedo, más lo que la \
-         tecla se aparta de su reposo, y los castigos de dos teclas distintas seguidas; los \
+        "Esfuerzo por carácter con el perfil «Equilibrado»: el peso del dedo, que crece \
+         con lo que la tecla se aparta de su reposo, y los castigos de dos teclas distintas seguidas; los \
          pulgares no cuentan como contiguos. Es un modelo con pesos elegidos, no una medida: \
          solo se comparan cifras del mismo perfil."
     );

@@ -153,5 +153,5 @@ Cada una con su prueba (en la interfaz, donde haya lógica que probar; el resto 
 13. **Mensajes:** el de un archivo que ya existe, en claro; todo en inglés con `--lang en`; `set`, `rename`, `reset` y `delete` avisan del archivo dañado que corresponde a ese nombre.
 14. **Nombre largo sin espacios** en el índice: se parte, sin desplazarse a lo ancho.
 15. **Renombrar** no pisa un archivo que ya esté en el destino, aunque esté dañado, salvo que sea él mismo.
-16. **Textos.** Esfuerzo: «el peso del dedo, más lo que la tecla se aparta de su reposo». Parejas: «dos teclas distintas seguidas» y «los pulgares no cuentan como contiguos». Línea recta: «mide la distancia en diagonal, con lo que pese cada dirección». LSB: el umbral está en «Opciones». Lo mismo en `USO.md` y en inglés.
+16. **Textos.** Esfuerzo: «el peso del dedo, que crece con lo que la tecla se aparta de su reposo». Parejas: «dos teclas distintas seguidas» y «los pulgares no cuentan como contiguos». Línea recta: «mide la distancia en diagonal, con lo que pese cada dirección». LSB: el umbral está en «Opciones». Lo mismo en `USO.md` y en inglés.
 17. Los mensajes de error de una casilla van en letra normal, no en negrita.

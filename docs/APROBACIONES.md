@@ -166,3 +166,5 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q193 | 2026-12-30 | «Dar la opción a editar la fórmula, que estén las 3 opciones, con la 2 por defecto.» | Cada perfil elige su fórmula entre suma, línea recta (por defecto) y logarítmica |
 | Q194 | 2026-12-30 | «Sí» | Se editan los diez dedos por separado, subir, bajar y moverse a los lados (de fábrica 1, 1 y 2), la tabla de parejas y el LSB. Los perfiles de fábrica se copian, no se modifican |
 | Q195 | 2026-12-30 | «Sí.» | Un archivo por perfil en `datos\perfiles`, los mismos para la ventana y la consola. El proyecto `.zka` no cambia |
+| Q196 | 2026-12-30 | «Si» | Distribuciones propias en `datos\distribuciones`, un JSON por archivo, con el botón «Guardar como distribución». Las de fábrica siguen dentro del programa |
+| Q197 | 2026-12-30 | «si» | En una entrega corta aparte, justo después de U14-B, con su propio pull request |

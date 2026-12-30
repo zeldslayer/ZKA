@@ -87,13 +87,13 @@ pub fn effort_help(writer: Writer, profile: &Profile) -> String {
     let name = profile_name(writer, profile);
     let what = writer.pick(
         format!(
-            "Esfuerzo por carácter con el perfil «{name}»: el peso del dedo, más lo que la \
-             tecla se aparta de su reposo, y los castigos de dos teclas distintas seguidas; \
+            "Esfuerzo por carácter con el perfil «{name}»: el peso del dedo, que crece \
+             con lo que la tecla se aparta de su reposo, y los castigos de dos teclas distintas seguidas; \
              los pulgares no cuentan como contiguos."
         ),
         format!(
             "Effort per character with the profile \"{name}\": the weight of the finger, \
-             plus how far the key is from its rest, and the penalties of two different keys \
+             which grows with how far the key is from its rest, and the penalties of two different keys \
              in a row; thumbs do not count as adjacent."
         ),
     );

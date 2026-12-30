@@ -512,7 +512,7 @@ El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas exter
 
 ### Esfuerzo
 
-El esfuerzo es **un modelo con pesos elegidos, no una medida**: solo se comparan cifras del mismo perfil. Cada pulsación cuesta el peso del dedo, más lo que la tecla se aparta de su reposo, y a dos teclas distintas seguidas de un mismo dedo o de dos contiguos se les suma un castigo, mayor cuantas más filas las separan; los pulgares no cuentan como contiguos. Todas las cifras van por carácter escrito. Con la frase de arriba:
+El esfuerzo es **un modelo con pesos elegidos, no una medida**: solo se comparan cifras del mismo perfil. Cada pulsación cuesta el peso del dedo, que crece con lo que la tecla se aparta de su reposo, y a dos teclas distintas seguidas de un mismo dedo o de dos contiguos se les suma un castigo, mayor cuantas más filas las separan; los pulgares no cuentan como contiguos. Todas las cifras van por carácter escrito. Con la frase de arriba:
 
 ```text
 Esfuerzo
