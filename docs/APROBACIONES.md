@@ -139,3 +139,7 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q171 | 2026-12-30 | «Si» | Tijeras: dedos contiguos, una fila y dos o más por separado, y aparte las que dejan abajo el medio o el anular |
 | Q172 | 2026-12-30 | «Si» | Lista corta: recorrido por carácter, LSB y tijeras de dos filas. En «Métricas completas», desglose por dedo y pares que más pesan |
 | Referencias | 2026-12-30 | «Te mando otra referencia de pagina que puedes tener en cuenta»: ieants.cc/kla/klatest y klanext.keyboard-design.com | Miradas para U14: ver `PLAN-V2.md` |
+| Q173 | 2026-12-30 | «Si» | El reposo de un dedo solo se mueve, no se quita. Si falta el de un dedo que se usa, aviso y sin distancias, LSB, tijeras ni filas; las demás métricas siguen. Cambia lo aceptado en U13-D |
+| Q174 | 2026-12-30 | «Si» | El umbral de LSB se cambia en «Opciones» y en la consola. La severidad por par de dedos, en U14-B |
+| Q175 | 2026-12-30 | «Si» | Uso por fila en «Métricas completas», medido desde el reposo de cada dedo, con los pulgares aparte |
+| Referencias | 2026-12-30 | «Este es el codigo de otra pagina, verifica si es útil»: github.com/stevep99/keyboard-layout-analyzer | Útil como idea para U14-B; sin licencia, no se copia código: ver `PLAN-V2.md` |

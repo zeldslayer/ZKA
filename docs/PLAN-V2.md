@@ -72,6 +72,12 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 - KLAnext 0.06 (referencia del propietario): distancia por dedo en tabla, incluidos los pulgares; repeticiones de dedo y de mano, con o sin tecla repetida; uso por fila; clasificación con una nota única. El resumen dice que la nota es 40 % distancia, 40 % mismo dedo y 20 % mano, y la pestaña de distancia, que pesa 2/7: se toma como idea, no como oráculo. Usa penalizaciones propias por dedo. ieants.cc no respondió.
 - La clasificación de varias distribuciones es de U15.
 
+**Para U14-B, visto en `stevep99/keyboard-layout-analyzer`** (rama de KLA, último cambio en 2021, **sin licencia**: se toman ideas, no código):
+
+- Su distancia ya es un esfuerzo: separa el movimiento vertical del lateral. Vertical por dedo: índice 1,0, medio 1,1, anular 1,3, meñique 1,6; lateral, 2,0; pulgares, 1,25. Aplica la ley de Fitts y gira 10° cada mano en teclados no partidos.
+- Nota: 50 % distancia, 20 % reparto por dedos y 30 % mismo dedo. Quitó la alternancia porque castiga rolls cómodos.
+- No mide LSB ni tijeras. Los pesos son de su autor, sin validar.
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
