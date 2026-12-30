@@ -475,3 +475,29 @@ fn every_factory_recipe_rests_the_fingers_that_type() {
     assert!(built > 50, "{built}");
     assert_eq!(without, []);
 }
+
+/// `e b` y `b e` valen 7/60 cada una; el ruido de la coma flotante no decide
+/// cuál va antes, sino el orden de sus teclas.
+#[test]
+fn in_a_mix_equal_rates_go_by_the_order_of_their_keys() {
+    let corpus = |texts: &[&str]| {
+        let families = [Family::Unigrams, Family::Bigrams];
+        build(configuration(&families), 4, texts)
+    };
+    let parts = vec![
+        (component("x", corpus(&["tE", "eb", "TE"])), 0.7),
+        (component("y", corpus(&["TE", "Be", "Be"])), 0.2),
+        (component("w", corpus(&["be"])), 0.1),
+    ];
+    let mix = Composite::mix(parts, Processing::MustMatch).unwrap();
+    let frequencies = Frequencies::from_composite(&mix);
+    let found = analyze(&built(Preset::Iso), &frequencies, &Options::default()).unwrap();
+    for metric in [Metric::Lsb, Metric::ScissorsTwo] {
+        let pairs = found.heaviest(metric).unwrap();
+        let first: Vec<[&str; 2]> = pairs.iter().take(2).map(|pair| pair.keys).collect();
+        for pair in &pairs[..2] {
+            close(pair.share.part.value(), 7.0 / 60.0);
+        }
+        assert_eq!(first, [["D03", "B05"], ["B05", "D03"]], "{metric:?}");
+    }
+}

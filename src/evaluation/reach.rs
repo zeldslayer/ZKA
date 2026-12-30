@@ -7,6 +7,7 @@ use crate::keyboard::{Finger, Hand, Keyboard};
 
 use super::amount::{Amount, Fraction};
 use super::windows::Metric;
+use crate::figures::significant;
 
 /// Desde qué diferencia de alto, en `u`, hay tijera de una fila y de dos
 /// (Q171). El margen es para la columna interior de las partidas.
@@ -263,9 +264,14 @@ pub(super) fn measure(
             }
         }
     }
-    // Vienen por orden de teclas, que se conserva en los empates.
+    // Vienen por orden de teclas, que se conserva en los empates. Las tasas
+    // se comparan por las cifras que valen: el ruido no decide.
+    let weight = |times: Amount| match times {
+        Amount::Count(_) => times.value(),
+        Amount::Rate(rate) => significant(rate),
+    };
     for found in heaviest.values_mut() {
-        found.sort_by(|one, other| other.1.value().total_cmp(&one.1.value()));
+        found.sort_by(|one, other| weight(other.1).total_cmp(&weight(one.1)));
         found.truncate(HEAVIEST);
     }
     let length = |wanted: &dyn Fn(Finger) -> bool| {
