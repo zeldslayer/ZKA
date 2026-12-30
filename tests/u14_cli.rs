@@ -117,7 +117,7 @@ fn travel_rows_and_heaviest_pairs_have_their_sections() {
     // Tras lo que ya había, y antes de los avisos.
     let at = |title: &str| output.find(&format!("\n{title}\n")).expect("título");
     let order = [
-        "Con el pulgar contrario",
+        "Según el pulgar",
         "Recorrido",
         "Filas",
         "Parejas que más pesan",

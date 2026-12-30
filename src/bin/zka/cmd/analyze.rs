@@ -5,7 +5,8 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use zka_core::evaluation::{
-    analyze, Analysis, AnalysisError, Frequencies, LsbThreshold, Options, Scope, ShiftHand, Thumbs,
+    analyze, Analysis, AnalysisError, Frequencies, LsbThreshold, Options, Scope, ShiftHand, Split,
+    Thumbs,
 };
 use zka_core::keyboard::{is_text, Key, Keyboard};
 use zka_core::presentation::{sections, Analyzed, Section, Text, Writer};
@@ -112,16 +113,26 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
     }
     let mut out = io::BufWriter::new(io::stdout().lock());
     // El informe ya los declara en sus límites.
-    sections[0].notes.push(
-        writer
-            .pick(
-                "Supuestos: Shift en cada carácter que lo necesita, un dedo fijo por tecla y un \
-                 orden de los modificadores convenido.",
-                "Assumptions: Shift for each character that needs it, a fixed finger per key \
-                 and an agreed order of modifiers.",
-            )
-            .to_owned(),
-    );
+    let halves = found
+        .by_thumb()
+        .is_some_and(|by_thumb| by_thumb.split() == Split::Halves);
+    let shared = match halves {
+        true => writer.pick(
+            " (las que comparten los pulgares, a medias)",
+            " (keys shared by both thumbs go half and half)",
+        ),
+        false => "",
+    };
+    sections[0].notes.push(writer.pick(
+        format!(
+            "Supuestos: Shift en cada carácter que lo necesita, un dedo fijo por tecla{shared} y \
+             un orden de los modificadores convenido."
+        ),
+        format!(
+            "Assumptions: Shift for each character that needs it, a fixed finger per key\
+             {shared} and an agreed order of modifiers."
+        ),
+    ));
     print(&mut out, &sections)?;
     Ok(())
 }

@@ -4,13 +4,13 @@
 use super::foreign::{readable, visible};
 use super::names::{finger_name, named, reason, shift_name};
 use super::rules::{self, component_rules};
-use super::warnings::warnings;
+use super::warnings::{one_thumb, warnings};
 use super::Writer;
 use crate::composite::Composite;
 use crate::corpus::{Action, Profile};
 use crate::evaluation::{
     analyze, Amount, Analysis, AnalysisError, Fraction, Frequencies, Length, LsbThreshold, Metric,
-    Options, Scope, ShiftHand, Thumbs,
+    Options, Scope, ShiftHand, Split, Thumbs,
 };
 use crate::keyboard::{Finger, Hand, Key, Keyboard, Legend};
 use crate::profile::CorpusProfile;
@@ -141,7 +141,7 @@ pub fn sections_while(
         shifts,
         capitals(writer, found),
     ];
-    sections.extend(other_thumb(writer, found));
+    sections.extend(by_thumb(writer, found));
     sections.extend([
         travel(writer, found),
         rows(writer, found),
@@ -712,29 +712,19 @@ fn heaviest(writer: Writer, board: &Keyboard, numpad: bool, found: &Analysis) ->
     section
 }
 
-/// El escenario con el pulgar contrario, si lo hay.
-fn other_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
+/// Las cifras con cada pulgar, si se pulsan teclas que comparten.
+fn by_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
     let by_thumb = found.by_thumb()?;
-    let (found, other) = (by_thumb.left(), by_thumb.right());
-    let mut section = Section::new(writer.pick("Con el pulgar contrario", "With the other thumb"));
-    section.row([
-        writer.pick("Medida", "Measure"),
-        writer.pick("Izquierdo", "Left"),
-        writer.pick("Derecho", "Right"),
-    ]);
-    let [both, contrary] = [found, other].map(|found| {
-        let [_, coverage] = writer.covered(found.coverage());
-        [
-            coverage,
-            writer.percent(found.metric(Metric::Alternation)),
-            writer.percent(found.metric(Metric::SameHand)),
-            writer.percent(found.hand(Hand::Left)),
-            writer.percent(found.hand(Hand::Right)),
-            writer.percent(found.metric(Metric::Sfb)),
-            writer.percent(found.metric(Metric::SfsSame(1))),
-            writer.percent(found.metric(Metric::SfsOther(1))),
-        ]
-    });
+    let title = writer.pick("Según el pulgar", "By thumb");
+    let mut section = Section::new(title);
+    section.notes.extend(one_thumb(writer, by_thumb.split()));
+    let mut columns = vec![
+        (writer.pick("Izquierdo", "Left"), by_thumb.left()),
+        (writer.pick("Derecho", "Right"), by_thumb.right()),
+    ];
+    if by_thumb.split() == Split::Halves {
+        columns.insert(0, (writer.pick("Los dos", "Both"), found));
+    }
     let names = [
         writer.pick("Cobertura", "Coverage").to_owned(),
         named(writer, Metric::Alternation).0,
@@ -749,14 +739,34 @@ fn other_thumb(writer: Writer, found: &Analysis) -> Option<Section> {
         named(writer, Metric::SfsSame(1)).0,
         named(writer, Metric::SfsOther(1)).0,
     ];
-    for ((name, one), other) in names.iter().zip(&both).zip(&contrary) {
-        section.row([name, one, other]);
+    let mut header = vec![writer.pick("Medida", "Measure").to_owned()];
+    let mut rows = names.map(|name| vec![name]);
+    for (name, found) in columns {
+        header.push(name.to_owned());
+        let [_, coverage] = writer.covered(found.coverage());
+        let figures = [
+            coverage,
+            writer.percent(found.metric(Metric::Alternation)),
+            writer.percent(found.metric(Metric::SameHand)),
+            writer.percent(found.hand(Hand::Left)),
+            writer.percent(found.hand(Hand::Right)),
+            writer.percent(found.metric(Metric::Sfb)),
+            writer.percent(found.metric(Metric::SfsSame(1))),
+            writer.percent(found.metric(Metric::SfsOther(1))),
+        ];
+        for (row, figure) in rows.iter_mut().zip(figures) {
+            row.push(figure);
+        }
     }
+    section.rows.push(header);
+    section.rows.extend(rows);
     section.explain(
-        writer.pick("Pulgar contrario", "Other thumb"),
+        title,
         writer.pick(
-            "El mismo análisis pulsando con el otro pulgar las teclas que comparten los dos.",
-            "The same analysis pressing the keys shared by both thumbs with the other one.",
+            "Izquierdo y derecho: el texto entero pulsando con ese pulgar las teclas que \
+             comparten los dos. Los dos: la media, que es la de las demás cifras.",
+            "Left and right: the whole text pressing the keys shared by both thumbs with that \
+             one. Both: their mean, which is what every other figure gives.",
         ),
     );
     Some(section)
