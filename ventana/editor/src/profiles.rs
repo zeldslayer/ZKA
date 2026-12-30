@@ -266,10 +266,10 @@ impl Session {
             name: formula_name(WRITER, formula).to_owned(),
         });
         Ok(ProfileSheet {
-            id: profile.name.clone(),
+            id: profile.id().to_owned(),
             name: profile_name(WRITER, &profile),
             factory: profile.is_factory(),
-            in_use: profile.name == self.profile.name,
+            in_use: profile.id() == self.profile.id(),
             about: origin(&profile),
             formulas: formulas.into(),
             draft: draft(&profile),
@@ -302,7 +302,7 @@ impl Session {
             return Err(refused(StoreError::Factory(profile.base)));
         }
         Store::new(&self.home).save(&profile).map_err(refused)?;
-        if profile.name == self.profile.name {
+        if profile.id() == self.profile.id() {
             self.profile = profile;
             self.recompute();
         }
@@ -324,9 +324,9 @@ impl Session {
     pub fn rename_profile(&mut self, id: &str, name: &str) -> Result<String, Problem> {
         let old = self.found(id)?;
         Store::new(&self.home)
-            .rename(&old.name, name)
+            .rename(old.id(), name)
             .map_err(refused)?;
-        if old.name == self.profile.name {
+        if old.id() == self.profile.id() {
             self.use_profile(name)?;
         }
         Ok(name.to_owned())
@@ -344,8 +344,8 @@ impl Session {
     /// y se dice.
     pub fn delete_profile(&mut self, id: &str) -> Result<Vec<String>, Problem> {
         let gone = self.found(id)?;
-        Store::new(&self.home).delete(&gone.name).map_err(refused)?;
-        if gone.name != self.profile.name {
+        Store::new(&self.home).delete(gone.id()).map_err(refused)?;
+        if gone.id() != self.profile.id() {
             return Ok(Vec::new());
         }
         self.use_profile(Factory::default().id())?;
@@ -360,7 +360,7 @@ impl Session {
     pub fn profiles(&self) -> Profiles {
         let listing = Store::new(&self.home).list();
         let choice = |profile: &Profile| ProfileChoice {
-            id: profile.name.clone(),
+            id: profile.id().to_owned(),
             name: profile_name(WRITER, profile),
         };
         let damaged = listing.damaged.iter().map(|it| {
@@ -368,7 +368,7 @@ impl Session {
             format!("No se puede usar un perfil: {}: {why}", it.path.display())
         });
         Profiles {
-            chosen: self.profile.name.clone(),
+            chosen: self.profile.id().to_owned(),
             factory: Factory::ALL
                 .map(|factory| choice(&Profile::factory(factory)))
                 .into(),
@@ -385,7 +385,7 @@ impl Session {
     /// Usa el perfil que se llama así y lo recuerda.
     pub fn use_profile(&mut self, name: &str) -> Result<(), Problem> {
         let found = self.found(name)?;
-        self.unsaved_profile = preferences::set_effort(&self.home, &found.name);
+        self.unsaved_profile = preferences::set_effort(&self.home, found.id());
         self.profile = found;
         self.recompute();
         Ok(())

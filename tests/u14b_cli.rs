@@ -278,3 +278,25 @@ fn a_damaged_profile_is_warned_about_and_the_rest_still_work() {
     assert!(warned.contains("roto.json"), "{warned}");
     assert!(warned.contains("no es un perfil de esfuerzo"), "{warned}");
 }
+
+/// Un archivo suelto no puede llamarse como uno de fábrica, ni por el id ni por
+/// el nombre en ningún idioma, sin mirar mayúsculas: como en la carpeta.
+#[test]
+fn a_loose_file_with_a_factory_name_is_refused() {
+    let dir = ready("suelto", "de");
+    zka(&dir, &["effort", "copy", "light", "Mío"]);
+    let own = std::fs::read_to_string(dir.path("datos/perfiles/Mío.json")).unwrap();
+    for name in ["balanced", "SUAVE", "fuerza", "Distance Only"] {
+        dir.write(
+            "suelto.json",
+            own.replace("\"Mío\"", &format!("\"{name}\"")),
+        );
+        let message = fails(&dir, 4, &["effort", "show", "suelto.json"]);
+        assert!(message.contains("su nombre ya lo lleva otro"), "{message}");
+        let analyze = ["keyboard", "analyze", "k.json", "c", "--effort"];
+        fails(&dir, 4, &[&analyze[..], &["suelto.json"]].concat());
+    }
+    dir.write("suelto.json", own.replace("\"Mío\"", "\"Ajeno\""));
+    let shown = zka(&dir, &["effort", "show", "suelto.json"]);
+    assert!(shown.contains("Perfil de esfuerzo: Ajeno"), "{shown}");
+}

@@ -87,7 +87,7 @@ fn folded(name: &str) -> String {
 }
 
 /// El de fábrica que se llama así, por su id o por sus nombres.
-fn factory(name: &str) -> Option<Factory> {
+pub fn factory_named(name: &str) -> Option<Factory> {
     let wanted = folded(name);
     Factory::ALL.into_iter().find(|own| {
         let mut names = own.names().into_iter().chain([own.id()]);
@@ -166,7 +166,7 @@ impl Store {
                 .map_err(|error| Damage::Unreadable(error.to_string()))
                 .and_then(|bytes| Profile::from_json(&bytes).map_err(Damage::Format))
                 .and_then(|profile| {
-                    let taken = factory(&profile.name).is_some()
+                    let taken = factory_named(&profile.name).is_some()
                         || found
                             .profiles
                             .iter()
@@ -189,7 +189,7 @@ impl Store {
 
     /// El que se llama así, propio o de fábrica por su id o su nombre.
     pub fn find(&self, name: &str) -> Result<Profile, StoreError> {
-        if let Some(found) = factory(name) {
+        if let Some(found) = factory_named(name) {
             return Ok(Profile::factory(found));
         }
         Ok(self.own(name)?.profile)
@@ -200,7 +200,7 @@ impl Store {
         let wanted = folded(name);
         let mut found = self.list().profiles.into_iter();
         let stored = found.find(|stored| folded(&stored.profile.name) == wanted);
-        stored.ok_or_else(|| match factory(name) {
+        stored.ok_or_else(|| match factory_named(name) {
             Some(factory) => StoreError::Factory(factory),
             None => StoreError::Missing(name.to_owned()),
         })
@@ -259,6 +259,9 @@ impl Store {
 
     /// Reemplaza el propio que se llama como él.
     pub fn save(&self, profile: &Profile) -> Result<(), StoreError> {
+        if profile.is_factory() {
+            return Err(StoreError::Factory(profile.base));
+        }
         let stored = self.own(&profile.name)?;
         self.write(&stored.path, profile, true)
     }

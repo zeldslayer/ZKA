@@ -310,3 +310,14 @@ fn reset_brings_back_the_weights_of_its_factory_profile() {
     expected.target = mine().target;
     assert_eq!(profile, expected);
 }
+
+/// Lo de fábrica se reconoce por de dónde sale, no por cómo se llame.
+#[test]
+fn a_name_never_makes_a_profile_a_factory_one() {
+    for name in ["balanced", "Equilibrado", "light"] {
+        assert!(!named(name).is_factory(), "{name}");
+    }
+    assert!(Profile::factory(Factory::Balanced).is_factory());
+    assert_eq!(Profile::factory(Factory::Light).id(), "light");
+    assert_eq!(named("Mío").id(), "Mío");
+}

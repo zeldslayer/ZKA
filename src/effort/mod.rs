@@ -7,7 +7,9 @@ mod file;
 mod store;
 
 pub use file::{FORMAT, MAX_BYTES, VERSION};
-pub use store::{data_folder, Damage, Damaged, Listing, Store, StoreError, Stored, DATA_VARIABLE};
+pub use store::{
+    data_folder, factory_named, Damage, Damaged, Listing, Store, StoreError, Stored, DATA_VARIABLE,
+};
 
 /// Los de fábrica.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -87,7 +89,7 @@ impl Formula {
 /// Un perfil: cada peso, en centésimas exactas.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
-    /// Su nombre; el de uno de fábrica es su id.
+    /// Su nombre; vacío en uno de fábrica, que no lleva ninguno propio.
     pub name: String,
     /// De qué perfil de fábrica salió.
     pub base: Factory,
@@ -185,7 +187,7 @@ impl Profile {
         let judged = u32::from(which != Factory::Distance);
         let table = |cells: [u32; 3]| cells.map(|cell| cell * judged);
         Self {
-            name: which.id().to_owned(),
+            name: String::new(),
             base: which,
             formula: Formula::Straight,
             fingers: mirrored(fingers),
@@ -202,8 +204,19 @@ impl Profile {
     }
 
     /// Es uno de los cuatro de fábrica, que no se modifican.
+    ///
+    /// Se sabe por de dónde sale: solo [`Profile::factory`] da uno sin nombre,
+    /// que ningún archivo ni copia puede dar.
     pub fn is_factory(&self) -> bool {
-        self.name == self.base.id()
+        self.name.is_empty()
+    }
+
+    /// Con qué pedirlo: el id de uno de fábrica o el nombre de uno propio.
+    pub fn id(&self) -> &str {
+        match self.is_factory() {
+            true => self.base.id(),
+            false => &self.name,
+        }
     }
 
     /// Cambia un valor por su clave: `formula`, el código de un dedo, `up`,

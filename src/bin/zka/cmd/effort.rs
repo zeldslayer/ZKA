@@ -5,8 +5,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use zka_core::effort::{
-    data_folder, written, Factory, Profile, Store, StoreError, CELLS, DATA_VARIABLE, MAX_BYTES,
-    TABLES,
+    data_folder, factory_named, written, Damage, Factory, Profile, Store, StoreError, CELLS,
+    DATA_VARIABLE, MAX_BYTES, TABLES,
 };
 use zka_core::files;
 use zka_core::keyboard::Finger;
@@ -76,10 +76,15 @@ fn warn(store: &Store, lang: Lang) {
 /// El perfil de un archivo cualquiera.
 fn from_file(path: &Path, lang: Lang) -> Result<Profile, Failure> {
     let bytes = files::read(path, MAX_BYTES).map_err(|error| Failure::read(path, error))?;
-    Profile::from_json(&bytes).map_err(|error| {
-        let cause = profile_read_error(&error, lang);
-        Failure::new(INVALID, format!("{}: {cause}", path.display()))
-    })
+    let invalid = |cause| Failure::new(INVALID, format!("{}: {cause}", path.display()));
+    let profile =
+        Profile::from_json(&bytes).map_err(|error| invalid(profile_read_error(&error, lang)))?;
+    // Como en la carpeta: el nombre de uno de fábrica no se puede llevar.
+    if factory_named(&profile.name).is_some() {
+        let why = Damage::Repeated(profile.name);
+        return Err(invalid(damage_sentence(writer(lang), &why)));
+    }
+    Ok(profile)
 }
 
 /// El perfil que se escribe: el id de uno de fábrica, el nombre de uno propio o
@@ -135,7 +140,7 @@ fn list(lang: Lang) -> Result<(), Failure> {
         };
         rows.push(vec![
             profile_name(writer, &profile),
-            table::visible(&profile.name),
+            table::visible(profile.id()),
             origin,
             formula_name(writer, profile.formula).to_owned(),
         ]);
