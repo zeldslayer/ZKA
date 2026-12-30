@@ -10,7 +10,7 @@ use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBui
 use zka_core::statistics::Family;
 use zka_core::store::Store;
 use zka_editor::{
-    Draft, Edit, Export, Font, Level, LoadScope, Results, Session, Target, TargetKind,
+    Draft, Edit, Export, Font, Level, LoadScope, ProblemKind, Results, Session, Target, TargetKind,
 };
 
 fn corpus(text: &str) -> CorpusProfile {
@@ -488,4 +488,111 @@ fn profiles_are_copied_renamed_restored_and_deleted() {
     assert_eq!(gone.message, "Equilibrado es de fábrica y no se modifica");
     session.copy_profile("balanced", "Aparte").unwrap();
     assert!(session.delete_profile("Aparte").unwrap().is_empty());
+}
+
+/// El recordado que ya no está se avisa una vez: la preferencia pasa a
+/// «Equilibrado».
+#[test]
+fn a_missing_remembered_profile_is_said_only_once() {
+    let (_, home) = session("u14b-una-vez");
+    let written = r#"{"letra":"segoe","esfuerzo":"El mío"}"#;
+    std::fs::write(home.join("preferencias.json"), written).unwrap();
+    let mut first = Session::new(home.0.clone());
+    first.start();
+    assert!(first
+        .view(None, Level::Plain, LoadScope::All)
+        .warning
+        .is_some());
+    let mut again = Session::new(home.0.clone());
+    again.start();
+    let view = again.view(None, Level::Plain, LoadScope::All);
+    assert_eq!(view.warning, None);
+    assert_eq!(again.profiles().chosen, "balanced");
+    assert_eq!(again.font(), Font::Segoe);
+}
+
+/// El perfil en uso cambia por fuera: al volver a leerlo se recalcula.
+#[test]
+fn the_profile_in_use_changed_outside_is_read_again() {
+    let (mut session, home) = ready("u14b-por-fuera", "be");
+    with_own(&home, "Mío");
+    session.use_profile("Mío").unwrap();
+    session.wait();
+    assert_eq!(value(&session.results(), "effort").0, "3,75 /car.");
+    assert!(session.reread_profile().is_empty());
+    let store = zka_core::effort::Store::new(&home.0);
+    let mut own = store.find("Mío").unwrap();
+    own.set("lsb", &["0"]).unwrap();
+    store.save(&own).unwrap();
+    assert!(session.reread_profile().is_empty());
+    session.wait();
+    assert_eq!(value(&session.results(), "effort").0, "3,25 /car.");
+}
+
+/// Si ya no está o no vale, «Equilibrado», recordado, y se dice.
+#[test]
+fn the_profile_in_use_gone_or_damaged_outside_falls_back_and_says_it() {
+    let (mut session, home) = ready("u14b-desaparece", "be");
+    let store = zka_core::effort::Store::new(&home.0);
+    for (name, damage) in [("Mío", false), ("Otro", true)] {
+        with_own(&home, name);
+        session.use_profile(name).unwrap();
+        match damage {
+            true => std::fs::write(store.folder().join("Otro.json"), "{").unwrap(),
+            false => store.delete(name).unwrap(),
+        }
+        let said = session.reread_profile();
+        assert_eq!(
+            said,
+            [format!(
+                "Se usa el perfil «Equilibrado»: no hay ningún perfil: {name}."
+            )]
+        );
+        assert_eq!(session.profiles().chosen, "balanced");
+        session.wait();
+        assert_eq!(value(&session.results(), "effort").0, "3,75 /car.");
+        assert!(session.reread_profile().is_empty());
+        assert_eq!(Session::new(home.0.clone()).profiles().chosen, "balanced");
+    }
+}
+
+/// «Guardar» no pisa lo que cambió desde que se abrió la ficha, si no se pide.
+#[test]
+fn saving_does_not_overwrite_what_changed_since_the_sheet_was_opened() {
+    let (mut session, home) = session("u14b-cambiado");
+    with_own(&home, "Mío");
+    let seen = session.profile_sheet("Mío").unwrap().draft;
+    let mut draft = seen.clone();
+    set(&mut draft, "LP", "2");
+    let store = zka_core::effort::Store::new(&home.0);
+    let mut own = store.find("Mío").unwrap();
+    own.set("RP", &["8"]).unwrap();
+    store.save(&own).unwrap();
+    let refused = session
+        .save_profile_since("Mío", &draft, &seen)
+        .unwrap_err();
+    assert_eq!(refused.kind, ProblemKind::Changed);
+    assert_eq!(
+        refused.message,
+        "El archivo de «Mío» ha cambiado desde que se abrió."
+    );
+    assert_eq!(store.find("Mío").unwrap(), own);
+    // Con la ficha vuelta a cargar, sí; y pidiendo pisarlo, también.
+    let seen = session.profile_sheet("Mío").unwrap().draft;
+    session.save_profile_since("Mío", &draft, &seen).unwrap();
+    let saved = session.profile_sheet("Mío").unwrap().draft;
+    assert_eq!((&*saved.values["LP"], &*saved.values["RP"]), ("2", "1,6"));
+}
+
+/// El ejemplo sale aunque ninguna tecla se aparte en las dos direcciones.
+#[test]
+fn the_example_is_there_whenever_some_key_has_effort() {
+    let (mut session, _home) = session("u14b-ejemplo-lado");
+    session.open(iso()).unwrap();
+    let mut draft = session.profile_sheet("balanced").unwrap().draft;
+    for key in ["side", "up", "down"] {
+        set(&mut draft, key, "0");
+        let checked = session.check_profile("balanced", &draft).unwrap();
+        assert!(checked.example.is_some(), "{key}");
+    }
 }

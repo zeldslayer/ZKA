@@ -17,12 +17,19 @@ use zka_core::presentation::{
 };
 
 use crate::preferences;
-use crate::problem::Problem;
+use crate::problem::{Problem, ProblemKind};
 use crate::view::face;
 use crate::words::WRITER;
 use crate::Session;
 
-/// El perfil recordado; si ya no está, «Equilibrado» y lo que hay que decir.
+/// Lo que se dice al dejar de usar uno que ya no está o no vale.
+fn fallen_back(error: &StoreError) -> String {
+    let why = store_error(WRITER, error);
+    format!("Se usa el perfil «Equilibrado»: {why}.")
+}
+
+/// El perfil recordado; si ya no está, «Equilibrado», que pasa a ser el
+/// recordado, y lo que hay que decir.
 pub(crate) fn remembered(home: &Path) -> (Profile, Option<String>) {
     let Some(name) = preferences::effort(home) else {
         return (Profile::default(), None);
@@ -30,9 +37,9 @@ pub(crate) fn remembered(home: &Path) -> (Profile, Option<String>) {
     match Store::new(home).find(&name) {
         Ok(found) => (found, None),
         Err(error) => {
-            let why = store_error(WRITER, &error);
-            let said = format!("Se usa el perfil «Equilibrado»: {why}.");
-            (Profile::default(), Some(said))
+            // Si no se puede guardar, se volverá a decir la próxima vez.
+            let _ = preferences::set_effort(home, Factory::default().id());
+            (Profile::default(), Some(fallen_back(&error)))
         }
     }
 }
@@ -159,20 +166,21 @@ fn words(formula: Formula) -> &'static str {
     }
 }
 
-/// La tecla del índice izquierdo que más se aparta del reposo, que se mueve en
-/// las dos direcciones; si no la hay, la de cualquier dedo.
+/// Una tecla con esfuerzo: mejor una que se mueva en las dos direcciones, del
+/// índice izquierdo y que se aparte mucho del reposo.
 fn example(keyboard: &Keyboard, profile: &Profile) -> Option<String> {
-    let rank = |it: &KeyParts| (it.finger == Finger::Li, it.vertical + it.lateral);
+    let rank = |it: &KeyParts| {
+        let both = it.vertical > 0.0 && it.lateral > 0.0;
+        (both, it.finger == Finger::Li, it.vertical + it.lateral)
+    };
     let mut chosen: Option<(&str, KeyParts)> = None;
     for key in keyboard.keys() {
         let Some(found) = key_parts(keyboard, profile, &key.id) else {
             continue;
         };
-        let both = found.vertical > 0.0 && found.lateral > 0.0;
-        if both
-            && chosen
-                .as_ref()
-                .is_none_or(|(_, best)| rank(&found) > rank(best))
+        if chosen
+            .as_ref()
+            .is_none_or(|(_, best)| rank(&found) > rank(best))
         {
             chosen = Some((&key.id, found));
         }
@@ -287,26 +295,84 @@ impl Session {
         })
     }
 
-    /// Guarda lo escrito en un perfil propio; si es el que está en uso, se
-    /// recalcula.
+    /// Guarda lo escrito en un perfil propio, haya lo que haya en su archivo;
+    /// si es el que está en uso, se recalcula.
     pub fn save_profile(&mut self, id: &str, draft: &Draft) -> Result<(), Problem> {
-        let (profile, errors) = applied(self.found(id)?, draft);
-        if let Some(why) = errors.into_values().next() {
-            return Err(Problem::refused(why));
-        }
-        self.keep_profile(profile)
+        self.write_profile(id, draft, None)
     }
 
-    fn keep_profile(&mut self, profile: Profile) -> Result<(), Problem> {
-        if profile.is_factory() {
-            return Err(refused(StoreError::Factory(profile.base)));
+    /// Como [`Session::save_profile`], si el archivo sigue como cuando se abrió
+    /// la ficha, que enseñaba `seen`.
+    pub fn save_profile_since(
+        &mut self,
+        id: &str,
+        draft: &Draft,
+        seen: &Draft,
+    ) -> Result<(), Problem> {
+        self.write_profile(id, draft, Some(seen))
+    }
+
+    fn write_profile(
+        &mut self,
+        id: &str,
+        written: &Draft,
+        seen: Option<&Draft>,
+    ) -> Result<(), Problem> {
+        self.change_profile(id, |profile| {
+            if seen.is_some_and(|seen| *seen != draft(profile)) {
+                let name = profile_name(WRITER, profile);
+                let why = format!("El archivo de «{name}» ha cambiado desde que se abrió.");
+                return Err(Problem::new(ProblemKind::Changed, why));
+            }
+            let (next, errors) = applied(profile.clone(), written);
+            if let Some(why) = errors.into_values().next() {
+                return Err(Problem::refused(why));
+            }
+            *profile = next;
+            Ok(())
+        })
+    }
+
+    /// Cambia uno propio; si es el que está en uso, se recalcula.
+    fn change_profile(
+        &mut self,
+        id: &str,
+        change: impl FnOnce(&mut Profile) -> Result<(), Problem>,
+    ) -> Result<(), Problem> {
+        let found = self.found(id)?;
+        if found.is_factory() {
+            return Err(refused(StoreError::Factory(found.base)));
         }
-        Store::new(&self.home).save(&profile).map_err(refused)?;
+        let saved = Store::new(&self.home).update(found.id(), change);
+        let profile = saved.map_err(refused)??;
         if profile.id() == self.profile.id() {
             self.profile = profile;
             self.recompute();
         }
         Ok(())
+    }
+
+    /// Vuelve a leer el perfil en uso, que puede haber cambiado por fuera: si
+    /// cambió, recalcula; si ya no está o no vale, pasa a «Equilibrado» y lo
+    /// dice.
+    pub fn reread_profile(&mut self) -> Vec<String> {
+        if self.profile.is_factory() {
+            return Vec::new();
+        }
+        match Store::new(&self.home).find(self.profile.id()) {
+            Ok(found) => {
+                if found != self.profile {
+                    self.profile = found;
+                    self.recompute();
+                }
+                Vec::new()
+            }
+            Err(error) => {
+                // El de fábrica está siempre.
+                let _ = self.use_profile(Factory::default().id());
+                vec![fallen_back(&error)]
+            }
+        }
     }
 
     /// Uno nuevo con los valores del que se diga, de fábrica o propio; da con
@@ -335,9 +401,10 @@ impl Session {
     /// Devuelve a uno propio la fórmula y los pesos del de fábrica del que
     /// salió.
     pub fn reset_profile(&mut self, id: &str) -> Result<(), Problem> {
-        let mut profile = self.found(id)?;
-        profile.reset();
-        self.keep_profile(profile)
+        self.change_profile(id, |profile| {
+            profile.reset();
+            Ok(())
+        })
     }
 
     /// Borra uno propio; si era el que estaba en uso, se vuelve a «Equilibrado»

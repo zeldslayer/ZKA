@@ -385,8 +385,16 @@ fn check_profile(app: AppHandle, id: String, draft: Draft) -> Answer<Checked> {
 }
 
 #[tauri::command(async)]
-fn save_profile(app: AppHandle, id: String, draft: Draft) -> Answer<()> {
-    look(&app, |session| session.save_profile(&id, &draft))?
+fn save_profile(app: AppHandle, id: String, draft: Draft, seen: Option<Draft>) -> Answer<()> {
+    look(&app, |session| match &seen {
+        Some(seen) => session.save_profile_since(&id, &draft, seen),
+        None => session.save_profile(&id, &draft),
+    })?
+}
+
+#[tauri::command(async)]
+fn reread_profile(app: AppHandle) -> Answer<Vec<Notice>> {
+    look(&app, |session| session.reread_profile())
 }
 
 #[tauri::command(async)]
@@ -706,6 +714,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         set_options,
         profiles,
         use_profile,
+        reread_profile,
         profile_sheet,
         check_profile,
         save_profile,
