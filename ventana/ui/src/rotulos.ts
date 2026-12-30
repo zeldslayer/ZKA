@@ -1,5 +1,5 @@
 /** Lo que la interfaz dice o atenúa según en qué esté el teclado. */
-import type { KeyView, TableRow, View } from "./api.ts";
+import type { KeyView, LevelDetail, TableRow, View } from "./api.ts";
 import type { Colores } from "./componentes/Teclado.tsx";
 import type { Textos } from "./textos/es.ts";
 
@@ -85,4 +85,12 @@ export function rayas(tecla: Pick<KeyView, "x" | "y" | "h" | "rests">, carga: bo
   const primera = tecla.x * 60 - (width + paso * (cuantas - 1)) / 2;
   const y = (tecla.y + tecla.h / 2) * 60 - sube;
   return tecla.rests.map((_, i) => ({ x: primera + paso * i, y, width, height }));
+}
+
+/** Lo que el panel dice de un nivel que no tiene nada escrito a medias. */
+export function notaDeNivel(detalle: Pick<LevelDetail, "kind" | "origin" | "value">, textos: Textos["panel"]): string | null {
+  if (detalle.origin === "implicit") return textos.implicita;
+  if (detalle.origin === "silenced") return textos.anulada;
+  if (detalle.kind === "label") return textos.rotulo;
+  return detalle.kind === "text" && detalle.value === " " ? textos.espacio : null;
 }

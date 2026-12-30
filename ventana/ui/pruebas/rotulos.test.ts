@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel } from "../src/rotulos.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -98,4 +98,14 @@ test("la raya de reposo, centrada bajo la letra", () => {
 test("con dos pulgares, dos rayas", () => {
   const dos = rayas({ x: 0.5, y: 0.5, h: 1, rests: ["LT" as const, "RT" as const] }, false);
   assert.deepEqual(dos.map((r) => [r.x, r.x + r.width]), [[8, 28], [32, 52]]);
+});
+
+// Las frases del encargo U13-D, punto 6.
+test("el panel dice por qué algo va en cursiva", () => {
+  const nivel = { kind: "text" as const, origin: "explicit" as const, value: "a" };
+  assert.equal(notaDeNivel({ ...nivel, origin: "implicit", value: "A" }, es.panel), "En cursiva: sale sola de su letra, no la has puesto tú.");
+  assert.equal(notaDeNivel({ ...nivel, kind: "label", value: "Fn" }, es.panel), "En cursiva: es un rótulo, no escribe nada.");
+  assert.equal(notaDeNivel(nivel, es.panel), null);
+  assert.equal(notaDeNivel({ ...nivel, origin: "silenced", value: null, kind: "empty" }, es.panel), es.panel.anulada);
+  assert.equal(notaDeNivel({ ...nivel, value: " " }, es.panel), es.panel.espacio);
 });
