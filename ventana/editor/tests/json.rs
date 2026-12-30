@@ -4,7 +4,7 @@ mod common;
 
 use common::session;
 use serde_json::{from_str, json, to_value};
-use zka_editor::{Edit, Export, Level, Options, Origin, Target};
+use zka_editor::{Edit, Export, Level, LoadScope, Options, Origin, Target};
 
 #[test]
 fn what_the_window_sends_is_read() {
@@ -39,7 +39,7 @@ fn what_the_window_sends_is_read() {
     let options: Options = from_str(r#"{"thumbs":"exclude","shift":"left"}"#).unwrap();
     assert_ne!(options, Options::default());
 
-    let view = to_value(session.view(None, Level::Plain)).unwrap();
+    let view = to_value(session.view(None, Level::Plain, LoadScope::All)).unwrap();
     assert_eq!(view["level"], json!("plain"));
     assert!(view["keys"][0]["finger"]["code"].is_string());
     let results = to_value(session.results()).unwrap();

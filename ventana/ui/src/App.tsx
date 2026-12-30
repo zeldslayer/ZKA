@@ -3,6 +3,7 @@ import {
   api,
   type KeyDetail,
   type Level,
+  type LoadScope,
   type Options,
   type Project,
   type Recent,
@@ -61,6 +62,7 @@ export function App() {
   const [nivel, setNivel] = useState<Level>("plain");
   const [soloNivel, setSoloNivel] = useState(false);
   const [colores, setColores] = useState<Colores>("dedo");
+  const [alcance, setAlcance] = useState<LoadScope>("all");
   const [zoom, setZoom] = useState(1);
   const [pendiente, setPendiente] = useState<string | null>(null);
   const [proyecto, setProyecto] = useState<Project | null>(null);
@@ -187,7 +189,7 @@ export function App() {
   useEffect(() => {
     let vigente = true;
     void Promise.all([
-      api.view(capa, nivel),
+      api.view(capa, nivel, alcance),
       api.results(),
       elegida ? api.key(elegida, capa).catch(() => null) : null,
       api.recent(),
@@ -203,7 +205,7 @@ export function App() {
     return () => {
       vigente = false;
     };
-  }, [version, capa, nivel, elegida]);
+  }, [version, capa, nivel, alcance, elegida]);
 
   // Las secciones solo se calculan mientras «Ver todas» está abierta, se
   // cierre como se cierre.
@@ -306,10 +308,12 @@ export function App() {
       if (que === "kle") return api.export({ kle: { layer: capa } });
       // Con la vista por carga, la imagen lleva la carga y su escala.
       const porCarga = colores === "carga";
+      // Lo mismo que se ve: todo o solo el nivel a la vista.
+      const solo = alcance === "visible" ? nivel : null;
       if (que === "svg") {
-        return api.export(porCarga ? { load_svg: { layer: capa } } : { svg: { layer: capa, fingers: true } });
+        return api.export(porCarga ? { load_svg: { layer: capa, level: solo } } : { svg: { layer: capa, fingers: true } });
       }
-      const dibujo = await (porCarga ? api.svgLoad(capa) : api.svg(capa, true));
+      const dibujo = await (porCarga ? api.svgLoad(capa, solo) : api.svg(capa, true));
       const bytes = await png(dibujo).catch(() => {
         throw { kind: "refused", message: textos.avisos.sinImagen };
       });
@@ -482,6 +486,7 @@ export function App() {
         nivel={nivel}
         soloNivel={soloNivel}
         colores={colores}
+        alcance={alcance}
         zoom={zoom}
         textos={textos}
         menuAbrir={menuAbrir}
@@ -499,6 +504,7 @@ export function App() {
         alNivel={setNivel}
         alSoloNivel={setSoloNivel}
         alColores={setColores}
+        alAlcance={setAlcance}
         alZoom={setZoom}
       />
       <main>
@@ -562,7 +568,7 @@ export function App() {
           }}
           alDejar={() => setPendiente(null)}
         />
-        <Leyenda vista={vista} colores={colores} tema={tema} textos={textos.leyenda} hayProyecto={proyecto !== null} hayTexto={elegido !== null} />
+        <Leyenda vista={vista} colores={colores} tema={tema} todos={textos} hayProyecto={proyecto !== null} hayTexto={elegido !== null} />
         <Panel
           detalle={detalle}
           dedos={inicio.fingers}

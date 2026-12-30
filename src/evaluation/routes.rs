@@ -13,6 +13,11 @@ use super::{Options, ShiftHand, Unreachable};
 #[derive(Debug, Clone)]
 pub(super) struct Route {
     pub keys: Vec<usize>,
+    /// Dónde cuenta cada una: su capa y su nivel.
+    pub at: Vec<Spot>,
+    /// Cuántas de las últimas son de la tecla que escribe al final: ella y lo
+    /// que se mantiene para ella, sin la tecla muerta.
+    tail: usize,
     /// Las veces que Shift no es de la mano preferida.
     pub fallbacks: usize,
     /// Alguna tecla que se mantiene no es de la mano preferida.
@@ -22,8 +27,11 @@ pub(super) struct Route {
     /// Las teclas que escriben, sin las que se mantienen.
     pressed: Vec<usize>,
     /// Sus sitios.
-    sites: Vec<(Option<String>, Level)>,
+    sites: Vec<Spot>,
 }
+
+/// Una capa (`None`, la base) y un nivel.
+pub(super) type Spot = (Option<String>, Level);
 
 /// Lo que hace falta de un teclado para buscar rutas.
 pub(super) struct Router {
@@ -315,6 +323,9 @@ impl Router {
             dead: false,
             pressed: vec![site.key],
             sites: vec![site.order()],
+            // Lo que se mantiene cuenta donde la tecla que escribe.
+            at: vec![site.order(); keys.len()],
+            tail: keys.len(),
             keys,
         })
     }
@@ -393,15 +404,32 @@ impl Route {
         )
     }
 
+    /// Con la mayúscula de lo que escribe: lo que Bloq Mayús convierte se ve
+    /// en el nivel con Shift de su capa.
+    pub fn capitalized(mut self) -> Self {
+        let tail = self.at.len() - self.tail;
+        for (_, level) in &mut self.at[tail..] {
+            *level = match level {
+                Level::Plain | Level::Shift => Level::Shift,
+                Level::AltGr | Level::ShiftAltGr => Level::ShiftAltGr,
+            };
+        }
+        self
+    }
+
     /// Con la pulsación de esa tecla antes.
     pub fn preceded_by(mut self, key: usize) -> Self {
         self.keys.insert(0, key);
+        // Bloq Mayús cuenta donde la última, la que escribe.
+        let spot = self.at.last().expect("una ruta no está vacía").clone();
+        self.at.insert(0, spot);
         self
     }
 
     /// Con la pulsación de esa tecla después.
     pub fn followed_by(mut self, key: usize) -> Self {
         self.keys.push(key);
+        self.at.extend(self.at.last().cloned());
         self
     }
 
@@ -412,6 +440,8 @@ impl Route {
     /// La ruta de una tecla muerta seguida de la de su base.
     fn then(mut self, base: &Route) -> Self {
         self.keys.extend(&base.keys);
+        self.at.extend(base.at.iter().cloned());
+        self.tail = base.tail;
         self.pressed.extend(&base.pressed);
         self.sites.extend(base.sites.iter().cloned());
         self.fallbacks += base.fallbacks;

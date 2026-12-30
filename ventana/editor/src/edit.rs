@@ -114,7 +114,9 @@ fn level<'de, D: Deserializer<'de>>(from: D) -> Result<Level, D::Error> {
     Level::from_name(&name).ok_or_else(|| D::Error::custom("nivel desconocido"))
 }
 
-fn optional_level<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Level>, D::Error> {
+pub(crate) fn optional_level<'de, D: Deserializer<'de>>(
+    from: D,
+) -> Result<Option<Level>, D::Error> {
     let name = Option::<String>::deserialize(from)?;
     let found = |name: String| Level::from_name(&name);
     name.map(|name| found(name).ok_or_else(|| D::Error::custom("nivel desconocido")))

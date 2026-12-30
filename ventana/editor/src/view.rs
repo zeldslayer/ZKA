@@ -1,6 +1,6 @@
 //! Lo que la ventana dibuja: ya escrito y medido, sin nada que calcular.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use zka_core::evaluation::{Amount, Analysis, Fraction};
 use zka_core::keyboard::{Finger, Function, Key, Keyboard, Legend, Level, Slot};
 use zka_core::presentation::finger_name;
@@ -94,17 +94,50 @@ pub struct KeyLoad {
 pub(crate) struct Loads {
     pub keys: Vec<Option<KeyLoad>>,
     pub scale: Vec<String>,
+    /// Lo que suma lo que se ve, escrito, y si es cero; `None` si se mira todo.
+    pub visible: Option<(String, bool)>,
 }
 
 /// Los pasos de la escala de color.
 const STEPS: u128 = 8;
 
-pub(crate) fn loads(keyboard: &Keyboard, analysis: Option<&Analysis>) -> Loads {
+/// Qué pulsaciones se miran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoadScope {
+    /// Todas.
+    #[default]
+    All,
+    /// Solo las de la capa y el nivel a la vista.
+    Visible,
+}
+
+/// Con `only`, la parte de lo que cuenta en ese sitio; sin él, la de todo. El
+/// denominador es siempre el mismo: todas las pulsaciones.
+pub(crate) fn loads(keyboard: &Keyboard, analysis: Option<&Analysis>, only: Option<Slot>) -> Loads {
     let shares: Vec<Option<Fraction>> = keyboard
         .keys()
         .iter()
-        .map(|key| analysis.and_then(|found| found.key_share(&key.id)))
+        .map(|key| {
+            let found = analysis?;
+            match only {
+                Some(slot) => found.key_share_in(&key.id, slot),
+                None => found.key_share(&key.id),
+            }
+        })
         .collect();
+    let visible = only.and_then(|_| {
+        let mut shares = shares.iter().flatten();
+        let first = *shares.next()?;
+        let sum = shares.fold(first, |mut sum, share| {
+            sum.part = match (sum.part, share.part) {
+                (Amount::Count(one), Amount::Count(other)) => Amount::Count(one + other),
+                (one, other) => Amount::Rate(one.value() + other.value()),
+            };
+            sum
+        });
+        Some(sum)
+    });
     let share = |fraction: &Fraction| fraction.ratio().unwrap_or(0.0);
     let most = shares
         .iter()
@@ -143,7 +176,13 @@ pub(crate) fn loads(keyboard: &Keyboard, analysis: Option<&Analysis>) -> Loads {
             })
         })
         .collect();
-    Loads { keys, scale }
+    let none = visible.is_some_and(|sum| sum.part.is_zero());
+    let visible = visible.map(|sum| (WRITER.percent(Some(sum)), none));
+    Loads {
+        keys,
+        scale,
+        visible,
+    }
 }
 
 /// El teclado como se dibuja en una capa y un nivel.
@@ -178,6 +217,8 @@ pub struct View {
     /// Los porcentajes de los nueve pasos de la escala de carga, del 0 al
     /// máximo; vacía si no hay cifras.
     pub scale: Vec<String>,
+    /// Con solo lo que se ve, lo que suman sus pulsaciones, escrito.
+    pub visible_share: Option<String>,
     /// La carpeta del programa no se puede escribir.
     pub warning: Option<String>,
 }

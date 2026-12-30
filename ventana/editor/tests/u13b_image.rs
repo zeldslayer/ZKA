@@ -37,10 +37,10 @@ fn the_colours_are_the_ones_of_the_window() {
 #[test]
 fn the_image_by_load_carries_each_share_and_the_scale() {
     let (mut session, home) = session("imagen");
-    let refused = session.svg_load(None).unwrap_err();
+    let refused = session.svg_load(None, None).unwrap_err();
     assert_eq!(refused.kind, ProblemKind::Refused);
     session.open(iso()).unwrap();
-    assert!(session.svg_load(None).is_err());
+    assert!(session.svg_load(None, None).is_err());
 
     // «aaab»: la tecla de la a hace 3 de 4 y la de la b, 1 de 4.
     let path = home.join("p.zka");
@@ -59,7 +59,7 @@ fn the_image_by_load_carries_each_share_and_the_scale() {
     session.choose(Some(Target::new(TargetKind::Corpus, "t", 1)));
     session.wait();
 
-    let drawn = session.svg_load(None).unwrap();
+    let drawn = session.svg_load(None, None).unwrap();
     // La más usada, en el último color y con la letra blanca.
     assert!(drawn.contains("fill=\"#0555b7\""));
     assert!(drawn.contains(">75,00 %</text>"));
@@ -92,7 +92,10 @@ fn the_image_by_load_carries_each_share_and_the_scale() {
     session
         .export(
             to.clone(),
-            zka_editor::Export::LoadSvg { layer: None },
+            zka_editor::Export::LoadSvg {
+                layer: None,
+                level: None,
+            },
             false,
         )
         .unwrap();

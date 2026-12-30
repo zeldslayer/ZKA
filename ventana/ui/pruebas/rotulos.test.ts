@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga } from "../src/rotulos.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -72,4 +72,15 @@ test("F1 a F12 van con la misma letra", () => {
 
 test("al olvidar se dice que se olvida también la última elección", () => {
   assert.match(es.dialogo.olvidar, /elección/);
+});
+
+// Las frases del encargo U13-D, punto 2.
+test("la leyenda de carga dice qué se mira", () => {
+  const vista = { layer: null, level: "shift" as const, scale: ["0 %"], visible_share: null };
+  assert.equal(tituloDeCarga(vista, es), "Color por carga, en % de las pulsaciones");
+  assert.equal(tituloDeCarga({ ...vista, visible_share: "17,34 %" }, es), "Solo base, Shift: 17,34 % de las pulsaciones");
+  assert.equal(
+    tituloDeCarga({ ...vista, level: "altgr", scale: [], visible_share: "0 %" }, es),
+    "Solo base, AltGr: ninguna pulsación",
+  );
 });

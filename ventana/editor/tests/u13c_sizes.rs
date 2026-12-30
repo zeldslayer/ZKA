@@ -8,7 +8,7 @@ use zka_core::import::Limits;
 use zka_core::profile::{Configuration, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
 use zka_core::store::Store;
-use zka_editor::{Level, Options, Origin, Session, Target, TargetKind};
+use zka_editor::{Level, LoadScope, Options, Origin, Session, Target, TargetKind};
 
 fn origin(preset: &str, size: &str) -> Origin {
     let written = serde_json::json!({ "preset": { "preset": preset, "size": size } });
@@ -26,7 +26,7 @@ fn a_keyboard_is_opened_in_the_size_asked_for() {
         ("iso", "100", 105),
     ] {
         session.open(origin(preset, size)).unwrap();
-        let view = session.view(None, Level::Plain);
+        let view = session.view(None, Level::Plain, LoadScope::All);
         assert_eq!(view.keys.len(), keys, "{preset} {size}");
     }
 }
@@ -42,7 +42,7 @@ fn a_size_the_shape_has_not_is_refused_with_words() {
 fn the_numeric_pad_does_not_make_repeated_letters() {
     let (mut session, _home) = session("u13c-numerico");
     session.open(origin("iso", "100")).unwrap();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert!(view.repeated.is_empty(), "{:?}", view.repeated);
     assert!(view.keys.iter().all(|key| key.repeated.is_none()));
 }
@@ -53,7 +53,7 @@ fn the_bigger_sizes_are_recognised_as_factory_keyboards() {
     let (mut session, _home) = session("u13c-fabrica");
     session.open(origin("abnt2", "60")).unwrap();
     let small: Vec<String> = session
-        .view(None, Level::Plain)
+        .view(None, Level::Plain, LoadScope::All)
         .repeated
         .into_iter()
         .map(|repeat| repeat.grapheme)
@@ -61,7 +61,7 @@ fn the_bigger_sizes_are_recognised_as_factory_keyboards() {
     assert!(!small.is_empty());
     for size in ["tkl", "100"] {
         session.open(origin("abnt2", size)).unwrap();
-        let view = session.view(None, Level::Plain);
+        let view = session.view(None, Level::Plain, LoadScope::All);
         let found: Vec<&str> = view.repeated.iter().map(|r| r.grapheme.as_str()).collect();
         assert_eq!(found, small, "{size}");
         assert!(view.repeated.iter().all(|repeat| !repeat.new), "{size}");
@@ -93,7 +93,7 @@ fn digits(session: &mut Session, folder: &common::Folder) {
 /// Lo que se escribe en la tecla en la vista por carga.
 fn load(session: &Session, id: &str) -> String {
     session.wait();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     common::key(&view, id).load.clone().unwrap().text
 }
 
@@ -114,9 +114,9 @@ fn the_numeric_pad_types_the_digits_only_when_the_option_asks_for_it() {
 fn the_view_says_whether_there_is_a_numeric_pad() {
     let (mut session, _home) = session("u13c-tiene");
     session.open(origin("iso", "100")).unwrap();
-    assert!(session.view(None, Level::Plain).has_numpad);
+    assert!(session.view(None, Level::Plain, LoadScope::All).has_numpad);
     session.open(origin("iso", "tkl")).unwrap();
-    assert!(!session.view(None, Level::Plain).has_numpad);
+    assert!(!session.view(None, Level::Plain, LoadScope::All).has_numpad);
 }
 
 /// Encargo U13-C, revisión 11.

@@ -1,5 +1,5 @@
 /** Lo que la interfaz dice o atenúa según en qué esté el teclado. */
-import type { TableRow } from "./api.ts";
+import type { TableRow, View } from "./api.ts";
 import type { Colores } from "./componentes/Teclado.tsx";
 import type { Textos } from "./textos/es.ts";
 
@@ -60,4 +60,14 @@ export function renglones(texto: string, w: number): { lineas: string[]; cuerpo:
   const palabras = texto.split(" ");
   if (una >= 13 || palabras.length !== 2) return { lineas: [texto], cuerpo: una };
   return { lineas: palabras, cuerpo: cabe(palabras) };
+}
+
+/**
+ * El título de la escala de carga. Con solo lo que se ve, dice qué es y cuánto
+ * suma, tal como llega escrito; sin escala, es que no hay ninguna pulsación.
+ */
+export function tituloDeCarga(vista: Pick<View, "layer" | "level" | "scale" | "visible_share">, textos: Textos): string {
+  if (vista.visible_share === null) return textos.leyenda.carga;
+  const sitio = textos.leyenda.solo(vista.layer ?? textos.barra.base, textos.niveles[vista.level]);
+  return vista.scale.length ? textos.leyenda.parte(sitio, vista.visible_share) : textos.leyenda.nada(sitio);
 }

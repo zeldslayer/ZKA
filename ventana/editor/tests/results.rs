@@ -16,7 +16,7 @@ use zka_core::presentation::{Lang, Writer};
 use zka_core::profile::{Configuration, CorpusProfile, PartitionCount, ProfileBuilder};
 use zka_core::statistics::Family;
 use zka_core::store::Store;
-use zka_editor::{Edit, Level, Options, Results, Session, State, Target, TargetKind};
+use zka_editor::{Edit, Level, LoadScope, Options, Results, Session, State, Target, TargetKind};
 
 const PHRASE: &str = "La OTAN y la ONU firmaron en ESPAÑA.";
 
@@ -183,7 +183,7 @@ fn the_figures_are_those_of_the_analysis() {
         "{titles:?}"
     );
     // La carga de cada tecla, sobre el teclado.
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     let load = key(&view, "C01").load.as_ref().unwrap();
     assert_eq!(load.text, writer.percent(found.key_share("C01")));
     assert!(view.load_current);
@@ -300,7 +300,7 @@ fn which_repeated_key_counts_is_said_only_with_an_analysis() {
     session.edit(edit).unwrap();
     session.wait();
     // La ruta del análisis pasa por C01.
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert_eq!(
         view.repeated[0].sentence,
         "«a» está en 2 teclas: C01 y C10. Se cuenta la de C01."
@@ -308,7 +308,7 @@ fn which_repeated_key_counts_is_said_only_with_an_analysis() {
     assert_eq!(key(&view, "C01").repeated.unwrap().in_use, Some(true));
     assert_eq!(key(&view, "C10").repeated.unwrap().in_use, Some(false));
     session.close_project();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert_eq!(
         view.repeated[0].sentence,
         "«a» está en 2 teclas: C01 y C10."
@@ -415,7 +415,7 @@ fn the_figures_arrive_before_the_full_view() {
     assert_eq!(first.state, State::Current);
     assert_eq!(first.main.len(), 7);
     assert!(first.sections.is_empty() && !first.sections_current);
-    let view = stepped.session.view(None, Level::Plain);
+    let view = stepped.session.view(None, Level::Plain, LoadScope::All);
     assert!(view.load_current && key(&view, "C01").load.is_some());
     stepped.resume();
     let second = stepped.next();

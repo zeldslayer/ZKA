@@ -10,6 +10,8 @@ import type { Avance, Eleccion, Fuentes, Peticion } from "./importacion.ts";
 
 export type Level = "plain" | "shift" | "altgr" | "shift-altgr";
 export const LEVELS: readonly Level[] = ["plain", "shift", "altgr", "shift-altgr"];
+/** Qué pulsaciones se miran en la vista por carga. */
+export type LoadScope = "all" | "visible";
 export type LegendKind = "text" | "label" | "dead" | "function" | "empty";
 
 export interface FingerView {
@@ -63,6 +65,7 @@ export interface View {
   repeated: Repeat[];
   load_current: boolean;
   scale: string[];
+  visible_share: string | null;
   warning: string | null;
 }
 export interface LevelDetail {
@@ -186,7 +189,7 @@ export type Edit =
 export type Export =
   | { kle: { layer: string | null } }
   | { svg: { layer: string | null; fingers: boolean } }
-  | { load_svg: { layer: string | null } }
+  | { load_svg: { layer: string | null; level: Level | null } }
   | { png: number[] };
 
 /** Las columnas del explorador. */
@@ -235,7 +238,7 @@ export function creaApi(directo: Invoca) {
   const invoke: Invoca = <T>(orden: string, datos?: InvokeArgs) => enOrden(() => directo<T>(orden, datos));
   return {
     start: () => invoke<Start>("start"),
-    view: (layer: string | null, level: Level) => invoke<View>("view", { layer, level }),
+    view: (layer: string | null, level: Level, scope: LoadScope = "all") => invoke<View>("view", { layer, level, scope }),
     key: (id: string, layer: string | null) => invoke<KeyDetail>("key", { id, layer }),
     results: () => invoke<Results>("results"),
     edit: (edit: Edit) => invoke<void>("edit", { edit }),
@@ -258,7 +261,7 @@ export function creaApi(directo: Invoca) {
     choose: (target: Target | null) => invoke<void>("choose", { target }),
     setOptions: (options: Options) => invoke<void>("set_options", { options }),
     showAll: (show: boolean) => invoke<void>("show_all", { show }),
-    svgLoad: (layer: string | null) => invoke<string>("svg_load", { layer }),
+    svgLoad: (layer: string | null, level: Level | null) => invoke<string>("svg_load", { layer, level }),
     explore: (request: TableRequest) => invoke<void>("explore", { request }),
     table: () => invoke<Table>("table"),
     rows: (from: number, to: number) => invoke<{ revision: number; filas: TableRow[] }>("rows", { from, to }),

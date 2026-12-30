@@ -51,7 +51,7 @@ pub use results::{Figure, Load, Options, Results, SectionView, State};
 pub use separators::{csv_layout, system_separators, CsvLayout, Separators};
 pub use table_export::{Scope, TableExport, TableFormat};
 pub use view::{
-    fingers, FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, View,
+    fingers, FingerView, KeyDetail, KeyView, LegendKind, LevelDetail, LevelOrigin, LoadScope, View,
 };
 pub use zka_core::keyboard::{Finger, Function, Level};
 
@@ -670,7 +670,9 @@ impl Session {
 
     /// El dibujo de una capa por carga (Q137): cada tecla con su porcentaje y
     /// debajo la escala. Sin las cifras de lo que se ve no se dibuja: se dice.
-    pub fn svg_load(&self, layer: Option<&str>) -> Result<String, Problem> {
+    /// Con `level`, solo lo que cuenta en esa capa y ese nivel, y el dibujo lo
+    /// dice.
+    pub fn svg_load(&self, layer: Option<&str>, level: Option<Level>) -> Result<String, Problem> {
         let document = self.document.as_ref().ok_or_else(nothing_open)?;
         let keyboard = &document.keyboard;
         let layer = edit::layer_of(layer);
@@ -688,7 +690,21 @@ impl Session {
             return Err(Problem::refused(error));
         }
         let analysis = found.figures.as_ref().map(|(_, analysis)| &**analysis);
-        let loads = loads(keyboard, analysis);
+        let only = level.map(|level| Slot { layer, level });
+        let loads = loads(keyboard, analysis, only);
+        let note = only
+            .zip(loads.visible.as_ref())
+            .map(|(slot, (share, none))| {
+                let place = format!(
+                    "Solo {}, {}",
+                    slot.layer.unwrap_or("base"),
+                    words::level_name(slot.level)
+                );
+                match none {
+                    true => format!("{place}: ninguna pulsación"),
+                    false => format!("{place}: {share} de las pulsaciones"),
+                }
+            });
         let shares = loads.keys.into_iter().map(|load| {
             load.map(|load| svg::KeyShare {
                 heat: load.heat,
@@ -696,7 +712,13 @@ impl Session {
             })
         });
         let shares: Vec<_> = shares.collect();
-        Ok(svg::draw_load(keyboard, layer, &shares, &loads.scale))
+        Ok(svg::draw_load_noted(
+            keyboard,
+            layer,
+            &shares,
+            &loads.scale,
+            note.as_deref(),
+        ))
     }
 
     /// Escribe en `path` lo que se pide y dice lo que se pierde.
@@ -719,8 +741,9 @@ impl Session {
             )));
         }
         let (bytes, notices) = match export {
-            Export::LoadSvg { layer } => {
-                (self.svg_load(layer.as_deref())?.into_bytes(), Vec::new())
+            Export::LoadSvg { layer, level } => {
+                let drawn = self.svg_load(layer.as_deref(), level)?;
+                (drawn.into_bytes(), Vec::new())
             }
             other => export::exported(&document.keyboard, other)?,
         };
@@ -803,7 +826,7 @@ impl Session {
     }
 
     /// El teclado en una capa y un nivel; vacío si no hay ninguno abierto.
-    pub fn view(&self, layer: Option<&str>, level: Level) -> View {
+    pub fn view(&self, layer: Option<&str>, level: Level, scope: LoadScope) -> View {
         let Some(document) = self.document.as_ref() else {
             return View::default();
         };
@@ -814,7 +837,8 @@ impl Session {
         let current = !found.waiting && found.error.is_none();
         let analysis = found.figures.as_ref().map(|(_, analysis)| &**analysis);
         let repeated = self.repeats(document);
-        let shares = loads(keyboard, analysis);
+        let only = (scope == LoadScope::Visible).then_some(slot);
+        let shares = loads(keyboard, analysis, only);
         View {
             name: keyboard.name().to_owned(),
             path: document.file.as_ref().map(|file| files::shown(&file.path)),
@@ -837,6 +861,7 @@ impl Session {
             load_current: analysis.is_some() && current,
             warning: self.keeper.failed(),
             scale: shares.scale,
+            visible_share: shares.visible.map(|(text, _)| text),
             dirty: document.keyboard != document.saved,
             can_undo: !document.past.is_empty(),
             can_redo: !document.future.is_empty(),

@@ -1,4 +1,4 @@
-import { LEVELS, type Level, type Recent, type View } from "../api.ts";
+import { LEVELS, type Level, type LoadScope, type Recent, type View } from "../api.ts";
 import type { Textos } from "../textos/es.ts";
 import { Menu } from "./Menu.tsx";
 import { archivo } from "./Metricas.tsx";
@@ -21,6 +21,7 @@ export function Barra(props: {
   nivel: Level;
   soloNivel: boolean;
   colores: Colores;
+  alcance: LoadScope;
   zoom: number;
   textos: Textos;
   menuAbrir: boolean;
@@ -38,6 +39,7 @@ export function Barra(props: {
   alNivel: (nivel: Level) => void;
   alSoloNivel: (solo: boolean) => void;
   alColores: (colores: Colores) => void;
+  alAlcance: (alcance: LoadScope) => void;
   alZoom: (zoom: number) => void;
 }) {
   const { vista, textos, recientes } = props;
@@ -131,6 +133,8 @@ export function Barra(props: {
       </label>
       <div className="grupo">
         {segmentos<Colores>(t.colores, [["dedo", t.porDedo], ["carga", t.porCarga]], props.colores, props.alColores)}
+        {props.colores === "carga" &&
+          segmentos<LoadScope>(t.alcance, [["all", t.alcances.all], ["visible", t.alcances.visible]], props.alcance, props.alAlcance)}
       </div>
       <div className="grupo" role="group" aria-label={t.zoom}>
         <button type="button" className="icono" aria-label={t.alejar} disabled={props.zoom <= ZOOM_MIN} onClick={() => props.alZoom(acota(props.zoom / 1.2))}>
