@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use zka_core::evaluation::{
-    analyze, Analysis, AnalysisError, Frequencies, Options, Scope, ShiftHand, Thumbs,
+    analyze, Analysis, AnalysisError, Frequencies, LsbThreshold, Options, Scope, ShiftHand, Thumbs,
 };
 use zka_core::keyboard::{is_text, Key, Keyboard};
 use zka_core::presentation::{sections, Analyzed, Section, Text, Writer};
@@ -37,6 +37,7 @@ pub fn run(args: &Args, lang: Lang) -> Result<(), Failure> {
             "--caps-lock",
             "--decimals",
             "--key",
+            "--lsb",
             "--numpad",
             "--overwrite",
             "--report",
@@ -183,6 +184,14 @@ fn options(args: &Args, lang: Lang) -> Result<Options, Failure> {
     options.shift = shift.unwrap_or_default();
     options.caps_lock = args.flag("--caps-lock");
     options.numpad = args.flag("--numpad");
+    if let Some(written) = args.text("--lsb", lang)? {
+        options.lsb = threshold(written).ok_or_else(|| {
+            Failure::usage(lang.pick(
+                "--lsb va de 0,25 a 3, con dos decimales como mucho",
+                "--lsb goes from 0.25 to 3, with two decimals at most",
+            ))
+        })?;
+    }
     for written in args.values("--key") {
         let invalid = || crate::text::invalid("--key", lang);
         let written = written.to_str().ok_or_else(invalid)?;
@@ -201,6 +210,18 @@ fn options(args: &Args, lang: Lang) -> Result<Options, Failure> {
         }
     }
     Ok(options)
+}
+
+/// El umbral de LSB escrito en `u`, con punto o coma, sin pasar por un `f64`.
+fn threshold(written: &str) -> Option<LsbThreshold> {
+    let (units, decimals) = written.split_once([',', '.']).unwrap_or((written, "0"));
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if !digits(units) || !digits(decimals) || decimals.len() > 2 {
+        return None;
+    }
+    let hundredths: u32 = format!("{decimals:0<2}").parse().ok()?;
+    let units: u32 = units.parse().ok()?;
+    LsbThreshold::from_hundredths(units.checked_mul(100)?.checked_add(hundredths)?)
 }
 
 /// El texto del objetivo; una tabla externa todavía no se analiza.

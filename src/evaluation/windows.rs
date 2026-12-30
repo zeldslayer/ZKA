@@ -1,6 +1,7 @@
 //! Las ventanas físicas de dos y tres pulsaciones y lo que se mira en ellas.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use crate::keyboard::Finger;
 
@@ -14,6 +15,16 @@ pub enum Metric {
     Sfb,
     /// Misma tecla.
     Skb,
+    /// Dedos contiguos que se separan a lo ancho.
+    Lsb,
+    /// Dedos contiguos a una fila de diferencia.
+    ScissorsOne,
+    /// Los de [`Metric::ScissorsOne`] con el medio o el anular abajo.
+    ScissorsOneMiddleDown,
+    /// Dedos contiguos a dos filas o más.
+    ScissorsTwo,
+    /// Los de [`Metric::ScissorsTwo`] con el medio o el anular abajo.
+    ScissorsTwoMiddleDown,
     /// Cambio de mano.
     Alternation,
     /// Misma mano.
@@ -95,6 +106,11 @@ impl Metric {
             Self::OneHand => 20,
             Self::CommunityRollIn => 21,
             Self::CommunityRollOut => 22,
+            Self::Lsb => 23,
+            Self::ScissorsOne => 24,
+            Self::ScissorsOneMiddleDown => 25,
+            Self::ScissorsTwo => 26,
+            Self::ScissorsTwoMiddleDown => 27,
         }
     }
 
@@ -137,14 +153,29 @@ impl Metric {
             .collect()
     }
 
+    /// Las que se miden desde los reposos en las parejas, sobre B. No están en
+    /// [`super::Analysis::metrics`]: quien las enseña las pone junto a SFB.
+    pub const OF_REACH: [Self; 5] = [
+        Self::Lsb,
+        Self::ScissorsOne,
+        Self::ScissorsOneMiddleDown,
+        Self::ScissorsTwo,
+        Self::ScissorsTwoMiddleDown,
+    ];
+
+    /// Es una de [`Metric::OF_REACH`].
+    pub(super) fn of_pairs(self) -> bool {
+        Self::OF_REACH.contains(&self)
+    }
+
     /// Se busca en ventanas de tres pulsaciones.
     pub(super) fn of_three(self) -> bool {
-        self.counted() >= 8
+        (8..23).contains(&self.counted())
     }
 }
 
 /// Cuántas métricas se cuentan en las ventanas.
-const COUNTED: usize = 23;
+const COUNTED: usize = 28;
 
 #[derive(Debug, Clone)]
 pub(super) struct Windows {
@@ -156,6 +187,9 @@ pub(super) struct Windows {
     three: Amount,
     /// Por métrica.
     events: [Amount; COUNTED],
+    /// Las veces de cada pareja de pulsaciones seguidas, con pulgares o sin
+    /// ellos: las usa [`super::reach`].
+    pub pairs: BTreeMap<[usize; 2], Amount>,
 }
 
 impl Windows {
@@ -166,10 +200,12 @@ impl Windows {
             two: zero,
             three: zero,
             events: [zero; COUNTED],
+            pairs: BTreeMap::new(),
         }
     }
 
-    fn found(&mut self, metric: Metric, times: Amount) {
+    /// Suma sucesos a una métrica.
+    pub fn found(&mut self, metric: Metric, times: Amount) {
         self.events[metric.counted()].add(times);
     }
 
@@ -180,6 +216,8 @@ impl Windows {
 
     pub fn two(&mut self, fingers: &[Option<Finger>], keys: [usize; 2], times: Amount) {
         self.two.add(times);
+        let zero = times.zero();
+        self.pairs.entry(keys).or_insert(zero).add(times);
         let [Some(one), Some(other)] = keys.map(|key| fingers[key]) else {
             return;
         };
@@ -278,6 +316,7 @@ impl Windows {
 
     pub fn fraction(&self, metric: Metric) -> Option<Fraction> {
         let whole = match metric {
+            _ if metric.of_pairs() => self.two,
             Metric::Sfb | Metric::Skb => self.two,
             Metric::SfsSame(_) | Metric::SfsOther(_) => self.three,
             _ => self.hands[usize::from(metric.of_three())],

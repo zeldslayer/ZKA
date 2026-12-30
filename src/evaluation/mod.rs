@@ -12,6 +12,7 @@ mod amount;
 mod caps;
 mod frequencies;
 mod measure;
+mod reach;
 mod routes;
 mod text;
 mod windows;
@@ -19,6 +20,8 @@ mod windows;
 pub use amount::{Amount, Fraction};
 pub use frequencies::Frequencies;
 use measure::{measure, Far, Tables};
+use reach::Reached;
+pub use reach::{Length, LsbThreshold, Rows, Travel};
 use routes::{Route, Router, Spot};
 pub use text::{Capitals, Starts};
 pub use windows::Metric;
@@ -82,6 +85,8 @@ pub struct Options {
     /// sigue escribiendo en el bloque principal si está en él. Si no se usa,
     /// ninguna de sus teclas cuenta (Q140).
     pub numpad: bool,
+    /// La separación desde la que dos dedos contiguos hacen LSB.
+    pub lsb: LsbThreshold,
 }
 
 /// Por qué no se puede analizar.
@@ -140,6 +145,16 @@ pub enum Unreachable {
     ChosenKey,
 }
 
+/// Una pareja de pulsaciones seguidas y la parte de B que se lleva.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct HeavyPair<'a> {
+    /// La primera tecla y la segunda.
+    pub keys: [&'a str; 2],
+    /// Sus veces sobre B.
+    pub share: Fraction,
+}
+
 /// Lo que resulta de analizar un teclado con un texto.
 #[derive(Debug, Clone)]
 pub struct Analysis {
@@ -170,6 +185,7 @@ pub struct Analysis {
     activations: Amount,
     fallbacks: Amount,
     windows: Windows,
+    reached: Reached,
     comparable: bool,
     other_thumb: Option<Box<Analysis>>,
     capitals: Capitals,
@@ -358,6 +374,51 @@ impl Analysis {
         Some(Fraction::new(events.times(1000), self.graphemes()?))
     }
 
+    /// Los dedos que pulsan algo y no tienen reposo: con alguno no hay
+    /// recorrido, alcance, LSB, tijeras ni filas (Q168).
+    pub fn unrested(&self) -> &[Finger] {
+        match self.pressed() {
+            true => &self.reached.unrested,
+            false => &[],
+        }
+    }
+
+    /// Lo que se mide desde los reposos.
+    fn reached(&self) -> Option<&Reached> {
+        let reached = self.pressed().then_some(&self.reached)?;
+        reached.unrested.is_empty().then_some(reached)
+    }
+
+    /// El recorrido; `None` si no está disponible.
+    pub fn travel(&self) -> Option<Travel> {
+        // Sin las parejas faltaría lo que va de una tecla a otra.
+        let reached = self.reached().filter(|_| self.two)?;
+        Some(reached.travel)
+    }
+
+    /// El alcance: las `u` de cada tecla a su reposo, sobre las pulsaciones.
+    pub fn reach(&self) -> Option<Length> {
+        Some(self.reached()?.reach)
+    }
+
+    /// Las filas; `None` si no están disponibles.
+    pub fn rows(&self) -> Option<Rows> {
+        Some(self.reached()?.rows)
+    }
+
+    /// Las diez parejas ordenadas de teclas con más sucesos de LSB o de
+    /// tijeras de dos filas, las más pesadas primero; `None` de otra métrica
+    /// o si no está disponible.
+    pub fn heaviest(&self, metric: Metric) -> Option<Vec<HeavyPair<'_>>> {
+        let whole = self.metric(metric)?.whole;
+        let found = self.reached.heaviest.get(&metric)?.iter();
+        let pairs = found.map(|(keys, times)| HeavyPair {
+            keys: keys.map(|at| self.ids[at].as_str()),
+            share: Fraction::new(*times, whole),
+        });
+        Some(pairs.collect())
+    }
+
     /// KPG: A/G.
     pub fn keys_per_grapheme(&self) -> Option<Fraction> {
         let found = Fraction::new(self.activations, self.graphemes);
@@ -381,6 +442,7 @@ impl Analysis {
             return None;
         }
         match metric {
+            _ if metric.of_pairs() && self.reached().is_none() => None,
             Metric::SfsSame(d @ 2..) => self.farther(d, |far| far.same),
             Metric::SfsOther(d @ 2..) => self.farther(d, |far| far.other),
             _ => {

@@ -32,11 +32,15 @@ export function avanceEscrito(leido: number, total: number): { leido: string; to
 
 /**
  * Las casillas de reposo de una tecla: la de su dedo o, si la comparten los
- * pulgares, una por cada uno. Sin dedo, una que no se puede marcar.
+ * pulgares, una por cada uno. La marcada queda fija, que un reposo solo se
+ * mueve; sin dedo, una apagada.
  */
-export function casillasDeReposo(dedo: Dedo | null, compartida: boolean, reposan: readonly string[]): { de: Dedo | null; reposa: boolean }[] {
+export function casillasDeReposo(dedo: Dedo | null, compartida: boolean, reposan: readonly string[]): { de: Dedo | null; reposa: boolean; fija: boolean; apagada: boolean }[] {
   const de: (Dedo | null)[] = compartida ? ["LT", "RT"] : [dedo];
-  return de.map((uno) => ({ de: uno, reposa: uno !== null && reposan.includes(uno) }));
+  return de.map((uno) => {
+    const reposa = uno !== null && reposan.includes(uno);
+    return { de: uno, reposa, fija: reposa, apagada: uno === null };
+  });
 }
 
 /** Las filas como texto con tabuladores, para pegar en otro programa. */
@@ -117,4 +121,12 @@ export function notaDeNivel(detalle: Pick<LevelDetail, "kind" | "origin" | "valu
   if (detalle.origin === "silenced") return textos.anulada;
   if (detalle.kind === "label") return textos.rotulo;
   return detalle.kind === "text" && detalle.value === " " ? textos.espacio : null;
+}
+
+/** Las opciones de «LSB desde»: lo que se envía, en centésimas de u, y su nombre. */
+export function umbralesDeLsb(): { valor: number; nombre: string }[] {
+  return Array.from({ length: 12 }, (_, i) => {
+    const valor = 25 * (i + 1);
+    return { valor, nombre: `${(valor / 100).toLocaleString("es-ES")} u` };
+  });
 }

@@ -413,7 +413,7 @@ fn the_figures_arrive_before_the_full_view() {
     let stepped = Stepped::new("etapas", true);
     let first = stepped.next();
     assert_eq!(first.state, State::Current);
-    assert_eq!(first.main.len(), 7);
+    assert_eq!(first.main.len(), 10);
     assert!(first.sections.is_empty() && !first.sections_current);
     let view = stepped.session.view(None, Level::Plain, LoadScope::All);
     assert!(view.load_current && key(&view, "C01").load.is_some());

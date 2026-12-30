@@ -49,6 +49,45 @@ pub fn named(writer: Writer, metric: Metric) -> (String, String) {
                 "Pairs of consecutive key presses on the same key.",
             ],
         ),
+        Lsb => (
+            writer
+                .pick("LSB: estiramiento lateral", "LSB: lateral stretch")
+                .to_owned(),
+            [
+                "Parejas seguidas en que dos dedos contiguos de una mano se separan a lo ancho \
+                 más que en reposo.",
+                "Consecutive pairs where two neighbouring fingers of one hand spread wider \
+                 than at rest.",
+            ],
+        ),
+        ScissorsOne => (
+            writer.pick("Tijera de una fila", "Scissor, one row").to_owned(),
+            [
+                "Parejas seguidas de dos dedos contiguos de una mano que quedan a una fila de distancia.",
+                "Consecutive pairs of two neighbouring fingers of one hand that end up one row apart.",
+            ],
+        ),
+        ScissorsOneMiddleDown => (
+            writer.pick("Tijera de 1 fila, medio o anular abajo", "Scissor, one row, middle or ring lower").to_owned(),
+            [
+                "Parejas seguidas de dos dedos contiguos de una mano que quedan a una fila de distancia con el medio o el anular abajo; ya cuentan como tijeras de una fila.",
+                "Consecutive pairs of two neighbouring fingers of one hand that end up one row apart with the middle or ring finger lower; they already count as one-row scissors.",
+            ],
+        ),
+        ScissorsTwo => (
+            writer.pick("Tijera de dos filas o más", "Scissor, two rows or more").to_owned(),
+            [
+                "Parejas seguidas de dos dedos contiguos de una mano que quedan a dos filas o más de distancia.",
+                "Consecutive pairs of two neighbouring fingers of one hand that end up two rows apart or more.",
+            ],
+        ),
+        ScissorsTwoMiddleDown => (
+            writer.pick("Tijera de 2 filas, medio o anular abajo", "Scissor, two rows, middle or ring lower").to_owned(),
+            [
+                "Parejas seguidas de dos dedos contiguos de una mano que quedan a dos filas o más de distancia con el medio o el anular abajo; ya cuentan como tijeras de dos filas o más.",
+                "Consecutive pairs of two neighbouring fingers of one hand that end up two rows apart or more with the middle or ring finger lower; they already count as scissors of two rows or more.",
+            ],
+        ),
         SfsSame(between) => (
             writer.pick(
                 format!("SFS a {between}: mismo dedo y tecla, con {between} en medio"),

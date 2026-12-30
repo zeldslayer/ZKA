@@ -35,9 +35,23 @@ test("el avance no cambia de largo cuando la cifra es redonda", () => {
 });
 
 test("cada pulgar tiene su casilla en la tecla que comparten", () => {
-  assert.deepEqual(casillasDeReposo("RT", true, ["RT"]), [{ de: "LT", reposa: false }, { de: "RT", reposa: true }]);
-  assert.deepEqual(casillasDeReposo("LP", false, ["LP"]), [{ de: "LP", reposa: true }]);
-  assert.deepEqual(casillasDeReposo(null, false, []), [{ de: null, reposa: false }]);
+  const de = (casillas: ReturnType<typeof casillasDeReposo>) => casillas.map(({ de, reposa }) => ({ de, reposa }));
+  assert.deepEqual(de(casillasDeReposo("RT", true, ["RT"])), [{ de: "LT", reposa: false }, { de: "RT", reposa: true }]);
+  assert.deepEqual(de(casillasDeReposo("LP", false, ["LP"])), [{ de: "LP", reposa: true }]);
+  assert.deepEqual(de(casillasDeReposo(null, false, [])), [{ de: null, reposa: false }]);
+});
+
+// Q173: un reposo solo se mueve. La marcada no cambia pero sigue recibiendo el
+// foco; la que se apaga del todo es la de una tecla sin dedo.
+test("la casilla marcada queda bloqueada y la de una tecla sin dedo, apagada", () => {
+  const de = (dedo: "LT" | "RT" | "LP" | null, compartida: boolean, reposan: string[]) =>
+    casillasDeReposo(dedo, compartida, reposan).map((c) => [c.fija, c.apagada]);
+  const libre = [false, false];
+  const fija = [true, false];
+  assert.deepEqual(de("RT", true, ["RT"]), [libre, fija]);
+  assert.deepEqual(de("RT", true, ["LT", "RT"]), [fija, fija]);
+  assert.deepEqual(de("LP", false, []), [libre]);
+  assert.deepEqual(de(null, false, []), [[false, true]]);
 });
 
 test("las filas copiadas, una por línea y con tabuladores", () => {
@@ -137,4 +151,18 @@ test("fuera del mapa de calor se piden todas las pulsaciones", () => {
   assert.equal(alcancePedido("dedo", "all"), "all");
   assert.equal(alcancePedido("carga", "visible"), "visible");
   assert.equal(alcancePedido("carga", "all"), "all");
+});
+
+test("«LSB desde» va de 0,25 a 3 u de cuarto en cuarto, en centésimas", async () => {
+  const { umbralesDeLsb } = await import("../src/rotulos.ts");
+  const umbrales = umbralesDeLsb();
+  assert.equal(umbrales.length, 12);
+  assert.deepEqual(umbrales.slice(0, 5), [
+    { valor: 25, nombre: "0,25 u" },
+    { valor: 50, nombre: "0,5 u" },
+    { valor: 75, nombre: "0,75 u" },
+    { valor: 100, nombre: "1 u" },
+    { valor: 125, nombre: "1,25 u" },
+  ]);
+  assert.deepEqual(umbrales[11], { valor: 300, nombre: "3 u" });
 });

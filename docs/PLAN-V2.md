@@ -60,11 +60,33 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **A tener en cuenta:** con 1,9 millones de tríos distintos, un análisis tarda 1,5 s (`U11.md`). Las métricas se calculan aparte y no frenan el arrastre.
 
+## U14
+
+**U14-A. Decidido: Q166 a Q175.** Encargo: `ENCARGO-U14A.md`. Aceptada (Q176) y en `main` (`U14A.md`).
+
+**U14-A2, la barra entre los dos pulgares**, con su propio pull request (Q177 a Q179). **U14-B**, el esfuerzo, después.
+
+**Averiguado el 2026-12-30, antes de decidir:**
+
+- Separación lateral entre dedos contiguos, medida desde el reposo. En ISO: `be` 1,75 u, `te` y `gd` 1,00, `cw` 0,75, `ex` −0,75 (se juntan). En ortolineal, Corne y Sofle: `be`, `te` y `gd`, 1,00.
+- Con umbral de 1 u entran los pares conocidos en todos. Con 1,25, ninguno en ortolineal, Corne ni Sofle.
+- Diferencia de filas: `be`, `cw` y `ex`, 2 u en ISO. En Corne y Sofle la columna interior del índice está 0,12 a 0,14 u más baja respecto a su reposo: contar filas exige margen.
+- Otros analizadores: LSB, dedos contiguos separados 2 u o más, es decir, 1 u más que en reposo (layouts.wiki). Tijera: media, una fila; completa, dos. KeySolve solo la cuenta si el dedo de abajo es el medio o el anular.
+
+- KLAnext 0.06 (referencia del propietario): distancia por dedo en tabla, incluidos los pulgares; repeticiones de dedo y de mano, con o sin tecla repetida; uso por fila; clasificación con una nota única. El resumen dice que la nota es 40 % distancia, 40 % mismo dedo y 20 % mano, y la pestaña de distancia, que pesa 2/7: se toma como idea, no como oráculo. Usa penalizaciones propias por dedo. ieants.cc no respondió.
+- La clasificación de varias distribuciones es de U15.
+
+**Para U14-B, visto en `stevep99/keyboard-layout-analyzer`** (rama de KLA, último cambio en 2021, **sin licencia**: se toman ideas, no código):
+
+- Su distancia ya es un esfuerzo: separa el movimiento vertical del lateral. Vertical por dedo: índice 1,0, medio 1,1, anular 1,3, meñique 1,6; lateral, 2,0; pulgares, 1,25. Aplica la ley de Fitts y gira 10° cada mano en teclados no partidos.
+- Nota: 50 % distancia, 20 % reparto por dedos y 30 % mismo dedo. Quitó la alternancia porque castiga rolls cómodos.
+- No mide LSB ni tijeras. Los pesos son de su autor, sin validar.
+
 ## Decisiones que esperan a su unidad
 
 | Unidad | Decisión |
 |---|---|
-| U14 | Definición exacta de LSB y scissors, y tecla repetida (TP-023); escalas y pesos (TP-017) |
+| U14-B | Escalas, pesos y severidad por par de dedos (TP-017, TP-023) |
 | U15 | Réplicas, cuantiles y umbral de «exploratorio» (TP-005, TP-009, TP-021); márgenes prácticos (TP-011) |
 
 ## Lo que ya se sabe

@@ -2,7 +2,7 @@
 
 use super::number::{self, Format, Value};
 use super::Lang;
-use crate::evaluation::{Amount, Fraction};
+use crate::evaluation::{Amount, Fraction, Length};
 
 /// Cómo se escriben las cifras.
 #[derive(Debug, Clone, Copy)]
@@ -78,6 +78,18 @@ impl Writer {
             None => self.unavailable(),
             Some(Amount::Count(count)) => count.to_string(),
             Some(Amount::Rate(_)) => "—".to_owned(),
+        }
+    }
+
+    /// Las `u` por cada uno.
+    pub fn length(self, found: Option<Length>) -> String {
+        let Some(found) = found else {
+            return self.unavailable();
+        };
+        match found.mean() {
+            // `percent` multiplica por cien.
+            Some(u) => self.format.percent(Value::Float(u / 100.0)),
+            None => self.undefined(),
         }
     }
 

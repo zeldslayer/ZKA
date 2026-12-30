@@ -122,6 +122,9 @@ fn an_analysis_gives_its_warnings_and_sections() {
             "Modos de Shift",
             "Mayúsculas seguidas",
             "Con el pulgar contrario",
+            "Recorrido",
+            "Filas",
+            "Parejas que más pesan",
             "Avisos",
         ]
     );

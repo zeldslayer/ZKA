@@ -1,7 +1,7 @@
 import type { Figure, Load, Options, Project, Recent, Results } from "../api.ts";
 import { along } from "../color.ts";
 import { esquema, type Dedo, type Tema } from "../colores.ts";
-import { columnaDeDiferencia, partesDeDiferencia } from "../rotulos.ts";
+import { columnaDeDiferencia, partesDeDiferencia, umbralesDeLsb } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 import { Menu } from "./Menu.tsx";
 import type { Colores } from "./Teclado.tsx";
@@ -99,6 +99,16 @@ function ElegirOpciones(props: { opciones: Options; hayNumerico: boolean; textos
           {grupo(t.shift, t.mano, o.shift, (shift) => pon({ shift }))}
           {grupo(t.bloq, t.caps, o.caps_lock ? "si" : "no", (v) => pon({ caps_lock: v === "si" }))}
           {grupo(t.numerico, t.numpad, props.hayNumerico && o.numpad ? "si" : "no", (v) => pon({ numpad: v === "si" }), !props.hayNumerico)}
+          <fieldset>
+            <legend>{t.lsb}</legend>
+            <select aria-label={t.lsb} value={o.lsb} onChange={(event) => pon({ lsb: Number(event.target.value) })}>
+              {umbralesDeLsb().map(({ valor, nombre }) => (
+                <option key={valor} value={valor}>
+                  {nombre}
+                </option>
+              ))}
+            </select>
+          </fieldset>
         </div>
       )}
     </Menu>

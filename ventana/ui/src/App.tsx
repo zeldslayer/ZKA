@@ -72,7 +72,7 @@ export function App() {
   const [pendiente, setPendiente] = useState<string | null>(null);
   const [proyecto, setProyecto] = useState<Project | null>(null);
   const [elegido, setElegido] = useState<Target | null>(null);
-  const [opciones, setOpciones] = useState<Options>({ scope: "text", thumbs: "include", shift: "opposite", caps_lock: false, numpad: false });
+  const [opciones, setOpciones] = useState<Options>({ scope: "text", thumbs: "include", shift: "opposite", caps_lock: false, numpad: false, lsb: 100 });
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
@@ -538,6 +538,11 @@ export function App() {
         {vista.warning && (
           <p className="franja" role="alert">
             {vista.warning}
+          </p>
+        )}
+        {resultados?.warning && (
+          <p className="franja" role="alert">
+            {resultados.warning}
           </p>
         )}
         {nuevos.length > 0 && (

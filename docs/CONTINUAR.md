@@ -1,16 +1,16 @@
 # Continuar ZKA en otra conversación
 
-Estado al 2026-12-30. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B aceptada (Q143) y en `main` (`U13B.md`). U13-C, variantes de ISO y ANSI, aceptada (Q150) y en `main` (`U13C.md`).** **U13-D aceptada (Q165) y en `main` (`U13D.md`).** Sigue U14, por sus preguntas.
+Estado al 2026-12-30. **V1 aceptada (Q81). U10 aceptada (Q90) y en `main`. U11 aceptada (Q103) y en `main`. U12 aceptada (Q115): ventana con Tauri + React, ADR 0025. U13 autorizada (Q116), con Q117 a Q129 respondidas. U13-A aceptada (Q131) y en `main` (`U13A.md`). U13-B aceptada (Q143) y en `main` (`U13B.md`). U13-C, variantes de ISO y ANSI, aceptada (Q150) y en `main` (`U13C.md`).** **U13-D aceptada (Q165) y en `main` (`U13D.md`).** **U14-A aceptada (Q176) y en `main` (`U14A.md`).** Sigue U14-A2, la barra entre los dos pulgares.
 
 ## Arranque
 
 1. Conecta el repositorio privado `zeldslayer/ZKA` con acceso de escritura, clónalo en `/home/claude/zka` y lee `CLAUDE.md`, `docs/APROBACIONES.md`, `docs/PLAN-V2.md` y `docs/OBJETIVOS.md`.
-2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 655 pruebas en `main`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (139) y 149 pruebas.
+2. Si `cargo -V` da 1.100.1 y falla `static.rust-lang.org`, `export RUSTUP_TOOLCHAIN=stable`. Comprueba con la orden de `CLAUDE.md`: 686 pruebas en `main`; en `ventana/`, además, `npm ci`, `npm run build` y `npm test` en `ui` (141) y 153 pruebas.
 3. Recupera los oráculos y las decisiones Q1–Q48 de la rama `traspaso`:
    `git fetch origin +refs/heads/traspaso:refs/remotes/origin/traspaso && git worktree add --detach /home/claude/traspaso origin/traspaso && cp -r /home/claude/traspaso/oraculo /home/claude/oraculo`
-4. Empieza U14 por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
+4. Haz U14-A2 (Q177 a Q179), en su rama y con su pull request. Después, U14-B, el esfuerzo, por sus preguntas. La rama `prototipo/u12` se consulta, no se copia ni se fusiona.
 
-La siguiente pregunta libre es la **Q166**. A `main` solo se llega por pull request, uno por unidad, que se fusiona cuando el propietario la acepta (Q160).
+U14 autorizada en dos entregas (Q166). Preguntadas y sin respuesta: Q180 (los dos pulgares, en el dedo de la tecla) y Q181 (forma del menú de opciones). La siguiente libre es la **Q182**. A `main` solo se llega por pull request, uno por unidad, que se fusiona cuando el propietario la acepta (Q160).
 
 ## Cómo se trabaja
 

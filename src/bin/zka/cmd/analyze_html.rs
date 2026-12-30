@@ -96,16 +96,18 @@ pub(super) fn write(
              de los modificadores es una convención.",
             "La digitación fija: cada tecla se pulsa siempre con el dedo que tiene asignado.",
             "Se pulsa Shift en cada letra que lo necesita, sin mantenerlo de una a otra.",
-            "No se mide la distancia, el esfuerzo ni la comodidad. Este informe no dice que \
-             un teclado sea mejor que otro.",
+            "El recorrido es una estimación desde el centro de las teclas, no un movimiento \
+             observado. No se mide el esfuerzo ni la comodidad. Este informe no dice que un \
+             teclado sea mejor que otro.",
         ],
         [
             "Modifiers are pressed in this order: Shift, AltGr, layer and key; the order of \
              modifiers is a convention.",
             "Fingering is fixed: each key is always pressed with its assigned finger.",
             "Shift is pressed for each letter that needs it, never held from one to the next.",
-            "Distance, effort and comfort are not measured. This report does not say that \
-             any keyboard is better than another.",
+            "Travel is an estimate from the centres of the keys, not observed movement. Effort \
+             and comfort are not measured. This report does not say that any keyboard is \
+             better than another.",
         ],
     );
     writeln!(out, "<h2>{heading}</h2>\n<ul>")?;

@@ -101,6 +101,7 @@ Teclados:    --preset ansi|iso|abnt2|jis|corne|sofle|ferris|ergodox|ortho4x12
 Analizar:    --scope text|alphabetic  --thumbs include|exclude
              --shift opposite|left|right  --caps-lock  --key CARÁCTER=TECLA (repetible)
              --numpad (las cifras, con el teclado numérico; sin ella no cuenta)
+             --lsb 0.25..3  (separación en u desde la que hay LSB; 1)
              --decimals 0..8  --report ARCHIVO.html  --overwrite  (keyboard analyze)
 ";
 
@@ -166,5 +167,6 @@ Keyboards:   --preset ansi|iso|abnt2|jis|corne|sofle|ferris|ergodox|ortho4x12
 Analysing:   --scope text|alphabetic  --thumbs include|exclude
              --shift opposite|left|right  --caps-lock  --key CHARACTER=KEY (repeatable)
              --numpad (digits on the numeric pad; without it, it does not count)
+             --lsb 0.25..3  (stretch in u from which there is LSB; 1)
              --decimals 0..8  --report FILE.html  --overwrite  (keyboard analyze)
 ";

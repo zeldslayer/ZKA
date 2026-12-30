@@ -23,6 +23,7 @@ pub mod evaluation;
 pub mod exchange;
 pub mod explore;
 pub mod external;
+mod figures;
 pub mod files;
 pub mod identity;
 pub mod import;
