@@ -133,3 +133,25 @@ ISO de España (60), dedos y reposos de fábrica, barra compartida. Tolerancia 1
 ## Comprobación
 
 La de `CLAUDE.md` en la raíz y en `ventana/`; en `ventana/ui`, `npm run build` y `npm test`. Un commit por punto.
+
+## Tras la revisión: correcciones
+
+Cada una con su prueba (en la interfaz, donde haya lógica que probar; el resto se mira con Playwright).
+
+1. **Renombrar y Copiar** con cambios sin guardar preguntan al confirmar el nombre, no solo al abrir el cuadro. Mientras el cuadro está abierto, los pesos no se editan.
+2. **Archivo suelto con nombre de fábrica** (`--effort ruta.json`, id o nombre, en los dos idiomas y sin mirar mayúsculas): se rechaza al leerlo, como en la carpeta. Lo de fábrica se reconoce por su procedencia, nunca por el nombre.
+3. **El perfil en uso cambia o desaparece por fuera.** La ventana lo vuelve a leer al abrir «Opciones» o «Perfil de esfuerzo» y al recuperar el foco. Si cambió, recalcula. Si no está o no vale, pasa a «Equilibrado» y avisa. La ventana de perfiles nunca se abre vacía.
+4. **Dos programas a la vez.** Leer, cambiar y escribir un perfil va entero bajo un cerrojo del sistema (`File::lock` sobre un archivo de la carpeta; no hay cerrojos huérfanos). Con eso, diez `set` simultáneos dejan los diez cambios. Si el archivo cambió desde que se abrió la ficha, «Guardar» no lo pisa: lo dice y ofrece «Volver a cargar», «Guardar de todos modos» y «Cancelar».
+5. **Errores de la ventana de perfiles, dentro de ella:** el del nombre, junto a su casilla; los demás, al pie. Ninguno queda detrás del diálogo.
+6. **Esc repetido:** `Dialogo` atiende también `close` y sigue abierto si el programa no lo cerró. Vale para todos los diálogos.
+7. **Panel a 1280×720:** toda diferencia cabe en una línea; la que no llega al último decimal se escribe `<0,01` con su signo delante y se lee entera en voz alta. Sin desplazarse con cualquier cambio, y con 8 px de sobra.
+8. **Perfil recordado que ya no está:** se avisa una vez y la preferencia pasa a «Equilibrado».
+9. **«Restaurar»** conserva lo que haya en la carga objetivo a la vista, también sin guardar.
+10. **El ejemplo de la fórmula** sale siempre que haya alguna tecla con esfuerzo.
+11. **El foco** no se pierde: tras «Copiar» y «Renombrar», al título del perfil; tras «Usar» y «Guardar», se queda en su botón o pasa a «Cerrar» si se apaga; tras «Borrar», al índice.
+12. **`LEEME-VENTANA.txt`:** borrar `datos` borra también los perfiles propios; dice qué carpeta copiar para guardarlos.
+13. **Mensajes:** el de un archivo que ya existe, en claro; todo en inglés con `--lang en`; `set`, `rename`, `reset` y `delete` avisan del archivo dañado que corresponde a ese nombre.
+14. **Nombre largo sin espacios** en el índice: se parte, sin desplazarse a lo ancho.
+15. **Renombrar** no pisa un archivo que ya esté en el destino, aunque esté dañado, salvo que sea él mismo.
+16. **Textos.** Esfuerzo: «el peso del dedo, más lo que la tecla se aparta de su reposo». Parejas: «dos teclas distintas seguidas» y «los pulgares no cuentan como contiguos». Línea recta: «mide la distancia en diagonal, con lo que pese cada dirección». LSB: el umbral está en «Opciones». Lo mismo en `USO.md` y en inglés.
+17. Los mensajes de error de una casilla van en letra normal, no en negrita.
