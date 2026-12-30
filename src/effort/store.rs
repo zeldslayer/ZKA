@@ -2,6 +2,7 @@
 //! carpeta para la ventana y la consola.
 
 use std::ffi::OsString;
+use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 use unicode_normalization::UnicodeNormalization;
@@ -74,6 +75,10 @@ pub enum StoreError {
     /// El sistema no pudo, con lo que dijo.
     Failed(PathBuf, String),
 }
+
+/// El archivo de la carpeta que se cierra mientras se cambia algo; no es un
+/// perfil.
+const LOCK: &str = ".cerrojo";
 
 /// Los perfiles de una carpeta `datos`.
 #[derive(Debug, Clone)]
@@ -217,6 +222,20 @@ impl Store {
         }
     }
 
+    /// Mientras viva lo que devuelve, ningún otro programa cambia los perfiles.
+    /// El cerrojo es del sistema: se suelta solo si el programa se cierra.
+    fn lock(&self) -> Result<File, StoreError> {
+        std::fs::create_dir_all(&self.folder).map_err(|error| failed(&self.folder, error))?;
+        let path = self.folder.join(LOCK);
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.lock().map(|()| file));
+        file.map_err(|error| failed(&path, error))
+    }
+
     /// La ruta libre para ese nombre.
     fn path_for(&self, name: &str) -> PathBuf {
         let stem = stem(name);
@@ -234,8 +253,8 @@ impl Store {
         self.folder.join(file)
     }
 
+    /// Con el cerrojo ya puesto, que crea la carpeta.
     fn write(&self, path: &Path, profile: &Profile, overwrite: bool) -> Result<(), StoreError> {
-        std::fs::create_dir_all(&self.folder).map_err(|error| failed(&self.folder, error))?;
         let destination = Destination {
             path,
             overwrite,
@@ -253,6 +272,7 @@ impl Store {
 
     /// Guarda uno nuevo.
     pub fn create(&self, profile: &Profile) -> Result<(), StoreError> {
+        let _lock = self.lock()?;
         self.free(&profile.name)?;
         self.write(&self.path_for(&profile.name), profile, false)
     }
@@ -262,12 +282,30 @@ impl Store {
         if profile.is_factory() {
             return Err(StoreError::Factory(profile.base));
         }
+        let _lock = self.lock()?;
         let stored = self.own(&profile.name)?;
         self.write(&stored.path, profile, true)
     }
 
+    /// Lee uno propio, lo cambia y lo escribe sin que nadie lo cambie entre
+    /// medias. Si `change` se rinde, no se escribe nada y ese error se entrega.
+    pub fn update<E>(
+        &self,
+        name: &str,
+        change: impl FnOnce(&mut Profile) -> Result<(), E>,
+    ) -> Result<Result<Profile, E>, StoreError> {
+        let _lock = self.lock()?;
+        let Stored { mut profile, path } = self.own(name)?;
+        if let Err(given_up) = change(&mut profile) {
+            return Ok(Err(given_up));
+        }
+        self.write(&path, &profile, true)?;
+        Ok(Ok(profile))
+    }
+
     /// Cambia el nombre de uno propio, y el de su archivo.
     pub fn rename(&self, name: &str, new: &str) -> Result<(), StoreError> {
+        let _lock = self.lock()?;
         let Stored { mut profile, path } = self.own(name)?;
         if !valid_name(new) {
             return Err(StoreError::Name);
@@ -294,6 +332,7 @@ impl Store {
 
     /// Borra uno propio.
     pub fn delete(&self, name: &str) -> Result<(), StoreError> {
+        let _lock = self.lock()?;
         let stored = self.own(name)?;
         std::fs::remove_file(&stored.path).map_err(|error| failed(&stored.path, error))
     }

@@ -300,3 +300,30 @@ fn a_loose_file_with_a_factory_name_is_refused() {
     let shown = zka(&dir, &["effort", "show", "suelto.json"]);
     assert!(shown.contains("Perfil de esfuerzo: Ajeno"), "{shown}");
 }
+
+/// Diez `set` a la vez dejan los diez cambios.
+#[test]
+fn ten_sets_at_once_leave_the_ten_changes() {
+    let dir = Dir::new("a la vez");
+    zka(&dir, &["effort", "copy", "light", "Mío"]);
+    let fingers = ["LP", "LR", "LM", "LI", "LT", "RT", "RI", "RM", "RR", "RP"];
+    for _ in 0..5 {
+        zka(&dir, &["effort", "reset", "Mío"]);
+        let running = fingers.map(|finger| {
+            let mut command = dir.command();
+            command
+                .env("ZKA_DATA", "datos")
+                .args(["effort", "set", "Mío", finger, "7"]);
+            command.stderr(std::process::Stdio::piped()).spawn().unwrap()
+        });
+        for child in running {
+            let output = child.wait_with_output().unwrap();
+            assert!(output.status.success(), "{}", stderr(&output));
+        }
+        let path = dir.path("datos/perfiles/Mío.json");
+        let saved = std::fs::read_to_string(path).unwrap();
+        for finger in fingers {
+            assert!(saved.contains(&format!("\"{finger}\":7")), "{finger}: {saved}");
+        }
+    }
+}

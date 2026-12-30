@@ -173,6 +173,7 @@ fn the_file_name_is_valid_on_windows() {
     assert_eq!(
         files,
         [
+            ".cerrojo",
             "_CON.json",
             "__.json",
             "_______.json",

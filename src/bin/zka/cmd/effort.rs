@@ -235,12 +235,13 @@ fn change(
     change: impl FnOnce(&mut Profile) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
     let store = store(lang)?;
-    let mut profile = store.find(name).map_err(|error| refused(error, lang))?;
-    if profile.is_factory() {
-        return Err(refused(StoreError::Factory(profile.base), lang));
+    let found = store.find(name).map_err(|error| refused(error, lang))?;
+    if found.is_factory() {
+        return Err(refused(StoreError::Factory(found.base), lang));
     }
-    change(&mut profile)?;
-    store.save(&profile).map_err(|error| refused(error, lang))?;
+    // Leer, cambiar y escribir van juntos, que puede haber otro cambiándolo.
+    let saved = store.update(name, change);
+    let profile = saved.map_err(|error| refused(error, lang))??;
     let what = lang.pick("guardado el perfil", "saved the profile");
     confirm(&format!("{what} {}", profile.name), lang);
     Ok(())
