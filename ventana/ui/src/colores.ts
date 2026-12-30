@@ -45,7 +45,7 @@ export const esquema = {
   carga: {
     nombre: "Azul",
     claro: ["#f2f7fd", "#d9ebfe", "#bfdefe", "#a6d0fd", "#8cc3fc", "#6ba8eb", "#4b8dda", "#2c71c9", "#0555b7"],
-    oscuro: ["#252c35", "#283a50", "#2b486b", "#2d5688", "#2e64a6", "#437fbe", "#5a9bd5", "#72b7ed", "#95d3ff"],
+    oscuro: ["#22262c", "#20344b", "#214166", "#234e81", "#245b9b", "#266ab6", "#2979d1", "#2b87ec", "#3d98fe"],
   },
 };
 
