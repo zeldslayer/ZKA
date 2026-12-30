@@ -321,7 +321,7 @@ cambiado: D01 (flechas) ←
 - `--level plain|shift|altgr|shift-altgr` dice el nivel y `--layer NOMBRE`, la capa (hasta 8; el nombre, con `a-z`, `0-9`, `_` y `-`).
 - `Shift`, `AltGr`, `Caps` y las capas ocupan la tecla entera: vacía antes lo que tenga en otros niveles y capas. `Enter` va en cualquier sitio.
 - `swap` intercambia los cuatro niveles de la base; con `--layer`, los de una capa que exista, y con `--level`, uno solo: en `shift` y `shift-altgr`, lo que cada tecla hace ahí, también si es su mayúscula.
-- En PowerShell, los signos van entre comillas (`"<"`) o como código (`U+003C`). La barra espaciadora es `A03` o `" "`. En la tabla, `RT+LT` indica que los dos pulgares comparten la tecla. Los dedos son `LP LR LM LI LT RT RI RM RR RP` (izquierda `L`, derecha `R`; del meñique `P` al pulgar `T`).
+- En PowerShell, los signos van entre comillas (`"<"`) o como código (`U+003C`). La barra espaciadora es `A03` o `" "`. En la tabla, `LT+RT` indica que la pulsan los dos pulgares, mitad y mitad, como la barra de ISO, ANSI y JIS; `zka keyboard finger mio.json A03 RT` la deja solo al derecho y `LT+RT`, a los dos (con `--rest`, además reposan en ella). Los dedos son `LP LR LM LI LT RT RI RM RR RP` (izquierda `L`, derecha `R`; del meñique `P` al pulgar `T`).
 
 Los teclados pequeños llevan cifras y signos en una capa `signos`, que `show` muestra aparte:
 
@@ -392,7 +392,7 @@ Primero dice qué se ha analizado, cuánto del texto se puede escribir y cómo s
 
 ```text
 Análisis de teclado
-Supuestos: Shift en cada carácter que lo necesita, un dedo fijo por tecla y un orden de los modificadores convenido.
+Supuestos: Shift en cada carácter que lo necesita, un dedo fijo por tecla (las que comparten los pulgares, a medias) y un orden de los modificadores convenido.
 Teclado          iso (analisis.json)
 Texto                        frase@1
 Reglas                       ninguna
@@ -417,14 +417,14 @@ Meñique izquierdo (LP)                            14   28,00 %
 Anular izquierdo (LR)                              1    2,00 %
 Medio izquierdo (LM)                               2    4,00 %
 Índice izquierdo (LI)                              4    8,00 %
-Pulgar izquierdo (LT)                              0       0 %
-Pulgar derecho (RT)                                7   14,00 %
+Pulgar izquierdo (LT)                            3,5    7,00 %
+Pulgar derecho (RT)                              3,5    7,00 %
 Índice derecho (RI)                                7   14,00 %
 Medio derecho (RM)                                 1    2,00 %
 Anular derecho (RR)                                6   12,00 %
 Meñique derecho (RP)                               8   16,00 %
-Mano izquierda, con pulgar (equilibrio)           21   42,00 %
-Mano derecha, con pulgar (equilibrio)             29   58,00 %
+Mano izquierda, con pulgar (equilibrio)         24,5   49,00 %
+Mano derecha, con pulgar (equilibrio)           25,5   51,00 %
 Mano izquierda, sin pulgares                      21   48,84 %
 Mano derecha, sin pulgares                        22   51,16 %
 Los dos pulgares                                   7   14,00 %
@@ -445,26 +445,27 @@ Grafema  Veces  % de lo contado                Por qué
 
 Las otras causas son: en una tecla sin dedo, en una capa que nada activa, falta Shift o AltGr, los dedos chocan, o por `--key`.
 
-Después vienen las métricas, cada sigla con su nombre (aquí, las primeras):
+Después vienen las métricas, cada sigla con su nombre (aquí, algunas):
 
 ```text
 Métricas
-Métrica                                          Veces        %  Por 1000 grafemas
-SFB: mismo dedo, otra tecla, seguidas                4   8,16 %             111,11
-SKB: la misma tecla dos veces seguidas               0      0 %                  0
-SFS a 1: mismo dedo y tecla, con 1 en medio          5  10,42 %             138,89
-SFS a 1: mismo dedo, otra tecla, con 1 en medio      6  12,50 %             166,67
-ALT: cambio de mano                                 33  67,35 %             916,67
-Misma mano dos veces                                16  32,65 %             444,44
+Métrica                                           Veces        %  Por 1000 grafemas
+SFB: mismo dedo, otra tecla, seguidas                 4   8,16 %             111,11
+LSB: estiramiento lateral, desde 1 u                  2   4,08 %              55,56
+SKB: la misma tecla dos veces seguidas                0      0 %                  0
+SFS a 1: mismo dedo y tecla, con 1 en medio           5  10,42 %             138,89
+SFS a 1: mismo dedo, otra tecla, con 1 en medio       6  12,50 %             166,67
+ALT: cambio de mano                                  34  69,39 %             944,44
+Misma mano dos veces                                 15  30,61 %             416,67
 ```
 
-Y al final, los tres modos de Shift comparados, las mayúsculas seguidas, qué pasaría con el pulgar contrario y los avisos:
+Y al final, los tres modos de Shift comparados, las mayúsculas seguidas, las cifras según el pulgar y los avisos:
 
 ```text
 Modos de Shift
 Medida                        contraria  izquierdo  derecho
 SFB                              8,16 %     8,16 %   6,12 %
-ALT                             67,35 %    63,27 %  48,98 %
+ALT                             69,39 %    63,27 %  55,10 %
 Meñique izquierdo               28,00 %    34,00 %  16,00 %
 Meñique derecho                 16,00 %    10,00 %  28,00 %
 Pulsaciones por carácter           1,39       1,39     1,39
@@ -476,19 +477,19 @@ Mayúsculas                 14
 En rachas de dos o más     13
 Rachas                      3
 
-Con el pulgar contrario
-Medida                                           Dedos asignados  Pulgar contrario
-Cobertura                                               100,00 %          100,00 %
-ALT: cambio de mano                                      67,35 %           71,43 %
-Misma mano dos veces                                     32,65 %           28,57 %
-Mano izquierda, con pulgar                               42,00 %           56,00 %
-Mano derecha, con pulgar                                 58,00 %           44,00 %
-SFB: mismo dedo, otra tecla, seguidas                     8,16 %            8,16 %
-SFS a 1: mismo dedo y tecla, con 1 en medio              10,42 %           10,42 %
-SFS a 1: mismo dedo, otra tecla, con 1 en medio          12,50 %           12,50 %
+Según el pulgar
+Medida                                            Los dos  Izquierdo   Derecho
+Cobertura                                        100,00 %   100,00 %  100,00 %
+ALT: cambio de mano                               69,39 %    71,43 %   67,35 %
+Misma mano dos veces                              30,61 %    28,57 %   32,65 %
+Mano izquierda, con pulgar                        49,00 %    56,00 %   42,00 %
+Mano derecha, con pulgar                          51,00 %    44,00 %   58,00 %
+SFB: mismo dedo, otra tecla, seguidas              8,16 %     8,16 %    8,16 %
+SFS a 1: mismo dedo y tecla, con 1 en medio       10,42 %    10,42 %   10,42 %
+SFS a 1: mismo dedo, otra tecla, con 1 en medio   12,50 %    12,50 %   12,50 %
 
 Avisos
-Se pulsan teclas que comparten los pulgares (A03): el ritmo de las manos depende de con cuál se pulsen.
+Los dos pulgares se reparten a medias las teclas que comparten (A03): si usas siempre el mismo, asígnasela.
 Inicios de línea: no aplicable, no hay saltos de línea en el texto.
 ```
 
@@ -503,6 +504,8 @@ Todo se mide desde la tecla de reposo de cada dedo, de centro a centro, en `u` (
 - **Parejas que más pesan**: las diez de LSB y de tijeras de dos filas. Si dos teclas se llaman igual, como los dos Shift, se añade su id: `Shift (B11)`.
 
 Si un dedo que pulsa algo no tiene reposo, todo esto sale como `no disponible` y los avisos dicen qué dedo es. Se marca con `zka keyboard finger ARCHIVO TECLA DEDO --rest`.
+
+Las teclas que comparten los pulgares se miden dos veces, con cada pulgar, y se da la media: por eso hay medias pulsaciones (`3,5`). Es una convención, no lo que haces tú: si usas siempre el mismo pulgar, asígnale la barra. Si con uno de los dos no se puede escribir todo, se usa solo el otro y se avisa.
 
 El texto puede ser un corpus o un compuesto (`compose:NOMBRE`); las tablas externas todavía no. En un compuesto no hay recuentos, solo proporciones: donde iría la cantidad se ve `—`, y en lo que falta queda el porcentaje.
 
@@ -526,7 +529,7 @@ Con la misma frase y `--caps-lock`, las pulsaciones pasan de 50 a 43, las de cad
 
 - `0` es cero observado. `no disponible` es que falta algo para calcularlo (se dice qué), e `indefinido`, que no hay sobre qué calcularlo. Ninguno de los dos es cero.
 - Un porcentaje menor que 100 nunca se escribe como 100: sale `>99,99 %`. Lo mayor que cero que no llega al último decimal sale `<0,01 %`.
-- El orden en que se pulsan los modificadores, el dedo de cada tecla (el que diga el teclado, siempre el mismo) y el Shift elegido letra a letra son supuestos: al teclear de verdad cambian. Los dedos se cambian con `zka keyboard finger`.
+- El orden en que se pulsan los modificadores, el dedo de cada tecla (el que diga el teclado, siempre el mismo salvo en las que comparten los pulgares) y el Shift elegido letra a letra son supuestos: al teclear de verdad cambian. Los dedos se cambian con `zka keyboard finger`.
 - La comodidad y la velocidad no se miden.
 
 ### El informe
@@ -549,7 +552,7 @@ El nombre del teclado, con **cambiar ▾**, abre el mismo diálogo con lo del te
 
 ## Ver el teclado en la ventana
 
-**Dedo** colorea cada tecla por su dedo. Las teclas de reposo llevan una raya bajo la letra, una por dedo, y un color más marcado que las demás. Cada dedo reposa en una sola tecla: al marcarlo en otra, deja la anterior, y la casilla marcada queda bloqueada. En la que comparten los pulgares, cada uno se marca por separado. Si cambiar el dedo de una tecla o dejar de compartirla deja sin reposo a un dedo que pulsa algo, se avisa sobre el teclado.
+**Dedo** colorea cada tecla por su dedo. Las teclas de reposo llevan una raya bajo la letra, una por dedo, y un color más marcado que las demás. Cada dedo reposa en una sola tecla: al marcarlo en otra, deja la anterior, y la casilla marcada queda bloqueada. En **Dedo**, «Los dos pulgares (mitad y mitad)» reparte la tecla entre los dos, y cada uno marca su reposo por separado. Si cambiar el dedo de una tecla o dejar de compartirla deja sin reposo a un dedo que pulsa algo, se avisa sobre el teclado.
 
 **Carga** colorea por pulsaciones. Con **Todo**, cada tecla lleva las suyas; con **Solo lo que se ve**, las que cuentan en la capa y el nivel a la vista, también en % de todas las pulsaciones. Lo que se mantiene (Shift, AltGr, la tecla de capa) cuenta donde la tecla que escribe; la tecla muerta, en su sitio; y con Bloq Mayús, las mayúsculas de una racha y las pulsaciones de Bloq Mayús, en Shift. La imagen y el SVG exportados llevan lo mismo que se ve.
 
@@ -557,7 +560,7 @@ En cursiva va la mayúscula que sale sola de su letra y el rótulo que no escrib
 
 **Apariencia** → **Letra** elige entre Noto Sans, que va dentro del programa, y Segoe UI, la de Windows. Se recuerda en `datos\preferencias.json`, y **Olvidar lo último usado** no la borra. La imagen y el SVG exportados usan la letra `sans-serif` de quien los abre.
 
-Con un proyecto abierto, **Opciones** → **Teclado numérico** → «para las cifras» hace lo mismo que `--numpad`, y **LSB desde**, lo mismo que `--lsb`. La lista de cifras lleva LSB, las tijeras de 2 filas y el recorrido; **Métricas completas**, todo lo de la consola.
+Con un proyecto abierto, el panel compara cada cifra con la que había al abrir: `–` es sin cambio, y `n/d`, que no se puede comparar. **Opciones** abre una ventana con lo que cambia el cálculo, cada cosa con su explicación y su valor de fábrica; son las mismas opciones de la consola, y el botón dice cuántas has cambiado. **Ver todas** enseña todo lo de la consola, con un índice y las métricas primero.
 
 ## Si la ventana se interrumpe al importar
 
