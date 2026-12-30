@@ -206,7 +206,7 @@ fn the_full_view_has_the_effort_after_travel() {
 }
 
 /// Cada tecla lleva su esfuerzo, sin proyecto y en cualquier capa: §8, con dos
-/// decimales. La escala va de lo menor a lo mayor de ese teclado.
+/// decimales. La escala va de lo menor a lo mayor de las que escriben.
 #[test]
 fn each_key_carries_its_effort_without_a_project() {
     let (mut session, _home) = session("u14b-vista");
@@ -226,14 +226,18 @@ fn each_key_carries_its_effort_without_a_project() {
         .filter_map(|it| it.effort.as_ref())
         .collect();
     let least = efforts.iter().find(|it| it.heat == 0.0).unwrap();
-    let most = efforts.iter().find(|it| it.heat == 1.0).unwrap();
     assert_eq!(view.effort_scale[0], least.text);
-    assert_eq!(view.effort_scale[8], most.text);
+    // La que más, de las que escriben: º. Ctrl y Enter pasan de ella.
+    let load = |id: &str| key(&view, id).effort.clone().unwrap();
+    assert_eq!(load("E00").heat, 1.0);
+    assert_eq!(view.effort_scale[8], format!("{} o más", load("E00").text));
+    assert_eq!(load("A07").heat, 1.0);
+    assert!(load("C04").heat < load("B05").heat && load("B05").heat < 1.0);
     assert!(efforts.iter().all(|it| (0.0..=1.0).contains(&it.heat)));
     assert_eq!(
         view.effort_title,
         "Esfuerzo de pulsar cada tecla con el perfil «Equilibrado», de lo menor a lo mayor de \
-         este teclado"
+         las que escriben"
     );
     assert_eq!(view.effort_missing, None);
 

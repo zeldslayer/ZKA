@@ -78,7 +78,7 @@ Cada uno dice de dónde sale. Equilibrado: factores y tabla del modelo de Colema
 
 ## 6. Vista «Esfuerzo» del teclado
 
-Tercera opción junto a «Dedo» y «Carga». Cada tecla lleva el esfuerzo de pulsarla, con dos decimales, y el azul de «Carga», de lo menor a lo mayor de ese teclado; la escala lo dice. No depende del texto ni de la capa: funciona sin proyecto. Una tecla sin dedo o cuyo dedo no tiene reposo va sin cifra y se dice. La que comparten los pulgares, la media. La imagen y el SVG exportados llevan lo que se ve.
+Tercera opción junto a «Dedo» y «Carga». Cada tecla lleva el esfuerzo de pulsarla, con dos decimales, y el azul de «Carga», de lo menor a lo mayor de las teclas que escriben (las demás no pasan del máximo: si no, Ctrl y Enter se llevan toda la escala); la escala lo dice. No depende del texto ni de la capa: funciona sin proyecto. Una tecla sin dedo o cuyo dedo no tiene reposo va sin cifra y se dice. La que comparten los pulgares, la media. La imagen y el SVG exportados llevan lo que se ve.
 
 ## 7. Ventana «Perfil de esfuerzo»
 

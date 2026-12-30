@@ -69,12 +69,12 @@ export function Perfil(props: {
   /** `false` si hay que quedarse. */
   const puedeSalir = async () => {
     if (!sinGuardar) return true;
-    const botones: Boton[] = [
-      ...(vale ? [{ id: "guardar", texto: t.guardar }] : []),
-      { id: "descartar", texto: t.descartar },
-      { id: "cancelar", texto: t.cancelar, foco: true },
-    ];
-    const respuesta = await props.pregunta(t.sinGuardarTitulo, t.sinGuardar(ficha!.name), botones);
+    const cancelar = { id: "cancelar", texto: t.cancelar, foco: true };
+    const descartar = { id: "descartar", texto: t.descartar };
+    // Con algo que no vale no se puede guardar: lo primero es volver.
+    const botones: Boton[] = vale ? [{ id: "guardar", texto: t.guardar }, descartar, cancelar] : [cancelar, descartar];
+    const mensaje = vale ? t.sinGuardar(ficha!.name) : t.sinPoderGuardar(ficha!.name);
+    const respuesta = await props.pregunta(t.sinGuardarTitulo, mensaje, botones);
     if (respuesta === "guardar") return guarda();
     if (respuesta === "descartar") setEscrito(ficha!.draft);
     return respuesta === "descartar";
@@ -159,9 +159,6 @@ export function Perfil(props: {
     <div className="acciones">
       {!ficha.factory && (
         <>
-          <button type="button" className="principal" disabled={!sinGuardar || !vale} onClick={() => void guarda()}>
-            {t.guardar}
-          </button>
           <button
             type="button"
             onClick={async () => {
@@ -328,6 +325,16 @@ export function Perfil(props: {
         )}
       </ConIndice>
       <div className="botones">
+        {ficha && !ficha.factory && (
+          <>
+            <p role="status" className="estado">
+              {!sinGuardar ? "" : vale ? t.sinGuardarTitulo : t.noVale}
+            </p>
+            <button type="button" className="principal" disabled={!sinGuardar || !vale} onClick={() => void guarda()}>
+              {t.guardar}
+            </button>
+          </>
+        )}
         <button type="button" onClick={() => void cierra()}>
           {t.cerrar}
         </button>

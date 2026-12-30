@@ -421,6 +421,8 @@ export const es = {
     soloLectura: "Es de fábrica: se ve y no se edita. Cópialo para cambiarlo.",
     sinGuardarTitulo: "Hay cambios sin guardar",
     sinGuardar: (nombre: string) => `Los cambios de «${nombre}» se perderán si no los guardas.`,
+    sinPoderGuardar: (nombre: string) => `Hay un valor que no vale en «${nombre}», así que no se puede guardar. Vuelve a corregirlo o descarta los cambios.`,
+    noVale: "Hay un valor que no vale: está marcado junto a su casilla",
     descartar: "Descartar",
     restaurarTitulo: "Restaurar el perfil",
     restaurarMensaje: (nombre: string) => `«${nombre}» vuelve a la fórmula y los pesos del perfil de fábrica del que salió. El nombre y la carga objetivo se quedan.`,

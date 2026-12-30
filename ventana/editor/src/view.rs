@@ -211,12 +211,31 @@ pub(crate) fn efforts(keyboard: &Keyboard, profile: &Profile) -> Efforts {
         .map(|key| key_effort(keyboard, profile, &key.id))
         .collect();
     let least = found.iter().flatten().copied().reduce(f64::min);
-    let most = found.iter().flatten().copied().reduce(f64::max);
+    // El color se reparte entre las que escriben: si no, Ctrl o Enter se
+    // llevan toda la escala y las letras no se distinguen.
+    let writes = |key: &Key| {
+        let slot = |level| Slot { layer: None, level };
+        let legends = Level::ALL.map(|level| keyboard.effective(&key.id, slot(level)));
+        legends
+            .iter()
+            .flatten()
+            .any(|legend| matches!(legend, Legend::Text(_)))
+    };
+    let typed = keyboard.keys().iter().zip(&found);
+    let typed = typed.filter_map(|(key, value)| value.filter(|_| writes(key)));
+    let top = found.iter().flatten().copied().reduce(f64::max);
+    let most = typed.reduce(f64::max).or(top);
     let written = |value: f64| WRITER.format.percent(Value::Float(value / 100.0));
     let ends = least.zip(most);
     let scale = ends.map_or_else(Vec::new, |(least, most)| {
         (0..=STEPS)
-            .map(|step| written(least + (most - least) * step as f64 / STEPS as f64))
+            .map(|step| {
+                let value = written(least + (most - least) * step as f64 / STEPS as f64);
+                match step == STEPS && top > Some(most) {
+                    true => format!("{value} o más"),
+                    false => value,
+                }
+            })
             .collect()
     });
     let missing = found
@@ -228,7 +247,7 @@ pub(crate) fn efforts(keyboard: &Keyboard, profile: &Profile) -> Efforts {
         .map(|value| {
             let (value, (least, most)) = value.zip(ends)?;
             let heat = if most > least {
-                (value - least) / (most - least)
+                ((value - least) / (most - least)).min(1.0)
             } else {
                 0.0
             };
@@ -240,7 +259,7 @@ pub(crate) fn efforts(keyboard: &Keyboard, profile: &Profile) -> Efforts {
         })
         .collect();
     let title = format!(
-        "Esfuerzo de pulsar cada tecla con el perfil «{}», de lo menor a lo mayor de este teclado",
+        "Esfuerzo de pulsar cada tecla con el perfil «{}», de lo menor a lo mayor de las que escriben",
         profile_name(WRITER, profile)
     );
     Efforts {
