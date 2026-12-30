@@ -687,7 +687,10 @@ export function App() {
         alAbrirUltimoProyecto={() => void abreProyecto(api.openRecentProject)}
         alAbrirUltimoTeclado={() => void flujo.abre(api.openRecent)}
         alImportar={abreImportar}
-        alVerOpciones={() => void relee().then(() => setVerOpciones(true))}
+        alVerOpciones={() => {
+          setDichoDePerfil("");
+          void relee().then(() => setVerOpciones(true));
+        }}
         alVerTodas={() => setTodas(true)}
       />
         </div>
@@ -740,10 +743,8 @@ export function App() {
             void hace(() => api.setOptions(nuevas));
           }}
           alPerfil={(id) => void hace(() => api.useProfile(id))}
-          alVerPerfiles={() => {
-            setDichoDePerfil("");
-            void relee().then(() => setVerPerfiles(true));
-          }}
+          alVerPerfiles={() => void relee().then(() => setVerPerfiles(true))}
+          dicho={dichoDePerfil}
           alCerrar={() => setVerOpciones(false)}
         />
       )}
@@ -758,7 +759,10 @@ export function App() {
           dicho={dichoDePerfil}
           vueltas={vueltas}
           motivo={(error) => problema(error, textos).message}
-          alCerrar={() => setVerPerfiles(false)}
+          alCerrar={() => {
+            setDichoDePerfil("");
+            setVerPerfiles(false);
+          }}
         />
       )}
       {todas && (

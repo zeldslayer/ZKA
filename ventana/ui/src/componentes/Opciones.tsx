@@ -117,6 +117,8 @@ export function Opciones(props: {
   alPerfil: (id: string) => void;
   alVerPerfiles: () => void;
   alCerrar: () => void;
+  /** Lo que ha pasado con el perfil en uso, que se dice al pie. */
+  dicho: string;
 }) {
   const t = props.textos.opciones;
   const cerrar = useRef<HTMLButtonElement>(null);
@@ -146,6 +148,9 @@ export function Opciones(props: {
           {props.perfiles && <Esfuerzo perfiles={props.perfiles} textos={t} alElegir={props.alPerfil} alVer={props.alVerPerfiles} />}
         </section>
       </ConIndice>
+      <p role="status" className="dicho">
+        {props.dicho}
+      </p>
       <div className="botones">
         <button
           type="button"
