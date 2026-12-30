@@ -504,8 +504,6 @@ export function App() {
         nivel={nivel}
         soloNivel={soloNivel}
         colores={colores}
-        alcance={alcance}
-        zoom={zoom}
         textos={textos}
         menuAbrir={menuAbrir}
         alMenuAbrir={setMenuAbrir}
@@ -522,13 +520,16 @@ export function App() {
         alNivel={setNivel}
         alSoloNivel={setSoloNivel}
         alColores={setColores}
-        alAlcance={setAlcance}
-        alZoom={setZoom}
       />
       <main>
         <Documento
           vista={vista}
+          colores={colores}
+          alcance={alcance}
+          zoom={zoom}
           textos={textos.barra}
+          alAlcance={setAlcance}
+          alZoom={setZoom}
           // Lo escrito a medias se aplica antes de mirar qué hay abierto.
           alCambiar={() => void continua(async () => setNuevo({ cambiar: { elegido: await api.currentChoice() } }))}
         />

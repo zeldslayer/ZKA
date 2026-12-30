@@ -235,15 +235,26 @@ input[type="checkbox"] {
   min-width: 4.2rem;
   font-variant-numeric: tabular-nums;
 }
-.documento {
-  padding: 0.3rem 0.7rem 0;
+.linea-documento {
+  flex: none;
   display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem 0 0.7rem;
+}
+.documento {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
   gap: 0.4rem;
   min-width: 0;
   white-space: nowrap;
   color: var(--suave);
 }
 .documento strong {
+  max-width: 20rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--texto);
 }
 .documento .nombre-teclado {
@@ -253,6 +264,8 @@ input[type="checkbox"] {
   height: auto;
   padding: 0 0.35rem;
   margin: -1px 0 0 -0.35rem;
+  /* Un nombre largo se recorta antes que lo de su derecha. */
+  min-width: 0;
   background: none;
   border-color: transparent;
 }
@@ -264,6 +277,9 @@ input[type="checkbox"] {
   color: var(--acento);
 }
 .documento span {
+  /* El archivo se recorta antes que el nombre del teclado. */
+  min-width: 0;
+  flex-shrink: 4;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 16rem;
@@ -272,6 +288,7 @@ input[type="checkbox"] {
   content: "● ";
 }
 .documento .cambios {
+  flex: none;
   color: var(--texto);
 }
 

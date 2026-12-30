@@ -4,16 +4,58 @@ import { Menu } from "./Menu.tsx";
 import { archivo } from "./Metricas.tsx";
 import { acota, ZOOM_MAX, ZOOM_MIN, type Colores } from "./Teclado.tsx";
 
-/** El nombre del teclado, su archivo y si tiene cambios. */
-export function Documento({ vista, textos, alCambiar }: { vista: View; textos: Textos["barra"]; alCambiar: () => void }) {
+function segmentos<V extends string>(titulo: string, opciones: [V, string][], valor: V, alElegir: (v: V) => void) {
   return (
-    <p className="documento" title={vista.path ?? textos.sinArchivo}>
-      <button type="button" className="nombre-teclado" onClick={alCambiar}>
-        <strong>{vista.name}</strong> <em>{textos.cambiar} ▾</em>
-      </button>{" "}
-      <span>{vista.path ? archivo(vista.path) : textos.sinArchivo}</span>
-      {vista.dirty && <span className="cambios">{textos.cambios}</span>}
-    </p>
+    <fieldset className="segmentos">
+      <legend className="solo-lector">{titulo}</legend>
+      {opciones.map(([v, nombre]) => (
+        <label key={v}>
+          <input type="radio" name={titulo} checked={valor === v} onChange={() => alElegir(v)} />
+          <span>{nombre}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/**
+ * La línea de encima del teclado: su nombre, su archivo y si tiene cambios y, a
+ * la derecha, cómo se mira.
+ */
+export function Documento(props: {
+  vista: View;
+  colores: Colores;
+  alcance: LoadScope;
+  zoom: number;
+  textos: Textos["barra"];
+  alCambiar: () => void;
+  alAlcance: (alcance: LoadScope) => void;
+  alZoom: (zoom: number) => void;
+}) {
+  const { vista, textos: t } = props;
+  return (
+    <div className="linea-documento">
+      <p className="documento" title={vista.path ?? t.sinArchivo}>
+        <button type="button" className="nombre-teclado" onClick={props.alCambiar}>
+          <strong title={vista.name}>{vista.name}</strong> <em>{t.cambiar} ▾</em>
+        </button>{" "}
+        <span>{vista.path ? archivo(vista.path) : t.sinArchivo}</span>
+        {vista.dirty && <span className="cambios">{t.cambios}</span>}
+      </p>
+      {props.colores === "carga" &&
+        segmentos<LoadScope>(t.alcance, [["all", t.alcances.all], ["visible", t.alcances.visible]], props.alcance, props.alAlcance)}
+      <div className="grupo" role="group" aria-label={t.zoom}>
+        <button type="button" className="icono" aria-label={t.alejar} disabled={props.zoom <= ZOOM_MIN} onClick={() => props.alZoom(acota(props.zoom / 1.2))}>
+          −
+        </button>
+        <button type="button" className="zoom" title={t.ajustar} aria-label={`${t.ajustar}: ${Math.round(props.zoom * 100)} %`} onClick={() => props.alZoom(1)}>
+          {Math.round(props.zoom * 100)} %
+        </button>
+        <button type="button" className="icono" aria-label={t.acercar} disabled={props.zoom >= ZOOM_MAX} onClick={() => props.alZoom(acota(props.zoom * 1.2))}>
+          +
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -24,8 +66,6 @@ export function Barra(props: {
   nivel: Level;
   soloNivel: boolean;
   colores: Colores;
-  alcance: LoadScope;
-  zoom: number;
   textos: Textos;
   menuAbrir: boolean;
   alMenuAbrir: (abierto: boolean) => void;
@@ -42,24 +82,10 @@ export function Barra(props: {
   alNivel: (nivel: Level) => void;
   alSoloNivel: (solo: boolean) => void;
   alColores: (colores: Colores) => void;
-  alAlcance: (alcance: LoadScope) => void;
-  alZoom: (zoom: number) => void;
 }) {
   const { vista, textos, recientes } = props;
   const t = textos.barra;
   const a = textos.atajos;
-  const segmentos = <V extends string>(titulo: string, opciones: [V, string][], valor: V, alElegir: (v: V) => void) => (
-    <fieldset className="segmentos">
-      <legend className="solo-lector">{titulo}</legend>
-      {opciones.map(([v, nombre]) => (
-        <label key={v}>
-          <input type="radio" name={titulo} checked={valor === v} onChange={() => alElegir(v)} />
-          <span>{nombre}</span>
-        </label>
-      ))}
-    </fieldset>
-  );
-
   return (
     <header className="barra" aria-label={t.nombre}>
       <div className="grupo">
@@ -136,19 +162,6 @@ export function Barra(props: {
       </label>
       <div className="grupo">
         {segmentos<Colores>(t.colores, [["dedo", t.porDedo], ["carga", t.porCarga]], props.colores, props.alColores)}
-        {props.colores === "carga" &&
-          segmentos<LoadScope>(t.alcance, [["all", t.alcances.all], ["visible", t.alcances.visible]], props.alcance, props.alAlcance)}
-      </div>
-      <div className="grupo" role="group" aria-label={t.zoom}>
-        <button type="button" className="icono" aria-label={t.alejar} disabled={props.zoom <= ZOOM_MIN} onClick={() => props.alZoom(acota(props.zoom / 1.2))}>
-          −
-        </button>
-        <button type="button" className="zoom" title={t.ajustar} aria-label={`${t.ajustar}: ${Math.round(props.zoom * 100)} %`} onClick={() => props.alZoom(1)}>
-          {Math.round(props.zoom * 100)} %
-        </button>
-        <button type="button" className="icono" aria-label={t.acercar} disabled={props.zoom >= ZOOM_MAX} onClick={() => props.alZoom(acota(props.zoom * 1.2))}>
-          +
-        </button>
       </div>
     </header>
   );
