@@ -162,3 +162,7 @@ Registro append-only. Continúa Q1–Q48 del Wayfinder histórico.
 | Q189 | 2026-12-30 | «Si» | Castigo a las parejas con la tabla de Colemak-DH, y 1,0 por LSB. Repetir la tecla no se castiga. Sustituye a la severidad de 0 a 3 de la norma |
 | Q190 | 2026-12-30 | «Si» | Carga objetivo por dedo aparte, como desviación, sin sumarla al esfuerzo y sin objetivo de fábrica |
 | Q191 | 2026-12-30 | «Sí» | Fila «Esfuerzo» en la lista corta, tercera vista del teclado y ventana «Perfil de esfuerzo»; la consola, lo mismo |
+| Q192 | 2026-12-30 | «Si» | Cuatro perfiles de fábrica: «Equilibrado» (índice 1,0, medio 1,1, anular 1,3, meñique 1,6), «Suave» (1, 1, 1,1, 1,2), «Fuerza» (1, 1, 1,4, 2,8) y «Solo distancia». Pulgar, 1,0 en todos |
+| Q193 | 2026-12-30 | «Dar la opción a editar la fórmula, que estén las 3 opciones, con la 2 por defecto.» | Cada perfil elige su fórmula entre suma, línea recta (por defecto) y logarítmica |
+| Q194 | 2026-12-30 | «Sí» | Se editan los diez dedos por separado, subir, bajar y moverse a los lados (de fábrica 1, 1 y 2), la tabla de parejas y el LSB. Los perfiles de fábrica se copian, no se modifican |
+| Q195 | 2026-12-30 | «Sí.» | Un archivo por perfil en `datos\perfiles`, los mismos para la ventana y la consola. El proyecto `.zka` no cambia |
