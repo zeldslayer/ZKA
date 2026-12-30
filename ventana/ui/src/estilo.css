@@ -176,7 +176,7 @@ input[type="checkbox"] {
 }
 .panel-teclado {
   display: grid;
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(20rem, 25vw, 28rem);
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(22rem, 25vw, 28rem);
 }
 
 /* Barra */
@@ -755,11 +755,18 @@ caption span {
 .con-frase:focus-within .frase {
   visibility: visible;
 }
-.barras li {
+/* Las columnas se miden con todas las filas: ningún nombre ni cifra toca lo de
+   al lado. */
+.barras {
   display: grid;
-  grid-template-columns: 8.6rem minmax(1.2rem, 1fr) 3.9rem 4.5rem;
+  grid-template-columns: minmax(8.6rem, max-content) minmax(1.2rem, 1fr) minmax(3.9rem, max-content) minmax(4.5rem, max-content);
+  column-gap: 6px;
+}
+.barras li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 0.3rem;
   white-space: nowrap;
 }
 .barras .valor,
@@ -790,8 +797,8 @@ caption span {
   .metricas {
     font-size: 0.9rem;
   }
-  .barras li {
-    grid-template-columns: 7.9rem minmax(1.8rem, 1fr) 3.6rem 4.2rem;
+  .barras {
+    grid-template-columns: minmax(7.9rem, max-content) minmax(1.5rem, 1fr) minmax(3.6rem, max-content) minmax(4.2rem, max-content);
   }
 }
 
@@ -897,7 +904,7 @@ dialog.todas[open] {
   flex-direction: column;
   gap: 0.4rem;
   /* Lo ancho de la columna de métricas, para no tapar el teclado ni el panel. */
-  width: calc(clamp(20rem, 25vw, 28rem) - 1.4rem);
+  width: calc(clamp(22rem, 25vw, 28rem) - 1.4rem);
 }
 .aviso {
   display: flex;
