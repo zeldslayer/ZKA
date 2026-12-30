@@ -64,7 +64,7 @@ Orden aprobado en Q82. Cada unidad necesita su propia autorización; U10, U11 y 
 
 **U14-A. Decidido: Q166 a Q175.** Encargo: `ENCARGO-U14A.md`. Aceptada (Q176) y en `main` (`U14A.md`).
 
-**U14-A2, la barra entre los dos pulgares**, con su propio pull request (Q177 a Q184). Encargo: `ENCARGO-U14A2.md`. Hecha y revisada (`U14A2.md`); pendiente de aceptación (Q185). **U14-B**, el esfuerzo, después.
+**U14-A2, la barra entre los dos pulgares**, con su propio pull request (Q177 a Q184). Encargo: `ENCARGO-U14A2.md`. Aceptada (Q185) y en `main` (`U14A2.md`). **U14-B**, el esfuerzo, después.
 
 **Averiguado el 2026-12-30, antes de decidir:**
 
