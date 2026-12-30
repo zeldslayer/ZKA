@@ -55,6 +55,22 @@ if '-comunidad' in sys.argv:
         s=re.sub(r'(community\.\w+</(?:th|td|dt|b|strong)>\s*<(?:td|dd|span|p)[^>]*>)[^<0-9]*(?=<)',r'\1',s)
         return re.sub(' +',' ',s).encode('utf-8','surrogateescape')
     a,b=[[(x[0],x[1],M(x[2]),M(x[3])) for x in l] for l in(a,b)];fa,fb=[{k:M(v) for k,v in f.items()} for f in(fa,fb)]
+if '-u14' in sys.argv:
+    # U14-A solo añade: lo viejo debe seguir entero y en orden dentro de lo nuevo (huecos de columna aparte)
+    import re
+    def L(t):
+        s=t.decode('utf-8','surrogateescape')
+        for v,n in(('No se mide la distancia, el esfuerzo ni la comodidad.','No se mide el esfuerzo ni la comodidad.'),('Distance, effort and comfort are not measured.','Effort and comfort are not measured.')):s=s.replace(v,n)
+        s=re.sub(r'Effort\s+and comfort','Effort and comfort',s)
+        s=re.sub(r'[^.<>]*(?:recorrido es una estimaci|[Tt]ravel is an estimate)[^.]*\. ?','',s)
+        return [re.sub('[ ─-]+',' ',x).strip() for x in re.split(r'\n|(?=<(?:tr|dt|dd|section|h2|p|li))',s)]
+    def N(v,n):
+        if v==n:return n
+        # «ninguno» en los avisos deja su sitio al aviso de reposo que falta (Q168)
+        falta=re.search('no tienen? reposo|(?:has|have) no rest',n.decode('utf-8','replace'))
+        i=iter(L(n));return v if all(any(x==y for y in i) for x in L(v) if not(falta and re.sub('<.*?>','',x) in('ninguno','none'))) else n
+        i=iter(L(n));return v if all(any(x==y for y in i) for x in L(v)) else n
+    b=[(y[0],y[1],N(x[2],y[2]),N(x[3],y[3])) for x,y in zip(a,b)];fb={k:N(fa[k],v) if k in fa else v for k,v in fb.items()}
 if '-medio' in sys.argv:
     import re
     M=lambda t:re.sub(b' +',b' ',t.replace('Corazón'.encode(),b'Medio').replace('corazón'.encode(),b'medio'))
