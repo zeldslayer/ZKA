@@ -150,6 +150,7 @@ export function Panel(props: {
 }) {
   const { detalle, textos } = props;
   const t = textos.panel;
+  const frase = useId();
   if (!detalle) {
     return (
       <section className="panel vacio" aria-label={t.nombre}>
@@ -188,18 +189,32 @@ export function Panel(props: {
           </select>
         </label>
         {reposos.length > 1 && <span aria-hidden="true">{t.reposan}</span>}
-        {reposos.map(({ de, reposa, fija }) => (
-          <label key={de ?? ""} title={reposa ? t.reposoFijo : t.reposoAyuda}>
-            <input
-              type="checkbox"
-              checked={reposa}
-              disabled={fija}
-              aria-label={reposos.length === 1 ? undefined : de === "LT" ? t.reposaIzquierdo : t.reposaDerecho}
-              onChange={() => de && props.alDedo({ set_rest: { key: detalle.id, finger: de } })}
-            />
-            {reposos.length === 1 ? t.reposo : de === "LT" ? t.izquierdo : t.derecho}
-          </label>
-        ))}
+        {reposos.map(({ de, reposa, fija, apagada }) => {
+          const ayuda = `${frase}-${de ?? ""}`;
+          return (
+            // La ayuda va fuera de la etiqueta, que no es parte del nombre. La
+            // casilla no cambia de sitio al marcarse: conserva el foco.
+            <span key={de ?? ""} className="con-frase">
+              <label title={fija ? undefined : t.reposoAyuda}>
+                <input
+                  type="checkbox"
+                  checked={reposa}
+                  disabled={apagada}
+                  aria-disabled={fija || undefined}
+                  aria-describedby={fija ? ayuda : undefined}
+                  aria-label={reposos.length === 1 ? undefined : de === "LT" ? t.reposaIzquierdo : t.reposaDerecho}
+                  onChange={() => !fija && de && props.alDedo({ set_rest: { key: detalle.id, finger: de } })}
+                />
+                {reposos.length === 1 ? t.reposo : de === "LT" ? t.izquierdo : t.derecho}
+              </label>
+              {fija && (
+                <span className="frase" role="tooltip" id={ayuda}>
+                  {t.reposoFijo}
+                </span>
+              )}
+            </span>
+          );
+        })}
         {(esPulgar || detalle.shared_thumb) && (
           <label>
             <input type="checkbox" checked={detalle.shared_thumb} onChange={(event) => da(dedo, false, event.target.checked)} />

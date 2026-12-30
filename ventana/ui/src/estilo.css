@@ -95,6 +95,11 @@ input[type="radio"],
 input[type="checkbox"] {
   accent-color: var(--acento);
 }
+/* Fija pero con foco: se ve como una apagada. */
+input[type="checkbox"][aria-disabled="true"] {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
 :focus-visible {
   outline: 3px solid var(--acento);
   outline-offset: 1px;
@@ -754,6 +759,19 @@ caption span {
 .con-frase:hover .frase,
 .con-frase:focus-within .frase {
   visibility: visible;
+}
+/* En el panel la ayuda cuelga de la cabecera entera: junto a su casilla se
+   saldría por un lado y ensancharía el panel aun sin verse. */
+.cabecera {
+  position: relative;
+}
+.cabecera .con-frase {
+  position: static;
+}
+.cabecera .frase {
+  left: auto;
+  right: 0;
+  top: 100%;
 }
 /* Las columnas se miden con todas las filas: ningún nombre ni cifra toca lo de
    al lado. */

@@ -32,14 +32,14 @@ export function avanceEscrito(leido: number, total: number): { leido: string; to
 
 /**
  * Las casillas de reposo de una tecla: la de su dedo o, si la comparten los
- * pulgares, una por cada uno. Sin dedo, una que no se puede marcar; la marcada
- * tampoco, que un reposo solo se mueve.
+ * pulgares, una por cada uno. La marcada queda fija, que un reposo solo se
+ * mueve; sin dedo, una apagada.
  */
-export function casillasDeReposo(dedo: Dedo | null, compartida: boolean, reposan: readonly string[]): { de: Dedo | null; reposa: boolean; fija: boolean }[] {
+export function casillasDeReposo(dedo: Dedo | null, compartida: boolean, reposan: readonly string[]): { de: Dedo | null; reposa: boolean; fija: boolean; apagada: boolean }[] {
   const de: (Dedo | null)[] = compartida ? ["LT", "RT"] : [dedo];
   return de.map((uno) => {
     const reposa = uno !== null && reposan.includes(uno);
-    return { de: uno, reposa, fija: uno === null || reposa };
+    return { de: uno, reposa, fija: reposa, apagada: uno === null };
   });
 }
 

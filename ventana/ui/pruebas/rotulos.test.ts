@@ -41,14 +41,17 @@ test("cada pulgar tiene su casilla en la tecla que comparten", () => {
   assert.deepEqual(de(casillasDeReposo(null, false, [])), [{ de: null, reposa: false }]);
 });
 
-// Q173: un reposo solo se mueve.
-test("la casilla marcada queda bloqueada, y la de una tecla sin dedo también", () => {
-  const fijas = (dedo: "LT" | "RT" | "LP" | null, compartida: boolean, reposan: string[]) =>
-    casillasDeReposo(dedo, compartida, reposan).map((c) => c.fija);
-  assert.deepEqual(fijas("RT", true, ["RT"]), [false, true]);
-  assert.deepEqual(fijas("RT", true, ["LT", "RT"]), [true, true]);
-  assert.deepEqual(fijas("LP", false, []), [false]);
-  assert.deepEqual(fijas(null, false, []), [true]);
+// Q173: un reposo solo se mueve. La marcada no cambia pero sigue recibiendo el
+// foco; la que se apaga del todo es la de una tecla sin dedo.
+test("la casilla marcada queda bloqueada y la de una tecla sin dedo, apagada", () => {
+  const de = (dedo: "LT" | "RT" | "LP" | null, compartida: boolean, reposan: string[]) =>
+    casillasDeReposo(dedo, compartida, reposan).map((c) => [c.fija, c.apagada]);
+  const libre = [false, false];
+  const fija = [true, false];
+  assert.deepEqual(de("RT", true, ["RT"]), [libre, fija]);
+  assert.deepEqual(de("RT", true, ["LT", "RT"]), [fija, fija]);
+  assert.deepEqual(de("LP", false, []), [libre]);
+  assert.deepEqual(de(null, false, []), [[false, true]]);
 });
 
 test("las filas copiadas, una por línea y con tabuladores", () => {
