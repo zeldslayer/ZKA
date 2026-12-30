@@ -61,8 +61,9 @@ if __name__=='__main__' and len(sys.argv)<2:
     for x in('f','ee','de','as','aq','sx','be','te','a b','á','A'):
         print(repr(x),{n:tuple(round(mide(iso,x,FAB[n])[k]*mide(iso,x,FAB[n])['G'],4) for k in('teclas','parejas')) for n in FAB},{k:v for k,v in mide(iso,x,FAB['balanced'])['clase'].items() if v})
 
-def json_perfil(P,nombre='prueba'):raise NotImplementedError   # se rellena cuando exista el formato
-def comparar(E,C,N,escribe):
+def escribe(P,ruta):
+    json.dump({'format':'ZKA-EFFORT','version':1,'name':'prueba','copied_from':'light','formula':P['formula'],'fingers':P['dedos'],'movements':{'up':P['sube'],'down':P['baja'],'side':P['lado']},'penalties':{'same_finger':P['mismo'],'pinky_ring':P['pr'],'ring_middle':P['rm'],'middle_index':P['mi'],'lsb':P['lsb']}},open(ruta,'w'))
+def comparar(E,C,N):
     R=random.Random(1420);D=tempfile.mkdtemp();mal=hechos=sin=0
     ALF="aeiosntr   aeiosntr lmñç ÁÉÑ áéíóúü AEIOSNTRMLKXQZ bcdfghjkpqvwxyz .,;:¿?¡!()12345 \n@#€[]{}|\\ªº<>-_'\"ß~^`´¨"
     KL=dict(mismo='same_finger',pr='pinky_ring',rm='ring_middle',mi='middle_index',lsb='lsb')
@@ -109,3 +110,5 @@ def comparar(E,C,N,escribe):
                 mal+=1
                 if mal<8:print(f,repr(x),o,caps,um,pr[:3])
     print('textos',hechos,'sin reposo',sin,'diferencias',mal);return mal
+
+if __name__=='__main__' and len(sys.argv)>2:sys.exit(bool(comparar(sys.argv[1],sys.argv[2],int(sys.argv[3]) if len(sys.argv)>3 else 60)))
