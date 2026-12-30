@@ -3,7 +3,7 @@ import type { KeyView, View } from "../api.ts";
 import { along, letterOn } from "../color.ts";
 import { esquema, type Tema } from "../colores.ts";
 import { keyAt, neighbour, type Direccion } from "../geometria.ts";
-import { cuerpoDeParte, mapaDeAntes, rayas, renglones } from "../rotulos.ts";
+import { cuerpoDeParte, deMuerta, mapaDeAntes, rayas, renglones } from "../rotulos.ts";
 import { nombreDeTecla } from "../nombres.ts";
 import type { Textos } from "../textos/es.ts";
 
@@ -73,14 +73,15 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
   // En el mapa de calor, la letra y el porcentaje suben para dejar sitio a la
   // raya: en todas las teclas, repose alguien o no.
   const calor = colores === "carga";
+  const muerta = tecla.kind === "dead" ? deMuerta(tecla.h, calor) : null;
   return (
     <>
       <Silueta tecla={tecla} fondo={fondo} clase={tecla.finger ? "" : "sin-dedo"} />
       <text
         className={`rotulo ${tecla.kind} ${tecla.implicit ? "implicita" : ""}`}
         x={x}
-        y={tecla.kind === "dead" ? y + (calor ? 1 : 4) : carga ? y - 8 : y}
-        fontSize={cuerpo}
+        y={muerta ? y + muerta.signo : carga ? y - 8 : y}
+        fontSize={muerta ? Math.min(cuerpo, muerta.cuerpo) : cuerpo}
         fill={letra}
       >
         {lineas.length === 1
@@ -91,8 +92,8 @@ function Cara({ tecla, colores, tema, textos }: { tecla: KeyView; colores: Color
               </tspan>
             ))}
       </text>
-      {tecla.kind === "dead" && (
-        <text className="menudo" x={x} y={y - tecla.h * U * 0.31} fill={letra}>
+      {muerta && (
+        <text className="menudo" x={x} y={y + muerta.nombre} fill={letra}>
           {textos.muerta}
         </text>
       )}

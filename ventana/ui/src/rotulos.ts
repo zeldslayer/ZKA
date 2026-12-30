@@ -87,6 +87,15 @@ export function rayas(tecla: Pick<KeyView, "x" | "y" | "h" | "rests">, carga: bo
   return tecla.rests.map((_, i) => ({ x: primera + paso * i, y, width, height }));
 }
 
+/**
+ * Dónde van «muerta» y su signo, desde el centro de una tecla de `h` de alto. En
+ * el mapa de calor, con el porcentaje debajo, el signo es más pequeño para que
+ * ninguno de los trece toque lo de arriba ni lo de abajo.
+ */
+export function deMuerta(h: number, carga: boolean): { nombre: number; signo: number; cuerpo: number } {
+  return carga ? { nombre: -h * 60 * 0.35, signo: -5.5, cuerpo: 18 } : { nombre: -h * 60 * 0.31, signo: 4, cuerpo: 23 };
+}
+
 /** Lo que el panel dice de un nivel que no tiene nada escrito a medias. */
 export function notaDeNivel(detalle: Pick<LevelDetail, "kind" | "origin" | "value">, textos: Textos["panel"]): string | null {
   if (detalle.origin === "implicit") return textos.implicita;

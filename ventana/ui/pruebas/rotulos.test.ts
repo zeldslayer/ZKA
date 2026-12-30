@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel } from "../src/rotulos.ts";
+import { mapaDeAntes, columnaDeDiferencia, partesDeDiferencia, bytes, comoTexto, renglones, tituloDeCarga, rayas, notaDeNivel, deMuerta } from "../src/rotulos.ts";
 import { es } from "../src/textos/es.ts";
 
 // Punto 13.
@@ -108,4 +108,18 @@ test("el panel dice por qué algo va en cursiva", () => {
   assert.equal(notaDeNivel(nivel, es.panel), null);
   assert.equal(notaDeNivel({ ...nivel, origin: "silenced", value: null, kind: "empty" }, es.panel), es.panel.anulada);
   assert.equal(notaDeNivel({ ...nivel, value: " " }, es.panel), es.panel.espacio);
+});
+
+// Tinta medida en Chromium con Noto Sans, en unidades del dibujo desde el centro
+// de cada texto: el signo más alto (¯) y el más bajo (¸) de los trece, a cuerpo
+// 23; «muerta» y el porcentaje, a cuerpo 10.
+test("en el mapa de calor, ningún signo de tecla muerta toca «muerta» ni el porcentaje", () => {
+  const { nombre, signo, cuerpo } = deMuerta(1, true);
+  const porcentaje = 0.2 * 60;
+  const techo = signo - (10.5 * cuerpo) / 23;
+  const suelo = signo + (13.5 * cuerpo) / 23;
+  assert.ok(techo - (nombre + 4) >= 2, `arriba ${techo - (nombre + 4)}`);
+  assert.ok(porcentaje - 3.9 - suelo >= 2, `abajo ${porcentaje - 3.9 - suelo}`);
+  // Y «muerta» no se sale de la tecla, cuyo borde de arriba está a 27,5.
+  assert.ok(nombre - 2.5 >= -27.5 + 2);
 });
