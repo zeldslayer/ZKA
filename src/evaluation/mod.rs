@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::keyboard::{Finger, Hand, Key, Keyboard};
+use crate::keyboard::{Finger, Hand, Key, Keyboard, Slot};
 use crate::statistics::Family;
 
 mod amount;
@@ -19,7 +19,7 @@ mod windows;
 pub use amount::{Amount, Fraction};
 pub use frequencies::Frequencies;
 use measure::{measure, Far, Tables};
-use routes::{Route, Router};
+use routes::{Route, Router, Spot};
 pub use text::{Capitals, Starts};
 pub use windows::Metric;
 use windows::Windows;
@@ -164,6 +164,8 @@ pub struct Analysis {
     counted_graphemes: Amount,
     /// Por tecla.
     presses: Vec<Amount>,
+    /// Lo mismo, repartido por la capa y el nivel en que cuenta.
+    by_spot: BTreeMap<Spot, Vec<Amount>>,
     graphemes: Amount,
     activations: Amount,
     fallbacks: Amount,
@@ -309,6 +311,21 @@ impl Analysis {
     /// La parte de las pulsaciones que hace una tecla.
     pub fn key_share(&self, id: &str) -> Option<Fraction> {
         Some(Fraction::new(self.key(id)?, self.activations))
+    }
+
+    /// Las pulsaciones de una tecla que cuentan en una capa y un nivel: la
+    /// suma por todos es [`Analysis::key`].
+    pub fn key_in(&self, id: &str, slot: Slot) -> Option<Amount> {
+        let at = self.ids.iter().position(|own| own == id)?;
+        let spot = (slot.layer.map(str::to_owned), slot.level);
+        let there = self.by_spot.get(&spot);
+        self.pressed()
+            .then(|| there.map_or(self.activations.zero(), |keys| keys[at]))
+    }
+
+    /// La parte que hacen de todas las pulsaciones.
+    pub fn key_share_in(&self, id: &str, slot: Slot) -> Option<Fraction> {
+        Some(Fraction::new(self.key_in(id, slot)?, self.activations))
     }
 
     /// Todas las pulsaciones sobre sí mismas: la fila del total.

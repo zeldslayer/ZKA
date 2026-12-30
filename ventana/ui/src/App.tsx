@@ -3,6 +3,7 @@ import {
   api,
   type KeyDetail,
   type Level,
+  type LoadScope,
   type Options,
   type Project,
   type Recent,
@@ -11,6 +12,7 @@ import {
   type Target,
   type View,
 } from "./api.ts";
+import { Apariencia } from "./componentes/Apariencia.tsx";
 import { Barra, Documento } from "./componentes/Barra.tsx";
 import { Dialogo } from "./componentes/Dialogo.tsx";
 import { claveDe, Estadistica } from "./componentes/Estadistica.tsx";
@@ -21,12 +23,15 @@ import { NuevoTeclado } from "./componentes/NuevoTeclado.tsx";
 import { Panel } from "./componentes/Panel.tsx";
 import { Teclado, type Colores } from "./componentes/Teclado.tsx";
 import { VerTodas } from "./componentes/VerTodas.tsx";
+import type { Elegido } from "./eleccion.ts";
 import { borradores as creaBorradores, clave, type Sitio } from "./borradores.ts";
 import { focoDePestanas } from "./foco.ts";
 import { flujos, problema, type Boton, type Fila } from "./flujos.ts";
 import { png } from "./imagen.ts";
 import { importador as creaImportador, type Avance } from "./importacion.ts";
+import { cargaLetra, ponLetra, type Letra } from "./letra.ts";
 import { useTema } from "./tema.ts";
+import { alcancePedido } from "./rotulos.ts";
 import { es } from "./textos/es.ts";
 
 const textos = es;
@@ -50,6 +55,7 @@ interface Pregunta {
 export function App() {
   const tema = useTema();
   const [inicio, setInicio] = useState<Start | null>(null);
+  const [letra, setLetra] = useState<Letra>("noto");
   const [vista, setVista] = useState<View | null>(null);
   const [resultados, setResultados] = useState<Results | null>(null);
   const [detalle, setDetalle] = useState<KeyDetail | null>(null);
@@ -61,6 +67,7 @@ export function App() {
   const [nivel, setNivel] = useState<Level>("plain");
   const [soloNivel, setSoloNivel] = useState(false);
   const [colores, setColores] = useState<Colores>("dedo");
+  const [alcance, setAlcance] = useState<LoadScope>("all");
   const [zoom, setZoom] = useState(1);
   const [pendiente, setPendiente] = useState<string | null>(null);
   const [proyecto, setProyecto] = useState<Project | null>(null);
@@ -70,7 +77,8 @@ export function App() {
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const [todas, setTodas] = useState(false);
   const [menuAbrir, setMenuAbrir] = useState(false);
-  const [nuevo, setNuevo] = useState(false);
+  /** El diálogo de elegir teclado, si está abierto. */
+  const [nuevo, setNuevo] = useState<null | { cambiar?: { elegido: Elegido | null } }>(null);
   const enfocarPanel = useRef(false);
   /** El nivel al que hay que llevar el foco cuando se vea. */
   const enfocarNivel = useRef<Level | null>(null);
@@ -175,6 +183,10 @@ export function App() {
 
   useEffect(() => {
     void api.start().then(async (s) => {
+      // Antes del primer dibujo.
+      ponLetra(s.font);
+      setLetra(s.font);
+      await cargaLetra();
       setInicio(s);
       await flujo.recupera(s.recovery);
     });
@@ -184,10 +196,11 @@ export function App() {
     return () => void escucha.then((quita) => quita());
   }, []);
 
+  const pedido = alcancePedido(colores, alcance);
   useEffect(() => {
     let vigente = true;
     void Promise.all([
-      api.view(capa, nivel),
+      api.view(capa, nivel, pedido),
       api.results(),
       elegida ? api.key(elegida, capa).catch(() => null) : null,
       api.recent(),
@@ -203,7 +216,7 @@ export function App() {
     return () => {
       vigente = false;
     };
-  }, [version, capa, nivel, elegida]);
+  }, [version, capa, nivel, pedido, elegida]);
 
   // Las secciones solo se calculan mientras «Ver todas» está abierta, se
   // cierre como se cierre.
@@ -306,10 +319,12 @@ export function App() {
       if (que === "kle") return api.export({ kle: { layer: capa } });
       // Con la vista por carga, la imagen lleva la carga y su escala.
       const porCarga = colores === "carga";
+      // Lo mismo que se ve: todo o solo el nivel a la vista.
+      const solo = alcance === "visible" ? nivel : null;
       if (que === "svg") {
-        return api.export(porCarga ? { load_svg: { layer: capa } } : { svg: { layer: capa, fingers: true } });
+        return api.export(porCarga ? { load_svg: { layer: capa, level: solo } } : { svg: { layer: capa, fingers: true } });
       }
-      const dibujo = await (porCarga ? api.svgLoad(capa) : api.svg(capa, true));
+      const dibujo = await (porCarga ? api.svgLoad(capa, solo) : api.svg(capa, true));
       const bytes = await png(dibujo).catch(() => {
         throw { kind: "refused", message: textos.avisos.sinImagen };
       });
@@ -389,7 +404,7 @@ export function App() {
   const cierra = useRef<() => void>(() => {});
   cierra.current = () => {
     setTodas(false);
-    setNuevo(false);
+    setNuevo(null);
     void flujo.cierra();
   };
   useEffect(() => {
@@ -471,6 +486,15 @@ export function App() {
         <button type="button" className="importar-textos" onClick={abreImportar}>
           {textos.importar.abrir}
         </button>
+        <Apariencia
+          letra={letra}
+          textos={textos.apariencia}
+          alElegir={(nueva) => {
+            setLetra(nueva);
+            ponLetra(nueva);
+            void hace(() => api.setFont(nueva));
+          }}
+        />
       </header>
       <Franja importador={importador} textos={textos} alCancelar={cancelaImportacion} alCorregir={corrigeImportar} />
       <div className="paneles">
@@ -482,11 +506,10 @@ export function App() {
         nivel={nivel}
         soloNivel={soloNivel}
         colores={colores}
-        zoom={zoom}
         textos={textos}
         menuAbrir={menuAbrir}
         alMenuAbrir={setMenuAbrir}
-        alNuevo={() => setNuevo(true)}
+        alNuevo={() => setNuevo({})}
         alAbrirArchivo={() => void flujo.abre(api.openFile)}
         alAbrirUltimo={() => void flujo.abre(api.openRecent)}
         alOlvidar={() => void flujo.olvida()}
@@ -499,10 +522,19 @@ export function App() {
         alNivel={setNivel}
         alSoloNivel={setSoloNivel}
         alColores={setColores}
-        alZoom={setZoom}
       />
       <main>
-        <Documento vista={vista} textos={textos.barra} />
+        <Documento
+          vista={vista}
+          colores={colores}
+          alcance={alcance}
+          zoom={zoom}
+          textos={textos.barra}
+          alAlcance={setAlcance}
+          alZoom={setZoom}
+          // Lo escrito a medias se aplica antes de mirar qué hay abierto.
+          alCambiar={() => void continua(async () => setNuevo({ cambiar: { elegido: await api.currentChoice() } }))}
+        />
         {vista.warning && (
           <p className="franja" role="alert">
             {vista.warning}
@@ -562,7 +594,7 @@ export function App() {
           }}
           alDejar={() => setPendiente(null)}
         />
-        <Leyenda vista={vista} colores={colores} tema={tema} textos={textos.leyenda} hayProyecto={proyecto !== null} hayTexto={elegido !== null} />
+        <Leyenda vista={vista} colores={colores} tema={tema} todos={textos} hayProyecto={proyecto !== null} hayTexto={elegido !== null} />
         <Panel
           detalle={detalle}
           dedos={inicio.fingers}
@@ -627,12 +659,13 @@ export function App() {
       )}
       {nuevo && (
         <NuevoTeclado
+          {...nuevo}
           tema={tema}
           textos={textos}
           avisa={(error) => avisa(problema(error, textos).message, true)}
-          alCerrar={() => setNuevo(false)}
+          alCerrar={() => setNuevo(null)}
           alCrear={(elegido) => {
-            setNuevo(false);
+            setNuevo(null);
             setPestana("teclado");
             void flujo.abre(() => api.newKeyboard(elegido));
           }}

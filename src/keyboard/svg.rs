@@ -14,9 +14,15 @@ const SMALLEST: f64 = 7.0;
 
 /// Un color claro por dedo, en el orden de `Finger::ALL`: «Pastel», el tema claro
 /// de la ventana (`ventana/ui/src/colores.ts`).
-const COLOURS: [&str; 10] = [
+pub const COLOURS: [&str; 10] = [
     "#f8a49d", "#f1c781", "#c7f0ac", "#79daf7", "#bdbdc5", "#bdbdc5", "#caf1fe", "#c7f0ac",
     "#f1c781", "#f8a49d",
+];
+
+/// Los de las teclas en que no reposa nadie.
+pub const OTHER_COLOURS: [&str; 10] = [
+    "#ec9993", "#e5bc76", "#bce4a1", "#6dcfeb", "#b2b2ba", "#b2b2ba", "#bfe6f2", "#bce4a1",
+    "#e5bc76", "#ec9993",
 ];
 
 /// Los nueve pasos de la carga, de 0 al máximo: «Azul», el tema claro de la
@@ -260,6 +266,29 @@ fn corners(
     drawn
 }
 
+/// Una raya bajo la letra por cada dedo que reposa en la tecla, del color de
+/// la letra, que hereda. Por carga es más fina y va más abajo, bajo la parte.
+fn rest_marks(key: &Key, fingers: usize, load: bool) -> String {
+    let (width, height, up) = match load {
+        true => (18.0, 2.7, 7.0),
+        false => (18.0, 3.6, 11.7),
+    };
+    // Con dos, una a cada lado del centro.
+    let apart = width + 4.0;
+    let first = key.x * UNIT - (width + apart * fingers.saturating_sub(1) as f64) / 2.0;
+    let y = (key.y + key.h / 2.0) * UNIT - up;
+    let line = |at: usize| {
+        format!(
+            "<rect class=\"rest\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n",
+            n(first + apart * at as f64),
+            n(y),
+            n(width),
+            n(height)
+        )
+    };
+    (0..fingers).map(line).collect()
+}
+
 fn group(
     keyboard: &Keyboard,
     key: &Key,
@@ -275,9 +304,15 @@ fn group(
         format!(" transform=\"rotate({angle} {} {})\"", n(cx), n(cy))
     };
     let finger = keyboard.finger(&key.id).filter(|_| with_fingers);
+    let resting = keyboard.resting(&key.id);
+    let palette = if resting.is_empty() {
+        OTHER_COLOURS
+    } else {
+        COLOURS
+    };
     let colour = match tint {
         Some(tint) => tint.fill.as_str(),
-        None => finger.map_or("#ffffff", |finger| COLOURS[finger as usize]),
+        None => finger.map_or("#ffffff", |finger| palette[finger as usize]),
     };
     let letter = tint.map_or_else(String::new, |tint| format!(" fill=\"{}\"", tint.letter));
     let mut drawn = format!("<g id=\"{}\"{turn}{letter}>\n", key.id);
@@ -334,8 +369,10 @@ fn group(
         labels += &share_of(keyboard, key, layer, share);
     }
     labels += &corners(keyboard, key, with_fingers, layer, &mut cut);
+    if tint.is_some() || finger.is_some() {
+        drawn += &rest_marks(key, resting.len(), tint.is_some());
+    }
     if let Some(own) = finger {
-        let resting = keyboard.resting(&key.id);
         // El código del dedo y, detrás, los demás que reposan aquí.
         let mut codes = own.code().to_owned();
         for other in resting.iter().filter(|other| **other != own) {
@@ -349,14 +386,6 @@ fn group(
         }
         if let Some((size, shown)) = found {
             labels += &text(cx, top + 12.0, size, "", &shown);
-        }
-        if !resting.is_empty() {
-            let bottom = cy + key.h * UNIT / 2.0;
-            drawn += &format!(
-                "<circle class=\"rest\" cx=\"{}\" cy=\"{}\" r=\"3.5\" fill=\"#222222\"/>\n",
-                n(cx),
-                n(bottom - 10.0)
-            );
         }
     }
     if !cut.is_empty() {
@@ -396,6 +425,9 @@ pub fn draw_layer(keyboard: &Keyboard, with_fingers: bool, layer: Option<&str>) 
 /// El ancho mínimo de cada paso de la escala y lo que ocupa bajo el teclado.
 const STEP: f64 = 52.0;
 const SCALE_HEIGHT: f64 = 38.0;
+/// Lo que ocupan la frase de lo que se ve y su letra.
+const NOTE_HEIGHT: f64 = 18.0;
+const NOTE_SIZE: f64 = 10.0;
 
 /// El teclado de una capa coloreado por carga, con la parte de cada tecla y,
 /// debajo, la escala. `shares` va en el orden de las teclas y `scale` son los
@@ -406,12 +438,28 @@ pub fn draw_load(
     shares: &[Option<KeyShare>],
     scale: &[String],
 ) -> String {
+    draw_load_noted(keyboard, layer, shares, scale, None)
+}
+
+/// Como [`draw_load`], con una frase debajo de la escala.
+pub fn draw_load_noted(
+    keyboard: &Keyboard,
+    layer: Option<&str>,
+    shares: &[Option<KeyShare>],
+    scale: &[String],
+    note: Option<&str>,
+) -> String {
     let [left, top, right, bottom] = keyboard.bounds(UNIT);
     let (keys, height) = (right - left + 2.0 * MARGIN, bottom - top + 2.0 * MARGIN);
     let step = (keys - 2.0 * MARGIN).max(STEP * scale.len() as f64) / scale.len().max(1) as f64;
-    let width = keys.max(step * scale.len() as f64 + 2.0 * MARGIN);
+    // La frase, contada por lo alto, tampoco se sale.
+    let said = note.map_or(0.0, |note| {
+        NOTE_SIZE * note.graphemes(true).map(share_ems).sum::<f64>()
+    });
+    let width = keys.max(said.max(step * scale.len() as f64) + 2.0 * MARGIN);
     let start = left - MARGIN - (width - keys) / 2.0;
-    let whole = height + if scale.is_empty() { 0.0 } else { SCALE_HEIGHT };
+    let scaled = height + if scale.is_empty() { 0.0 } else { SCALE_HEIGHT };
+    let whole = scaled + if note.is_some() { NOTE_HEIGHT } else { 0.0 };
     let view = [start, top - MARGIN, width, whole].map(n).join(" ");
     let mut drawn = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{view}\" width=\"{}\" \
@@ -451,6 +499,11 @@ pub fn draw_load(
         );
         let letter = format!(" fill=\"{LETTER}\"");
         drawn += &text(x + step / 2.0, y + 26.0, 10.0, &letter, value);
+    }
+    if let Some(note) = note {
+        let letter = format!(" fill=\"{LETTER}\"");
+        let below = top - MARGIN + scaled + NOTE_HEIGHT - 8.0;
+        drawn += &text(start + width / 2.0, below, NOTE_SIZE, &letter, note);
     }
     drawn + "</svg>\n"
 }

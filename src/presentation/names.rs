@@ -9,12 +9,12 @@ pub fn finger_name(writer: Writer, finger: Finger) -> String {
     let name = match finger {
         Finger::Lp => writer.pick("Meñique izquierdo", "Left pinky"),
         Finger::Lr => writer.pick("Anular izquierdo", "Left ring"),
-        Finger::Lm => writer.pick("Corazón izquierdo", "Left middle"),
+        Finger::Lm => writer.pick("Medio izquierdo", "Left middle"),
         Finger::Li => writer.pick("Índice izquierdo", "Left index"),
         Finger::Lt => writer.pick("Pulgar izquierdo", "Left thumb"),
         Finger::Rt => writer.pick("Pulgar derecho", "Right thumb"),
         Finger::Ri => writer.pick("Índice derecho", "Right index"),
-        Finger::Rm => writer.pick("Corazón derecho", "Right middle"),
+        Finger::Rm => writer.pick("Medio derecho", "Right middle"),
         Finger::Rr => writer.pick("Anular derecho", "Right ring"),
         Finger::Rp => writer.pick("Meñique derecho", "Right pinky"),
     };
@@ -237,54 +237,90 @@ pub fn named(writer: Writer, metric: Metric) -> (String, String) {
             ],
         ),
         CommunityRollIn => (
-            "community.roll_in".to_owned(),
+            writer
+                .pick(
+                    "Comunidad: roll con cambio de mano, hacia dentro",
+                    "Community: roll with a hand switch, inwards",
+                )
+                .to_owned(),
             [
-                "Vista comunitaria: dos dedos seguidos de una mano hacia dentro y una pulsación \
-             de la otra, antes o después.",
-                "Community view: two fingers of one hand in a row moving inwards, and one press \
-             of the other hand before or after.",
+                "Dos dedos seguidos de una mano hacia dentro y una pulsación de la otra, \
+                 antes o después (community.roll_in).",
+                "Two fingers of one hand in a row moving inwards, and one press of the \
+                 other hand before or after (community.roll_in).",
             ],
         ),
         CommunityRollOut => (
-            "community.roll_out".to_owned(),
+            writer
+                .pick(
+                    "Comunidad: roll con cambio de mano, hacia fuera",
+                    "Community: roll with a hand switch, outwards",
+                )
+                .to_owned(),
             [
-                "Como la anterior, hacia fuera.",
-                "Like the one above, moving outwards.",
+                "Como la anterior, hacia fuera (community.roll_out).",
+                "Like the one above, moving outwards (community.roll_out).",
             ],
         ),
         CommunityOnehandIn => (
-            "community.onehand_in".to_owned(),
+            writer
+                .pick(
+                    "Comunidad: tres con una mano, hacia dentro",
+                    "Community: three with one hand, inwards",
+                )
+                .to_owned(),
             [
-                "Nombre comunitario del roll de tres hacia dentro.",
-                "Community name of the three-key inward roll.",
+                "Es el roll de tres hacia dentro, con el nombre de otros analizadores \
+                 (community.onehand_in).",
+                "The three-key inward roll, under the name other analyzers use \
+                 (community.onehand_in).",
             ],
         ),
         CommunityOnehandOut => (
-            "community.onehand_out".to_owned(),
+            writer
+                .pick(
+                    "Comunidad: tres con una mano, hacia fuera",
+                    "Community: three with one hand, outwards",
+                )
+                .to_owned(),
             [
-                "Nombre comunitario del roll de tres hacia fuera.",
-                "Community name of the three-key outward roll.",
+                "Es el roll de tres hacia fuera, con el nombre de otros analizadores \
+                 (community.onehand_out).",
+                "The three-key outward roll, under the name other analyzers use \
+                 (community.onehand_out).",
             ],
         ),
         CommunityAlternate => (
-            "community.alternate".to_owned(),
+            writer
+                .pick(
+                    "Comunidad: alternancia de tres",
+                    "Community: three-key alternation",
+                )
+                .to_owned(),
             [
-                "Nombre comunitario de la alternación completa.",
-                "Community name of full alternation.",
+                "Es la alternación completa, con el nombre de otros analizadores \
+                 (community.alternate).",
+                "Full alternation, under the name other analyzers use (community.alternate).",
             ],
         ),
         CommunityRedirect => (
-            "community.redirect".to_owned(),
+            writer
+                .pick("Comunidad: redirect", "Community: redirect")
+                .to_owned(),
             [
-                "Nombre comunitario del redirect.",
-                "Community name of the redirect.",
+                "Es el redirect, con el nombre de otros analizadores (community.redirect).",
+                "The redirect, under the name other analyzers use (community.redirect).",
             ],
         ),
         CommunityBadRedirect => (
-            "community.bad_redirect".to_owned(),
+            writer
+                .pick("Comunidad: redirect malo", "Community: bad redirect")
+                .to_owned(),
             [
-                "Nombre comunitario del redirect débil.",
-                "Community name of the weak redirect.",
+                "Es el redirect débil, con el nombre de otros analizadores \
+                 (community.bad_redirect).",
+                "The weak redirect, under the name other analyzers use \
+                 (community.bad_redirect).",
             ],
         ),
     };

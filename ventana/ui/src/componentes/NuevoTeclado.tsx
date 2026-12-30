@@ -17,11 +17,13 @@ export function NuevoTeclado(props: {
   tema: Tema;
   textos: Textos;
   avisa: (error: unknown) => void;
+  /** Con ello es «Cambiar de teclado», con lo del abierto marcado. */
+  cambiar?: { elegido: Elegido | null };
   alCerrar: () => void;
   alCrear: (elegido: Elegido) => void;
 }) {
   const t = props.textos.nuevo;
-  const [lista] = useState(() => eleccion<Chooser>(api.chooser, props.avisa));
+  const [lista] = useState(() => eleccion<Chooser>(api.chooser, props.avisa, props.cambiar?.elegido ?? null));
   const { vista, changed, busqueda } = useSyncExternalStore(lista.suscribe, lista.foto);
   const [pestana, setPestana] = useState<Pestana>("shapes");
   useEffect(() => lista.abre(), []);
@@ -83,7 +85,8 @@ export function NuevoTeclado(props: {
   };
 
   return (
-    <Dialogo titulo={t.titulo} clase="nuevo" alCancelar={salir}>
+    <Dialogo titulo={props.cambiar ? t.cambiarTitulo : t.titulo} clase="nuevo" alCancelar={salir}>
+      {props.cambiar && <p className="sustituye">{t.sustituye}</p>}
       <div
         className="columnas"
         // Aquí y no en «cancel»: el campo de búsqueda se queda a veces con Esc.
@@ -152,7 +155,7 @@ export function NuevoTeclado(props: {
           <p className="sin-sitio">{vista.unplaced}</p>
           <div className="botones">
             <button type="button" className="principal" onClick={() => props.alCrear(vista.choice)}>
-              {t.crear}
+              {props.cambiar ? t.cambiar : t.crear}
             </button>
             <button type="button" onClick={props.alCerrar}>
               {t.cancelar}

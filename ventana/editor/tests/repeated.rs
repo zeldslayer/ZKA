@@ -4,7 +4,7 @@ mod common;
 
 use common::{iso, key, preset, session};
 use zka_core::keyboard::Preset;
-use zka_editor::{Edit, Level};
+use zka_editor::{Edit, Level, LoadScope};
 
 fn text(key: &str, level: Level, text: &str) -> Edit {
     Edit::SetText {
@@ -19,9 +19,12 @@ fn text(key: &str, level: Level, text: &str) -> Edit {
 fn a_repeated_character_is_said_with_its_keys_and_marked_on_them() {
     let (mut session, _home) = session("repetido");
     session.open(iso()).unwrap();
-    assert!(session.view(None, Level::Plain).repeated.is_empty());
+    assert!(session
+        .view(None, Level::Plain, LoadScope::All)
+        .repeated
+        .is_empty());
     session.edit(text("C10", Level::Plain, "a")).unwrap();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     let [repeat] = &view.repeated[..] else {
         panic!("{:?}", view.repeated);
     };
@@ -36,7 +39,10 @@ fn a_repeated_character_is_said_with_its_keys_and_marked_on_them() {
     }
     assert!(key(&view, "C02").repeated.is_none());
     session.undo();
-    assert!(session.view(None, Level::Plain).repeated.is_empty());
+    assert!(session
+        .view(None, Level::Plain, LoadScope::All)
+        .repeated
+        .is_empty());
 }
 
 /// La «A» implícita de C01 no cuenta; la puesta a mano, sí, también dos veces
@@ -46,12 +52,15 @@ fn only_what_was_put_counts_at_any_level() {
     let (mut session, _home) = session("niveles-repetidos");
     session.open(iso()).unwrap();
     session.edit(text("C10", Level::AltGr, "A")).unwrap();
-    assert!(session.view(None, Level::Plain).repeated.is_empty());
+    assert!(session
+        .view(None, Level::Plain, LoadScope::All)
+        .repeated
+        .is_empty());
     session.edit(text("D01", Level::Shift, "q")).unwrap();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert_eq!(view.repeated[0].sentence, "«q» está 2 veces en D01.");
     session.edit(text("D02", Level::AltGr, "q")).unwrap();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert_eq!(
         view.repeated[0].sentence,
         "«q» está en 2 teclas: D01, D01 (Shift) y D02 (AltGr)."
@@ -75,7 +84,7 @@ fn what_a_preset_already_repeats_is_not_news() {
     for (which, repeated) in expected {
         let (mut session, _home) = session("fabrica");
         session.open(preset(which)).unwrap();
-        let view = session.view(None, Level::Plain);
+        let view = session.view(None, Level::Plain, LoadScope::All);
         assert_eq!(view.repeated.len(), repeated, "{}", which.name());
         assert!(view.repeated.iter().all(|repeat| !repeat.new));
     }
@@ -94,7 +103,7 @@ fn a_preset_repeat_becomes_news_only_when_it_grows() {
     };
     session.edit(swap).unwrap();
     let new = |session: &zka_editor::Session| {
-        let view = session.view(None, Level::Plain);
+        let view = session.view(None, Level::Plain, LoadScope::All);
         let new = view.repeated.iter().filter(|repeat| repeat.new);
         new.map(|repeat| repeat.grapheme.clone())
             .collect::<Vec<_>>()
@@ -114,11 +123,11 @@ fn a_repeat_stays_news_after_saving_and_reopening() {
     session.open(iso()).unwrap();
     session.edit(text("C10", Level::Plain, "a")).unwrap();
     session.save_as(path.clone(), false).unwrap();
-    assert!(session.view(None, Level::Plain).repeated[0].new);
+    assert!(session.view(None, Level::Plain, LoadScope::All).repeated[0].new);
     session
         .open(zka_editor::Origin::File(path.clone()))
         .unwrap();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert!(view.repeated[0].new);
     assert!(key(&view, "C10").repeated.as_ref().unwrap().new);
 }
@@ -138,7 +147,7 @@ fn without_a_known_factory_shape_every_repeat_is_news() {
     *x = serde_json::json!(x.as_f64().unwrap() + 0.25);
     std::fs::write(&path, file.to_string()).unwrap();
     session.open(zka_editor::Origin::File(path)).unwrap();
-    let view = session.view(None, Level::Plain);
+    let view = session.view(None, Level::Plain, LoadScope::All);
     assert_eq!(view.repeated.len(), 2);
     assert!(view.repeated.iter().all(|repeat| repeat.new));
 }

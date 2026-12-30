@@ -6,10 +6,13 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cola } from "./cola.ts";
 import type { Dedo } from "./colores.ts";
+import type { Letra } from "./letra.ts";
 import type { Avance, Eleccion, Fuentes, Peticion } from "./importacion.ts";
 
 export type Level = "plain" | "shift" | "altgr" | "shift-altgr";
 export const LEVELS: readonly Level[] = ["plain", "shift", "altgr", "shift-altgr"];
+/** Qué pulsaciones se miran en la vista por carga. */
+export type LoadScope = "all" | "visible";
 export type LegendKind = "text" | "label" | "dead" | "function" | "empty";
 
 export interface FingerView {
@@ -33,6 +36,7 @@ export interface KeyView {
   kind: LegendKind;
   implicit: boolean;
   finger: FingerView | null;
+  rests: Dedo[];
   repeated: KeyRepeat | null;
   load: { text: string; ratio: number; heat: number } | null;
 }
@@ -63,6 +67,7 @@ export interface View {
   repeated: Repeat[];
   load_current: boolean;
   scale: string[];
+  visible_note: string | null;
   warning: string | null;
 }
 export interface LevelDetail {
@@ -146,6 +151,7 @@ export interface Offer {
 }
 export interface Start {
   fingers: FingerView[];
+  font: Letra;
   recovery: Offer;
 }
 /** Una opción de «Nuevo teclado…». */
@@ -182,11 +188,12 @@ export type Edit =
   | { set_function: Slot & { function: Fn } }
   | { set_label: Slot & { label: string } }
   | { clear: Slot }
-  | { set_finger: { key: string; finger: Dedo | null; rest: boolean; shared: boolean } };
+  | { set_finger: { key: string; finger: Dedo | null; rest: boolean; shared: boolean } }
+  | { set_rest: { key: string; finger: Dedo; rest: boolean } };
 export type Export =
   | { kle: { layer: string | null } }
   | { svg: { layer: string | null; fingers: boolean } }
-  | { load_svg: { layer: string | null } }
+  | { load_svg: { layer: string | null; level: Level | null } }
   | { png: number[] };
 
 /** Las columnas del explorador. */
@@ -235,7 +242,8 @@ export function creaApi(directo: Invoca) {
   const invoke: Invoca = <T>(orden: string, datos?: InvokeArgs) => enOrden(() => directo<T>(orden, datos));
   return {
     start: () => invoke<Start>("start"),
-    view: (layer: string | null, level: Level) => invoke<View>("view", { layer, level }),
+    setFont: (font: Letra) => invoke<void>("set_font", { font }),
+    view: (layer: string | null, level: Level, scope: LoadScope = "all") => invoke<View>("view", { layer, level, scope }),
     key: (id: string, layer: string | null) => invoke<KeyDetail>("key", { id, layer }),
     results: () => invoke<Results>("results"),
     edit: (edit: Edit) => invoke<void>("edit", { edit }),
@@ -244,6 +252,7 @@ export function creaApi(directo: Invoca) {
     newKeyboard: (choice: Elegido) => invoke<string[]>("new_keyboard", { choice }),
     // Fuera de la cola: no depende del teclado abierto ni hace esperar.
     chooser: (choice: Elegido | null, pick: Opcion | null, search: string) => directo<Chooser>("chooser", { choice, pick, search }),
+    currentChoice: () => invoke<Elegido | null>("current_choice"),
     openFile: () => invoke<string[] | null>("open_file"),
     openRecent: () => invoke<string[]>("open_recent"),
     recent: () => invoke<Recent>("recent"),
@@ -258,7 +267,7 @@ export function creaApi(directo: Invoca) {
     choose: (target: Target | null) => invoke<void>("choose", { target }),
     setOptions: (options: Options) => invoke<void>("set_options", { options }),
     showAll: (show: boolean) => invoke<void>("show_all", { show }),
-    svgLoad: (layer: string | null) => invoke<string>("svg_load", { layer }),
+    svgLoad: (layer: string | null, level: Level | null) => invoke<string>("svg_load", { layer, level }),
     explore: (request: TableRequest) => invoke<void>("explore", { request }),
     table: () => invoke<Table>("table"),
     rows: (from: number, to: number) => invoke<{ revision: number; filas: TableRow[] }>("rows", { from, to }),

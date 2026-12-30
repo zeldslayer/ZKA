@@ -34,8 +34,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, to_value, Value};
 use zka_core::store::Store;
 use zka_editor::{
-    Choices, Edit, Export, ImportForm, ImportRequest, Level, Options, Origin, Problem, Session,
-    TableExport, TableRequest, Target,
+    Choices, Edit, Export, ImportForm, ImportRequest, Level, LoadScope, Options, Origin, Problem,
+    Session, TableExport, TableRequest, Target,
 };
 
 #[derive(Deserialize)]
@@ -157,7 +157,11 @@ fn run(
             let level = level.as_deref().unwrap_or("plain");
             let level = Level::from_name(level).ok_or("nivel desconocido")?;
             session.wait();
-            Ok(value(session.view(layer.as_deref(), level))?)
+            Ok(value(session.view(
+                layer.as_deref(),
+                level,
+                LoadScope::All,
+            ))?)
         }
         Order::Key { id, layer } => {
             session.wait();
@@ -233,7 +237,9 @@ fn run(
         }
         Order::SvgLoad { layer } => {
             session.wait();
-            session.svg_load(layer.as_deref()).map(|svg| json!(svg))
+            session
+                .svg_load(layer.as_deref(), None)
+                .map(|svg| json!(svg))
         }
     })
 }

@@ -35,10 +35,12 @@ pub(super) struct InRun {
 impl InRun {
     /// Las de una minúscula que Bloq Mayús convierte en esta mayúscula.
     pub fn new(lower: &Route, caps: usize) -> Self {
+        // Bloq Mayús cuenta donde la tecla que escribe la mayúscula.
+        let lower = lower.clone().capitalized();
         Self {
             end: lower.clone().followed_by(caps),
             start: lower.clone().preceded_by(caps),
-            middle: lower.clone(),
+            middle: lower,
         }
     }
 }

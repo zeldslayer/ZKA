@@ -188,7 +188,7 @@ fn creating_opens_the_keyboard_and_remembers_the_choice() {
     let asked = choice("ansi", "tkl", "spanish");
     let notices = session.create(&asked).unwrap();
     assert_eq!(notices, ["este teclado no tiene sitio para: <, >"]);
-    let view = session.view(None, zka_editor::Level::Plain);
+    let view = session.view(None, zka_editor::Level::Plain, zka_editor::LoadScope::All);
     assert_eq!(view.keys.len(), 87);
     assert_eq!(session.recent().choice, Some(asked.clone()));
     let again = zka_editor::Session::new(home.0.clone());
@@ -201,7 +201,10 @@ fn what_does_not_combine_is_not_created() {
     let refused = session.create(&choice("iso", "60", "maltron"));
     assert!(refused.is_err());
     assert_eq!(session.recent().choice, None);
-    assert!(session.view(None, zka_editor::Level::Plain).keys.is_empty());
+    assert!(session
+        .view(None, zka_editor::Level::Plain, zka_editor::LoadScope::All)
+        .keys
+        .is_empty());
 }
 
 /// Encargo U13-C, correcciones 3: se llama como la línea de lo elegido, sin el
@@ -219,7 +222,7 @@ fn a_created_keyboard_is_named_after_what_was_chosen() {
         (("corne", "60", "french"), "Corne · Francés (AZERTY)"),
     ] {
         session.create(&choice(shape, size, letters)).unwrap();
-        let view = session.view(None, zka_editor::Level::Plain);
+        let view = session.view(None, zka_editor::Level::Plain, zka_editor::LoadScope::All);
         assert_eq!(view.name, name);
         assert!(!view.dirty, "{name}");
     }
@@ -230,7 +233,7 @@ fn a_created_keyboard_is_named_after_what_was_chosen() {
 fn the_first_keyboard_is_the_iso_one_and_is_not_remembered() {
     let (mut session, _home) = common::session("u13c-primero");
     session.start();
-    let view = session.view(None, zka_editor::Level::Plain);
+    let view = session.view(None, zka_editor::Level::Plain, zka_editor::LoadScope::All);
     assert_eq!((view.name.as_str(), view.keys.len()), ("ISO", 62));
     assert!(session.recent().choice.is_none());
 }

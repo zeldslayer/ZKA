@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import type { Edit, FingerView, KeyDetail, Level, LevelDetail, LegendKind } from "../api.ts";
 import { clave, type Borrador, type Borradores, type Debajo, type Sitio } from "../borradores.ts";
 import type { Dedo } from "../colores.ts";
+import { casillasDeReposo, notaDeNivel } from "../rotulos.ts";
 import type { Textos } from "../textos/es.ts";
 
 const PREDEFINIDAS = ["Shift", "AltGr", "Caps", "Enter"] as const;
@@ -60,15 +61,7 @@ function Nivel(props: {
     props.alAplicar();
   };
   const fija = PREDEFINIDAS.find((f) => f === valor);
-  const origen = borrador
-    ? null
-    : detalle.origin === "implicit"
-      ? t.implicita
-      : detalle.origin === "silenced"
-        ? t.anulada
-        : detalle.kind === "text" && detalle.value === " "
-          ? t.espacio
-          : null;
+  const origen = borrador ? null : notaDeNivel(detalle, t);
 
   return (
     <fieldset ref={caja} data-nivel={detalle.level} className={`nivel ${props.aLaVista ? "a-la-vista" : ""}`} onKeyDown={escape}>
@@ -119,7 +112,7 @@ function Nivel(props: {
       )}
       {(clase !== "function" || (!fija && (valor !== "" || borrador?.deCapa))) && (
         <input
-          className={`valor ${!borrador && detalle.origin === "implicit" ? "implicita" : ""}`}
+          className={`valor ${!borrador && (detalle.origin === "implicit" || detalle.kind === "label") ? "implicita" : ""}`}
           aria-label={clase === "function" ? t.nombreCapa : t.valor(nombre)}
           aria-invalid={borrador?.error !== undefined}
           aria-describedby={nota}
@@ -166,7 +159,7 @@ export function Panel(props: {
   }
   const dedo = detalle.finger?.code ?? null;
   const esPulgar = dedo === "LT" || dedo === "RT";
-  const reposa = dedo !== null && detalle.rests.includes(dedo);
+  const reposos = casillasDeReposo(dedo, detalle.shared_thumb, detalle.rests);
   const da = (finger: Dedo | null, rest: boolean, shared: boolean) =>
     props.alDedo({ set_finger: { key: detalle.id, finger, rest, shared } });
 
@@ -194,10 +187,19 @@ export function Panel(props: {
             ))}
           </select>
         </label>
-        <label title={t.reposoAyuda}>
-          <input type="checkbox" checked={reposa} disabled={dedo === null || reposa} onChange={() => da(dedo, true, detalle.shared_thumb)} />
-          {t.reposo}
-        </label>
+        {reposos.length > 1 && <span aria-hidden="true">{t.reposan}</span>}
+        {reposos.map(({ de, reposa }) => (
+          <label key={de ?? ""} title={t.reposoAyuda}>
+            <input
+              type="checkbox"
+              checked={reposa}
+              disabled={de === null}
+              aria-label={reposos.length === 1 ? undefined : de === "LT" ? t.reposaIzquierdo : t.reposaDerecho}
+              onChange={(event) => de && props.alDedo({ set_rest: { key: detalle.id, finger: de, rest: event.target.checked } })}
+            />
+            {reposos.length === 1 ? t.reposo : de === "LT" ? t.izquierdo : t.derecho}
+          </label>
+        ))}
         {(esPulgar || detalle.shared_thumb) && (
           <label>
             <input type="checkbox" checked={detalle.shared_thumb} onChange={(event) => da(dedo, false, event.target.checked)} />

@@ -121,3 +121,13 @@ test("Intro antes de la respuesta la espera y no elige de la lista anterior", as
   assert.equal(lista.foto().vista!.choice.letters, "french");
   assert.equal(lista.foto().vista!.found![0]!.name, "french");
 });
+
+// U13-D, punto 8: «Cambiar de teclado» parte del que está abierto.
+test("se puede abrir con algo ya elegido", async () => {
+  const { pedidos, pide } = lento();
+  const abierto = { shape: "ansi", size: "tkl", letters: "us" };
+  const lista = eleccion(pide, undefined, abierto);
+  lista.abre();
+  await turno();
+  assert.deepEqual(pedidos[0]!.choice, abierto);
+});

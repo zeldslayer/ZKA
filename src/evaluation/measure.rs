@@ -8,7 +8,7 @@ use crate::statistics::Pattern;
 use super::amount::Amount;
 use super::caps::{Entry, InRun, Runs};
 use super::frequencies::Table;
-use super::routes::{Route, Router};
+use super::routes::{Route, Router, Spot};
 use super::text;
 use super::windows::Windows;
 use super::{Analysis, Options, Thumbs, Unreachable};
@@ -91,6 +91,7 @@ pub(super) fn measure(
         why: typed.why,
         counted_graphemes: tables.graphemes,
         presses: typed.presses,
+        by_spot: typed.by_spot,
         graphemes: typed.graphemes,
         activations: typed.activations,
         fallbacks: typed.fallbacks,
@@ -134,6 +135,7 @@ struct Typed {
     missing: BTreeMap<String, Amount>,
     why: BTreeMap<String, Unreachable>,
     presses: Vec<Amount>,
+    by_spot: BTreeMap<Spot, Vec<Amount>>,
     graphemes: Amount,
     activations: Amount,
     fallbacks: Amount,
@@ -157,6 +159,7 @@ fn typed(
         missing: BTreeMap::new(),
         why: BTreeMap::new(),
         presses: vec![zero; keys],
+        by_spot: BTreeMap::new(),
         graphemes: zero,
         activations: zero,
         fallbacks: zero,
@@ -180,8 +183,13 @@ fn typed(
             typed.graphemes.add(times);
             typed.activations.add(times.times(route.keys.len()));
             typed.fallbacks.add(times.times(route.fallbacks));
-            for key in &route.keys {
+            for (key, spot) in route.keys.iter().zip(&route.at) {
                 typed.presses[*key].add(times);
+                if !typed.by_spot.contains_key(spot) {
+                    typed.by_spot.insert(spot.clone(), vec![zero; keys]);
+                }
+                let there = typed.by_spot.get_mut(spot).expect("recién puesto");
+                there[*key].add(times);
             }
             for pair in route.keys.windows(2) {
                 windows.two(fingers, [pair[0], pair[1]], times);
